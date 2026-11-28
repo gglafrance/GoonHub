@@ -127,3 +127,23 @@ func TestUpdateAppSettings_KeepsMissingFields(t *testing.T) {
 		t.Fatalf("unexpected saved settings %+v", saved)
 	}
 }
+
+func TestUpdateAppSettings_RejectsTrashRetentionOutOfRange(t *testing.T) {
+	for _, days := range []int{0, -3, 3651} {
+		ctrl := gomock.NewController(t)
+		repo := mocks.NewMockAppSettingsRepository(ctrl)
+		repo.EXPECT().Get().Return(&data.AppSettingsRecord{ID: 1, TrashRetentionDays: 7}, nil)
+		// No Upsert expected
+
+		h := &AdminHandler{AppSettingsRepo: repo}
+		r := gin.New()
+		r.PUT("/app-settings", h.UpdateAppSettings)
+		body, _ := json.Marshal(map[string]any{"trash_retention_days": days})
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("PUT", "/app-settings", bytes.NewReader(body)))
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("retention %d: expected 400, got %d", days, w.Code)
+		}
+		ctrl.Finish()
+	}
+}

@@ -203,7 +203,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService)
+	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, logger)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker)
 	return serverServer, nil
 }
 
@@ -1014,6 +1015,7 @@ func provideServer(
 	togetherHub *together.Hub,
 	presenceService *core.PresenceService,
 	messageService *core.MessageService,
+	trashCleanup *core.TrashCleanupWorker,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1024,7 +1026,12 @@ func provideServer(
 	)
 	srv.SetPresence(presenceService)
 	srv.SetMessages(messageService)
+	srv.SetTrashCleanup(trashCleanup)
 	return srv
+}
+
+func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.SceneRepository, appSettingsRepo data.AppSettingsRepository, logger *logging.Logger) *core.TrashCleanupWorker {
+	return core.NewTrashCleanupWorker(sceneService, sceneRepo, appSettingsRepo, logger.Logger)
 }
 
 func provideWorkerRepository(db *gorm.DB) data.WorkerRepository {

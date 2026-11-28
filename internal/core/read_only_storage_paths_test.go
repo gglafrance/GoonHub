@@ -164,7 +164,7 @@ func TestTrashCleanupWorker_ReadOnlyKeepsVideo(t *testing.T) {
 	repo.EXPECT().HardDelete(uint(40)).Return(ro, nil)
 	repo.EXPECT().HardDelete(uint(41)).Return(rw, nil)
 
-	worker := NewTrashCleanupWorker(svc, repo, nil, nil, zap.NewNop())
+	worker := NewTrashCleanupWorker(svc, repo, nil, zap.NewNop())
 	worker.cleanup()
 
 	assertFileExists(t, ro.StoredPath, true)
