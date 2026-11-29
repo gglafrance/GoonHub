@@ -302,3 +302,115 @@ func TestSceneCopyListFlagsCopiesNotSeenInLastScan(t *testing.T) {
 		t.Fatalf("not-seen flags wrong: %+v", list.Scenes)
 	}
 }
+
+// Keeping a copy: it becomes the main file, then every other file of the scene (the old main
+// file included) is deleted when it still matches; a mismatching or read-only one is kept.
+func TestSceneCopyKeepCopyDeletesTheOthers(t *testing.T) {
+	env := newCopyTestEnv(t)
+	content := copyContent(150*1024, 7)
+	oldMain := filepath.Join(env.rw, "old-main.mp4")
+	kept := filepath.Join(env.rw, "kept.mp4")
+	other := filepath.Join(env.rw, "other.mp4")
+	changed := filepath.Join(env.rw, "changed.mp4")
+	readOnly := filepath.Join(env.ro, "ro.mp4")
+	writeCopyFile(t, oldMain, content)
+	writeCopyFile(t, kept, content)
+	writeCopyFile(t, other, content)
+	writeCopyFile(t, changed, copyContent(150*1024, 8))
+	writeCopyFile(t, readOnly, content)
+
+	sp1, sp2 := uintPtr(1), uintPtr(2)
+	before := []data.SceneCopy{
+		{ID: 1, SceneID: 3, StoredPath: kept, StoragePathID: sp1},
+		{ID: 2, SceneID: 3, StoredPath: other, StoragePathID: sp1},
+		{ID: 4, SceneID: 3, StoredPath: changed, StoragePathID: sp1},
+		{ID: 5, SceneID: 3, StoredPath: readOnly, StoragePathID: sp2},
+	}
+	// After the swap, row 1 holds the old main file
+	after := append([]data.SceneCopy{{ID: 1, SceneID: 3, StoredPath: oldMain, StoragePathID: sp1}}, before[1:]...)
+	oldMainRow := &data.SceneFileRow{ID: 3, StoredPath: oldMain, StoragePathID: sp1}
+	keptRow := &data.SceneFileRow{ID: 3, StoredPath: kept, StoragePathID: sp1}
+	gomock.InOrder(
+		env.copies.EXPECT().GetSceneFile(uint(3)).Return(oldMainRow, nil),
+		env.copies.EXPECT().ListBySceneID(uint(3)).Return(before, nil),
+		env.copies.EXPECT().GetByID(uint(1)).Return(&before[0], nil),
+		env.copies.EXPECT().GetSceneFile(uint(3)).Return(oldMainRow, nil),
+		env.copies.EXPECT().SwapWithMain(uint(1), gomock.Any()).Return(nil),
+		env.copies.EXPECT().GetSceneFile(uint(3)).Return(keptRow, nil),
+	)
+	for i := range after {
+		env.copies.EXPECT().GetByID(after[i].ID).Return(&after[i], nil)
+	}
+	env.copies.EXPECT().GetSceneFile(uint(3)).Return(keptRow, nil).Times(len(after))
+	env.copies.EXPECT().Delete(uint(1)).Return(nil)
+	env.copies.EXPECT().Delete(uint(2)).Return(nil)
+
+	keep := uint(1)
+	res, err := env.svc.Keep(3, &keep, []uint{5, 4, 2, 1}, SceneCopyOthersDelete)
+	if err != nil {
+		t.Fatalf("Keep: %v", err)
+	}
+	if !res.MadeMain || res.KeptPath != kept {
+		t.Fatalf("kept %q made_main %v", res.KeptPath, res.MadeMain)
+	}
+	if len(res.Done) != 2 || res.Done[0] != 1 || res.Done[1] != 2 || res.FreedBytes != int64(2*len(content)) {
+		t.Fatalf("done %v freed %d", res.Done, res.FreedBytes)
+	}
+	if len(res.Failed) != 2 || res.Failed[0].CopyID != 4 || res.Failed[1].CopyID != 5 {
+		t.Fatalf("failed %+v", res.Failed)
+	}
+	assertFileContent(t, kept, content)
+	assertFileContent(t, readOnly, content)
+	assertFileContent(t, changed, copyContent(150*1024, 8))
+	for _, p := range []string{oldMain, other} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s still there (%v)", p, err)
+		}
+	}
+}
+
+func TestSceneCopyKeepMainForgetsTheOthers(t *testing.T) {
+	env := newCopyTestEnv(t)
+	env.copies.EXPECT().GetSceneFile(uint(3)).Return(&data.SceneFileRow{ID: 3, StoredPath: "/m/a.mp4"}, nil).Times(2)
+	env.copies.EXPECT().ListBySceneID(uint(3)).Return([]data.SceneCopy{{ID: 7, SceneID: 3}, {ID: 8, SceneID: 3}}, nil)
+	env.copies.EXPECT().Delete(uint(7)).Return(nil)
+	env.copies.EXPECT().Delete(uint(8)).Return(gorm.ErrRecordNotFound) // already gone: done
+	res, err := env.svc.Keep(3, nil, []uint{7, 8}, SceneCopyOthersForget)
+	if err != nil {
+		t.Fatalf("Keep: %v", err)
+	}
+	if res.MadeMain || res.KeptPath != "/m/a.mp4" || len(res.Done) != 2 || len(res.Failed) != 0 || res.FreedBytes != 0 {
+		t.Fatalf("result %+v", res)
+	}
+}
+
+// Nothing changes when the request is invalid or the copies are not those shown.
+func TestSceneCopyKeepRefusals(t *testing.T) {
+	env := newCopyTestEnv(t)
+	if _, err := env.svc.Keep(3, nil, []uint{1}, "trash"); !apperrors.IsValidation(err) {
+		t.Fatalf("bad others: expected a validation error, got %v", err)
+	}
+
+	env.copies.EXPECT().GetSceneFile(uint(3)).Return(nil, gorm.ErrRecordNotFound)
+	if _, err := env.svc.Keep(3, nil, []uint{1}, SceneCopyOthersForget); !apperrors.IsNotFound(err) {
+		t.Fatalf("unknown scene: expected not found, got %v", err)
+	}
+
+	main := &data.SceneFileRow{ID: 3, StoredPath: "/m/a.mp4"}
+	listed := []data.SceneCopy{{ID: 7, SceneID: 3}, {ID: 8, SceneID: 3}}
+	for _, shown := range [][]uint{{7}, {7, 8, 9}, {7, 9}, nil} {
+		env.copies.EXPECT().GetSceneFile(uint(3)).Return(main, nil)
+		env.copies.EXPECT().ListBySceneID(uint(3)).Return(listed, nil)
+		if _, err := env.svc.Keep(3, nil, shown, SceneCopyOthersDelete); !apperrors.IsConflict(err) {
+			t.Fatalf("shown %v: expected a conflict, got %v", shown, err)
+		}
+	}
+
+	// A copy of another scene is refused before anything changes
+	env.copies.EXPECT().GetSceneFile(uint(3)).Return(main, nil)
+	env.copies.EXPECT().ListBySceneID(uint(3)).Return(listed, nil)
+	keep := uint(9)
+	if _, err := env.svc.Keep(3, &keep, []uint{7, 8, 7}, SceneCopyOthersDelete); !apperrors.IsValidation(err) {
+		t.Fatalf("copy of another scene: expected a validation error, got %v", err)
+	}
+}

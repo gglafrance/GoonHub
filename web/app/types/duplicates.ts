@@ -221,7 +221,7 @@ export interface SceneCopyListResponse {
     last_scan_at: string | null;
 }
 
-export type SceneCopySort = 'newest' | 'size' | 'copies';
+export type SceneCopySort = 'newest' | 'oldest' | 'size' | 'small' | 'copies' | 'name';
 
 export interface SceneCopyFilters {
     storagePathId: number | null;
@@ -246,3 +246,14 @@ export interface SceneCopyBulkResult {
 
 // Actions on one copy: the first three never touch a file, "delete" removes it from disk
 export type CopyAction = 'make-main' | 'separate' | 'forget' | 'delete';
+
+// Fast sort of the copies: keep one file of a scene, delete (or forget) all the others
+export type CopyFastSortOthers = 'delete' | 'forget';
+
+export interface SceneCopyKeepResult extends SceneCopyBulkResult {
+    scene_id: number;
+    /** The scene's main file after the action */
+    kept_path: string;
+    /** The kept file was a copy and became the main file */
+    made_main: boolean;
+}

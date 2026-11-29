@@ -108,7 +108,11 @@ func (s *SceneCopyService) List(q data.SceneCopyQuery) (*SceneCopyList, error) {
 	for i, r := range rows {
 		ids[i] = r.SceneID
 	}
-	copies, err := s.copyRepo.ListCopiesOfScenes(ids, q.SceneCopyFilter)
+	copyFilter := q.SceneCopyFilter
+	if q.AllCopies {
+		copyFilter = data.SceneCopyFilter{}
+	}
+	copies, err := s.copyRepo.ListCopiesOfScenes(ids, copyFilter)
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to list scene copies", err)
 	}
@@ -206,7 +210,10 @@ func (s *SceneCopyService) reindex(sceneID uint) {
 func (s *SceneCopyService) MakeMain(copyID uint) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.makeMainLocked(copyID)
+}
 
+func (s *SceneCopyService) makeMainLocked(copyID uint) error {
 	c, scene, err := s.getCopy(copyID)
 	if err != nil {
 		return err
@@ -316,7 +323,10 @@ func (s *SceneCopyService) ForgetBulk(ids []uint) *SceneCopyBulkResult {
 func (s *SceneCopyService) DeleteFile(copyID uint) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.deleteFileLocked(copyID)
+}
 
+func (s *SceneCopyService) deleteFileLocked(copyID uint) (int64, error) {
 	c, scene, err := s.getCopy(copyID)
 	if err != nil {
 		return 0, err
@@ -382,4 +392,120 @@ func (s *SceneCopyService) DeleteFilesBulk(ids []uint) *SceneCopyBulkResult {
 		res.FreedBytes += size
 	}
 	return res
+}
+
+// What happens to the other files of a scene when one file is kept (fast sort).
+const (
+	SceneCopyOthersDelete = "delete" // delete their files from disk (checks of DeleteFile)
+	SceneCopyOthersForget = "forget" // forget their rows, the files stay on disk
+)
+
+// SceneCopyKeepResult is the outcome of keeping one file of a scene.
+type SceneCopyKeepResult struct {
+	SceneID uint `json:"scene_id"`
+	// KeptPath is the scene's main file after the action
+	KeptPath string `json:"kept_path"`
+	// MadeMain is true when the kept file was a copy and became the main file
+	MadeMain bool `json:"made_main"`
+	SceneCopyBulkResult
+}
+
+// Keep keeps one file of a scene and handles all its other recorded files (fast sort): with
+// keepCopyID nil the main file is kept, else that copy first becomes the main file (MakeMain).
+// Then every other copy of the scene is deleted from disk (others = delete, each with the
+// checks of DeleteFile, so a copy that no longer matches the kept file or sits on a read-only
+// storage path is kept and reported) or forgotten (others = forget). The kept file is never
+// touched. shownCopyIDs are the copies the user saw: when the scene's copies are not exactly
+// those (a scan recorded or removed one since), nothing is done, so a file the user did not see
+// is never deleted. Done and Failed list the other copies.
+func (s *SceneCopyService) Keep(sceneID uint, keepCopyID *uint, shownCopyIDs []uint, others string) (*SceneCopyKeepResult, error) {
+	if others != SceneCopyOthersDelete && others != SceneCopyOthersForget {
+		return nil, apperrors.NewValidationError("others must be delete or forget")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, err := s.copyRepo.GetSceneFile(sceneID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.NewNotFoundError("scene", sceneID)
+		}
+		return nil, apperrors.NewInternalError("failed to get the scene", err)
+	}
+	copies, err := s.copyRepo.ListBySceneID(sceneID)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to list the copies of the scene", err)
+	}
+	if !sameIDSet(copies, shownCopyIDs) {
+		return nil, apperrors.NewConflictError("scene copies", "the copies of this scene changed since they were shown: reload")
+	}
+	res := &SceneCopyKeepResult{SceneID: sceneID, SceneCopyBulkResult: *newSceneCopyBulkResult()}
+	if keepCopyID != nil {
+		if !containsCopy(copies, *keepCopyID) {
+			return nil, apperrors.NewValidationError("the copy to keep is not a copy of this scene")
+		}
+		// The row of the kept copy now holds the old main file, handled below with the others
+		if err := s.makeMainLocked(*keepCopyID); err != nil {
+			return nil, err
+		}
+		res.MadeMain = true
+	}
+	scene, err := s.copyRepo.GetSceneFile(sceneID)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to get the scene", err)
+	}
+	res.KeptPath = scene.StoredPath
+
+	for _, c := range copies {
+		if others == SceneCopyOthersForget {
+			if err := s.copyRepo.Delete(c.ID); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				res.Failed = append(res.Failed, SceneCopyBulkFailure{CopyID: c.ID, Error: "failed to forget the copy"})
+				continue
+			}
+			res.Done = append(res.Done, c.ID)
+			continue
+		}
+		size, err := s.deleteFileLocked(c.ID)
+		if err != nil {
+			res.Failed = append(res.Failed, SceneCopyBulkFailure{CopyID: c.ID, Error: err.Error()})
+			continue
+		}
+		res.Done = append(res.Done, c.ID)
+		res.FreedBytes += size
+	}
+	s.logger.Info("Scene file kept, other files handled",
+		zap.Uint("scene_id", sceneID),
+		zap.String("kept", res.KeptPath),
+		zap.Bool("made_main", res.MadeMain),
+		zap.String("others", others),
+		zap.Int("done", len(res.Done)),
+		zap.Int("failed", len(res.Failed)),
+		zap.Int64("freed_bytes", res.FreedBytes),
+	)
+	return res, nil
+}
+
+// sameIDSet tells whether the copies are exactly the given IDs (duplicates ignored).
+func sameIDSet(copies []data.SceneCopy, ids []uint) bool {
+	want := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		want[id] = struct{}{}
+	}
+	if len(want) != len(copies) {
+		return false
+	}
+	for _, c := range copies {
+		if _, ok := want[c.ID]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func containsCopy(copies []data.SceneCopy, id uint) bool {
+	for _, c := range copies {
+		if c.ID == id {
+			return true
+		}
+	}
+	return false
 }

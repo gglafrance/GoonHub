@@ -519,6 +519,7 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					dups.POST("/duplicates/copies/:id/separate", scanHandler.SeparateCopy)
 					dups.POST("/duplicates/copies/:id/forget", scanHandler.ForgetCopy)
 					dups.POST("/duplicates/copies/:id/delete-file", scanHandler.DeleteCopyFile)
+					dups.POST("/duplicates/copies/scenes/:id/keep", scanHandler.KeepSceneFile)
 					dups.GET("/duplicates/stats", duplicateHandler.GetStats)
 					dups.GET("/duplicates/config", duplicateHandler.GetConfig)
 					dups.PUT("/duplicates/config", duplicateHandler.UpdateConfig)

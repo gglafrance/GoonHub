@@ -1710,6 +1710,11 @@ Triage (Duplicates page > Copies, `/api/v1/admin/duplicates/copies...`, `SceneCo
   (an unreadable main file refuses). Then the file is removed through
   `MediaFileGuard.RemoveMediaFile` and the row deleted. Bulk forget/delete: 500 copies max,
   per-copy results.
+- **Keep one file** (fast sort, `POST .../copies/scenes/:id/keep`): the request carries the
+  copy IDs the user saw and is refused (409) unless they are exactly the scene's copies. A
+  kept copy is first made the main file (as above), then every other copy row of the scene is
+  deleted with the checks of "Delete file" (a refused one is kept and reported) or forgotten.
+  The list endpoint takes `all_copies=true` so the fast sort shows every file of a scene.
 
 | Column | Type | Nullable | Default | Description |
 |--------|------|----------|---------|-------------|
