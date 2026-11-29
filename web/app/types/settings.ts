@@ -78,6 +78,8 @@ export interface UserSettings {
     scrubber_mode: ScrubberMode;
     // the mouse wheel over the scrubber scrolls it (free) or seeks (centered); off: the page scrolls
     scrubber_wheel: boolean;
+    // blurred glow in the video colours behind the watch page player (on by default)
+    ambient_glow: boolean;
     content_width: ContentWidth;
     max_items_per_page: number;
     created_at: string;

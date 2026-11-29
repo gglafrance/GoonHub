@@ -73,6 +73,13 @@ const scrubberWheel = computed({
     },
 });
 
+const ambientGlow = computed({
+    get: () => settingsStore.draft?.ambient_glow ?? true,
+    set: (v) => {
+        if (settingsStore.draft) settingsStore.draft.ambient_glow = v;
+    },
+});
+
 const scrubberModeOptions: { value: ScrubberMode; label: string; desc: string }[] = [
     {
         value: 'free',
@@ -234,6 +241,27 @@ const autoAdvanceOptions: { value: PlaylistAutoAdvance; label: string; desc: str
                         </div>
                     </div>
                     <UiToggle v-model="scrubberWheel" />
+                </div>
+
+                <!-- Ambient glow behind the player -->
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-sm text-white">Ambient glow behind the player</div>
+                        <div class="text-dim text-xs">
+                            A blurred glow in the colours of the video around the player on the
+                            watch page
+                        </div>
+                        <div class="text-dim/70 mt-1 text-[11px] leading-snug">
+                            Performance: when a scene opens, every sprite thumbnail is sampled once
+                            to pick the colours (a short CPU burst on long scenes). During playback
+                            the position is checked twice a second, and each colour change repaints
+                            two large blurred layers on the GPU, then fades them for 1.2 s. The
+                            layers stay in GPU memory while the page is open. The cost is small on a
+                            dedicated GPU; turn it off on integrated graphics or weak devices, on
+                            battery, or when several tabs play at once. Off, none of this runs.
+                        </div>
+                    </div>
+                    <UiToggle v-model="ambientGlow" />
                 </div>
 
                 <!-- Volume Slider -->

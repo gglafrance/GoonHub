@@ -445,6 +445,17 @@ func WithScrubberWheel(enabled *bool) SettingsOption {
 	}
 }
 
+// WithAmbientGlow turns the blurred glow behind the watch page player on or off; nil keeps the
+// current value (on for a new row).
+func WithAmbientGlow(enabled *bool) SettingsOption {
+	return func(settings *data.UserSettings) error {
+		if enabled != nil {
+			settings.AmbientGlow = *enabled
+		}
+		return nil
+	}
+}
+
 // Modes of the thumbnail scrubber strip: free scrolls on its own (click to seek, follows
 // playback), centered keeps the playback position under the centre line and seeks when the
 // strip is moved (like Stash).
@@ -902,6 +913,7 @@ func defaultUserSettings(userID uint) *data.UserSettings {
 		ScrubberMode:           ScrubberModeFree,
 		ContentWidth:           ContentWidthDefault,
 		PlayerGestures:         true,
+		AmbientGlow:            true,
 		GestureSeekStep:        DefaultGestureSeekStep,
 		ShowReplayHeatmap:      true,
 		RecordReplayHeatmap:    true,

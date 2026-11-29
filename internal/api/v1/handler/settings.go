@@ -223,6 +223,7 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithScrubber(req.ShowScrubber),
 		core.WithScrubberMode(req.ScrubberMode),
 		core.WithScrubberWheel(req.ScrubberWheel),
+		core.WithAmbientGlow(req.AmbientGlow),
 		core.WithContentWidth(req.ContentWidth),
 	)
 	if err != nil {
@@ -345,6 +346,9 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.ScrubberWheel != nil {
 		opts = append(opts, core.WithScrubberWheel(req.ScrubberWheel))
+	}
+	if req.AmbientGlow != nil {
+		opts = append(opts, core.WithAmbientGlow(req.AmbientGlow))
 	}
 	if req.ContentWidth != nil {
 		opts = append(opts, core.WithContentWidth(req.ContentWidth))

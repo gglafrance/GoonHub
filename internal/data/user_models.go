@@ -136,6 +136,9 @@ type UserSettings struct {
 	// ScrubberWheel: the mouse wheel over a thumbnail scrubber scrolls it (free mode) or seeks
 	// (centered mode); off by default so the wheel scrolls the page
 	ScrubberWheel bool `gorm:"not null;default:false" json:"scrubber_wheel"`
+	// AmbientGlow: blurred glow in the video colours behind the watch page player, on by default.
+	// No gorm default so that false is written when the row is created (the column defaults to true).
+	AmbientGlow bool `gorm:"not null" json:"ambient_glow"`
 	// ContentWidth: maximum width of the scene list pages, default (today's width), wide or full
 	// (edge to edge); the grids get more columns when it is wider
 	ContentWidth    string `gorm:"size:10;not null;default:'default'" json:"content_width"`

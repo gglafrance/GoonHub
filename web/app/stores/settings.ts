@@ -77,6 +77,8 @@ export const useSettingsStore = defineStore(
         );
         // Whether the mouse wheel over the scrubber moves it (off by default: the page scrolls)
         const scrubberWheel = computed(() => settings.value?.scrubber_wheel ?? false);
+        // Blurred glow in the video colours behind the watch page player (on by default)
+        const ambientGlow = computed(() => settings.value?.ambient_glow ?? true);
         // Maximum width of the scene list pages (default, wide or full)
         const contentWidth = computed<ContentWidth>(() =>
             normalizeContentWidth(settings.value?.content_width),
@@ -395,6 +397,7 @@ export const useSettingsStore = defineStore(
             scrubberMode,
             setScrubberMode,
             scrubberWheel,
+            ambientGlow,
             contentWidth,
             setContentWidth,
             videosPerPage,
