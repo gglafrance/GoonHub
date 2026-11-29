@@ -128,3 +128,18 @@ func (mr *MockScenePhaseFailureRepositoryMockRecorder) RecordFailure(rec any) *g
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordFailure", reflect.TypeOf((*MockScenePhaseFailureRepository)(nil).RecordFailure), rec)
 }
+
+// RestoreSceneStatus mocks base method.
+func (m *MockScenePhaseFailureRepository) RestoreSceneStatus(sceneID uint) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RestoreSceneStatus", sceneID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RestoreSceneStatus indicates an expected call of RestoreSceneStatus.
+func (mr *MockScenePhaseFailureRepositoryMockRecorder) RestoreSceneStatus(sceneID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RestoreSceneStatus", reflect.TypeOf((*MockScenePhaseFailureRepository)(nil).RestoreSceneStatus), sceneID)
+}

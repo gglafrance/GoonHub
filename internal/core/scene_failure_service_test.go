@@ -276,3 +276,21 @@ func TestSceneFailureService_Clear(t *testing.T) {
 		t.Fatal("a database error must be returned")
 	}
 }
+
+func TestSceneFailureService_ClearFailureRestoresTheScene(t *testing.T) {
+	svc, repo, _, _ := newTestFailureService(t, 3)
+	gomock.InOrder(
+		repo.EXPECT().Clear(uint(7), "sprites").Return(nil),
+		repo.EXPECT().RestoreSceneStatus(uint(7)).Return(true, nil),
+	)
+	svc.ClearFailure(7, "sprites")
+
+	// The counter could not be cleared: the scene status is left alone
+	repo.EXPECT().Clear(uint(8), "sprites").Return(errors.New("db down"))
+	svc.ClearFailure(8, "sprites")
+
+	// A restore error is only logged
+	repo.EXPECT().Clear(uint(9), "thumbnail").Return(nil)
+	repo.EXPECT().RestoreSceneStatus(uint(9)).Return(false, errors.New("db down"))
+	svc.ClearFailure(9, "thumbnail")
+}
