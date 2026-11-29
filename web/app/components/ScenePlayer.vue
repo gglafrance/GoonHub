@@ -901,6 +901,7 @@ onBeforeUnmount(() => {
         </video>
         <Teleport v-if="playerEl" :to="playerEl">
             <PlayerGestureOverlay :indicator="gestureIndicator" />
+            <PlayerSeekBar :player="player" />
         </Teleport>
         <div
             v-if="transcodeActive && !playbackNotice && !compactLayout.compact.value"

@@ -41,6 +41,12 @@ export const useScenePlayerShortcuts = (options: Options) => {
         const getDuration = () => p.duration() ?? 0;
         const getVolume = () => p.volume() ?? 1;
         const getPlaybackRate = () => p.playbackRate() ?? 1;
+        // Keyboard seeks tell the player, which flashes a progress bar in fullscreen
+        // (components/player/SeekBar.vue)
+        const seekTo = (time: number) => {
+            p.currentTime(time);
+            p.trigger(KEYBOARD_SEEK_EVENT);
+        };
 
         // Play/Pause
         if (key === ' ' || key === 'k') {
@@ -55,22 +61,22 @@ export const useScenePlayerShortcuts = (options: Options) => {
         // Seek backward (short)
         else if (key === 'arrowleft') {
             e.preventDefault();
-            p.currentTime(Math.max(0, getCurrentTime() - SEEK_SHORT));
+            seekTo(Math.max(0, getCurrentTime() - SEEK_SHORT));
         }
         // Seek forward (short)
         else if (key === 'arrowright') {
             e.preventDefault();
-            p.currentTime(Math.min(getDuration(), getCurrentTime() + SEEK_SHORT));
+            seekTo(Math.min(getDuration(), getCurrentTime() + SEEK_SHORT));
         }
         // Seek backward (long)
         else if (key === 'j') {
             e.preventDefault();
-            p.currentTime(Math.max(0, getCurrentTime() - SEEK_LONG));
+            seekTo(Math.max(0, getCurrentTime() - SEEK_LONG));
         }
         // Seek forward (long)
         else if (key === 'l') {
             e.preventDefault();
-            p.currentTime(Math.min(getDuration(), getCurrentTime() + SEEK_LONG));
+            seekTo(Math.min(getDuration(), getCurrentTime() + SEEK_LONG));
         }
 
         // Volume up
@@ -136,13 +142,13 @@ export const useScenePlayerShortcuts = (options: Options) => {
         else if (key === keys.value.frameBack && !e.shiftKey && p.paused()) {
             e.preventDefault();
             const frameRate = scene.value?.frame_rate ?? DEFAULT_FRAME_RATE;
-            p.currentTime(Math.max(0, getCurrentTime() - 1 / frameRate));
+            seekTo(Math.max(0, getCurrentTime() - 1 / frameRate));
         }
         // Frame step forward (only when paused)
         else if (key === keys.value.frameForward && !e.shiftKey && p.paused()) {
             e.preventDefault();
             const frameRate = scene.value?.frame_rate ?? DEFAULT_FRAME_RATE;
-            p.currentTime(Math.min(getDuration(), getCurrentTime() + 1 / frameRate));
+            seekTo(Math.min(getDuration(), getCurrentTime() + 1 / frameRate));
         }
 
         // Theater mode toggle
