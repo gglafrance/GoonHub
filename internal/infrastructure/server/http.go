@@ -49,6 +49,7 @@ type Server struct {
 	togetherHub       *together.Hub
 	presenceService   *core.PresenceService
 	messageService    *core.MessageService
+	trashCleanup      *core.TrashCleanupWorker
 	srv               *http.Server
 }
 
@@ -56,6 +57,12 @@ type Server struct {
 // times are saved at shutdown).
 func (s *Server) SetPresence(p *core.PresenceService) {
 	s.presenceService = p
+}
+
+// SetTrashCleanup gives the server the worker purging the expired trash (it runs while the
+// server runs).
+func (s *Server) SetTrashCleanup(w *core.TrashCleanupWorker) {
+	s.trashCleanup = w
 }
 
 // SetMessages gives the server the message service (its retention cleanup runs with the
@@ -227,6 +234,11 @@ func (s *Server) Start() error {
 		s.messageService.Start()
 	}
 
+	// Permanently delete the scenes kept in the trash longer than the retention
+	if s.trashCleanup != nil {
+		s.trashCleanup.Start()
+	}
+
 	// Apply the scheduled deletions of resolved duplicates, and classify the duplicate group
 	// members recorded before their relation (identical, contained...) was stored
 	if s.matchingService != nil {
@@ -339,6 +351,11 @@ func (s *Server) Start() error {
 
 	if s.duplicateService != nil {
 		s.duplicateService.StopDeletionCleanupTicker()
+	}
+
+	if s.trashCleanup != nil {
+		s.trashCleanup.Stop()
+		s.logger.Info("Trash cleanup worker stopped")
 	}
 
 	if s.retryScheduler != nil {

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/request"
 	"goonhub/internal/api/v1/response"
@@ -225,6 +226,12 @@ func (h *AdminHandler) EmptyTrash(c *gin.Context) {
 
 // App settings endpoints
 
+// Bounds of app_settings.trash_retention_days.
+const (
+	minTrashRetentionDays = 1
+	maxTrashRetentionDays = 3650
+)
+
 func (h *AdminHandler) GetAppSettings(c *gin.Context) {
 	settings, err := h.AppSettingsRepo.Get()
 	if err != nil {
@@ -246,6 +253,11 @@ func (h *AdminHandler) UpdateAppSettings(c *gin.Context) {
 	req := *current
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
+		return
+	}
+	// The trash cleanup permanently deletes the scenes (and files) older than the retention
+	if req.TrashRetentionDays < minTrashRetentionDays || req.TrashRetentionDays > maxTrashRetentionDays {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("trash_retention_days must be between %d and %d", minTrashRetentionDays, maxTrashRetentionDays)})
 		return
 	}
 

@@ -310,6 +310,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideRouter,
 		provideShareServer,
 		provideServer,
+		provideTrashCleanupWorker,
 	)
 	return &server.Server{}, nil
 }
@@ -1192,6 +1193,7 @@ func provideServer(
 	togetherHub *together.Hub,
 	presenceService *core.PresenceService,
 	messageService *core.MessageService,
+	trashCleanup *core.TrashCleanupWorker,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1202,7 +1204,12 @@ func provideServer(
 	)
 	srv.SetPresence(presenceService)
 	srv.SetMessages(messageService)
+	srv.SetTrashCleanup(trashCleanup)
 	return srv
+}
+
+func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.SceneRepository, appSettingsRepo data.AppSettingsRepository, logger *logging.Logger) *core.TrashCleanupWorker {
+	return core.NewTrashCleanupWorker(sceneService, sceneRepo, appSettingsRepo, logger.Logger)
 }
 
 // ============================================================================
