@@ -161,6 +161,54 @@ func TestSprites_ShortSceneGetsDenserFrames(t *testing.T) {
 	}
 }
 
+// A file whose audio runs longer than its video (scene 74837: video 77.97 s, file 81 s): the
+// frames stop at the end of the video stream instead of failing on the missing last frames,
+// and the last VTT cue runs to the end of the file.
+func TestSprites_AudioLongerThanVideo(t *testing.T) {
+	requireFFmpeg(t)
+	input := filepath.Join(t.TempDir(), "short_video.mp4")
+	args := []string{"-f", "lavfi", "-i", "testsrc=duration=8:size=320x240:rate=25",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=12",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-y", input}
+	if out, err := exec.Command(ffmpeg.FFMpegPath(), args...).CombinedOutput(); err != nil {
+		t.Fatalf("failed to create test clip: %v, output: %s", err, out)
+	}
+	meta, err := ffmpeg.GetMetadata(input)
+	if err != nil {
+		t.Fatalf("metadata: %v", err)
+	}
+	if meta.Duration < 11 || meta.VideoDuration <= 0 || meta.VideoDuration > 9 {
+		t.Fatalf("clip durations: file %.2f s, video %.2f s", meta.Duration, meta.VideoDuration)
+	}
+
+	out := t.TempDir()
+	res, err := Sprites(context.Background(), Env{}, Request{
+		Input:  input,
+		Video:  workerproto.VideoInfo{DurationSec: 12, Width: 320, Height: 240},
+		OutDir: out,
+	}, workerproto.SpritesParams{
+		SceneID: 7, TileWidth: 64, TileHeight: 48, FrameInterval: 1, FrameQuality: 50,
+		GridCols: 4, GridRows: 2,
+	})
+	if err != nil {
+		t.Fatalf("Sprites failed: %v", err)
+	}
+	// 8 frames (0..7 s) fit one 4x2 sheet; 12 frames would need two
+	if res.SheetCount != 1 {
+		t.Fatalf("sheets = %v, want one sheet of the 8 video frames", res.SpriteSheets)
+	}
+	vtt, err := os.ReadFile(filepath.Join(out, res.VTT))
+	if err != nil {
+		t.Fatalf("read vtt: %v", err)
+	}
+	if n := strings.Count(string(vtt), "-->"); n != 8 {
+		t.Fatalf("expected 8 cues, got %d:\n%s", n, vtt)
+	}
+	if !strings.Contains(string(vtt), "00:00:07.000 --> 00:00:12.000") {
+		t.Fatalf("last cue must run to the end of the file:\n%s", vtt)
+	}
+}
+
 func TestSprites_Cancelled(t *testing.T) {
 	_, silent := sharedClips(t)
 	ctx, cancel := context.WithCancel(context.Background())

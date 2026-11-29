@@ -418,7 +418,7 @@ definePageMeta({
 
             <!-- Error State -->
             <div
-                v-else-if="error || hasProcessingError"
+                v-else-if="error"
                 class="flex h-[70vh] flex-col items-center justify-center text-center"
             >
                 <div
@@ -429,7 +429,7 @@ definePageMeta({
                 </div>
                 <h2 class="mt-4 text-lg font-semibold text-white">Scene Unavailable</h2>
                 <p class="text-dim mt-1 text-xs">
-                    {{ error || 'Scene processing failed. Please try reprocessing.' }}
+                    {{ error }}
                 </p>
                 <button
                     class="border-border bg-surface text-muted hover:border-border-hover mt-6
@@ -462,6 +462,23 @@ definePageMeta({
 
                     <!-- Player -->
                     <div v-else class="space-y-4">
+                        <!-- A failed processing step (sprites, thumbnails...) does not stop the
+                             file from playing: warn and keep the player -->
+                        <div
+                            v-if="hasProcessingError"
+                            class="flex items-start gap-2 rounded-lg border border-amber-500/20
+                                bg-amber-500/5 px-3 py-2 text-xs text-amber-300"
+                        >
+                            <Icon
+                                name="heroicons:exclamation-triangle"
+                                size="14"
+                                class="mt-0.5 shrink-0"
+                            />
+                            <span class="min-w-0">
+                                Processing failed for this scene: some previews may be missing. Try
+                                reprocessing it from the Jobs tab.
+                            </span>
+                        </div>
                         <!-- Player Error Alert -->
                         <Transition
                             enter-active-class="transition duration-200 ease-out"
@@ -618,7 +635,7 @@ definePageMeta({
             </div>
 
             <!-- Related Scenes -->
-            <WatchRelatedScenes v-if="scene && !isProcessing && !hasProcessingError" />
+            <WatchRelatedScenes v-if="scene && !isProcessing" />
         </div>
 
         <!-- Playlist Mobile Mini-Bar -->
