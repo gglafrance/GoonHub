@@ -245,7 +245,7 @@ const autoAdvanceOptions: { value: PlaylistAutoAdvance; label: string; desc: str
 
                 <!-- Ambient glow behind the player -->
                 <div class="flex items-center justify-between gap-4">
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-sm text-white">Ambient glow behind the player</div>
                         <div class="text-dim text-xs">
                             A blurred glow in the colours of the video around the player on the
