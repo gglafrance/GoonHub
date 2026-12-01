@@ -113,7 +113,8 @@ const confirm = async () => {
                     Before deleting, each copy and its scene's main file are read again: a copy is
                     kept when its content no longer matches the main file, when the main file cannot
                     be read, or when it is on a read-only storage path. The scene's main file is
-                    never deleted here.
+                    never deleted here. The name of each deleted file is kept on its scene as an
+                    alternative title.
                 </p>
 
                 <label class="mb-4 flex items-center gap-2 text-xs text-white">

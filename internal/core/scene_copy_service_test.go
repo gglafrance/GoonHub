@@ -197,6 +197,7 @@ func TestSceneCopyDeleteFilesBulkReportsEachCopy(t *testing.T) {
 	env.expectCopy(data.SceneCopy{ID: 1, SceneID: 5, StoredPath: good, StoragePathID: uintPtr(1)}, mainPath, uintPtr(1))
 	env.expectCopy(data.SceneCopy{ID: 2, SceneID: 5, StoredPath: bad, StoragePathID: uintPtr(1)}, mainPath, uintPtr(1))
 	env.copies.EXPECT().GetByID(uint(3)).Return(nil, gorm.ErrRecordNotFound)
+	env.copies.EXPECT().RecordAlternativeTitle(uint(5), "good").Return(uint(10), true, nil)
 	env.copies.EXPECT().Delete(uint(1)).Return(nil)
 
 	res := env.svc.DeleteFilesBulk([]uint{1, 2, 1, 3})
@@ -342,6 +343,9 @@ func TestSceneCopyKeepCopyDeletesTheOthers(t *testing.T) {
 		env.copies.EXPECT().GetByID(after[i].ID).Return(&after[i], nil)
 	}
 	env.copies.EXPECT().GetSceneFile(uint(3)).Return(keptRow, nil).Times(len(after))
+	// The names of the deleted files are kept on the scene, the old main file's included
+	env.copies.EXPECT().RecordAlternativeTitle(uint(3), "old-main").Return(uint(20), true, nil)
+	env.copies.EXPECT().RecordAlternativeTitle(uint(3), "other").Return(uint(21), true, nil)
 	env.copies.EXPECT().Delete(uint(1)).Return(nil)
 	env.copies.EXPECT().Delete(uint(2)).Return(nil)
 

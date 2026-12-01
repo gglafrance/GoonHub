@@ -145,11 +145,12 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   are ignored, not failed: the saved search and settings responses hide them (default sort,
   no bound) and the homepage sections run without them.
 - `files:view_paths`: `stored_path`, `original_filename`, `storage_path_id` in scene payloads
-  (and `original_filename` of the explorer match-info); `GET /scenes/:id/copies` (refused). The
+  (and `original_filename` of the explorer match-info); `GET /scenes/:id/copies` and
+  `GET /scenes/:id/alternative-titles` (refused; the watch page hides both). The
   explorer itself (folder names, storage paths) is governed by `explorer:access`. Path oracles
   are closed too: without it, the text search (`GET /scenes` `q`, saved search sections) is
   matched on title, description, actors and tags only (Meilisearch `attributesToSearchOn`,
-  not on `path`/`original_filename`), the `folder_latest` homepage widget gives nothing
+  not on `path`/`original_filename`/`alternative_titles`), the `folder_latest` homepage widget gives nothing
   (`{"forbidden": true}`) and the `storage_path_id`/`folder` filters of the other scene
   widgets are ignored.
 - `files:view_technical`: `video_codec`, `audio_codec`, `bit_rate`, `frame_rate`, `file_hash`,

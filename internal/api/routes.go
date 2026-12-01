@@ -99,6 +99,7 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					scenes.GET("/:id/related", perm(core.PermScenesView), sceneHandler.GetRelatedScenes)
 					scenes.GET("/:id/similar", perm(core.PermScenesView), duplicateHandler.GetSimilarScenes)
 					scenes.GET("/:id/copies", perm(core.PermScenesView), perm(core.PermFilesViewPaths), scanHandler.ListSceneCopies)
+					scenes.GET("/:id/alternative-titles", perm(core.PermScenesView), perm(core.PermFilesViewPaths), scanHandler.ListSceneAlternativeTitles)
 					scenes.GET("/:id/markers", perm(core.PermScenesView), markerHandler.ListMarkers)
 					scenes.POST("/:id/markers", perm(core.PermMarkersCreate), markerHandler.CreateMarker)
 					scenes.PUT("/:id/markers/:markerID", perm(core.PermMarkersCreate), markerHandler.UpdateMarker)
