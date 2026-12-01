@@ -169,8 +169,8 @@ onUnmounted(() => {
                     v-model="editValue"
                     type="text"
                     inputmode="numeric"
-                    class="text-lava bg-surface border-border w-10 rounded border text-center
-                        text-[11px] font-semibold outline-none focus:border-[#FF4D4D]"
+                    class="text-lava bg-surface border-border focus:border-lava w-10 rounded border
+                        text-center text-[11px] font-semibold outline-none"
                     @keydown.enter="confirmEdit"
                     @keydown.escape="cancelEdit"
                     @blur="confirmEdit"
@@ -205,8 +205,8 @@ onUnmounted(() => {
                 type="text"
                 inputmode="numeric"
                 :placeholder="`1-${maxLimit}`"
-                class="text-lava bg-surface border-border ml-2 w-16 rounded-md border px-2 py-1.5
-                    text-center text-[11px] outline-none focus:border-[#FF4D4D]"
+                class="text-lava bg-surface border-border focus:border-lava ml-2 w-16 rounded-md
+                    border px-2 py-1.5 text-center text-[11px] outline-none"
                 @keydown.enter="confirmCustom"
                 @keydown.escape="cancelCustom"
                 @blur="confirmCustom"

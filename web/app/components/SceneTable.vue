@@ -200,8 +200,7 @@ const { isDragging, selectionRect, dragSelectedIds } = useDragSelect({
     <Teleport to="body">
         <div
             v-if="selectionRect"
-            class="pointer-events-none fixed z-50 rounded border border-[#FF4D4D]/40
-                bg-[#FF4D4D]/10"
+            class="border-lava/40 bg-lava/10 pointer-events-none fixed z-50 rounded border"
             :style="{
                 left: selectionRect.left + 'px',
                 top: selectionRect.top + 'px',

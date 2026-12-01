@@ -113,6 +113,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		providePrivacyRepository,
 		providePresenceRepository,
 		provideNavLayoutRepository,
+		provideInstanceAppearanceRepository,
 		provideMessageRepository,
 
 		// Remote Worker Repositories
@@ -142,6 +143,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideUserService,
 		provideSettingsService,
 		provideNavLayoutService,
+		provideAppearanceService,
 		provideRBACService,
 		provideAdminService,
 
@@ -483,6 +485,10 @@ func provideNavLayoutRepository(db *gorm.DB) data.NavLayoutRepository {
 	return data.NewNavLayoutRepository(db)
 }
 
+func provideInstanceAppearanceRepository(db *gorm.DB) data.InstanceAppearanceRepository {
+	return data.NewInstanceAppearanceRepository(db)
+}
+
 func providePresenceRepository(db *gorm.DB) data.PresenceRepository {
 	return data.NewPresenceRepository(db)
 }
@@ -559,6 +565,10 @@ func provideUserService(userRepo data.UserRepository, logger *logging.Logger) *c
 
 func provideNavLayoutService(repo data.NavLayoutRepository, eventBus *core.EventBus, logger *logging.Logger) *core.NavLayoutService {
 	return core.NewNavLayoutService(repo, eventBus, logger.Logger)
+}
+
+func provideAppearanceService(repo data.InstanceAppearanceRepository, eventBus *core.EventBus, logger *logging.Logger) *core.AppearanceService {
+	return core.NewAppearanceService(repo, eventBus, logger.Logger)
 }
 
 func provideSettingsService(settingsRepo data.UserSettingsRepository, userRepo data.UserRepository, sessions *core.SessionService, logger *logging.Logger) *core.SettingsService {
@@ -891,9 +901,10 @@ func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBAC
 	return h
 }
 
-func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, cfg *config.Config) *handler.SettingsHandler {
+func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, appearanceService *core.AppearanceService, cfg *config.Config) *handler.SettingsHandler {
 	h := handler.NewSettingsHandler(settingsService, cfg.Pagination.MaxItemsPerPage)
 	h.NavLayout = navLayoutService
+	h.Appearance = appearanceService
 	return h
 }
 
