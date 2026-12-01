@@ -23,9 +23,12 @@ import (
 //   - trashed and deleted scenes are never listed (the search leaves them out), and the scenes
 //     are redacted with the viewer's file visibility like any playlist.
 
-// SmartPlaylistSearcher runs scene searches (SearchService).
+// SmartPlaylistSearcher runs scene searches (SearchService): the ordered IDs of the matching
+// scenes (the scenes are read in batches by the playlist service), and the most hits the
+// search returns (Meilisearch maxTotalHits, 0 when unknown).
 type SmartPlaylistSearcher interface {
-	Search(params data.SceneSearchParams) (*SearchResult, error)
+	SearchIDs(params data.SceneSearchParams) (*SearchIDsResult, error)
+	GetMaxTotalHits() int64
 }
 
 // SetSmartSearcher gives the service the scene search the smart playlists are resolved with
@@ -41,9 +44,91 @@ const (
 	SmartUnavailableSearch     = "search"     // the search is not available
 )
 
-// defaultSmartMaxItems is the most scenes of a smart playlist when playlists.smart_max_items is
-// not set.
-const defaultSmartMaxItems = 500
+// Most scenes a smart playlist lists on the server (the cap): the admin setting
+// app_settings.smart_playlist_max_items (Settings > App > Advanced) when set, else
+// playlists.smart_max_items, else defaultSmartMaxItems; always within the bounds below and
+// never above the most hits the search returns.
+const (
+	defaultSmartMaxItems = 1000
+	// MinSmartPlaylistMaxItems and MaxSmartPlaylistMaxItems bound the admin setting
+	MinSmartPlaylistMaxItems = 1
+	MaxSmartPlaylistMaxItems = 100000
+	// smartSceneBatch is the most scenes read from PostgreSQL in one query when a smart
+	// playlist is resolved (bounded IN lists, under the parameter limit)
+	smartSceneBatch = 1000
+)
+
+// SmartPlaylistLimits is the cap of the smart playlists and where it comes from (the admin
+// app settings show it).
+type SmartPlaylistLimits struct {
+	// MaxItems is the cap applied now
+	MaxItems int `json:"max_items"`
+	// Setting is the admin setting (nil: the default applies)
+	Setting *int `json:"setting"`
+	// Default is the cap without the setting (playlists.smart_max_items of the config)
+	Default int `json:"default"`
+	// SearchMaxHits is the most hits the search returns (0: unknown); a larger cap is cut to it
+	SearchMaxHits int64 `json:"search_max_hits"`
+	Min           int   `json:"min"`
+	Max           int   `json:"max"`
+}
+
+// SmartMaxItemsSettings reads the admin setting of the cap (data.AppSettingsRepository).
+type SmartMaxItemsSettings interface {
+	Get() (*data.AppSettingsRecord, error)
+}
+
+// SetAppSettings gives the service the app settings holding the admin cap of the smart
+// playlists; it is read on each use (cached by the repository), so a change applies at once.
+func (s *PlaylistService) SetAppSettings(settings SmartMaxItemsSettings) {
+	s.appSettings = settings
+}
+
+// clampSmartMaxItems keeps a cap within the bounds of the setting.
+func clampSmartMaxItems(v int) int {
+	return min(max(v, MinSmartPlaylistMaxItems), MaxSmartPlaylistMaxItems)
+}
+
+// resolveSmartMaxItems is the cap of the smart playlists: the admin setting when set, else the
+// config value, else defaultSmartMaxItems, within the bounds, and at most searchMaxHits when it
+// is known (the search never returns more hits, whatever the paging).
+func resolveSmartMaxItems(setting *int, configured int, searchMaxHits int64) int {
+	v := defaultSmartMaxItems
+	if configured > 0 {
+		v = configured
+	}
+	if setting != nil && *setting > 0 {
+		v = *setting
+	}
+	v = clampSmartMaxItems(v)
+	if searchMaxHits > 0 && int64(v) > searchMaxHits {
+		v = int(searchMaxHits)
+	}
+	return v
+}
+
+// SmartLimits returns the cap of the smart playlists and where it comes from. An unreadable
+// setting falls back to the default (logged).
+func (s *PlaylistService) SmartLimits() SmartPlaylistLimits {
+	limits := SmartPlaylistLimits{Default: defaultSmartMaxItems, Min: MinSmartPlaylistMaxItems, Max: MaxSmartPlaylistMaxItems}
+	if s.smartMax > 0 {
+		limits.Default = clampSmartMaxItems(s.smartMax)
+	}
+	if s.appSettings != nil {
+		record, err := s.appSettings.Get()
+		if err != nil {
+			s.logger.Warn("failed to read the smart playlist cap setting", zap.Error(err))
+		} else if record.SmartPlaylistMaxItems != nil {
+			v := *record.SmartPlaylistMaxItems
+			limits.Setting = &v
+		}
+	}
+	if s.searcher != nil {
+		limits.SearchMaxHits = s.searcher.GetMaxTotalHits()
+	}
+	limits.MaxItems = resolveSmartMaxItems(limits.Setting, limits.Default, limits.SearchMaxHits)
+	return limits
+}
 
 // smartCardThumbnails is the number of scenes resolved for a smart playlist card.
 const smartCardThumbnails = playlistThumbnailCount
@@ -80,21 +165,23 @@ type SmartPreview struct {
 	MaxItems int `json:"max_items"`
 }
 
-// smartMaxItems is the most scenes of a smart playlist on this server.
+// smartMaxItems is the most scenes of a smart playlist on this server (SmartLimits).
 func (s *PlaylistService) smartMaxItems() int {
-	if s.smartMax > 0 {
-		return s.smartMax
+	return s.SmartLimits().MaxItems
+}
+
+// smartLimitWithin is the number of scenes a smart playlist lists at most under the cap: its
+// own limit when lower (a cap lowered after the limit was saved wins).
+func smartLimitWithin(limit *int, capItems int) int {
+	if limit != nil && *limit > 0 && *limit < capItems {
+		return *limit
 	}
-	return defaultSmartMaxItems
+	return capItems
 }
 
 // smartLimit is the number of scenes a smart playlist lists at most.
 func (s *PlaylistService) smartLimit(limit *int) int {
-	max := s.smartMaxItems()
-	if limit != nil && *limit > 0 && *limit < max {
-		return *limit
-	}
-	return max
+	return smartLimitWithin(limit, s.smartMaxItems())
 }
 
 // newSmartSeed is the seed of the random sort of a new smart playlist (non-zero, exact in JS).
@@ -113,9 +200,9 @@ func (s *PlaylistService) checkSmartRules(viewer *UserAccess, in *SmartRulesInpu
 	}
 	var limit *int
 	if in.Limit != nil && *in.Limit != 0 {
-		if *in.Limit < 0 || *in.Limit > s.smartMaxItems() {
+		if capItems := s.smartMaxItems(); *in.Limit < 0 || *in.Limit > capItems {
 			return data.Filters{}, nil, apperrors.NewValidationErrorWithField("smart.limit",
-				fmt.Sprintf("the limit is between 1 and %d", s.smartMaxItems()))
+				fmt.Sprintf("the limit is between 1 and %d", capItems))
 		}
 		v := *in.Limit
 		limit = &v
@@ -124,7 +211,10 @@ func (s *PlaylistService) checkSmartRules(viewer *UserAccess, in *SmartRulesInpu
 }
 
 // resolveSmart runs rules for the viewer and returns the first count scenes, the number of
-// matches, and why nothing ran ("" when it did).
+// matches, and why nothing ran ("" when it did). One search gives the ordered IDs (count of
+// them at most, count being within the cap, itself within the search's most hits), then the
+// scenes are read in batches of smartSceneBatch: no query per scene, no IN list over the
+// PostgreSQL parameter limit, whatever the cap.
 func (s *PlaylistService) resolveSmart(viewer *UserAccess, f data.Filters, seed int64, count int) ([]data.Scene, int64, string, error) {
 	if !viewer.Has(PermScenesView) {
 		return []data.Scene{}, 0, SmartUnavailablePermission, nil
@@ -143,17 +233,37 @@ func (s *PlaylistService) resolveSmart(viewer *UserAccess, f data.Filters, seed 
 		return []data.Scene{}, 0, "", nil
 	}
 	params.Seed = seed
-	res, err := s.searcher.Search(params)
+	res, err := s.searcher.SearchIDs(params)
 	if err != nil {
 		return nil, 0, "", apperrors.NewInternalError("failed to run the smart playlist", err)
 	}
-	scenes := make([]data.Scene, 0, len(res.Scenes))
-	for _, sc := range res.Scenes {
-		if sc.TrashedAt == nil && len(scenes) < count {
-			scenes = append(scenes, sc)
-		}
+	ids := res.IDs
+	if len(ids) > count {
+		ids = ids[:count]
+	}
+	scenes, err := s.scenesInBatches(ids)
+	if err != nil {
+		return nil, 0, "", apperrors.NewInternalError("failed to read the smart playlist scenes", err)
 	}
 	return scenes, res.Total, "", nil
+}
+
+// scenesInBatches reads the scenes of ids in their order, smartSceneBatch at a time; trashed
+// and deleted scenes are left out (SceneRepository.GetByIDs).
+func (s *PlaylistService) scenesInBatches(ids []uint) ([]data.Scene, error) {
+	scenes := make([]data.Scene, 0, len(ids))
+	for start := 0; start < len(ids); start += smartSceneBatch {
+		batch, err := s.sceneRepo.GetByIDs(ids[start:min(start+smartSceneBatch, len(ids))])
+		if err != nil {
+			return nil, err
+		}
+		for _, sc := range batch {
+			if sc.TrashedAt == nil {
+				scenes = append(scenes, sc)
+			}
+		}
+	}
+	return scenes, nil
 }
 
 // smartRulesOf returns the rules of a smart playlist (empty rules for a row without any).
@@ -167,7 +277,8 @@ func smartRulesOf(p *data.Playlist) data.Filters {
 // smartDetail resolves a smart playlist for the viewer: its scenes in order and its rules.
 func (s *PlaylistService) smartDetail(viewer *UserAccess, p *data.Playlist, detail *PlaylistDetail) error {
 	rules := smartRulesOf(p)
-	scenes, total, unavailable, err := s.resolveSmart(viewer, rules, p.SmartSeed, s.smartLimit(p.SmartLimit))
+	capItems := s.smartMaxItems()
+	scenes, total, unavailable, err := s.resolveSmart(viewer, rules, p.SmartSeed, smartLimitWithin(p.SmartLimit, capItems))
 	if err != nil {
 		return err
 	}
@@ -186,7 +297,7 @@ func (s *PlaylistService) smartDetail(viewer *UserAccess, p *data.Playlist, deta
 	detail.Smart = &SmartPlaylistInfo{
 		Filters:      shown,
 		Limit:        p.SmartLimit,
-		MaxItems:     s.smartMaxItems(),
+		MaxItems:     capItems,
 		TotalMatches: total,
 		Unavailable:  unavailable,
 	}
@@ -197,6 +308,7 @@ func (s *PlaylistService) smartDetail(viewer *UserAccess, p *data.Playlist, deta
 // for the viewer (one search per playlist, its first scenes only; the total duration is only
 // known on the playlist page).
 func (s *PlaylistService) enrichSmartCards(viewer *UserAccess, playlists []data.Playlist, items []PlaylistListItem) {
+	capItems := 0
 	for i := range playlists {
 		p := &playlists[i]
 		if playlistKind(p) != data.PlaylistKindSmart {
@@ -207,7 +319,10 @@ func (s *PlaylistService) enrichSmartCards(viewer *UserAccess, playlists []data.
 			s.logger.Warn("failed to resolve a smart playlist card", zap.String("uuid", p.UUID.String()), zap.Error(err))
 			continue
 		}
-		limit := int64(s.smartLimit(p.SmartLimit))
+		if capItems == 0 {
+			capItems = s.smartMaxItems()
+		}
+		limit := int64(smartLimitWithin(p.SmartLimit, capItems))
 		items[i].SceneCount = min(total, limit)
 		thumbs := []PlaylistThumbnailScene{}
 		for _, sc := range scenes {
@@ -255,7 +370,8 @@ func (s *PlaylistService) PreviewSmart(viewer *UserAccess, in SmartRulesInput, s
 	if err != nil {
 		return nil, err
 	}
-	max := s.smartLimit(limit)
+	capItems := s.smartMaxItems()
+	max := smartLimitWithin(limit, capItems)
 	if count <= 0 || count > max {
 		count = min(max, 24)
 	}
@@ -266,5 +382,5 @@ func (s *PlaylistService) PreviewSmart(viewer *UserAccess, in SmartRulesInput, s
 	if err != nil {
 		return nil, err
 	}
-	return &SmartPreview{Count: min(total, int64(max)), TotalMatches: total, Scenes: scenes, Unavailable: unavailable, MaxItems: s.smartMaxItems()}, nil
+	return &SmartPreview{Count: min(total, int64(max)), TotalMatches: total, Scenes: scenes, Unavailable: unavailable, MaxItems: capItems}, nil
 }

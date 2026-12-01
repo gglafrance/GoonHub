@@ -50,6 +50,7 @@ func storedSettings() *data.UserSettings {
 		AmbientGlow:              true,
 		WhatsNewAutoOpen:         true,
 		ContentWidth:             "wide",
+		PlaylistView:             "list",
 	}
 }
 
@@ -67,6 +68,7 @@ func TestUpdateSettings_AbsentFieldsUntouched(t *testing.T) {
 		{"ambient glow", WithAmbientGlow(&off), func(s *data.UserSettings) { s.AmbientGlow = false }},
 		{"whats new auto open", WithWhatsNewAutoOpen(&off), func(s *data.UserSettings) { s.WhatsNewAutoOpen = false }},
 		{"content width", WithContentWidth(ptr(ContentWidthFull)), func(s *data.UserSettings) { s.ContentWidth = "full" }},
+		{"playlist view", WithPlaylistView(ptr(PlaylistViewGallery)), func(s *data.UserSettings) { s.PlaylistView = "gallery" }},
 		{"infinite scroll", WithInfiniteScroll(&off), func(s *data.UserSettings) { s.InfiniteScroll = false }},
 		{"grid density", WithGridDensity("large"), func(s *data.UserSettings) { s.GridDensity = "large" }},
 		{"volume to zero", WithDefaultVolume(0), func(s *data.UserSettings) { s.DefaultVolume = 0 }},

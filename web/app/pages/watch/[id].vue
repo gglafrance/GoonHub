@@ -94,6 +94,12 @@ useScenePlayerShortcuts({
             watchLater.toggleScene(scene.value.id).catch(() => {});
     },
     suspended: quickMarkerOpen,
+    onNext: () => {
+        if (isPlaylistMode.value) handlePlaylistNext();
+    },
+    onPrevious: () => {
+        if (isPlaylistMode.value) handlePlaylistPrevious();
+    },
 });
 
 const isProcessing = computed(() => scene.value?.processing_status === 'pending');

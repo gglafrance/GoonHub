@@ -2,6 +2,7 @@ import type { HomepageConfig } from './homepage';
 import type { ParsingRulesSettings } from './parsing-rules';
 import type { DateFormat } from '~/utils/dateFormat';
 import type { WatchLaterAddPosition } from './watchLater';
+import type { PlaylistViewMode } from './playlist';
 
 export interface SortPreferences {
     actors: string;
@@ -88,6 +89,8 @@ export interface UserSettings {
     // default), and where new items go
     watch_later_auto_remove: boolean;
     watch_later_add_position: WatchLaterAddPosition;
+    // view the playlist page opens in (docs/PLAYLISTS.md, "Views")
+    playlist_view?: PlaylistViewMode;
     max_items_per_page: number;
     // color theme (utils/themes.ts) and accent "#rrggbb"; '' follows the instance default
     theme: string;

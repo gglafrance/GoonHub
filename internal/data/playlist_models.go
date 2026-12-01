@@ -118,9 +118,11 @@ type PlaylistMarkerRow struct {
 	Label         string
 	Color         string
 	ThumbnailPath string
-	UpdatedAt     time.Time
-	SceneTitle    string
-	SceneDuration int
+	// AnimatedThumbnailPath is the animated clip of the marker ("" when none)
+	AnimatedThumbnailPath string
+	UpdatedAt             time.Time
+	SceneTitle            string
+	SceneDuration         int
 }
 
 // PlaylistMarkerStats sums up the playable markers of a marker playlist.

@@ -69,8 +69,30 @@ func NewSearchService(
 	}
 }
 
+// SearchIDsResult is one page of a search as ordered scene IDs, without the scenes.
+type SearchIDsResult struct {
+	IDs   []uint
+	Total int64
+	Seed  int64 // Non-zero only for random sort
+}
+
 // Search performs a search for scenes using Meilisearch.
 func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, error) {
+	page, err := s.SearchIDs(params)
+	if err != nil {
+		return nil, err
+	}
+	return s.scenesOfPage(page)
+}
+
+// SearchIDs runs a search like Search and returns the ordered scene IDs of the page, without
+// reading the scenes: callers wanting many of them (smart playlists) read the scenes in
+// batches. The page comes from one Meilisearch request (or one fetch of all the matching IDs
+// for the sorts done in Go), not from offset pages: Meilisearch ranks offset+limit hits for
+// each request, so paging would cost the square of the size. Meilisearch never returns hits
+// past maxTotalHits whatever the offset: a page ending beyond it is cut there
+// (GetMaxTotalHits).
+func (s *SearchService) SearchIDs(params data.SceneSearchParams) (*SearchIDsResult, error) {
 	if s.meiliClient == nil {
 		return nil, fmt.Errorf("meilisearch is not configured")
 	}
@@ -93,13 +115,13 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 		}
 		// If user filters are active but no scenes match, return empty result
 		if len(ids) == 0 {
-			return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+			return &SearchIDsResult{IDs: []uint{}}, nil
 		}
 		// Intersect with folder pre-filter if present
 		if len(preFilteredIDs) > 0 {
 			preFilteredIDs = intersect(preFilteredIDs, ids)
 			if len(preFilteredIDs) == 0 {
-				return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+				return &SearchIDsResult{IDs: []uint{}}, nil
 			}
 		} else {
 			preFilteredIDs = ids
@@ -119,12 +141,12 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 			return nil, fmt.Errorf("failed to get PornDB scene IDs: %w", err)
 		}
 		if len(porndbIDs) == 0 {
-			return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+			return &SearchIDsResult{IDs: []uint{}}, nil
 		}
 		if len(preFilteredIDs) > 0 {
 			preFilteredIDs = intersect(preFilteredIDs, porndbIDs)
 			if len(preFilteredIDs) == 0 {
-				return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+				return &SearchIDsResult{IDs: []uint{}}, nil
 			}
 		} else {
 			preFilteredIDs = porndbIDs
@@ -153,31 +175,37 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 
 	// If no results, return empty
 	if len(result.IDs) == 0 {
-		return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+		return &SearchIDsResult{IDs: []uint{}}, nil
 	}
 
 	// For random sort, shuffle all IDs and paginate in Go
 	if isRandomSort {
-		return s.handleRandomSort(result.IDs, params)
+		return randomSortPage(result.IDs, params), nil
 	}
 
 	// O sorts are user specific: order all matching IDs in Go, then paginate
 	if isJizzSort {
-		return s.handleJizzSort(result.IDs, params)
+		return s.jizzSortPage(result.IDs, params)
 	}
 
 	// Rating, like, view sorts of the user: same, by the user's interactions
 	if isUserSort {
-		return s.handleUserSort(result.IDs, params)
+		return s.userSortPage(result.IDs, params)
 	}
 
-	// Fetch full scene records from PostgreSQL
-	scenes, err := s.sceneRepo.GetByIDs(result.IDs)
+	return &SearchIDsResult{IDs: result.IDs, Total: result.TotalCount}, nil
+}
+
+// scenesOfPage reads the scenes of a page of IDs from PostgreSQL (in their order).
+func (s *SearchService) scenesOfPage(page *SearchIDsResult) (*SearchResult, error) {
+	if len(page.IDs) == 0 {
+		return &SearchResult{Scenes: []data.Scene{}, Total: page.Total, Seed: page.Seed}, nil
+	}
+	scenes, err := s.sceneRepo.GetByIDs(page.IDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
 	}
-
-	return &SearchResult{Scenes: scenes, Total: result.TotalCount}, nil
+	return &SearchResult{Scenes: scenes, Total: page.Total, Seed: page.Seed}, nil
 }
 
 // handleRandomSort deterministically selects a random page of IDs and returns the matching scenes.
@@ -186,6 +214,11 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 // that matches one more) only moves the scenes after it by one, the order of the others stays
 // the same. Only the first offset+limit ranks are kept (bounded heap, O(n log(offset+limit))).
 func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
+	return s.scenesOfPage(randomSortPage(allIDs, params))
+}
+
+// randomSortPage is the page of IDs of handleRandomSort.
+func randomSortPage(allIDs []uint, params data.SceneSearchParams) *SearchIDsResult {
 	seed := params.Seed
 	if seed == 0 {
 		// Generate a random seed within JavaScript's Number.MAX_SAFE_INTEGER (2^53 - 1)
@@ -198,7 +231,7 @@ func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchP
 
 	offset := (params.Page - 1) * params.Limit
 	if offset >= n {
-		return &SearchResult{Scenes: []data.Scene{}, Total: total, Seed: seed}, nil
+		return &SearchIDsResult{IDs: []uint{}, Total: total, Seed: seed}
 	}
 
 	end := offset + params.Limit
@@ -211,18 +244,7 @@ func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchP
 	for _, r := range ranked[offset:] {
 		pageIDs = append(pageIDs, r.id)
 	}
-
-	if len(pageIDs) == 0 {
-		return &SearchResult{Scenes: []data.Scene{}, Total: total, Seed: seed}, nil
-	}
-
-	// Fetch full scene records from PostgreSQL
-	scenes, err := s.sceneRepo.GetByIDs(pageIDs)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
-	}
-
-	return &SearchResult{Scenes: scenes, Total: total, Seed: seed}, nil
+	return &SearchIDsResult{IDs: pageIDs, Total: total, Seed: seed}
 }
 
 // Sorts ordering scenes by the user's o, done in Go over all matching IDs.
@@ -257,6 +279,15 @@ const jizzLookupBatch = 10000
 //
 // Ties are broken by ascending scene ID.
 func (s *SearchService) handleJizzSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
+	page, err := s.jizzSortPage(allIDs, params)
+	if err != nil {
+		return nil, err
+	}
+	return s.scenesOfPage(page)
+}
+
+// jizzSortPage is the page of IDs of handleJizzSort.
+func (s *SearchService) jizzSortPage(allIDs []uint, params data.SceneSearchParams) (*SearchIDsResult, error) {
 	byCount := params.Sort == sortJizzCountDesc || params.Sort == sortJizzCountAsc
 	desc := params.Sort == sortLastJizzDesc || params.Sort == sortJizzCountDesc
 
@@ -275,17 +306,17 @@ func (s *SearchService) handleJizzSort(allIDs []uint, params data.SceneSearchPar
 	if limit < 1 {
 		limit = 20
 	}
+	return &SearchIDsResult{IDs: pageOf(ordered, page, limit), Total: total}, nil
+}
+
+// pageOf returns the IDs of a page (1-based) of ordered ids ([] past the end).
+func pageOf(ordered []uint, page, limit int) []uint {
 	offset := (page - 1) * limit
 	if offset >= len(ordered) {
-		return &SearchResult{Scenes: []data.Scene{}, Total: total}, nil
+		return []uint{}
 	}
 	end := min(offset+limit, len(ordered))
-
-	scenes, err := s.sceneRepo.GetByIDs(ordered[offset:end])
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
-	}
-	return &SearchResult{Scenes: scenes, Total: total}, nil
+	return ordered[offset:end]
 }
 
 // jizzSortKeys reads the o sort key of the scenes of ids the user has one for: the o count, or

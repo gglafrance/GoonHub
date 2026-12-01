@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PlaylistViewMode } from '~/types/playlist';
 import type {
     ContentWidth,
     GridDensity,
@@ -45,9 +46,18 @@ const pages: { id: SceneListPage; label: string; hint: string }[] = [
     { id: 'search', label: 'Search', hint: 'Search results' },
     { id: 'actor', label: 'Actor', hint: 'Scenes of an actor' },
     { id: 'studio', label: 'Studio', hint: 'Scenes of a studio' },
-    { id: 'playlist', label: 'Playlist', hint: 'Scenes of a playlist (list or table)' },
     { id: 'explorer', label: 'Explorer', hint: 'Scenes of a folder' },
 ];
+
+// View the playlist page opens in (docs/PLAYLISTS.md, "Views"); a playlist opened before keeps
+// the last view used on it in this browser, a link can name one (?view=)
+const playlistView = computed({
+    get: (): PlaylistViewMode =>
+        parsePlaylistView(settingsStore.draft?.playlist_view) ?? DEFAULT_PLAYLIST_VIEW,
+    set: (v: PlaylistViewMode) => {
+        if (settingsStore.draft) settingsStore.draft.playlist_view = v;
+    },
+});
 
 const viewOptions: { value: SceneListViewMode; label: string }[] = [
     { value: 'grid', label: 'Grid' },
@@ -170,6 +180,46 @@ const toggleColumn = (id: SceneTableColumn) => {
         </div>
 
         <div class="glass-panel p-5">
+            <h3 class="mb-1 text-sm font-semibold text-white">Playlist Page</h3>
+            <p class="text-dim mb-4 text-xs">
+                The view a playlist opens in. A playlist you opened before keeps the last view you
+                used on it in this browser; the switcher on the playlist page changes it.
+            </p>
+            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup">
+                <button
+                    v-for="opt in PLAYLIST_VIEW_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    role="radio"
+                    :aria-checked="playlistView === opt.value"
+                    class="flex items-start gap-2.5 rounded-lg border p-3 text-left transition-all"
+                    :class="
+                        playlistView === opt.value
+                            ? 'border-lava bg-lava/10'
+                            : 'border-border hover:border-border-hover'
+                    "
+                    @click="playlistView = opt.value"
+                >
+                    <Icon
+                        :name="opt.icon"
+                        size="18"
+                        class="mt-0.5 shrink-0"
+                        :class="playlistView === opt.value ? 'text-lava' : 'text-dim'"
+                    />
+                    <span class="min-w-0">
+                        <span
+                            class="block text-xs font-medium"
+                            :class="playlistView === opt.value ? 'text-lava' : 'text-white'"
+                        >
+                            {{ opt.label }}
+                        </span>
+                        <span class="text-dim mt-0.5 block text-[11px]">{{ opt.hint }}</span>
+                    </span>
+                </button>
+            </div>
+        </div>
+
+        <div class="glass-panel p-5">
             <h3 class="mb-1 text-sm font-semibold text-white">Scene Lists</h3>
             <p class="text-dim mb-5 text-xs">
                 Show scenes as a grid of cards or as a table. The toggle next to each list changes
@@ -197,9 +247,7 @@ const toggleColumn = (id: SceneTableColumn) => {
                             "
                             @click="setPageMode(page.id, opt.value)"
                         >
-                            {{
-                                page.id === 'playlist' && opt.value === 'grid' ? 'List' : opt.label
-                            }}
+                            {{ opt.label }}
                         </button>
                     </div>
                 </div>

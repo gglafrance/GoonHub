@@ -56,6 +56,7 @@ type PatchSettingsRequest struct {
 	ContentWidth             *string                       `json:"content_width"`
 	WatchLaterAutoRemove     *bool                         `json:"watch_later_auto_remove"`
 	WatchLaterAddPosition    *string                       `json:"watch_later_add_position"`
+	PlaylistView             *string                       `json:"playlist_view"`
 	Theme                    *string                       `json:"theme"`
 	AccentColor              *string                       `json:"accent_color"`
 }

@@ -18,8 +18,8 @@ actors, studio, resolution, duration, file size (with `files:view_size`), librar
 rating range, O count range, marker labels, and every search sort (random, newest, longest,
 most O, my rating...). Excluding a tag is not offered: the search page has no such filter.
 
-- `smart_limit`: the most scenes it lists (`null`: `playlists.smart_max_items`, 500 by default;
-  a limit above it is refused).
+- `smart_limit`: the most scenes it lists (`null`: the server cap, see "Cap" below; a limit
+  above the cap is refused, and a cap lowered after the limit was saved wins).
 - `smart_seed`: the seed of the random sort, drawn at creation, so a random smart playlist keeps
   the same order (as the search page's random sort: a scene's rank is a hash of the seed and its
   id, so a scene that joins or leaves only moves the ones after it). "Reshuffle" draws a new one.
@@ -61,6 +61,36 @@ that moment), auto-advance, shuffle (client side, seeded), loop and resume (`PUT
 /playlists/:uuid/progress` with the `scene_id`) are unchanged. Items cannot be added, removed or
 reordered (`400 PLAYLIST_KIND_MISMATCH`); the rules decide.
 
+## Cap
+
+Every smart playlist lists at most the server cap (`core.PlaylistService.SmartLimits`):
+
+1. the admin setting `app_settings.smart_playlist_max_items` (Settings > App > Advanced, "Smart
+   Playlists"; migration 124), when set;
+2. else the config value `playlists.smart_max_items` (default 1000, was 500);
+3. bounded to 1..100000, and cut to the most hits the search returns (Meilisearch
+   `maxTotalHits`, `search_config.max_total_hits`, Settings > App > Search): the search never
+   returns hits past it, whatever the paging, so a larger cap would only promise videos that
+   cannot be listed.
+
+The setting is read on each use through the cached app settings repository, so a change
+applies to the next read, without a restart. `GET /admin/app-settings` (permission
+`settings:manage`) returns `smart_playlist_max_items` (null: unset) and `smart_playlist_limits:
+{max_items, setting, default, search_max_hits, min, max}`; `PUT /admin/app-settings` takes
+`smart_playlist_max_items` (1 to 100000, `null` back to the config value, left out: unchanged;
+`400` out of the bounds). The audit log records the field (`settings.update`). The rule editor
+shows the cap (`max_items` of the preview and of the playlist detail) as the bound of the limit
+field.
+
+Resolution scales with the cap: one search returns the ordered IDs of the matching scenes
+(`SearchService.SearchIDs`: one Meilisearch request, or one fetch of every matching ID for the
+sorts done in Go; never offset pages, which Meilisearch ranks from the start each time), then
+the scenes are read from PostgreSQL in batches of 1000 IDs (`smartSceneBatch`): no query per
+scene and no IN list over the PostgreSQL parameter limit. What grows with the cap is the
+playlist page (every listed scene is in `GET /playlists/:uuid`; the page renders them by steps)
+and the search itself: 1000 stays fast, tens of thousands make the playlist page slow to open.
+The default moved from 500 to 1000 for that reason.
+
 ## API
 
 - `POST /playlists` with `kind: "smart"` and `smart: {filters, limit?}` (`playlists:create` and
@@ -93,7 +123,7 @@ resolved with their own data and permissions.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `playlists.smart_max_items` | `500` | Most scenes a smart playlist lists (its own limit can only be lower) |
+| `playlists.smart_max_items` | `1000` | Default cap of the smart playlists (their own limit can only be lower); the admin setting of Settings > App > Advanced overrides it |
 
 ## UI
 
@@ -101,7 +131,7 @@ resolved with their own data and permissions.
   one, owner only): `components/playlist/smart/Editor.vue`, the search page components
   (`SearchBar` with the sorts, `SearchFilters`, `SearchActiveFilters`) on their own search store
   (`useSmartPlaylistSearchStore`, never in the URL), the name, description, visibility and limit
-  (`Settings.vue`), and a live preview from `POST /playlists/smart/preview` (`Preview.vue`,
+  (`Settings.vue`, which shows the server cap), and a live preview from `POST /playlists/smart/preview` (`Preview.vue`,
   debounced, the count and the first 12 videos).
 - Search page: "Smart playlist" (with active filters) opens the editor with the current filters.
 - Playlists page: "Smart playlist" button, a "Smart" kind filter, a "Smart" badge on the cards.

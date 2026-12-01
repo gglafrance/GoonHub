@@ -31,7 +31,7 @@ var auditRoutes = map[string]auditRoute{
 	"PUT " + v1 + "/admin/roles/:id/permissions":   {Action: "role.permissions_change", Resource: "role", IDParam: "id", Fields: []string{"settings"}},
 
 	// App settings and search
-	"PUT " + v1 + "/admin/app-settings":    {Action: "settings.update", Fields: []string{"trash_retention_days", "serve_og_metadata", "transcoding_enabled"}},
+	"PUT " + v1 + "/admin/app-settings":    {Action: "settings.update", Fields: []string{"trash_retention_days", "serve_og_metadata", "transcoding_enabled", "smart_playlist_max_items"}},
 	"PUT " + v1 + "/admin/search/config":   {Action: "settings.search_config_update"},
 	"POST " + v1 + "/admin/search/reindex": {Action: "settings.search_reindex"},
 

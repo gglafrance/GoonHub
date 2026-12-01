@@ -22,6 +22,8 @@ const props = defineProps<{
     // Only what gives the card its size (thumbnail box without its content, no link): long
     // lists measure their cards this way before showing a placeholder (HistoryLazyCard)
     layoutOnly?: boolean;
+    // Query of the watch page the card opens (a playlist page: play it in the playlist)
+    linkQuery?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -181,7 +183,13 @@ const watchLaterQueued = computed(
 
         <component
             :is="preview || layoutOnly ? 'div' : NuxtLinkComponent"
-            :to="preview || layoutOnly ? undefined : `/watch/${scene.id}`"
+            :to="
+                preview || layoutOnly
+                    ? undefined
+                    : linkQuery
+                      ? { path: `/watch/${scene.id}`, query: linkQuery }
+                      : `/watch/${scene.id}`
+            "
             class="group border-border bg-surface hover:border-border-hover hover:bg-elevated
                 relative block overflow-hidden rounded-lg border transition-all duration-200"
             :class="[
@@ -260,6 +268,7 @@ const watchLaterQueued = computed(
                     v-if="hovering && thumbnailUrl && !isProcessing"
                     :scene-id="scene.id"
                     :no-navigate="selectable"
+                    :query="linkQuery"
                     :duration="scene.duration"
                     :version="sceneVersion"
                     @update:active="scrubbing = $event"

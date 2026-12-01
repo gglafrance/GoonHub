@@ -97,10 +97,12 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     let detailVersion = -1;
 
-    const loadPlaylist = async (uuid: string) => {
+    // inPlace: a reload after an edit made on the playlist page (reorder, remove, rules): the
+    // playlist stays on screen meanwhile, so its player and scroll position are kept
+    const loadPlaylist = async (uuid: string, inPlace = false) => {
         const version = currentDataVersion();
         // Same playlist already held and nothing edited since: refresh it in place
-        const held = currentPlaylist.value?.uuid === uuid && version === detailVersion;
+        const held = currentPlaylist.value?.uuid === uuid && (inPlace || version === detailVersion);
         if (!held) {
             currentPlaylist.value = null;
             isLoadingDetail.value = true;
@@ -213,14 +215,22 @@ export const usePlaylistStore = defineStore('playlist', () => {
     };
 
     const reorderScenes = async (uuid: string, sceneIDs: number[]): Promise<boolean> => {
+        const held = currentPlaylist.value;
+        if (held?.uuid === uuid) {
+            // Moves the rows right away; the server order is reloaded after
+            const byId = new Map(held.scenes.map((s) => [s.scene.id, s]));
+            const next = sceneIDs.map((id) => byId.get(id)).filter((s) => s !== undefined);
+            if (next.length === held.scenes.length) held.scenes = next;
+        }
         try {
             await api.reorderScenes(uuid, sceneIDs);
             if (currentPlaylist.value?.uuid === uuid) {
-                await loadPlaylist(uuid);
+                await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
             error.value = e instanceof Error ? e.message : 'Failed to reorder scenes';
+            if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid, true);
             return false;
         }
     };
@@ -232,7 +242,7 @@ export const usePlaylistStore = defineStore('playlist', () => {
             else await api.removeMarkers(uuid, markerIDs);
             if (currentPlaylist.value?.uuid === uuid) {
                 // Counts and duration come from the server
-                await loadPlaylist(uuid);
+                await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
@@ -252,12 +262,12 @@ export const usePlaylistStore = defineStore('playlist', () => {
         try {
             await api.reorderMarkers(uuid, markerIDs);
             if (currentPlaylist.value?.uuid === uuid) {
-                await loadPlaylist(uuid);
+                await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
             error.value = e instanceof Error ? e.message : 'Failed to reorder markers';
-            if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid);
+            if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid, true);
             return false;
         }
     };

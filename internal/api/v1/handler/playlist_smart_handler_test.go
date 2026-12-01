@@ -20,17 +20,21 @@ import (
 
 type stubSmartSearcher struct{ params data.SceneSearchParams }
 
-func (s *stubSmartSearcher) Search(p data.SceneSearchParams) (*core.SearchResult, error) {
+func (s *stubSmartSearcher) SearchIDs(p data.SceneSearchParams) (*core.SearchIDsResult, error) {
 	s.params = p
-	return &core.SearchResult{Scenes: []data.Scene{{ID: 4, Title: "Four", Size: 999, StoredPath: "/secret/4.mp4"}}, Total: 9}, nil
+	return &core.SearchIDsResult{IDs: []uint{4}, Total: 9}, nil
 }
+
+func (s *stubSmartSearcher) GetMaxTotalHits() int64 { return 100000 }
 
 func newSmartHandlerForTest(t *testing.T) (*gin.Engine, *mocks.MockPlaylistRepository, *stubSmartSearcher) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	ctrl := gomock.NewController(t)
 	repo := mocks.NewMockPlaylistRepository(ctrl)
-	svc := core.NewPlaylistService(repo, mocks.NewMockSceneRepository(ctrl), mocks.NewMockTagRepository(ctrl), nil,
+	scenes := mocks.NewMockSceneRepository(ctrl)
+	scenes.EXPECT().GetByIDs([]uint{4}).Return([]data.Scene{{ID: 4, Title: "Four", Size: 999, StoredPath: "/secret/4.mp4"}}, nil).AnyTimes()
+	svc := core.NewPlaylistService(repo, scenes, mocks.NewMockTagRepository(ctrl), nil,
 		config.PlaylistsConfig{MaxMarkers: 10, MarkerDefaultDuration: 20, SmartMaxItems: 100}, zap.NewNop())
 	searcher := &stubSmartSearcher{}
 	svc.SetSmartSearcher(searcher)
