@@ -142,6 +142,8 @@ type UpdateAllSettingsRequest struct {
 	ScrubberMode *string `json:"scrubber_mode"`
 	// ScrubberWheel: the mouse wheel scrubs the thumbnail strip, nil keeps the current value
 	ScrubberWheel *bool `json:"scrubber_wheel"`
+	// AmbientGlow: blurred glow behind the watch page player, nil keeps the current value
+	AmbientGlow *bool `json:"ambient_glow"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
 }

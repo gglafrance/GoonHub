@@ -126,7 +126,15 @@ const posterUrl = computed(() => {
 // Ambient glow effect
 const playerVttCues = ref<VttCue[]>([]);
 const isScenePlaying = ref(false);
-const { glowLayers } = useAmbientGlow(playerRef, playerVttCues, posterUrl, isScenePlaying);
+// Account setting: off, the glow does not run at all and its layers are not rendered
+const ambientGlow = computed(() => settingsStore.ambientGlow);
+const { glowLayers } = useAmbientGlow(
+    playerRef,
+    playerVttCues,
+    posterUrl,
+    isScenePlaying,
+    ambientGlow,
+);
 
 // Sync vttCues when they become available (loaded asynchronously by ScenePlayer)
 watch(
@@ -499,16 +507,18 @@ definePageMeta({
                             :class="{ 'mx-auto max-w-xl': isPortrait }"
                         >
                             <!-- Glow layers, crossfaded when the colours change -->
-                            <div
-                                v-for="(layerStyle, i) in glowLayers"
-                                :key="i"
-                                class="player-glow-layer"
-                                :style="layerStyle"
-                                aria-hidden="true"
-                            >
-                                <div class="player-glow player-glow--primary" />
-                                <div class="player-glow player-glow--secondary" />
-                            </div>
+                            <template v-if="ambientGlow">
+                                <div
+                                    v-for="(layerStyle, i) in glowLayers"
+                                    :key="i"
+                                    class="player-glow-layer"
+                                    :style="layerStyle"
+                                    aria-hidden="true"
+                                >
+                                    <div class="player-glow player-glow--primary" />
+                                    <div class="player-glow player-glow--secondary" />
+                                </div>
+                            </template>
 
                             <div
                                 class="border-border bg-void relative z-10 overflow-hidden

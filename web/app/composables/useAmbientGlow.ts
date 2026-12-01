@@ -26,8 +26,13 @@ export function useAmbientGlow(
     vttCues: Ref<VttCue[]>,
     thumbnailUrl: Ref<string>,
     isPlaying: Ref<boolean>,
+    // Account setting (Settings > Player > Ambient glow). Off, nothing runs: no colour
+    // extraction canvas, no sprite loads, no position checks; the page renders no glow layers.
+    enabled: Ref<boolean> = ref(true),
 ) {
-    const { extractFromImage, extractFromImageRegion } = useColorExtractor();
+    // Created on first use, so a user with the glow off never gets the extraction canvas
+    let extractor: ReturnType<typeof useColorExtractor> | null = null;
+    const getExtractor = () => (extractor ??= useColorExtractor());
 
     const keyframes = ref<ColorKeyframe[]>([]);
     const currentColors = ref<ExtractedColors>(DEFAULT_COLORS);
@@ -101,14 +106,14 @@ export function useAmbientGlow(
         return new Promise((resolve) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
-            img.onload = () => resolve(extractFromImage(img));
+            img.onload = () => resolve(getExtractor().extractFromImage(img));
             img.onerror = () => resolve(DEFAULT_COLORS);
             img.src = thumbnailUrl.value;
         });
     }
 
     async function precomputeKeyframes() {
-        if (vttCues.value.length === 0 || isProcessing.value) return;
+        if (!enabled.value || vttCues.value.length === 0 || isProcessing.value) return;
 
         isProcessing.value = true;
         const newKeyframes: ColorKeyframe[] = [];
@@ -126,6 +131,8 @@ export function useAmbientGlow(
 
         // Process each sprite sheet
         for (const [url, cues] of cuesByUrl) {
+            // Turned off while the keyframes were being computed
+            if (!enabled.value) break;
             const img = await loadSprite(url);
             if (!img) continue;
 
@@ -135,7 +142,13 @@ export function useAmbientGlow(
                 const batch = cues.slice(i, i + batchSize);
 
                 for (const cue of batch) {
-                    const colors = extractFromImageRegion(img, cue.x, cue.y, cue.w, cue.h);
+                    const colors = getExtractor().extractFromImageRegion(
+                        img,
+                        cue.x,
+                        cue.y,
+                        cue.w,
+                        cue.h,
+                    );
                     newKeyframes.push({
                         time: cue.start,
                         colors,
@@ -186,7 +199,7 @@ export function useAmbientGlow(
     }
 
     function startAnimation() {
-        if (timer === null) {
+        if (enabled.value && timer === null) {
             check();
             timer = setInterval(check, CHECK_INTERVAL_MS);
         }
@@ -209,6 +222,7 @@ export function useAmbientGlow(
     });
 
     async function initialize() {
+        if (!enabled.value) return;
         // Start with thumbnail colors
         const thumbnailColors = await extractColorsFromThumbnail();
         showColors(thumbnailColors);
@@ -228,7 +242,7 @@ export function useAmbientGlow(
     watch(
         vttCues,
         async (newCues) => {
-            if (newCues.length > 0 && keyframes.value.length === 0) {
+            if (enabled.value && newCues.length > 0 && keyframes.value.length === 0) {
                 await precomputeKeyframes();
                 // Start animation if playing and keyframes just became available
                 if (isPlaying.value && keyframes.value.length > 0) {
@@ -241,10 +255,23 @@ export function useAmbientGlow(
 
     // Watch for thumbnail URL changes (update thumbnail glow when not playing)
     watch(thumbnailUrl, async () => {
+        if (!enabled.value) return;
         if (!isPlaying.value || keyframes.value.length === 0) {
             const thumbnailColors = await extractColorsFromThumbnail();
             shownKeyframe = -1;
             showColors(thumbnailColors);
+        }
+    });
+
+    // Turned on or off while the page is open (the setting is saved from another tab, or the
+    // settings load after the page): start from the thumbnail colours, or stop everything.
+    watch(enabled, (on) => {
+        if (on) {
+            shownKeyframe = -1;
+            initialize();
+        } else {
+            stopAnimation();
+            spriteCache.clear();
         }
     });
 

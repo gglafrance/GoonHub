@@ -51,6 +51,7 @@ type PatchSettingsRequest struct {
 	ShowScrubber             *bool                         `json:"show_scrubber"`
 	ScrubberMode             *string                       `json:"scrubber_mode"`
 	ScrubberWheel            *bool                         `json:"scrubber_wheel"`
+	AmbientGlow              *bool                         `json:"ambient_glow"`
 	ContentWidth             *string                       `json:"content_width"`
 }
 
