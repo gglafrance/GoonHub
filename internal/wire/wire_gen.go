@@ -194,9 +194,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	}
 	workerHandler := provideWorkerHandler(service, logger)
 	lobbyRepository := provideLobbyRepository(db)
+	rouletteRepository := provideRouletteRepository(db)
 	emoteRepository := provideEmoteRepository(db)
 	emoteService := provideEmoteService(emoteRepository, configConfig, logger)
-	hub := provideTogetherHub(configConfig, lobbyRepository, sceneRepository, rbacService, emoteService, eventBus, logger)
+	hub := provideTogetherHub(configConfig, lobbyRepository, sceneRepository, rouletteRepository, rbacService, emoteService, eventBus, logger)
 	togetherHandler := provideTogetherHandler(configConfig, hub, emoteService, sessionService, logger)
 	socialHandler := provideSocialHandler(socialService, privacyService, configConfig)
 	profileRepository := provideProfileRepository(db)
@@ -1228,13 +1229,18 @@ func provideEmoteRepository(db *gorm.DB) data.EmoteRepository {
 	return data.NewEmoteRepository(db)
 }
 
+func provideRouletteRepository(db *gorm.DB) data.RouletteRepository {
+	return data.NewRouletteRepository(db)
+}
+
 func provideEmoteService(repo data.EmoteRepository, cfg *config.Config, logger *logging.Logger) *together.EmoteService {
 	return together.NewEmoteService(repo, cfg.Goon2gether, logger.Logger)
 }
 
-func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
+func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rouletteRepo data.RouletteRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
 	hub := together.NewHub(cfg.Goon2gether, lobbyRepo, sceneRepo, rbacService, logger.Logger)
 	hub.SetEmotes(emotes)
+	hub.SetRoulette(rouletteRepo)
 	emotes.OnChange(hub.BroadcastEmotesChanged)
 
 	hub.OnPublicCountChange(func(count int64) {

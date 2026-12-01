@@ -28,6 +28,12 @@ export const useTogetherRoom = (lobbyId: Ref<string>) => {
     const canQueue = computed(() => canControl.value || !!socket.lobby.value?.queue_open);
     const canModerate = computed(() => !!socket.you.value?.moderate);
     const canAddScenes = computed(() => perms.has('scenes:view'));
+    // The roulette (docs/GOON2GETHER.md "Roulette"): spinning needs control and its permission
+    const rouletteOn = computed(() => !!socket.config.value.roulette && !!socket.roulette.value);
+    const canSpin = computed(
+        () => rouletteOn.value && canControl.value && perms.has('goon2gether:roulette_spin'),
+    );
+    const canVeto = computed(() => rouletteOn.value && perms.has('goon2gether:roulette_veto'));
 
     // queue[0] is the item playing when the state has one
     const currentItem = computed<QueueItem | null>(() => {
@@ -53,6 +59,9 @@ export const useTogetherRoom = (lobbyId: Ref<string>) => {
         canQueue,
         canModerate,
         canAddScenes,
+        rouletteOn,
+        canSpin,
+        canVeto,
         currentItem,
         upcoming,
         onlineCount,

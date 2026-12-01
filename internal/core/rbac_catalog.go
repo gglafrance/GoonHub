@@ -60,6 +60,12 @@ const (
 	permUsersDeleteLegacy      = "users:delete"
 )
 
+// Permissions of the Goon2gether roulette (docs/GOON2GETHER.md "Roulette").
+const (
+	PermTogetherRouletteSpin = "goon2gether:roulette_spin"
+	PermTogetherRouletteVeto = "goon2gether:roulette_veto"
+)
+
 // Appearance permissions (docs/THEMES.md).
 const (
 	PermAppearanceCustomize     = "appearance:customize"
@@ -125,6 +131,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},
+	{Name: PermTogetherRouletteSpin, Group: PermGroupTogether, Description: "Spin the roulette of a lobby (a random scene from the shared tastes of the members), with control of the lobby", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermTogetherUse},
+	{Name: PermTogetherRouletteVeto, Group: PermGroupTogether, Description: "Veto the scene drawn by the roulette (it is drawn again)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermTogetherUse},
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},

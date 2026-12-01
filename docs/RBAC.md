@@ -109,6 +109,8 @@ grant (superuser roles never get a grant row).
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
 | `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
+| `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
+| `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
 | `appearance:custom_accent` | Appearance | Any accent color (color picker, hex code), not only the presets; needs `appearance:customize` too. A stored custom color without it falls back to the default accent | `user`, from `scenes:view` |
 | `appearance:manage_default` | Appearance | Set the instance default theme and accent (`PUT /admin/appearance`): accounts without their own choice, login page | from `settings:manage` |
@@ -177,7 +179,9 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
 - `storage:manage`: scan events on `/events` (`scan:*`, they carry absolute paths).
 - Goon2gether (`docs/GOON2GETHER.md`): queue items and lobby summaries carry the scene ID,
   title and duration only (no `files:*` field); the title is omitted without `scenes:view`, and
-  adding to a queue needs `scenes:view`.
+  adding to a queue needs `scenes:view`. The roulette only spins when every member present has
+  `scenes:view` (the scene drawn must be visible to all) and its draws carry the scene title and
+  duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
 - Watch later (`docs/WATCH_LATER.md`): a queue is only ever read by its owner; its scenes are
