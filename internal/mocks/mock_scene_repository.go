@@ -307,6 +307,22 @@ func (mr *MockSceneRepositoryMockRecorder) GetExpiredTrashScenes(retentionDays a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetExpiredTrashScenes", reflect.TypeOf((*MockSceneRepository)(nil).GetExpiredTrashScenes), retentionDays)
 }
 
+// GetFingerprints mocks base method.
+func (m *MockSceneRepository) GetFingerprints(id uint) ([]byte, []byte, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetFingerprints", id)
+	ret0, _ := ret[0].([]byte)
+	ret1, _ := ret[1].([]byte)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// GetFingerprints indicates an expected call of GetFingerprints.
+func (mr *MockSceneRepositoryMockRecorder) GetFingerprints(id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFingerprints", reflect.TypeOf((*MockSceneRepository)(nil).GetFingerprints), id)
+}
+
 // GetPendingProcessing mocks base method.
 func (m *MockSceneRepository) GetPendingProcessing() ([]data.Scene, error) {
 	m.ctrl.T.Helper()

@@ -509,6 +509,10 @@ func (ms *MatchingService) bestGroupMatch(member *data.DuplicateGroupMember, gro
 		return matching.MatchResult{}, false, nil
 	}
 	scene := scenes[0]
+	audioFP, visualFP, err := ms.sceneRepo.GetFingerprints(scene.ID)
+	if err != nil {
+		return matching.MatchResult{}, false, err
+	}
 	types := []string{"audio", "visual"}
 	if member.MatchType == "visual" {
 		types = []string{"visual", "audio"}
@@ -516,10 +520,10 @@ func (ms *MatchingService) bestGroupMatch(member *data.DuplicateGroupMember, gro
 	for _, fpType := range types {
 		var matches []matching.MatchResult
 		switch {
-		case fpType == "audio" && len(scene.AudioFingerprint) > 0:
-			matches, err = ms.FindMatches(scene.ID, "audio", BytesToInt32Slice(scene.AudioFingerprint), nil)
-		case fpType == "visual" && len(scene.VisualFingerprint) > 0:
-			matches, err = ms.FindMatches(scene.ID, "visual", nil, BytesToUint64Slice(scene.VisualFingerprint))
+		case fpType == "audio" && len(audioFP) > 0:
+			matches, err = ms.FindMatches(scene.ID, "audio", BytesToInt32Slice(audioFP), nil)
+		case fpType == "visual" && len(visualFP) > 0:
+			matches, err = ms.FindMatches(scene.ID, "visual", nil, BytesToUint64Slice(visualFP))
 		default:
 			continue
 		}

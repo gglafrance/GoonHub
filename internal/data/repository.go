@@ -2,6 +2,7 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/lib/pq"
@@ -164,6 +165,9 @@ type SceneRepository interface {
 
 	// Fingerprint operations
 	UpdateFingerprint(id uint, fpType string, audioFP []byte, visualFP []byte) error
+	// GetFingerprints returns the stored audio and visual fingerprints of a scene (trashed
+	// included). They are not part of Scene: nil when the scene has none or does not exist.
+	GetFingerprints(id uint) (audio []byte, visual []byte, err error)
 	GetScenesNeedingFingerprint(limit int) ([]Scene, error)
 }
 
@@ -676,6 +680,17 @@ func (r *SceneRepositoryImpl) UpdateFingerprint(id uint, fpType string, audioFP 
 		updates["visual_fingerprint"] = visualFP
 	}
 	return r.DB.Model(&Scene{}).Where("id = ?", id).Updates(updates).Error
+}
+
+func (r *SceneRepositoryImpl) GetFingerprints(id uint) ([]byte, []byte, error) {
+	var row struct {
+		AudioFingerprint  []byte
+		VisualFingerprint []byte
+	}
+	if err := r.DB.Raw("SELECT audio_fingerprint, visual_fingerprint FROM scenes WHERE id = ?", id).Scan(&row).Error; err != nil {
+		return nil, nil, fmt.Errorf("failed to load fingerprints of scene %d: %w", id, err)
+	}
+	return row.AudioFingerprint, row.VisualFingerprint, nil
 }
 
 func (r *SceneRepositoryImpl) GetScenesNeedingFingerprint(limit int) ([]Scene, error) {
