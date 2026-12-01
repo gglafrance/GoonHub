@@ -42,6 +42,8 @@ export type PermissionName =
     | 'goon2gether:use'
     | 'goon2gether:host'
     | 'goon2gether:moderate'
+    | 'goon2gether:roulette_spin'
+    | 'goon2gether:roulette_veto'
     | 'emotes:manage';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */

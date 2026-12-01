@@ -1,4 +1,4 @@
-// Goon2gether: synchronized watch lobbies (contract: docs/GOON2GETHER.md, protocol v4).
+// Goon2gether: synchronized watch lobbies (contract: docs/GOON2GETHER.md, protocol v5).
 
 export type LobbyVisibility = 'public' | 'private';
 
@@ -180,6 +180,122 @@ export interface TogetherConfig {
     chat_max_reactions_per_user: number;
     /** history entries kept per lobby (protocol v4, 0: no history) */
     history_max: number;
+    /** roulette limits (protocol v5), null when the roulette is off on the server */
+    roulette?: RouletteConfig | null;
+}
+
+/** Roulette limits of the server (protocol v5). */
+export interface RouletteConfig {
+    max_vetoes: number;
+    veto_min_seconds: number;
+    veto_max_seconds: number;
+    reveal_ms: number;
+}
+
+/**
+ * Watch filter of a spin: no filter, skip what every member present watched, or only what
+ * nobody present watched.
+ */
+export type RouletteWatched = 'any' | 'not_all' | 'none';
+
+/** Veto budget of a member: per round, or for the whole session of the lobby. */
+export type RouletteVetoScope = 'round' | 'session';
+
+/** What happens to the accepted scene: plays next, or at once. */
+export type RouletteThen = 'next' | 'now';
+
+export interface RouletteSettings {
+    vetoes: number;
+    veto_scope: RouletteVetoScope;
+    veto_seconds: number;
+    then: RouletteThen;
+}
+
+export interface RouletteTagRef {
+    id: number;
+    name: string;
+}
+
+/** Filters of the last spin (durations in seconds). */
+export interface RouletteFilters {
+    include_tags: RouletteTagRef[];
+    exclude_tags: RouletteTagRef[];
+    min_duration: number | null;
+    max_duration: number | null;
+    min_rating: number | null;
+    watched: RouletteWatched;
+}
+
+/** Filters sent with roulette_spin (tag ids, durations in seconds). */
+export interface RouletteFiltersInput {
+    include_tags: number[];
+    exclude_tags: number[];
+    min_duration: number | null;
+    max_duration: number | null;
+    min_rating: number | null;
+    watched: RouletteWatched;
+}
+
+export interface RouletteCard {
+    scene_id: number;
+    title: string;
+}
+
+/** A scene drawn: its reveal reel and timing (server Unix ms). */
+export interface RouletteDraw {
+    id: number;
+    scene_id: number;
+    title: string;
+    duration: number;
+    /** shared tags and actors it has (why it was drawn) */
+    tags: string[];
+    actors: string[];
+    reel: RouletteCard[];
+    winner: number;
+    at: number;
+    reveal_until: number;
+    veto_until: number;
+}
+
+export interface RouletteVeto {
+    by: TogetherMemberRef;
+    scene_id: number;
+    title: string;
+    at: number;
+}
+
+export type RoulettePhase = 'veto' | 'accepted' | 'cancelled' | 'exhausted' | 'failed';
+
+/** How the shared taste was built: in common, everyone together, or no taste (random). */
+export type RouletteTaste = 'shared' | 'union' | 'none';
+
+export interface RouletteRound {
+    id: number;
+    phase: RoulettePhase;
+    spun_by: TogetherMemberRef;
+    then: RouletteThen;
+    taste: RouletteTaste;
+    draw: RouletteDraw | null;
+    draws: number;
+    max_draws: number;
+    vetoes: RouletteVeto[];
+    ended_at: number | null;
+}
+
+export interface RouletteVetoCount {
+    by: TogetherMemberRef;
+    count: number;
+}
+
+/** The roulette of a lobby (protocol v5). */
+export interface RouletteState {
+    settings: RouletteSettings;
+    filters: RouletteFilters;
+    round: RouletteRound | null;
+    /** vetoes used per member in the current scope (round or session) */
+    vetoes_used: RouletteVetoCount[];
+    /** a spin is being drawn */
+    spinning: boolean;
 }
 
 export interface WelcomeMessage {
@@ -204,6 +320,8 @@ export interface WelcomeMessage {
     closing_at: number | null;
     /** the played items, newest first (protocol v4) */
     history?: HistoryEntry[];
+    /** the roulette (protocol v5), null when it is off */
+    roulette?: RouletteState | null;
 }
 
 export type ByeReason = 'kicked' | 'banned' | 'closed' | 'forbidden' | 'left' | 'inactive';
@@ -227,6 +345,7 @@ export type ServerMessage =
     | { t: 'chat_deleted'; id: number }
     | { t: 'chat_reactions'; id: number; reactions: ChatReaction[] }
     | { t: 'history_add'; entry: HistoryEntry }
+    | { t: 'roulette'; roulette: RouletteState }
     | ReactionMessage
     | { t: 'emotes' }
     | { t: 'pong'; id: number; c: number; s: number }
@@ -270,7 +389,11 @@ export type ClientMessage =
     | ({ t: 'transfer_host' } & MemberTarget)
     | ({ t: 'kick'; ban?: boolean } & MemberTarget)
     | { t: 'auto_next'; mode: AutoNextMode }
-    | { t: 'keep_open' };
+    | { t: 'keep_open' }
+    | { t: 'roulette_spin'; filters?: RouletteFiltersInput }
+    | { t: 'roulette_veto'; draw: number }
+    | { t: 'roulette_cancel' }
+    | ({ t: 'roulette_settings' } & Partial<RouletteSettings>);
 
 /** The member a command is about: by user id, or by number for an anonymous member. */
 export type MemberTarget = { user_id: number } | { anon: number };

@@ -7,6 +7,8 @@ Teleparty, inside GoonHub.
 
 - Backend: `internal/together` (hub, lobbies, playback, emotes), `internal/data/together_*.go`
   (models and repositories), `internal/api/v1/handler/together*.go` (REST and WebSocket).
+- Roulette: `internal/together/roulette*.go`, `internal/data/roulette_repository.go`, see
+  "Roulette" below.
 - Frontend: `web/app/pages/together/` (lobby browser, room, join by code),
   `web/app/components/together/`, `web/app/composables/useTogether*.ts`; the chat message
   reactions use `web/app/components/chat/Reactions.vue` (shared with the messages,
@@ -56,6 +58,8 @@ Declared in `internal/core/rbac_catalog.go` (see `docs/RBAC.md`):
 | `goon2gether:host` | Create lobbies | from `scenes:view` |
 | `goon2gether:moderate` | See and close any lobby (also private), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member | moderator |
 | `emotes:manage` | Upload, rename and delete the server custom emotes | moderator |
+| `goon2gether:roulette_spin` | Spin the roulette of a lobby (with control of the lobby, see "Roulette") | `user`, `moderator`, from `goon2gether:use` |
+| `goon2gether:roulette_veto` | Veto the scene the roulette drew | `user`, `moderator`, from `goon2gether:use` |
 
 Adding to a queue also needs `scenes:view`. Queue items carry the scene title and duration
 only: no size, path or technical field is ever sent (the room loads the scene with
@@ -152,15 +156,19 @@ changes.
   banned) and `AcceptInvite` (joins when the invite is still valid). The room's "Invite friends"
   button sends them.
 
-## WebSocket protocol (version 4)
+## WebSocket protocol (version 5)
 
-Endpoint: `GET /api/v1/together/lobbies/:id/ws?v=4[&anonymous=1]`, same origin, authenticated
+Endpoint: `GET /api/v1/together/lobbies/:id/ws?v=5[&anonymous=1]`, same origin, authenticated
 by the session cookie on the upgrade (the same auth middleware as every route). The `Origin`
 header must match the host or one of `server.allowed_origins`. Frames are JSON text messages
-with a type field `t`. The server accepts versions 2 to 4 (`MinProtocolVersion` to
+with a type field `t`. The server accepts versions 2 to 5 (`MinProtocolVersion` to
 `ProtocolVersion`: each version only adds fields and message types, which older clients
 ignore; `welcome.v` is always the server's version); other versions are refused (`400`
 `BAD_VERSION`).
+
+Version 5 (2026-12-01) adds the roulette: `welcome.roulette`, `roulette` in `welcome.config`,
+the `roulette` message and the `roulette_spin`, `roulette_veto`, `roulette_cancel` and
+`roulette_settings` commands. See "Roulette" below.
 
 Version 4 (2026-11-27) adds the history of the played items: `welcome.history`,
 `history_max` in `welcome.config` and the `history_add` message. Requeueing uses the existing
@@ -243,7 +251,7 @@ HistoryEntry  {id, scene_id, title, duration, start, end, label,
 
 | `t` | Fields | When |
 |---|---|---|
-| `welcome` | `v`, `server_time`, `you: {user_id, username, moderate, anonymous, anon_number}`, `config: {drift_threshold, drift_nudge, hold_timeout_ms, chat_max_length, end_grace, chat_max_reaction_kinds, chat_max_reactions_per_user, history_max}`, `lobby`, `members`, `queue`, `suggestions`, `state`, `chat` (with their reactions), `closing_at` (ms or null), `history` (newest first, v4) | first message of each connection (full snapshot) |
+| `welcome` | `v`, `server_time`, `you: {user_id, username, moderate, anonymous, anon_number}`, `config: {drift_threshold, drift_nudge, hold_timeout_ms, chat_max_length, end_grace, chat_max_reaction_kinds, chat_max_reactions_per_user, history_max, roulette}` (`roulette`: `{max_vetoes, veto_min_seconds, veto_max_seconds, reveal_ms}` or null when the roulette is off, v5), `lobby`, `members`, `queue`, `suggestions`, `state`, `chat` (with their reactions), `closing_at` (ms or null), `history` (newest first, v4), `roulette` (`RouletteState` or null when off, v5) | first message of each connection (full snapshot) |
 | `state` | `state` | playback changed (play, pause, seek, rate, item change, hold) |
 | `queue` | `queue`, `suggestions` | queue or suggestions changed. `queue[0]` is the item playing when `state.item_id` is set |
 | `members` | `members` | join, leave, connection change, buffering, control, host |
@@ -251,6 +259,7 @@ HistoryEntry  {id, scene_id, title, duration, start, end, label,
 | `chat` | `message` | new chat or system message |
 | `chat_deleted` | `id` | a message was deleted (its reactions with it) |
 | `chat_reactions` | `id`, `reactions: [ChatReaction]` | the reactions of a chat message changed: the whole list (empty: none left) |
+| `roulette` | `roulette: RouletteState` | the roulette changed (spin started, draw, veto, end, settings, v5): the whole state |
 | `history_add` | `entry: HistoryEntry` | an item finished playing (v4): the newest entry, to put first (clients keep at most `history_max`) |
 | `reaction` | `user_id`, `username`, `anonymous?`, `anon_number?`, `emote` | floating reaction over the video (not a chat message reaction) |
 | `closing` | `at` (Unix ms, or null), `reason` (`inactive`) | the lobby closes at `at` for inactivity unless something happens; `at` null: called off |
@@ -293,6 +302,10 @@ Error codes: `not_allowed` (no control, not host, no permission), `invalid` (bad
 | `grant_control` / `revoke_control` | `user_id` or `anon` | host |
 | `transfer_host` | `user_id` or `anon` (an online, named member) | host |
 | `kick` | `user_id` or `anon`, `ban` (bool) | host, `goon2gether:moderate` (never the host); banning a user who is not a member: moderators only |
+| `roulette_spin` | `filters` (optional: `{include_tags, exclude_tags, min_duration, max_duration, min_rating, watched}`, the last ones when absent) | control + `goon2gether:roulette_spin` (v5) |
+| `roulette_veto` | `draw` (the id of the draw) | `goon2gether:roulette_veto`, a veto left, before `veto_until` (v5) |
+| `roulette_cancel` | | control (v5) |
+| `roulette_settings` | `vetoes`, `veto_scope` (`round`, `session`), `veto_seconds`, `then` (`next`, `now`), each optional | host (v5) |
 
 `anon` names an anonymous member by number. Only moderators may name an anonymous member by
 `user_id`: for anyone else it answers `not_found`, like a user who is not in the lobby, so that
@@ -371,6 +384,180 @@ The previously played items of a lobby, to requeue them (protocol v4, migration 
   History (with counts), so the left column keeps its height. `queue/History.vue` lists the
   entries newest first with `queue/HistoryItem.vue` (thumbnail, title, label, range, "by",
   played or skipped, relative time, the actions on hover).
+
+## Roulette
+
+A member with control **spins the roulette**: the server draws a scene from the shared tastes of
+the members present, everyone sees a reel of candidate thumbnails slow down on it, each member
+may **veto** it during a short window (a veto draws another scene), then the scene is queued to
+play next or played at once, as the host chose (protocol v5, 2026-12-01). Code:
+`internal/together/roulette.go` (round, vetoes, accept), `roulette_score.go` (pure scoring),
+`internal/data/roulette_repository.go` (tastes and candidates, read only); frontend
+`components/together/roulette/` and `utils/togetherRoulette.ts`.
+
+### Who
+
+- **Spin** (`roulette_spin`): a member with control of the lobby (host, given control,
+  `control_open`, or every member of a lobby without host) **and** `goon2gether:roulette_spin`.
+- **Veto** (`roulette_veto`): any member with `goon2gether:roulette_veto` and a veto left.
+- **Stop** (`roulette_cancel`): a member with control.
+- **Settings** (`roulette_settings`): the host.
+- Every member present must be able to see the scene drawn: with a member online without
+  `scenes:view`, the spin is refused (`not_allowed`, the message does not say who). The scene is
+  live (not deleted, not in the trash), not corrupted and has a thumbnail; there is no other
+  per-scene hiding in GoonHub, so the intersection of what the members see is exactly that.
+
+### A round
+
+1. **Spin.** The server checks the spin under the lobby lock (one spin at a time per lobby,
+   none while a round waits for vetoes: `invalid`; `spin_cooldown` between two spins:
+   `rate_limited`; a full queue: `queue_full`, unless the scene plays at once), marks the lobby
+   `spinning` (sent in the state), then reads the tastes and candidates **without the lock**
+   (the lobby, its chat and the tick go on meanwhile) and ranks them once. No candidate at all:
+   `not_found` ("try other filters"), no round.
+2. **Draw.** A scene is picked among the `candidate_pool` best ranked ones, each with a chance
+   proportional to its score, and leaves the pool. The draw carries a reel of up to `reel_size`
+   scenes of the pool (the winner among them, in the second half), `at` (now),
+   `reveal_until` (`at` + `reveal_duration`, the reel animation) and `veto_until`
+   (`reveal_until` + the lobby's veto window; the same as `reveal_until` when nobody online can
+   veto: no veto left, vetoes off, or no permission). Vetoes are accepted from the draw until
+   `veto_until`.
+3. **Veto.** `roulette_veto {draw}` names the draw (a veto of an older draw, or after
+   `veto_until`, is refused `invalid`, so a late click never vetoes the next scene). The veto is
+   recorded (who, which scene), counted against the member's budget, a system message says
+   "bob vetoed Title", and the next scene is drawn at once from the rest of the pool (a full
+   reveal and window again). One veto is enough: it draws again.
+4. **End.** On the tick after `veto_until` the scene is accepted: added by the spinner (an
+   anonymous spinner stays "Anonymous #N", like any queue item) right after the item playing
+   (`then: next`; into an empty queue it starts playing) or played at once (`then: now`, like
+   `queue_add` with `play_now`: the item playing is dropped). A scene that went to the trash
+   during the window is drawn again instead. Other ends: `cancelled` (stopped by a member with
+   control), `exhausted` (no candidate left, or `max_draws` reached), `failed` (queue full, or a
+   storage error). The round stays in the state with its phase and `ended_at`: clients show the
+   outcome for a few seconds, not the old rounds of a welcome snapshot.
+
+System messages (every client, also older ones): "alice spins the roulette", "bob vetoed
+Title", "The roulette picked Title: it plays next" (or "...: now playing" into an empty queue,
+or "The roulette picked Title" then "Now playing: Title"), "alice stopped the roulette", "The
+roulette has no scene left: spin again, maybe with other filters", "The queue is full: the
+roulette could not add Title". Anonymous members are named "Anonymous #N" (moderators get the
+real name in the system message, like the other system messages).
+
+### Vetoes
+
+The host sets, within the server limits: `vetoes` per member (0 to `max_vetoes`; 0 turns vetoes
+off), their scope `round` (per spin) or `session` (for as long as the lobby is loaded), the veto
+window `veto_seconds` (`veto_window_min` to `veto_window_max`) and `then` (`next` or `now`).
+A member's budget follows their account (an anonymous member who leaves and joins again keeps
+their used vetoes). `vetoes_used` lists, for the current scope, how many vetoes each member used
+(clients compute their own vetoes left from it and `settings.vetoes`).
+
+### Tastes and scoring
+
+The taste of a member (`TasteProfiles`, bounded by `taste_scenes`, `taste_tags`,
+`taste_actors`):
+
+- **Positive scenes**: liked, or rated at least `liked_rating` (4), live, the most recent first.
+- **Tags**: the tags of those scenes, weighted by how many have them times their rarity in the
+  library (IDF: `ln(1 + live scenes / scenes with the tag)`), so that a tag on every scene says
+  little; the best `taste_tags`, scaled to a maximum of 1.
+- **Actors**: the actors of those scenes (1 per scene), plus 3 for a liked actor and
+  `(rating - 3) * 2` for an actor rated at least `liked_rating`; the best `taste_actors`, scaled
+  to a maximum of 1.
+
+The **shared taste** of the members present (online; anonymous members count with their real
+account, server side only): members without any like or high rating do not narrow it. The
+tags and actors every member with a taste has (weight: the lowest of their weights) are used
+when there are at least `shared_min` of them (`taste: shared`); otherwise the union of the tastes
+(weight: the mean over those members, a missing one counting 0; `taste: union`). Nobody with a
+taste: random scenes (`taste: none`). The positive scenes of every member are seeds (weight:
+the share of the members who like them).
+
+**Candidates** (`Candidates`, one query): the scenes having the shared tags, actors or seeds,
+pre-ranked by the sum of the weights they match; the best `candidate_limit * 4` are kept, then
+filtered (visible, not excluded, the filters) and the best `candidate_limit` returned with their
+tags, actors and how the members present liked, rated and watched them (one query each, bounded
+by the candidates). Tags on more than a quarter of the library still score but are not used to
+find candidates (their rows would be most of `scene_tags`). With fewer than `candidate_pool`
+candidates, random scenes matching the filters fill the pool (`RandomCandidates`: 4 windows of
+2500 scene IDs at random places of the ID range, so restrictive filters never make it read the
+whole library).
+
+**Score** (pure, `scoreWith`, ties broken by scene ID so the same input always ranks the same):
+
+```text
+score = 0.1
+      + min(sum of the shared weights of its tags, 3)
+      + min(1.5 * sum of the shared weights of its actors, 3)
+      + 2 * (members present who like it) / (members present)
+      + 1.5 * (mean rating of the members who rated it - 3) / 2   (when rated)
+      - 0.5 * (members present who watched it) / (members present)
+score = max(score, 0.05)
+```
+
+Unit tests: `internal/together/roulette_score_test.go`. The draw (the only random part) gets a
+uniform value from the hub (`Hub.rnd`, fixed in the tests).
+
+**Not drawn:** the scenes queued or suggested, and those of the newest `exclude_recent` history
+entries.
+
+**Cost.** One spin is a few bounded queries (tastes: 3 per member present; candidates: 1 plus 3
+for their features; the random fill: at most 5, plus the features), about 0.1 to 0.2 s on a 40 000-scene test
+library with 340 000 tag rows, run without the lobby lock. Redraws use the pool already ranked
+(no query); accepting reads the scene once.
+
+### Filters
+
+Set by the member who spins, kept with the lobby (sent to everyone, prefilled for the next
+spin): `include_tags` (the scene has every one of them, at most 10), `exclude_tags` (none of
+them, at most 20; a tag cannot be in both), `min_duration` / `max_duration` (seconds),
+`min_rating` (0.5 to 5: the mean rating of the members present who rated the scene; unrated
+scenes are left out), `watched`: `not_all` (default: skip the scenes every member present
+watched), `none` (only the scenes no member present watched) or `any`. Bad values: `invalid`.
+
+### Privacy
+
+The draw uses the members' likes, ratings and watches, never shown: the room only gets the
+scene, and as reasons the names of the shared tags and actors it has (at most 3 and 2), never
+who likes, rated or watched what. Anonymous members stay "Anonymous #N" in `spun_by`, the vetoes
+and `vetoes_used` (moderators get the real identity, like the rest of the protocol).
+
+### State and protocol
+
+In memory with the lobby (like the chat): settings, filters, the round and the session vetoes
+are lost when the lobby unloads (nobody connected for `unload_after`) or the server restarts; a
+new lobby starts with the server defaults (`default_vetoes`, `veto_window`, per round, plays
+next). No migration.
+
+```text
+RouletteState    {settings: {vetoes, veto_scope, veto_seconds, then}, filters: RouletteFilters,
+                  round: RouletteRound | null, vetoes_used: [{by: MemberRef, count}],
+                  spinning}
+RouletteFilters  {include_tags: [{id, name}], exclude_tags: [{id, name}], min_duration,
+                  max_duration, min_rating, watched}
+RouletteRound    {id, phase (veto, accepted, cancelled, exhausted, failed), spun_by: MemberRef,
+                  then, taste (shared, union, none), draw: RouletteDraw | null, draws,
+                  max_draws, vetoes: [{by: MemberRef, scene_id, title, at}], ended_at}
+RouletteDraw     {id, scene_id, title, duration, tags: [names], actors: [names],
+                  reel: [{scene_id, title}], winner (index in reel), at, reveal_until,
+                  veto_until}
+```
+
+Times are Unix milliseconds of the server clock. Scenes carry their title and duration only
+(no file information, like the queue); the thumbnails come from `/thumbnails/<scene_id>`.
+
+**Older clients** (v2 to v4) ignore the `roulette` message and the new welcome fields: they see
+the system messages and the scene arriving in the queue, and simply cannot spin nor veto.
+
+### UI
+
+The Roulette button sits next to the auto-next mode under the player (spin dialog with the
+filters; disabled with a reason for members who may not spin). The round shows in a panel over
+the room for every member: who spun, the taste mode, the reel (animated only during the reveal,
+an animation frame loop that stops when the reel settles; with `prefers-reduced-motion` the
+reel shows the winner at once), the scene and its reasons, the veto window as a shrinking bar
+with a countdown, the Veto button with the vetoes left, Stop for members with control, and the
+vetoes of the round. The host's roulette settings are in the lobby settings dialog.
 
 ## Sync algorithm
 
@@ -559,6 +746,22 @@ still offers to resume where the user was, not where the lobby was.
 | `chat_max_reactions_per_user` | `10` | Reactions of one member on one chat message |
 | `history_max` | `100` | History entries kept per lobby (0: no history) |
 | `history_min_play` | `3s` | A skipped item that played less than this is not recorded in the history |
+| `roulette.enabled` | `true` | The roulette (off: no roulette state is sent, its commands answer `not_allowed`) |
+| `roulette.reveal_duration` | `4s` | Reel animation, before the veto window |
+| `roulette.veto_window` | `10s` | Veto window of a new lobby |
+| `roulette.veto_window_min` / `veto_window_max` | `3s` / `30s` | Window the host may set |
+| `roulette.max_vetoes` | `3` | Most vetoes per member the host may set (0: no vetoes) |
+| `roulette.default_vetoes` | `1` | Vetoes per member of a new lobby |
+| `roulette.candidate_pool` | `40` | Best ranked candidates a draw picks from (and the random fill target) |
+| `roulette.candidate_limit` | `300` | Candidates read and scored per spin |
+| `roulette.taste_scenes` | `200` | Liked or highly rated scenes read per member |
+| `roulette.taste_tags` / `taste_actors` | `30` / `30` | Tags and actors kept per taste |
+| `roulette.shared_min` | `3` | Shared tags and actors under which the union of the tastes is used |
+| `roulette.liked_rating` | `4.0` | A scene or actor rating at least this counts as liked |
+| `roulette.exclude_recent` | `50` | Newest history entries whose scenes are not drawn |
+| `roulette.max_draws` | `20` | Most draws (first and redraws) per round |
+| `roulette.spin_cooldown` | `3s` | Shortest time between two spins of a lobby |
+| `roulette.reel_size` | `12` | Scenes of the reveal reel |
 
 ## Limits
 

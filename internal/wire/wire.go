@@ -121,6 +121,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// Goon2gether Repositories
 		provideLobbyRepository,
 		provideEmoteRepository,
+		provideRouletteRepository,
 
 		// ============================================================
 		// EXTERNAL SERVICES
@@ -1325,13 +1326,18 @@ func provideEmoteRepository(db *gorm.DB) data.EmoteRepository {
 	return data.NewEmoteRepository(db)
 }
 
+func provideRouletteRepository(db *gorm.DB) data.RouletteRepository {
+	return data.NewRouletteRepository(db)
+}
+
 func provideEmoteService(repo data.EmoteRepository, cfg *config.Config, logger *logging.Logger) *together.EmoteService {
 	return together.NewEmoteService(repo, cfg.Goon2gether, logger.Logger)
 }
 
-func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
+func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rouletteRepo data.RouletteRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
 	hub := together.NewHub(cfg.Goon2gether, lobbyRepo, sceneRepo, rbacService, logger.Logger)
 	hub.SetEmotes(emotes)
+	hub.SetRoulette(rouletteRepo)
 	emotes.OnChange(hub.BroadcastEmotesChanged)
 	// The nav badge of the lobby browser (broadcast, filtered to goon2gether:use)
 	hub.OnPublicCountChange(func(count int64) {
