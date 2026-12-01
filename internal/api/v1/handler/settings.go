@@ -18,6 +18,8 @@ type SettingsHandler struct {
 	MaxItemsPerPage int
 	// NavLayout serves the header layout routes (/settings/navigation, settings_navigation.go)
 	NavLayout *core.NavLayoutService
+	// WhatsNew serves the What's new routes (/whats-new, /announcements, whats_new.go)
+	WhatsNew *core.WhatsNewService
 }
 
 func NewSettingsHandler(settingsService *core.SettingsService, maxItemsPerPage int) *SettingsHandler {
@@ -224,6 +226,7 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithScrubberMode(req.ScrubberMode),
 		core.WithScrubberWheel(req.ScrubberWheel),
 		core.WithAmbientGlow(req.AmbientGlow),
+		core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen),
 		core.WithContentWidth(req.ContentWidth),
 	)
 	if err != nil {
@@ -349,6 +352,9 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.AmbientGlow != nil {
 		opts = append(opts, core.WithAmbientGlow(req.AmbientGlow))
+	}
+	if req.WhatsNewAutoOpen != nil {
+		opts = append(opts, core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen))
 	}
 	if req.ContentWidth != nil {
 		opts = append(opts, core.WithContentWidth(req.ContentWidth))

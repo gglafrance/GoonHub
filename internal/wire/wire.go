@@ -10,6 +10,7 @@ import (
 	"goonhub/internal/api"
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/handler"
+	"goonhub/internal/changelog"
 	"goonhub/internal/config"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
@@ -112,6 +113,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		providePrivacyRepository,
 		providePresenceRepository,
 		provideNavLayoutRepository,
+		provideWhatsNewRepository,
 		provideMessageRepository,
 
 		// Remote Worker Repositories
@@ -140,6 +142,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideUserService,
 		provideSettingsService,
 		provideNavLayoutService,
+		provideChangelog,
+		provideWhatsNewService,
 		provideRBACService,
 		provideAdminService,
 
@@ -474,6 +478,10 @@ func provideNavLayoutRepository(db *gorm.DB) data.NavLayoutRepository {
 	return data.NewNavLayoutRepository(db)
 }
 
+func provideWhatsNewRepository(db *gorm.DB) data.WhatsNewRepository {
+	return data.NewWhatsNewRepository(db)
+}
+
 func providePresenceRepository(db *gorm.DB) data.PresenceRepository {
 	return data.NewPresenceRepository(db)
 }
@@ -528,6 +536,20 @@ func provideAuthService(userRepo data.UserRepository, revokedRepo data.RevokedTo
 
 func provideUserService(userRepo data.UserRepository, logger *logging.Logger) *core.UserService {
 	return core.NewUserService(userRepo, logger.Logger)
+}
+
+// provideChangelog parses the What's new changelog embedded in the binary (docs/WHATS_NEW.md);
+// an invalid changelog stops the startup (a test checks it before).
+func provideChangelog() (*changelog.Changelog, error) {
+	cl, err := changelog.Load()
+	if err != nil {
+		return nil, fmt.Errorf("invalid What's new changelog: %w", err)
+	}
+	return cl, nil
+}
+
+func provideWhatsNewService(repo data.WhatsNewRepository, settingsRepo data.UserSettingsRepository, cl *changelog.Changelog, eventBus *core.EventBus, logger *logging.Logger) *core.WhatsNewService {
+	return core.NewWhatsNewService(repo, settingsRepo, cl, eventBus, logger.Logger)
 }
 
 func provideNavLayoutService(repo data.NavLayoutRepository, eventBus *core.EventBus, logger *logging.Logger) *core.NavLayoutService {
@@ -856,9 +878,10 @@ func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBAC
 	return handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
 }
 
-func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, cfg *config.Config) *handler.SettingsHandler {
+func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, whatsNewService *core.WhatsNewService, cfg *config.Config) *handler.SettingsHandler {
 	h := handler.NewSettingsHandler(settingsService, cfg.Pagination.MaxItemsPerPage)
 	h.NavLayout = navLayoutService
+	h.WhatsNew = whatsNewService
 	return h
 }
 

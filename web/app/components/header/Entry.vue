@@ -17,6 +17,7 @@ defineProps<{ item: NavItemDef }>();
     <HeaderFriendsPresence v-else-if="item.id === 'presence'" />
     <HeaderMessages v-else-if="item.id === 'messages'" />
     <HeaderFriendsLink v-else-if="item.id === 'friends'" />
+    <HeaderWhatsNewButton v-else-if="item.id === 'whats_new'" />
     <HeaderSettingsLink v-else-if="item.id === 'settings'" />
     <HeaderLogoutButton v-else-if="item.id === 'logout'" />
     <HeaderNavLink v-else-if="item.to" :item="item" />

@@ -139,6 +139,9 @@ type UserSettings struct {
 	// AmbientGlow: blurred glow in the video colours behind the watch page player, on by default.
 	// No gorm default so that false is written when the row is created (the column defaults to true).
 	AmbientGlow bool `gorm:"not null" json:"ambient_glow"`
+	// WhatsNewAutoOpen: the What's new window opens on its own when there are unread entries
+	// (off: only the unread dot). On by default, no gorm default (like AmbientGlow).
+	WhatsNewAutoOpen bool `gorm:"not null" json:"whats_new_auto_open"`
 	// ContentWidth: maximum width of the scene list pages, default (today's width), wide or full
 	// (edge to edge); the grids get more columns when it is wider
 	ContentWidth    string `gorm:"size:10;not null;default:'default'" json:"content_width"`

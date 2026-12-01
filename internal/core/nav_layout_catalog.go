@@ -60,6 +60,7 @@ var navItemCatalog = []NavItemSpec{
 	{ID: "presence", Bars: navBarsBoth, DefaultBar: NavBarTop, DefaultZone: NavZoneRight},
 	{ID: "messages", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarTop, DefaultZone: NavZoneRight},
 	{ID: "friends", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarTop, DefaultZone: NavZoneRight},
+	{ID: "whats_new", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarTop, DefaultZone: NavZoneRight},
 	{ID: "settings", Bars: navBarsBoth, Required: true, Folderable: true, DefaultBar: NavBarTop, DefaultZone: NavZoneRight},
 	{ID: "logout", Bars: navBarsBoth, Required: true, Folderable: true, DefaultBar: NavBarTop, DefaultZone: NavZoneRight},
 	// Nav row: the user pages, then the Manage folder

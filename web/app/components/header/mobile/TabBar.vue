@@ -20,9 +20,10 @@ const menuActive = computed(
         menuOpen.value || mobileMenuPages(props.nav).some((to) => isNavItemActive(route.path, to)),
 );
 
-// A dot on Menu when an item inside has a badge (unread messages, requests, public lobbies)
+// A dot on Menu when an item inside has a badge (unread messages, requests, public lobbies,
+// unread What's new)
 const menuBadge = computed(() =>
-    [...props.nav.sections.flatMap((s) => s.items), ...props.nav.social].some(
+    [...props.nav.sections.flatMap((s) => s.items), ...props.nav.social, ...props.nav.account].some(
         (i) => badge(i.id) !== null,
     ),
 );

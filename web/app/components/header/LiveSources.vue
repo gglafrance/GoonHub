@@ -2,8 +2,9 @@
 // Live state behind the header items, started once whatever the user's layout: an item can be
 // hidden, put in a folder or shown twice (the settings preview) and still have its badge.
 // Social summary (friend requests, the header avatar), messages (unread count, toasts),
-// presence (also reports this tab's activity), public lobby count (Together) and the header
-// layout itself. Refreshes them all when the live stream comes back.
+// presence (also reports this tab's activity), public lobby count (Together), What's new (the
+// unread dot, and the window it opens after an update) and the header layout itself. Refreshes
+// them all when the live stream comes back.
 const perms = useMyPermissions();
 const jobStatusStore = useJobStatusStore();
 const socialStore = useSocialStore();
@@ -11,6 +12,7 @@ const messagesStore = useMessagesStore();
 const presenceStore = usePresenceStore();
 const togetherLobbies = useTogetherLobbiesStore();
 const navLayoutStore = useNavLayoutStore();
+const whatsNewStore = useWhatsNewStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 
@@ -19,6 +21,7 @@ onMounted(() => {
     messagesStore.start();
     presenceStore.start();
     navLayoutStore.start();
+    whatsNewStore.start();
 });
 
 watch(
@@ -36,6 +39,7 @@ onBeforeUnmount(() => {
     presenceStore.stop();
     togetherLobbies.stop();
     navLayoutStore.stop();
+    whatsNewStore.stop();
 });
 
 // Events may have been missed while the stream was down
@@ -46,6 +50,7 @@ watch(
         messagesStore.reconnected();
         presenceStore.refresh();
         navLayoutStore.refresh();
+        whatsNewStore.refresh();
         if (canTogether.value) togetherLobbies.refresh();
     },
 );
@@ -53,4 +58,5 @@ watch(
 
 <template>
     <MessagesToasts />
+    <WhatsNewModal />
 </template>

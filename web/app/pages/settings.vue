@@ -525,6 +525,7 @@ definePageMeta({
                 <SettingsHealth v-if="activeTab === 'health'" />
                 <SettingsTrash v-if="activeTab === 'trash'" />
                 <SettingsEmotes v-if="activeTab === 'emotes'" />
+                <SettingsAnnouncements v-if="activeTab === 'announcements'" />
             </div>
         </main>
 

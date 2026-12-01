@@ -17,7 +17,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// todayHeader is the header before the layouts existed: the default layout must equal it.
+// todayHeader is the default header (the header before the layouts existed, plus the items
+// added since: whats_new): the default layout must equal it.
 func todayHeader() data.NavLayout {
 	return data.NavLayout{
 		Version: NavLayoutVersion,
@@ -26,7 +27,7 @@ func todayHeader() data.NavLayout {
 				Left:   []string{"logo"},
 				Center: []string{},
 				Right: []string{"command_palette", "profile", "shortcuts", "safe_mode", "preview_sound",
-					"job_status", "presence", "messages", "friends", "settings", "logout"},
+					"job_status", "presence", "messages", "friends", "whats_new", "settings", "logout"},
 			},
 			Nav: data.NavBarZones{
 				Left:   []string{"search", "markers", "playlists", "together", "history", "actors", "studios", "folder:manage"},

@@ -53,6 +53,8 @@ var sseEventRules = map[string]sseEventRule{
 	"jobs:bulk_cancelled":   {require: core.PermJobsViewStatus, fields: map[string][]string{"phases": nil, "pending_cancelled": nil, "queued_skipped": nil, "running_cancelled": nil}},
 	// Goon2gether: number of public lobbies (nav badge), no personal data
 	"together:public_count": {require: core.PermTogetherUse, fields: map[string][]string{"count": nil}},
+	// What's new: an announcement was published, edited or deleted (no data, docs/WHATS_NEW.md)
+	core.AnnouncementsChangedEvent: {},
 }
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one

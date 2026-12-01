@@ -1,0 +1,123 @@
+# The "playlists & admin" batch. Existing accounts see these entries once, in the What's new
+# window, after the update. How to add a release or an entry: docs/WHATS_NEW.md
+#
+# Permissions and links marked "after merge" stand in for what the feature declares: once that
+# feature is merged into this branch, swap them for the names given in the comment (they were
+# read from the feature branches while in progress: check them). The changelog test checks that
+# every permission exists in the catalog.
+id: 2026-12-playlists-and-personalization
+date: 2026-12-01
+title: Playlists, invites and personalization
+entries:
+  - id: whats-new-window
+    category: new
+    title: What's new
+    description: >-
+      This window lists what changed after an update, only once. Find every change again on
+      the What's new page, from the header, the menu or the command palette. You can stop it
+      from opening on its own in the App settings and keep only the dot.
+    link: /whats-new
+    link_label: Open What's new
+
+  - id: playlist-sharing
+    category: new
+    title: Share, like and duplicate playlists
+    description: >-
+      Choose who sees each playlist (everyone, followers, friends or only you), like the
+      playlists of other users and find them under **Liked**, and duplicate a playlist to
+      make your own version.
+    link: /playlists
+    link_label: Open Playlists
+
+  - id: smart-playlists
+    category: new
+    title: Smart playlists
+    description: >-
+      A smart playlist fills itself from search filters and stays up to date as the library
+      changes.
+    link: /playlists
+    link_label: Open Playlists
+    # after merge: the permission of the smart playlists feature, if any
+    permissions: [playlists:create]
+
+  - id: watch-later
+    category: new
+    title: Watch later
+    description: >-
+      Save scenes for later from their card or the watch page, and play your queue when you
+      have time.
+    # after merge: link /watch-later (Open Watch later), permissions [watch_later:use]
+    permissions: [scenes:view]
+
+  - id: together-roulette
+    category: new
+    title: Goon2gether roulette
+    description: >-
+      Let chance decide: spin the roulette in a lobby to pick the next scene at random.
+    link: /together
+    link_label: Open Together
+    # after merge: permissions [goon2gether:roulette_spin]
+    permissions: [goon2gether:use]
+
+  - id: user-themes
+    category: new
+    title: Themes and accent color
+    description: >-
+      Pick a theme and an accent color for your account. They follow you on every device.
+    # after merge: link /settings?tab=appearance (Open Appearance), permissions
+    # [appearance:customize]
+
+  - id: profile-editor
+    category: improved
+    title: Drag and drop profile editor
+    description: >-
+      Arrange the blocks of your profile by dragging them, with a live preview of what your
+      visitors will see.
+    # after merge: permissions [profiles:customize_layout]
+
+  - id: active-sessions
+    category: new
+    title: Active sessions
+    description: >-
+      See every device signed in to your account and sign out the ones you do not use
+      anymore.
+    link: /settings?tab=account
+    link_label: Open Account settings
+    # after merge: permissions [sessions:view_own]
+
+  - id: invite-links
+    category: new
+    title: Invite links
+    description: >-
+      Create invite links that let someone create their own account, without handing out a
+      password.
+    # after merge: link /settings?tab=users (Open Invites), permissions
+    # [invites:create, invites:manage_all]
+    permissions: [users:manage]
+
+  - id: announcements
+    category: new
+    title: Announcements
+    description: >-
+      Publish announcements to every user. They show up in this window, with a short text
+      that supports **bold**, *italic*, links and lists.
+    link: /settings?tab=announcements
+    link_label: Open Announcements
+    permissions: [announcements:publish, announcements:manage]
+
+  - id: audit-log
+    category: new
+    title: Audit log
+    description: >-
+      Every change made through GoonHub is recorded: who did what, and when.
+    # after merge: link /settings?tab=audit (Open Audit log), permissions
+    # [audit:view, audit:view_own]
+    permissions: [settings:manage]
+
+  - id: discord-webhooks
+    category: new
+    title: Discord webhooks
+    description: >-
+      Send GoonHub events to Discord channels through webhooks.
+    # after merge: the permission of the Discord webhooks feature
+    permissions: [settings:manage]

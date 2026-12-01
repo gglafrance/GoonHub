@@ -20,7 +20,8 @@ export type SettingsTabId =
     | 'duplicates'
     | 'health'
     | 'trash'
-    | 'emotes';
+    | 'emotes'
+    | 'announcements';
 
 export interface SettingsSubTabConfig {
     id: string;
@@ -130,6 +131,13 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:face-smile',
         admin: true,
         permissions: ['emotes:manage'],
+    },
+    {
+        id: 'announcements',
+        label: 'Announcements',
+        icon: 'heroicons:megaphone',
+        admin: true,
+        permissions: ['announcements:publish', 'announcements:manage'],
     },
 ];
 

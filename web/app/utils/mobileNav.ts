@@ -20,7 +20,7 @@ export const MOBILE_EXCLUDED_ITEMS: readonly string[] = ['shortcuts', 'logo'];
 
 const SOCIAL_ITEMS: readonly string[] = ['friends', 'messages', 'presence'];
 const TOGGLE_ITEMS: readonly string[] = ['safe_mode', 'preview_sound'];
-const ACCOUNT_ITEMS: readonly string[] = ['settings', 'logout'];
+const ACCOUNT_ITEMS: readonly string[] = ['whats_new', 'settings', 'logout'];
 
 export interface MobileNavSection {
     /** 'pages', or the folder reference ("folder:<id>") */

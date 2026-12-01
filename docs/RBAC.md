@@ -107,6 +107,8 @@ grant (superuser roles never get a grant row).
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
+| `announcements:publish` | What's new | Publish announcements shown to every user in the What's new window, edit and delete one's own (Settings > Announcements, `docs/WHATS_NEW.md`) | none |
+| `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -214,6 +216,10 @@ signed-in user (picking scenes or markers needs `scenes:view`). Their blocks com
 owner's privacy decides whether a block is sent, the viewer's permissions whether it can be
 (`scenes:view` for the blocks showing scenes or markers, `playlists:view_public` for the
 playlists), and the scenes are redacted with the viewer's file visibility.
+
+What's new (`docs/WHATS_NEW.md`): reading the window and the page only needs a signed-in user.
+Each changelog entry can name permissions: it is only sent to users holding one of them (the
+names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,

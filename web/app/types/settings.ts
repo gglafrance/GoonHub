@@ -80,6 +80,8 @@ export interface UserSettings {
     scrubber_wheel: boolean;
     // blurred glow in the video colours behind the watch page player (on by default)
     ambient_glow: boolean;
+    // the What's new window opens on its own after an update (off: only the unread dot)
+    whats_new_auto_open: boolean;
     content_width: ContentWidth;
     max_items_per_page: number;
     created_at: string;

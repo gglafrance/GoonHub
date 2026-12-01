@@ -7,7 +7,7 @@ export interface HeaderItemBadge {
 
 /**
  * What the header items need wherever they are placed (docs/NAVIGATION.md): the live badges
- * (public lobbies, unread messages, friend requests), the page of an item shown as a menu row
+ * (public lobbies, unread messages, friend requests, unread What's new), the page of an item shown as a menu row
  * in a folder, and the actions of the items that are not pages (palette, shortcuts, safe mode,
  * preview sound, logout).
  */
@@ -16,6 +16,7 @@ export function useHeaderItems() {
     const socialStore = useSocialStore();
     const messagesStore = useMessagesStore();
     const togetherLobbies = useTogetherLobbiesStore();
+    const whatsNewStore = useWhatsNewStore();
     const { open: openPalette, shortcutsVisible } = useCommandPalette();
     const { enabled: safeModeEnabled, toggle: toggleSafeMode } = useSafeMode();
     const { enabled: soundEnabled, volume, toggle: toggleSound } = useHoverAudio();
@@ -30,6 +31,11 @@ export function useHeaderItems() {
             case 'messages': {
                 const n = messagesStore.unread.messages;
                 const text = unreadBadge(n);
+                return text ? { text, title: `${n} unread` } : null;
+            }
+            case 'whats_new': {
+                const n = whatsNewStore.unread;
+                const text = whatsNewBadge(n);
                 return text ? { text, title: `${n} unread` } : null;
             }
             case 'friends': {

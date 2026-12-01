@@ -26,6 +26,7 @@ describe('isDataMutation', () => {
         expect(mutates('DELETE', '/api/v1/social/presence/activity?tab_id=abc')).toBe(false);
         expect(mutates('POST', '/api/v1/messages/conversations/3/read')).toBe(false);
         expect(mutates('POST', '/api/v1/messages/conversations/3/typing')).toBe(false);
+        expect(mutates('POST', '/api/v1/whats-new/read')).toBe(false);
         expect(mutates('PUT', '/api/v1/playlists/abc-1/progress')).toBe(false);
         expect(mutates('POST', '/api/v1/auth/logout')).toBe(false);
     });

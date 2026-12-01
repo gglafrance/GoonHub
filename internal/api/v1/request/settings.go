@@ -144,6 +144,8 @@ type UpdateAllSettingsRequest struct {
 	ScrubberWheel *bool `json:"scrubber_wheel"`
 	// AmbientGlow: blurred glow behind the watch page player, nil keeps the current value
 	AmbientGlow *bool `json:"ambient_glow"`
+	// WhatsNewAutoOpen: the What's new window opens on its own, nil keeps the current value
+	WhatsNewAutoOpen *bool `json:"whats_new_auto_open"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
 }

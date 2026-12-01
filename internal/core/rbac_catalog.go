@@ -47,6 +47,12 @@ const (
 	permUsersDeleteLegacy  = "users:delete"
 )
 
+// What's new permissions (docs/WHATS_NEW.md).
+const (
+	PermAnnouncementsPublish = "announcements:publish"
+	PermAnnouncementsManage  = "announcements:manage"
+)
+
 // Permission groups (shown by the UI).
 const (
 	PermGroupScenes     = "Scenes"
@@ -58,6 +64,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupWhatsNew   = "What's new"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -102,6 +109,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAnnouncementsPublish, Group: PermGroupWhatsNew, Description: "Publish announcements in everyone's What's new window, edit and delete one's own"},
+	{Name: PermAnnouncementsManage, Group: PermGroupWhatsNew, Description: "Edit and delete the announcements of every user"},
 	{Name: PermFilesViewSize, Group: PermGroupFileInfo, Description: "File sizes, size filters and sorts, selection and library totals, biggest file", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewPaths, Group: PermGroupFileInfo, Description: "Stored paths, original file names, storage paths, copies of a scene", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},

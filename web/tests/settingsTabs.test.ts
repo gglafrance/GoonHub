@@ -67,6 +67,16 @@ describe('visibleSettingsTabs', () => {
         );
     });
 
+    test('the announcements tab needs announcements:publish or announcements:manage', () => {
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('announcements');
+        for (const p of ['announcements:publish', 'announcements:manage'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions(p));
+            expect(tabs.find((t) => t.id === 'announcements')?.admin).toBe(true);
+        }
+    });
+
     test('every permission shows every tab', () => {
         expect(visibleSettingsTabs(SETTINGS_TABS, () => true)).toHaveLength(SETTINGS_TABS.length);
     });
