@@ -203,13 +203,15 @@ func TestTorrentSyncRestartSeedsFilesFromTheDatabase(t *testing.T) {
 	if n := len(env.fake.CallsTo("torrents/export")); n != exports {
 		t.Fatalf("archived torrents exported again (%d -> %d)", exports, n)
 	}
-	// Dee changed: read again, without a file hook for what completed while stopped
+	// Dee changed: read again; its file that completed while GoonHub was stopped fires the
+	// file hook (its import is still due), the torrent-level hook does not fire
 	d, _ := env.ti.Snapshot().Torrent(metaD.ID())
 	if !d.FilesLive || d.Files[0].Progress != 1 {
 		t.Fatalf("changed torrent not read again: %+v", d)
 	}
-	if rec.count("file:") != 0 || rec.count("completed:") != 0 {
-		t.Fatalf("spurious hooks after a restart: %v", rec.events)
+	waitFor(t, "catch-up file hook", func() bool { return rec.count("file:") == 1 })
+	if rec.count("completed:") != 0 {
+		t.Fatalf("spurious torrent hook after a restart: %v", rec.events)
 	}
 	row, _ := env.repo.GetByTorrentID(metaD.ID())
 	if fs, _ := env.repo.ListFiles(row.ID); fs[0].Progress != 1 {
@@ -220,6 +222,56 @@ func TestTorrentSyncRestartSeedsFilesFromTheDatabase(t *testing.T) {
 	waitFor(t, "explicit refresh", func() bool {
 		c, _ := env.ti.Snapshot().Torrent(metaC.ID())
 		return c.FilesLive && filesCallsFor(env.fake, metaC.ID()) == callsC+1
+	})
+}
+
+// A torrent complete in qBittorrent and stored as complete, whose file rows were written
+// while it was still downloading (qBittorrent too slow to answer the last reads): the stale
+// rows are not trusted after a restart, the files are read again and the files that are
+// complete now fire the file hook (their import is due).
+func TestTorrentSyncRestartReadsStaleIncompleteRowsAgain(t *testing.T) {
+	rawE, metaE := buildTestTorrent(t, "Eee", torrentmeta.BuildFile{Path: "a.mp4", Data: make([]byte, 40000)}, torrentmeta.BuildFile{Path: "b.mp4", Data: make([]byte, 20000)})
+	var rec *hookRecorder
+	env := newTorrentTestEnv(t, func(env *torrentTestEnv) {
+		rec = registerRecorder(env.hooks)
+		files := liveFilesOf(metaE, 1)
+		files[1].Progress = 0.4
+		env.fake.AddTorrent(qbittorrent.TorrentInfo{Hash: metaE.ID(), Name: "Eee", SavePath: "/downloads", ContentPath: "/downloads/Eee",
+			Progress: 0.8, State: qbittorrent.StateDownloading, Size: metaE.TotalSize, TotalSize: metaE.TotalSize, HasMetadata: true}, files, nil)
+		env.fake.SetMetainfo(metaE.ID(), rawE)
+	})
+	waitFor(t, "rows stored while downloading", func() bool {
+		row, err := env.repo.GetByTorrentID(metaE.ID())
+		if err != nil {
+			return false
+		}
+		fs, _ := env.repo.ListFiles(row.ID)
+		return len(fs) == 2 && fs[1].Progress == 0.4
+	})
+	env.ti.Stop()
+	// it completed while the file rows were not updated; the torrent row says complete
+	env.fake.UpdateTorrent(metaE.ID(), func(i *qbittorrent.TorrentInfo) { i.Progress, i.State = 1, qbittorrent.StateStoppedUP })
+	env.fake.UpdateFiles(metaE.ID(), func(fs []qbittorrent.TorrentFile) {
+		for i := range fs {
+			fs[i].Progress = 1
+		}
+	})
+	env.repo.mu.Lock()
+	stored := env.repo.byTorrentID(metaE.ID())
+	stored.Progress, stored.State = 1, qbittorrent.StateStoppedUP
+	rowID := stored.ID
+	env.repo.mu.Unlock()
+	calls := filesCallsFor(env.fake, metaE.ID())
+	env.ti.Start()
+
+	waitFor(t, "stale rows read again", func() bool { return filesCallsFor(env.fake, metaE.ID()) > calls })
+	waitFor(t, "file hook for the file completed unseen", func() bool { return rec.count("file:") == 1 })
+	if env.ti.IsIncomplete("/media/data/Eee/b.mp4") {
+		t.Fatal("guard still uses the stale row")
+	}
+	waitFor(t, "stored progress fixed", func() bool {
+		fs, _ := env.repo.ListFiles(rowID)
+		return len(fs) == 2 && fs[1].Progress == 1
 	})
 }
 

@@ -570,8 +570,10 @@ func needsFileRefresh(old *LiveTorrent, had bool, info qbittorrent.TorrentInfo, 
 
 // seededUnchanged reports whether the stored files of a torrent seen for the first time
 // after a restart can be kept without reading them again: the torrent is complete and was
-// complete when last written, and its wanted size matches the stored priorities (a file
-// selection changed in qBittorrent meanwhile changes it).
+// complete when last written, its wanted size matches the stored priorities (a file
+// selection changed in qBittorrent meanwhile changes it) and every wanted file is stored as
+// complete (rows written while it was still downloading, e.g. when qBittorrent was too slow
+// to answer the last reads, are stale: read again, which also imports those files).
 func seededUnchanged(info qbittorrent.TorrentInfo, files []qbittorrent.TorrentFile, storedProgress float64) bool {
 	if info.Progress < 1 || storedProgress < 1 {
 		return false
@@ -579,6 +581,9 @@ func seededUnchanged(info qbittorrent.TorrentInfo, files []qbittorrent.TorrentFi
 	var wanted int64
 	for _, f := range files {
 		if f.Priority > 0 {
+			if f.Progress < 1 {
+				return false
+			}
 			wanted += f.Size
 		}
 	}
@@ -687,8 +692,10 @@ func (w *TorrentSyncWorker) markStaleQuiet(torrentID string) {
 }
 
 // fetchFiles reads the files of one torrent, stores them in next and the database, and
-// returns the files that completed since the last read (none after files seeded from the
-// database: a file completed while GoonHub was stopped fires no hook, as before).
+// returns the files that completed since the last read. After files seeded from the
+// database, a wanted file stored as incomplete and now complete fires the hook too: it
+// completed while GoonHub was not looking (stopped, or qBittorrent too slow to answer), and
+// its import is still due (imports are idempotent).
 func (w *TorrentSyncWorker) fetchFiles(ctx context.Context, next *TorrentSnapshot, hash string, now time.Time) []fileEvent {
 	files, err := w.client.Files(ctx, hash)
 	if err != nil {
@@ -704,7 +711,7 @@ func (w *TorrentSyncWorker) fetchFiles(ctx context.Context, next *TorrentSnapsho
 	cp.FilesLive = true
 	next.Torrents[hash] = &cp
 	var events []fileEvent
-	if old.Files != nil && old.FilesLive {
+	if old.Files != nil {
 		oldProgress := make(map[int]float64, len(old.Files))
 		for _, f := range old.Files {
 			oldProgress[f.Index] = f.Progress
