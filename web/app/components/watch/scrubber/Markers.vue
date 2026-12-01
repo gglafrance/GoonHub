@@ -27,7 +27,7 @@ const items = computed(() => {
             rangeWidth: end !== null ? Math.max(2, end - x) : 0,
             label,
             width: markerChipWidth(label),
-            color: marker.color || '#FF4D4D',
+            color: marker.color || 'var(--color-lava)',
         };
     });
     const chipX = layoutChips(placed, props.cues.length * props.tileWidth);

@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* Color tokens. These are the Deep Space theme with the Lava accent; the theme and accent of the
+   account override them at runtime (a <style id="goonhub-theme"> sheet, utils/themes.ts,
+   docs/THEMES.md): use these tokens (bg-void, text-lava, border-border...) rather than
+   hard-coded colors so that the theme applies. */
 @theme {
     --color-void: #050505;
     --color-surface: #0a0a0a;
@@ -13,6 +17,9 @@
     --color-dim: rgba(255, 255, 255, 0.35);
     --color-border: rgba(255, 255, 255, 0.08);
     --color-border-hover: rgba(255, 255, 255, 0.15);
+    /* Body text, and text on solid accent fills (white, near black on light accents) */
+    --color-fg: rgba(255, 255, 255, 0.9);
+    --color-on-lava: #ffffff;
     --font-sans: 'Outfit', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 }
@@ -41,7 +48,7 @@
 
 body {
     background-color: var(--color-void);
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--color-fg, rgba(255, 255, 255, 0.9));
     font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.5;
@@ -69,14 +76,14 @@ body {
 
 /* Glass panel utility */
 @utility glass-panel {
-    background-color: rgba(10, 10, 10, 0.3);
+    background-color: color-mix(in srgb, var(--color-surface) 30%, transparent);
     @apply backdrop-blur-lg;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--color-border);
     border-radius: 12px;
 }
 
 @utility glass-card {
-    background-color: rgba(15, 15, 15, 0.2);
+    background-color: color-mix(in srgb, var(--color-panel) 20%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -86,14 +93,14 @@ body {
 /* Glow utilities */
 @utility glow-lava {
     box-shadow:
-        0 0 20px rgba(255, 77, 77, 0.15),
-        0 0 40px rgba(255, 77, 77, 0.05);
+        0 0 20px color-mix(in srgb, var(--color-lava) 15%, transparent),
+        0 0 40px color-mix(in srgb, var(--color-lava) 5%, transparent);
 }
 
 @utility glow-lava-strong {
     box-shadow:
-        0 0 20px rgba(255, 77, 77, 0.3),
-        0 0 60px rgba(255, 77, 77, 0.1);
+        0 0 20px color-mix(in srgb, var(--color-lava) 30%, transparent),
+        0 0 60px color-mix(in srgb, var(--color-lava) 10%, transparent);
 }
 
 /* Animation utilities */
@@ -145,8 +152,16 @@ body {
         radial-gradient(1px 1px at 40% 70%, rgba(255, 255, 255, 0.1) 0%, transparent 100%),
         radial-gradient(1px 1px at 60% 20%, rgba(255, 255, 255, 0.12) 0%, transparent 100%),
         radial-gradient(1px 1px at 80% 50%, rgba(255, 255, 255, 0.08) 0%, transparent 100%),
-        radial-gradient(1.5px 1.5px at 10% 80%, rgba(255, 77, 77, 0.1) 0%, transparent 100%),
-        radial-gradient(1px 1px at 90% 10%, rgba(255, 77, 77, 0.08) 0%, transparent 100%),
+        radial-gradient(
+            1.5px 1.5px at 10% 80%,
+            color-mix(in srgb, var(--color-lava) 10%, transparent) 0%,
+            transparent 100%
+        ),
+        radial-gradient(
+            1px 1px at 90% 10%,
+            color-mix(in srgb, var(--color-lava) 8%, transparent) 0%,
+            transparent 100%
+        ),
         radial-gradient(1px 1px at 50% 50%, rgba(255, 255, 255, 0.06) 0%, transparent 100%),
         radial-gradient(1px 1px at 30% 90%, rgba(255, 255, 255, 0.08) 0%, transparent 100%),
         radial-gradient(1px 1px at 70% 40%, rgba(255, 255, 255, 0.05) 0%, transparent 100%),
@@ -197,5 +212,29 @@ input[type='password'] {
 @utility scene-grid {
     @media (width >= 40rem /* 640px */) {
         grid-template-columns: repeat(auto-fill, var(--scene-card-width, 320px));
+    }
+}
+
+/* Text on solid accent fills follows the theme: white, or near black when the accent is too light
+   for white text (contrast safeguard, utils/themes.ts). Unlayered, so it wins over text-white. */
+.text-white:is(.bg-lava, .bg-lava-glow, .bg-ember, [class~='bg-lava/90'], [class~='bg-lava/80']),
+[class~='hover:bg-lava']:hover:is(.text-white, [class~='hover:text-white']),
+[class~='hover:bg-lava-glow']:hover:is(.text-white, [class~='hover:text-white']),
+.group:hover [class~='group-hover:bg-lava']:is(.text-white, [class~='group-hover:text-white']) {
+    color: var(--color-on-lava, #ffffff);
+}
+
+/* Short cross-fade when the theme changes (html.theme-switching, set for a moment by the
+   appearance store), skipped with reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+    html.theme-switching,
+    html.theme-switching *,
+    html.theme-switching *::before,
+    html.theme-switching *::after {
+        transition:
+            background-color 0.25s ease,
+            border-color 0.25s ease,
+            color 0.25s ease,
+            fill 0.25s ease !important;
     }
 }

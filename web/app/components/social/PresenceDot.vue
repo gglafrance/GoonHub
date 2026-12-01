@@ -10,7 +10,7 @@ const view = computed(() => presenceStore.viewOf(props.userId));
 const group = computed(() => (view.value ? presenceGroupOf(view.value) : null));
 
 const colors: Record<PresenceGroupKey, string> = {
-    watching: 'bg-lava shadow-[0_0_6px_rgba(255,77,77,0.7)]',
+    watching: 'bg-lava shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_70%,transparent)]',
     online: 'bg-emerald shadow-[0_0_6px_rgba(16,185,129,0.6)]',
     away: 'bg-amber-400',
     offline: 'bg-white/25',

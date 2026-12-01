@@ -54,6 +54,14 @@ export const useAuthStore = defineStore(
             }
         };
 
+        // A session opened by another route than login (account created through an invite):
+        // the server set the cookie, the store takes the user
+        const setSession = (sessionUser: User) => {
+            user.value = sessionUser;
+            error.value = null;
+            lastValidatedAt.value = Date.now();
+        };
+
         const logout = async (broadcast = true) => {
             try {
                 // Server will clear the HTTP-only cookie
@@ -172,6 +180,7 @@ export const useAuthStore = defineStore(
             isValidating,
             lastValidatedAt,
             login,
+            setSession,
             logout,
             fetchCurrentUser,
             validateSession,

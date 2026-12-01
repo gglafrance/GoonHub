@@ -309,15 +309,16 @@ func TestTogetherWebSocketRefusals(t *testing.T) {
 	if _, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/v1/together/lobbies/"+id+"/ws", nil); err == nil || res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("no session: %v %v", res, err)
 	}
-	// Versions: 2 (no chat reactions), 3 (no history) and 4 are accepted, others refused at the handshake
+	// Versions: 2 (no chat reactions), 3 (no history), 4 (no roulette) and 5 are accepted, others
+	// refused at the handshake
 	base := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/together/lobbies/" + id + "/ws?v="
 	hdr := &websocket.DialOptions{HTTPHeader: http.Header{"X-Test-User": {"1"}}}
-	for _, v := range []string{"1", "5", "x"} {
+	for _, v := range []string{"1", "6", "x"} {
 		if _, res, err := websocket.Dial(ctx, base+v, hdr); err == nil || res == nil || res.StatusCode != http.StatusBadRequest {
 			t.Fatalf("version %s accepted: %v %v", v, res, err)
 		}
 	}
-	for _, v := range []string{"2", "3"} {
+	for _, v := range []string{"2", "3", "4"} {
 		old, _, err := websocket.Dial(ctx, base+v, hdr)
 		if err != nil {
 			t.Fatalf("version %s refused: %v", v, err)

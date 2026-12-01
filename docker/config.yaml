@@ -61,6 +61,14 @@ auth:
   lockout_threshold: 5        # failed attempts before lockout
   lockout_duration: 15m       # how long account is locked
   lockout_cleanup_freq: 5m    # cleanup interval for old lockout entries
+  # Active sessions (docs/SESSIONS.md)
+  sessions:
+    touch_interval: 5m        # a session's last activity is saved at most this often
+    cache_ttl: 1m             # session state re-read from the database after this long
+    retention: 30d            # revoked and expired sessions kept this long
+    cleanup_interval: 1h      # deletion of the stale sessions
+    flush_interval: 30s       # batched saves of the last activities
+    # country_header: CF-IPCountry   # only behind a proxy that sets it (Cloudflare)
 
 meilisearch:
   host: "http://meilisearch:7700"
@@ -118,10 +126,23 @@ playlists:
   marker_default_duration: 30 # seconds a marker without an end plays in a marker playlist
   smart_max_items: 500        # most scenes a smart playlist lists (docs/SMART_PLAYLISTS.md)
 
+watch_later:
+  max_items: 1000 # most scenes and markers in a user's Watch later queue (0 = no limit)
+
 social:                       # docs/SOCIAL.md (0 = unlimited)
   friend_requests_per_hour: 30  # friend requests a user can send per hour
   follows_per_hour: 60          # follows a user can make per hour
   max_pending_requests: 50      # pending outgoing friend requests per user
+
+invites:                        # docs/INVITES.md (invitation links to create accounts)
+  enabled: true                 # false: no invite can be created nor used
+  default_role: user            # role given when the invite does not choose one
+  default_expiry: 168h          # expiry proposed by the create form (0 = never)
+  max_expiry: 720h              # longest expiry without invites:bypass_limits (0 = no limit)
+  max_uses: 25                  # most uses of one invite without invites:bypass_limits (0 = no limit)
+  max_active_per_user: 20       # usable invites per user without invites:bypass_limits (0 = no limit)
+  rate_per_minute: 10           # public invite endpoints, per IP
+  rate_burst: 5
 
 profiles:                       # docs/PROFILES.md
   image_dir: "/app/data/metadata/profiles"  # avatars and banners (GoonHub data, never a media directory)

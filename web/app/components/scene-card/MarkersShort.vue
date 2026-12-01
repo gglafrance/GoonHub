@@ -101,7 +101,7 @@ function onPopoverLeave() {
                     >
                         <span
                             class="h-1.5 w-1.5 shrink-0 rounded-full"
-                            :style="{ backgroundColor: marker.color || '#FF4D4D' }"
+                            :style="{ backgroundColor: marker.color || 'var(--color-lava)' }"
                         />
                         <span class="min-w-0 flex-1 truncate">
                             {{ marker.label || 'No label' }}

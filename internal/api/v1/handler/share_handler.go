@@ -160,7 +160,7 @@ func (h *ShareHandler) isAuthenticated(c *gin.Context) bool {
 		return false
 	}
 
-	payload, err := h.AuthService.ValidateToken(token)
+	payload, err := h.AuthService.ValidateRequest(c.Request.Context(), token, h.AuthService.Client(c.ClientIP(), c.Request.Header))
 	if err != nil {
 		return false
 	}

@@ -148,6 +148,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...navLeft,
     },
     {
+        id: 'watch_later',
+        label: 'Watch later',
+        icon: 'heroicons:clock',
+        to: '/watch-later',
+        permission: 'watch_later:use',
+        ...navLeft,
+    },
+    {
         id: 'together',
         label: 'Together',
         icon: 'heroicons:users',

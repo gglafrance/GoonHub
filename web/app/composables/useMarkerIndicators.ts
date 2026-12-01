@@ -81,7 +81,7 @@ export function useMarkerIndicators(
                 range.className = 'vjs-marker-range';
                 range.style.left = `${percent}%`;
                 range.style.width = `${endPercent - percent}%`;
-                range.style.setProperty('--marker-color', marker.color || '#FF4D4D');
+                range.style.setProperty('--marker-color', marker.color || 'var(--color-lava)');
                 container!.appendChild(range);
             }
 
@@ -94,8 +94,8 @@ export function useMarkerIndicators(
         const tick = document.createElement('div');
         tick.className = 'vjs-marker-tick';
         tick.style.left = `${percent}%`;
-        // Use marker's color (fallback to lava red accent)
-        tick.style.setProperty('--marker-color', marker.color || '#FF4D4D');
+        // Use marker's color (fallback to the accent color)
+        tick.style.setProperty('--marker-color', marker.color || 'var(--color-lava)');
 
         // Create tooltip
         const tooltip = document.createElement('div');

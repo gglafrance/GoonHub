@@ -26,9 +26,13 @@ const active = computed(() => !!props.item.to && isNavItemActive(route.path, pro
         <span class="w-full truncate text-[11px] leading-tight font-medium">{{ item.label }}</span>
         <span
             v-if="badge"
-            class="border-lava/30 bg-lava/15 text-lava absolute top-1.5 right-1.5 flex h-4 min-w-4
-                items-center justify-center rounded-full border px-1 font-mono text-[9px]
-                leading-none font-semibold"
+            class="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center
+                rounded-full border px-1 font-mono text-[9px] leading-none font-semibold"
+            :class="
+                badge.quiet
+                    ? 'border-white/15 bg-white/5 text-white/70'
+                    : 'border-lava/30 bg-lava/15 text-lava'
+            "
             :aria-label="badge.title"
         >
             {{ badge.text }}

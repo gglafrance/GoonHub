@@ -10,6 +10,7 @@ export const READ_ONLY_SETTINGS = [
     'created_at',
     'updated_at',
     'max_items_per_page',
+    'appearance',
 ] as const;
 
 type ReadOnlySetting = (typeof READ_ONLY_SETTINGS)[number];
