@@ -492,6 +492,7 @@ func (s *ExplorerService) BulkDeleteScenes(sceneIDs []uint, permanent bool) (int
 				)
 				continue
 			}
+			s.mediaGuard.NotifySceneTrashed(scene.ID)
 		}
 
 		deletedIDs = append(deletedIDs, scene.ID)

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
@@ -21,6 +22,52 @@ import (
 type MediaFileGuard struct {
 	repo   data.StoragePathRepository
 	logger *zap.Logger
+
+	listenersMu sync.RWMutex
+	listeners   []MediaFileListener
+}
+
+// MediaFileListener is told when GoonHub removed a media file or moved a scene to the trash
+// (the qBittorrent link feature deselects the torrent files of such files). Calls are
+// synchronous, in the request or worker that did it: keep them short (queue the work).
+type MediaFileListener interface {
+	// MediaFileRemoved: a media file was deleted (or was already gone). sceneID is 0 when the
+	// file was not a scene's main file (a copy).
+	MediaFileRemoved(sceneID uint, path string)
+	// SceneTrashed: a scene was moved to the trash (its files are still on disk).
+	SceneTrashed(sceneID uint)
+}
+
+// AddListener registers a listener (at wiring time).
+func (g *MediaFileGuard) AddListener(l MediaFileListener) {
+	if g == nil || l == nil {
+		return
+	}
+	g.listenersMu.Lock()
+	defer g.listenersMu.Unlock()
+	g.listeners = append(g.listeners, l)
+}
+
+func (g *MediaFileGuard) listenerList() []MediaFileListener {
+	if g == nil {
+		return nil
+	}
+	g.listenersMu.RLock()
+	defer g.listenersMu.RUnlock()
+	return append([]MediaFileListener(nil), g.listeners...)
+}
+
+// NotifySceneTrashed tells the listeners a scene was moved to the trash.
+func (g *MediaFileGuard) NotifySceneTrashed(sceneID uint) {
+	for _, l := range g.listenerList() {
+		l.SceneTrashed(sceneID)
+	}
+}
+
+func (g *MediaFileGuard) notifyRemoved(sceneID uint, path string) {
+	for _, l := range g.listenerList() {
+		l.MediaFileRemoved(sceneID, path)
+	}
 }
 
 // NewMediaFileGuard creates a MediaFileGuard backed by the storage paths repository.
@@ -133,6 +180,7 @@ func (g *MediaFileGuard) RemoveSceneFile(scene *data.Scene) bool {
 		)
 		return false
 	}
+	g.notifyRemoved(scene.ID, scene.StoredPath)
 	return true
 }
 
@@ -150,6 +198,7 @@ func (g *MediaFileGuard) RemoveMediaFile(storagePathID *uint, filePath string) e
 		return apperrors.NewInternalError("failed to delete the file", err)
 	}
 	g.log().Info("Deleted media file", zap.String("path", filePath))
+	g.notifyRemoved(0, filePath)
 	return nil
 }
 

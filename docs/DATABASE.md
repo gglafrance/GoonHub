@@ -2524,6 +2524,62 @@ pieces, pieces root) from the archived `.torrent`, path, priority and progress f
 **Constraints:** UNIQUE `uq_torrent_files_torrent_index` (`torrent_id`, `file_index`); CHECK
 `chk_torrent_files_link_method`, `chk_torrent_files_progress` (0 to 1).
 
+**Link columns (migration 126, link feature, written by `data.TorrentLinkRepository` only):**
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `link_level` | VARCHAR(16) | YES | NULL | Piece verification reached for the link: `sampled` (a few pieces), `full` (every piece lying in the file, or the whole v2 merkle root, or qBittorrent's own recheck after an adoption); NULL = not piece-verified |
+| `linked_path` | TEXT | YES | NULL | GoonHub path of the library file the link points at (the scene's file or one of its copies): the deletion sync finds the torrent file by it, also after the scene row is gone |
+| `link_checked_at` | TIMESTAMPTZ | YES | NULL | Last deep automatic match (oshash, pieces) that found nothing: the backfill skips the file unless asked to recheck |
+
+Indexes `idx_torrent_files_linked_path` (partial, non-null) and `idx_torrent_files_unlinked`
+(`torrent_id` where `scene_id IS NULL`); CHECK `chk_torrent_files_link_level`. Migration 126
+also adds `idx_scenes_file_hash` (partial, non-empty), `idx_scene_copies_size` and
+`idx_scene_copies_oshash` for the matching by size and oshash.
+
+### `torrent_link_settings`
+
+Settings of the link feature (singleton created by migration 126). Written by
+`PUT /api/v1/admin/torrents/link-settings` (`torrents:link`), cached 30 s by
+`core.TorrentLinkService`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `auto_link` | BOOLEAN | NO | TRUE | Link the files of new and changed torrents by path during the sync |
+| `auto_import` | BOOLEAN | NO | TRUE | Import completed torrent files into the library |
+| `import_extensions` | TEXT[] | NO | the scanner's video extensions | Extensions imported (lowercase, with the dot) |
+| `inheritance` | JSONB | NO | see below | `{category_as_tag, tags_as_tags, tag_prefix, tracker_rules: [{host, tags, studio}], comment_as_source_url, torrent_name: off/title/description}` (default: comment as source URL, torrent name as title) |
+| `deletion_sync` | VARCHAR(16) | NO | 'deselect' | `off`, `deselect`, `deselect_stop` |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_torrent_link_settings_singleton`, `chk_torrent_link_settings_deletion`,
+`chk_torrent_link_settings_inheritance` (an object).
+
+### `torrent_deselect_queue`
+
+Files to deselect (priority 0) in qBittorrent because GoonHub trashed or deleted the library
+file they are linked to. Processed every 30 s (and at once when something is queued) while the
+integration runs; retried with a backoff (1 min doubling up to 6 h) while qBittorrent is
+unreachable; dropped when the torrent left qBittorrent. Nothing is ever deleted in qBittorrent.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `torrent_id` | VARCHAR(40) | NO | - | qBittorrent id of the torrent |
+| `file_index` | INTEGER | NO | - | File index |
+| `scene_id` | BIGINT | YES | NULL | Informative, no foreign key (the scene may be gone) |
+| `reason` | VARCHAR(16) | NO | - | `trashed` or `deleted` |
+| `stop_when_empty` | BOOLEAN | NO | FALSE | Stop the torrent when no wanted file is left (`deselect_stop`) |
+| `attempts` | INTEGER | NO | 0 | Failed attempts |
+| `last_error` | TEXT | NO | '' | Last error |
+| `next_attempt_at` | TIMESTAMPTZ | NO | NOW() | When to try (again) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrent_deselect_queue_due` (`next_attempt_at`). **Constraints:** UNIQUE
+`uq_torrent_deselect_queue` (`torrent_id`, `file_index`).
+
 ---
 
 ## Entity Relationship Diagram

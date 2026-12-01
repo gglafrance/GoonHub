@@ -338,6 +338,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideTorrentAddService,
 		provideTorrentSettingsService,
 		provideTorrentClientSettingsService,
+		provideTorrentLinkRepository,
+		provideTorrentSceneEditor,
+		provideTorrentLinkService,
+		provideTorrentLinkHandler,
 		provideTorrentRouteModules,
 		provideTorrentHandler,
 		// Audit Log Handler and router extras
@@ -1639,8 +1643,25 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules() []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{}
+func provideTorrentRouteModules(link *handler.TorrentLinkHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{link}
+}
+
+// Link feature (docs/TORRENTS.md, "Linking, adoption and import")
+func provideTorrentLinkRepository(db *gorm.DB) data.TorrentLinkRepository {
+	return data.NewTorrentLinkRepository(db)
+}
+
+func provideTorrentSceneEditor(scenes *core.SceneService, tags *core.TagService, studios *core.StudioService) core.TorrentSceneEditor {
+	return core.NewTorrentSceneEditor(scenes, tags, studios)
+}
+
+func provideTorrentLinkService(integration *core.TorrentIntegration, torrents data.TorrentRepository, repo data.TorrentLinkRepository, scan *core.ScanService, editor core.TorrentSceneEditor, guard *core.MediaFileGuard, logger *logging.Logger) *core.TorrentLinkService {
+	return core.NewTorrentLinkService(integration, torrents, repo, scan, editor, guard, logger.Logger)
+}
+
+func provideTorrentLinkHandler(service *core.TorrentLinkService) *handler.TorrentLinkHandler {
+	return handler.NewTorrentLinkHandler(service)
 }
 
 func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {
