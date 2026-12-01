@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"goonhub/internal/api/middleware"
@@ -25,6 +26,11 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		AuditConfig:    config.AuditConfig{Enabled: true},
 		AuditHandler:   &handler.AuditHandler{},
 		WebhookHandler: &handler.WebhookHandler{},
+		// qBittorrent integration with every route module (docs/TORRENTS.md)
+		TorrentHandler: &handler.TorrentHandler{Modules: []handler.TorrentRouteModule{
+			&handler.TorrentLinkHandler{}, &handler.TorrentOpsHandler{}, &handler.TorrentSeedHandler{},
+			&handler.TorrentRSSHandler{}, &handler.TorrentPreviewHandler{},
+		}},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)
@@ -77,6 +83,37 @@ func TestAuditRouteCatalogMatchesRoutes(t *testing.T) {
 	}
 }
 
+// Every mutating route of the qBittorrent integration (foundation and route modules) has a
+// catalog line or an exclusion: no torrent action falls back to a generic entry.
+func TestAuditCatalogCoversTorrentRoutes(t *testing.T) {
+	excluded := map[string]bool{}
+	for _, key := range auditExcludedRoutes {
+		excluded[key] = true
+	}
+	n := 0
+	for key := range registeredRoutes(t) {
+		method, path, _ := strings.Cut(key, " ")
+		if method == http.MethodGet || method == http.MethodHead {
+			continue
+		}
+		if !strings.HasPrefix(path, v1+"/torrents") && !strings.HasPrefix(path, v1+"/admin/torrents") {
+			continue
+		}
+		n++
+		spec, ok := auditRoutes[key]
+		if !ok && !excluded[key] {
+			t.Errorf("torrent route %q has no audit catalog line", key)
+			continue
+		}
+		if ok && !strings.HasPrefix(spec.Action, "torrent.") {
+			t.Errorf("torrent route %q: action %q outside the torrent category", key, spec.Action)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no torrent route registered")
+	}
+}
+
 // The sensitive deletions of media files all have an explicit catalog entry.
 func TestAuditCatalogCoversMediaDeletions(t *testing.T) {
 	for _, key := range []string{
@@ -88,6 +125,9 @@ func TestAuditCatalogCoversMediaDeletions(t *testing.T) {
 		http.MethodPost + " " + v1 + "/admin/duplicates/copies/delete-files-bulk",
 		http.MethodPost + " " + v1 + "/admin/duplicates/copies/scenes/:id/keep",
 		http.MethodPost + " " + v1 + "/admin/duplicates/:id/resolve",
+		http.MethodPost + " " + v1 + "/torrents/delete",
+		http.MethodPost + " " + v1 + "/torrents/bulk",
+		http.MethodPost + " " + v1 + "/torrents/:id/preview/peeks/:index/discard",
 	} {
 		spec, ok := auditRoutes[key]
 		if !ok {

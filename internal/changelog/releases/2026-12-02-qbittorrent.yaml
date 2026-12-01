@@ -1,0 +1,87 @@
+# The qBittorrent integration (docs/TORRENTS.md). How to add a release or an entry:
+# docs/WHATS_NEW.md
+id: 2026-12-qbittorrent
+date: 2026-12-02
+title: qBittorrent integration
+entries:
+  - id: torrents-page
+    category: new
+    title: Torrents
+    icon: heroicons:arrow-down-tray
+    description: >-
+      Follow your qBittorrent downloads live from the new **Torrents** page. Add `.torrent`
+      files or magnet links, pick the files you want, and see which ones are already in your
+      library so you can skip them with one click.
+    link: /torrents
+    link_label: Open Torrents
+    permissions: [torrents:view, torrents:add]
+
+  - id: torrents-previews
+    category: new
+    title: Preview torrents before downloading
+    icon: heroicons:photo
+    description: >-
+      Fetch the images of a torrent first and browse them in a gallery, then tick the videos
+      you want to download from there. You can also **peek** at a video that is not downloaded
+      yet: a few frames from its beginning.
+    link: /torrents
+    link_label: Open Torrents
+    permissions: [torrents:preview]
+
+  - id: torrents-library-link
+    category: new
+    title: Torrents linked to your library
+    icon: heroicons:link
+    description: >-
+      Torrent files are linked to the scenes they match, and finished downloads are imported
+      into your library on their own. **Seed what I already have** lets qBittorrent seed the
+      files you already own instead of downloading them again.
+    link: /torrents
+    link_label: Open Torrents
+    permissions: [torrents:link]
+
+  - id: torrents-health-bulk
+    category: new
+    title: Torrent health and bulk actions
+    icon: heroicons:heart
+    description: >-
+      The **Health** page finds stalled and errored torrents, missing files and downloads not
+      imported yet, and repairs them. Select many torrents in the list to start, stop, tag or
+      remove them all at once.
+    link: /torrents/health
+    link_label: Open Health
+    permissions: [torrents:health, torrents:manage]
+
+  - id: torrents-seeding-trackers
+    category: new
+    title: Seeding rotation and trackers
+    icon: heroicons:signal
+    description: >-
+      The **Trackers** page shows your ratio, seeding time and hit-and-run risk per tracker.
+      A seeding rotation can keep the torrents that need it most seeding, following a policy
+      per tracker.
+    link: /torrents/trackers
+    link_label: Open Trackers
+    permissions: [torrents:view, torrents:policies]
+
+  - id: torrents-rss
+    category: new
+    title: RSS feeds and performer follows
+    icon: heroicons:rss
+    description: >-
+      Read your RSS feeds, add torrents from their articles and set download rules. Follow a
+      performer to download their new releases automatically.
+    link: /torrents/rss
+    link_label: Open RSS
+    permissions: [torrents:rss]
+
+  - id: torrents-settings
+    category: new
+    title: Connect qBittorrent
+    icon: heroicons:cog-6-tooth
+    description: >-
+      Connect your qBittorrent instance, map its folders to your storage paths and choose the
+      defaults for new torrents in the Torrents settings.
+    link: /settings?tab=torrents
+    link_label: Open Torrents settings
+    permissions: [torrents:integration]

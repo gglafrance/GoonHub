@@ -82,7 +82,8 @@ default to the action catalog. It never blocks and is safe on a nil service.
 The noisy and the private routes are excluded (`auditExcludedRoutes`): playback progress,
 heatmaps, ratings, likes and "jizzed" toggles, playlist progress, personal preferences saved
 as one goes (`PUT`/`PATCH /settings`, navigation layout, saved searches and marker filters),
-the read-only `POST` (explorer searches, path validation, import summary), Goon2gether
+the read-only `POST` (explorer searches, path validation, import summary, torrent and RSS
+article inspection, RSS rule preview, qBittorrent connection test), Goon2gether
 membership (join, leave, queue, invite code) and everything social: follows, friends,
 privacy, presence and messages. Those are private to the users (`docs/SOCIAL.md`: privacy has
 no administrator bypass) and must not be readable by an administrator through the log.
@@ -96,6 +97,12 @@ details object goes through `SanitizeAuditDetails`: any key whose name looks lik
 depth. Strings are cut at 300 bytes, lists at 200 items (`<key>_total` keeps the count), maps
 at 50 keys, nesting at 4 levels and the whole object at 16 KiB (beyond, only its keys are
 kept). The password change and reset routes record no body at all.
+
+The torrent routes (category `torrent`, actions `torrent.*`, `docs/TORRENTS.md`) copy only
+small non-secret fields: never the WebUI password, a feed or tracker URL (passkeys), a magnet
+link, an RSS article ID (often a URL) nor the raw qBittorrent preferences. Adding torrents
+records no body; RSS feeds and rules are recorded by their name. A test checks that every
+mutating torrent route has a catalog line or an exclusion.
 
 ## Writer
 
