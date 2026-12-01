@@ -49,3 +49,34 @@ type CustomListRequest struct {
 	// Figures: auto (default), none, jizz, rating, liked, views
 	Figures string `json:"figures"`
 }
+
+// SaveProfileEditorRequest is the body of PUT /profiles/me/editor: the changes of the profile
+// editor's draft, saved in one transaction. Absent fields are unchanged.
+type SaveProfileEditorRequest struct {
+	DisplayName *string           `json:"display_name"`
+	Bio         *string           `json:"bio"`
+	Tabs        []data.ProfileTab `json:"tabs"`
+	ResetTabs   bool              `json:"reset_tabs"`
+	// Privacy: item -> audience or "default"
+	Privacy           map[string]string `json:"privacy"`
+	FavoriteSceneIDs  *[]uint           `json:"favorite_scene_ids"`
+	FavoriteMarkerIDs *[]uint           `json:"favorite_marker_ids"`
+	// Banner: {type: "none"} or {type: "scene", scene_id}
+	Banner       *SetProfileBannerRequest `json:"banner"`
+	RemoveAvatar bool                     `json:"remove_avatar"`
+}
+
+// PreviewProfileRequest is the body of POST /profiles/me/preview: the owner's profile as an
+// audience sees it, with the unsaved tabs and privacy choices of the draft.
+type PreviewProfileRequest struct {
+	Tab     string            `json:"tab"`
+	ViewAs  string            `json:"view_as"`
+	Tabs    []data.ProfileTab `json:"tabs"`
+	Privacy map[string]string `json:"privacy"`
+}
+
+// PreviewProfileBlocksRequest is the body of POST /profiles/me/blocks/preview: draft blocks
+// to fetch for the editor's live preview.
+type PreviewProfileBlocksRequest struct {
+	Blocks []data.ProfileBlockConfig `json:"blocks"`
+}

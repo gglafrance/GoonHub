@@ -5,12 +5,16 @@ import type {
     CustomListInput,
     ImageCrop,
     Profile,
+    ProfileBlock,
     ProfileEdit,
+    ProfileEditorSaveBody,
     ProfileLayoutBlock,
     ProfileListKind,
     ProfileListResponse,
+    ProfilePreviewBody,
     ProfileRatingsPayload,
     ProfileTabConfig,
+    ProfileViewAs,
 } from '~/types/profile';
 
 /** Parameters of a page of a profile list (rating: the ratings list only). */
@@ -61,11 +65,26 @@ export const useApiProfiles = () => {
         return (await handleResponse(response)) as { version: number };
     };
 
-    // tab: a tab id or custom tab slug ('' = the profile tab, '-' = none)
-    const getProfile = (username: string, tab = '') =>
-        request<Profile>(
-            `/users/${encodeURIComponent(username)}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`,
+    // tab: a tab id or custom tab slug ('' = the profile tab, '-' = none); viewAs: the owner
+    // previewing their own profile as an audience sees it
+    const getProfile = (username: string, tab = '', viewAs?: ProfileViewAs) => {
+        const qs = new URLSearchParams();
+        if (tab) qs.set('tab', tab);
+        if (viewAs) qs.set('view_as', viewAs);
+        const query = qs.toString();
+        return request<Profile>(
+            `/users/${encodeURIComponent(username)}${query ? `?${query}` : ''}`,
         );
+    };
+
+    // The profile editor (docs/PROFILES.md, "Editor"): the atomic save of the draft, the
+    // preview of the draft as an audience sees it, the live previews of draft blocks
+    const saveEditor = (body: ProfileEditorSaveBody) =>
+        request<ProfileEdit>('/me/editor', json('PUT', body));
+    const previewProfile = (body: ProfilePreviewBody) =>
+        request<Profile>('/me/preview', json('POST', body));
+    const previewBlocks = (blocks: ProfileLayoutBlock[]) =>
+        request<{ blocks: ProfileBlock[] }>('/me/blocks/preview', json('POST', { blocks }));
 
     const getRatingHistogram = (username: string) =>
         request<ProfileRatingsPayload>(`/users/${encodeURIComponent(username)}/ratings/histogram`);
@@ -136,6 +155,9 @@ export const useApiProfiles = () => {
         getRatingHistogram,
         listProfileScenes,
         getMyProfile,
+        saveEditor,
+        previewProfile,
+        previewBlocks,
         setTabs,
         resetTabs,
         listMyLists,

@@ -120,7 +120,8 @@ values (`400`), and appends the missing types hidden.
    `{ block: ProfileBlock, owner: boolean }` (`ProfileBlockRenderer` finds it by name and frames
    it: title, locked, failed and empty states), the payload type in `types/profile.ts` and the
    icon in `PROFILE_BLOCK_ICONS` (`utils/profile.ts`).
-3. Document it in the table above. The edit UI lists it from `block_types` (no change).
+3. Document it in the table above. The editor's palette lists it from `block_types`; give it a
+   schematic in `ProfileEditorPaletteThumb` (`SHAPES`, video cards by default).
 
 ## Lists
 
@@ -298,10 +299,10 @@ Processing (`internal/core/profile_image.go`, standard library only):
    and appended to the URLs (`?v=`), so the files are cached for a year and a new upload is
    fetched at once. Removing an avatar or a banner deletes its files.
 
-Uploads are limited per user (`profiles.image_uploads_per_hour`, default 20, in memory, burst
-of half; `429 SOCIAL_RATE_LIMITED`). No permission gates them (a signed-in user edits their own
-profile): on an instance of a few users, the size, pixel and rate limits are enough (a
-`profiles:upload_images` permission can be added to the catalog later if abuse matters). EXIF orientation is not applied (a phone photo may need rotating first).
+Uploads need `profiles:upload_images` and are limited per user
+(`profiles.image_uploads_per_hour`, default 20, in memory, burst of half; `429
+SOCIAL_RATE_LIMITED`). Removing an image needs no permission. EXIF orientation is not applied (a
+phone photo may need rotating first).
 
 The images are served to signed-in users only (cookie auth also works for `<img>`):
 `/api/v1/profiles/avatar/:userId/:size` (no privacy item) and
@@ -310,32 +311,35 @@ max-age=31536000, immutable`. A scene banner is the scene thumbnail (`/thumbnail
 
 ## API
 
-Every route needs a signed-in user. Editing one's own profile needs nothing more; the routes
-that pick scenes or markers need `scenes:view`.
+Every route needs a signed-in user. Editing one's own profile needs the `profiles:*`
+permissions ("Permissions" below); the routes that pick scenes or markers need `scenes:view`.
 
 | Route | Permission | Answer |
 |---|---|---|
-| `GET /api/v1/profiles/users/:username` | | the social summary (`user`, `relationship`, `visibility`, `counts`, as `GET /social/users/:username`) + `bio`, `banner: {type, url, url_md, scene_id?} \| null`, `blocks: [...]` (the blocks of the served tab), `lists: {liked, ratings, jizz}`, `tabs: [{id, kind, title, icon?, slug?}]` (those the viewer may open), `tab`, `tab_missing?`, `sections: [{id, template, columns: [[block]]}]`; `?tab=` a tab id or custom tab slug (default the profile tab) |
+| `GET /api/v1/profiles/users/:username` | (`view_as`: the owner only, else `403`) | the social summary (`user`, `relationship`, `visibility`, `counts`, as `GET /social/users/:username`) + `bio`, `banner: {type, url, url_md, scene_id?} \| null`, `blocks: [...]` (the blocks of the served tab), `lists: {liked, ratings, jizz}`, `tabs: [{id, kind, title, icon?, slug?}]` (those the viewer may open), `tab`, `tab_missing?`, `sections: [{id, template, columns: [[block]]}]`, `view_as?`; `?tab=` a tab id or custom tab slug (default the profile tab); `?view_as=` `self`, `public`, `followers`, `mutuals` or `friends`: the page as that audience sees it ("Editor"; `400` for another value) |
 | `GET /api/v1/profiles/users/:username/ratings/histogram` | `scenes:view` | `{buckets: [{rating, count}] (10, ascending), total, average}`; `403 PRIVACY_RESTRICTED` unless `profile` and `ratings` |
 | `GET /api/v1/profiles/users/:username/ratings?rating=&sort=&page=&limit=&card_fields=` | `scenes:view` | list (below); needs `profile` and `ratings`; `400` for an unknown sort or a rating off the scale |
 | `GET /api/v1/profiles/users/:username/likes?sort=&page=&limit=&card_fields=` | `scenes:view` | list; needs `profile` and `liked` |
 | `GET /api/v1/profiles/users/:username/jizz?sort=&page=&limit=&card_fields=` | `scenes:view` | list; needs `profile` and `jizz` |
 | `GET /api/v1/profiles/users/:username/lists/:id?page=&limit=&card_fields=` | `scenes:view` | `{list: {id, title}, data: [{scene, figures?}], figures: [kind], pagination, ratings?, likes?, jizz_counts?, watched?}` (`figures`: see "Figures"); `403 PRIVACY_RESTRICTED` unless visible (above); `404` unknown list |
-| `PUT /api/v1/profiles/me/tabs` `{tabs}` or `{reset: true}` | | `{tabs}` normalized; `400` (see "Tabs and sections") |
+| `PUT /api/v1/profiles/me/tabs` `{tabs}` or `{reset: true}` | `profiles:customize_layout` (a new custom tab: `profiles:custom_tabs`, else `403`) | `{tabs}` normalized; `400` (see "Tabs and sections") |
 | `GET /api/v1/profiles/me/lists` | `scenes:view` | `{lists: [list]}` |
 | `POST /api/v1/profiles/me/lists` `{title, filters, saved_search_uuid?, audience?, figures?}` | `scenes:view` | `201` list; `400` invalid criteria, title, audience, figures, unknown saved search or over the cap; `403` size criteria without `files:view_size` |
 | `PUT /api/v1/profiles/me/lists/:id` (same body) | `scenes:view` | the list |
 | `DELETE /api/v1/profiles/me/lists/:id` | | `204`; `404` |
 | `GET /api/v1/profiles/me` | | edit state: `{user, display_name, bio, avatar_version, banner: {type, scene_id?, version, url?}, layout: [...] (the blocks of the profile tab), tabs: [...], lists: [list], section_templates: [{id, label, widths}], favorite_scenes: [SceneListItem], favorite_markers: [marker], block_types: [...], privacy: <GET /social/privacy>, limits: {max_showcase_items, bio_max_length, display_name_max_length, max_upload_bytes}}` |
-| `PATCH /api/v1/profiles/me` `{display_name?, bio?}` | | the edit state; `400` over the limits |
-| `PUT /api/v1/profiles/me/layout` `{blocks: [...]}` or `{reset: true}` | | `{blocks}` normalized |
-| `PUT /api/v1/profiles/me/showcases/scenes` `{scene_ids}` | `scenes:view` | `{scenes: [SceneListItem]}`; `400` too many, duplicate, unknown or trashed scene |
-| `PUT /api/v1/profiles/me/showcases/markers` `{marker_ids}` | `scenes:view` | `{markers}`; `400` for a marker the user does not see |
+| `PATCH /api/v1/profiles/me` `{display_name?, bio?}` | `profiles:edit` | the edit state; `400` over the limits |
+| `PUT /api/v1/profiles/me/editor` `{display_name?, bio?, tabs?, reset_tabs?, privacy?, favorite_scene_ids?, favorite_marker_ids?, banner?, remove_avatar?}` | per change ("Editor") | the edit state; everything validated first, then saved in one transaction; `400` (any invalid part, nothing saved), `403` (a change without its permission, nothing saved) |
+| `POST /api/v1/profiles/me/preview` `{tab, view_as, tabs?, privacy?}` | | the owner's page (as `GET /profiles/users/:username`) as `view_as` sees it (default `self`), with the draft tabs and privacy choices; `400` invalid draft |
+| `POST /api/v1/profiles/me/blocks/preview` `{blocks: [{id?, type, config}]}` | `profiles:customize_layout` | `{blocks: [block]}` in the same order, as the owner sees them, hidden ones included; `400` unknown type or option, more than `max_blocks_per_tab` |
+| `PUT /api/v1/profiles/me/layout` `{blocks: [...]}` or `{reset: true}` | `profiles:customize_layout` | `{blocks}` normalized |
+| `PUT /api/v1/profiles/me/showcases/scenes` `{scene_ids}` | `scenes:view`, `profiles:edit` | `{scenes: [SceneListItem]}`; `400` too many, duplicate, unknown or trashed scene |
+| `PUT /api/v1/profiles/me/showcases/markers` `{marker_ids}` | `scenes:view`, `profiles:edit` | `{markers}`; `400` for a marker the user does not see |
 | `GET /api/v1/profiles/me/marker-candidates?q=&page=&limit=` | `scenes:view` | paginated markers the user sees, label or scene title containing `q`, newest first |
-| `POST /api/v1/profiles/me/avatar` multipart `image` + `crop_*` | | `{version}` |
+| `POST /api/v1/profiles/me/avatar` multipart `image` + `crop_*` | `profiles:upload_images` | `{version}` |
 | `DELETE /api/v1/profiles/me/avatar` | | `204` |
-| `POST /api/v1/profiles/me/banner` multipart `image` + `crop_*` | | `{version}` |
-| `PUT /api/v1/profiles/me/banner` `{type: "scene", scene_id}` or `{type: "none"}` | (`scenes:view` for a scene) | `204` |
+| `POST /api/v1/profiles/me/banner` multipart `image` + `crop_*` | `profiles:upload_images` | `{version}` |
+| `PUT /api/v1/profiles/me/banner` `{type: "scene", scene_id}` or `{type: "none"}` | (`scenes:view` and `profiles:edit` for a scene) | `204` |
 | `DELETE /api/v1/profiles/me/banner` | | `204` |
 | `GET /api/v1/profiles/avatar/:userId/:size` | | JPEG (`sm`, `md`, `lg`) or `404` |
 | `GET /api/v1/profiles/banner/:userId/:size` | | JPEG (`md`, `lg`); `403 PRIVACY_RESTRICTED` unless the profile is visible |
@@ -352,8 +356,9 @@ A list: `{data: [{scene, at?, rating?, jizz_count?}], pagination: {page, limit, 
 total_pages}, sort, ratings?, likes?, jizz_counts?, watched?}` (the sidecar maps: the viewer's
 own interactions, with `card_fields`).
 
-A block: `{type, label, privacy_item, config, locked, failed?, empty, scenes?: [{scene, at?,
-views?, rating?, jizz_count?}], markers?, widget?, total?}` (`config` with the defaults filled in). A block type:
+A block: `{type, label, privacy_item, config, locked, failed?, unavailable?, empty, scenes?:
+[{scene, at?, views?, rating?, jizz_count?}], markers?, widget?, total?}` (`config` with the
+defaults filled in; `unavailable`: a block preview the owner lacks the permission for). A block type:
 `{type, label, description, privacy_item, viewer_permission?, options: [{key, label, kind:
 "int"|"choice", min?, max?, default, choices?}]}`.
 
@@ -387,33 +392,146 @@ The social user cards (`/social/...` lists, directory, `GET /social/me` `user`) 
 - The ratings chart is `ProfileRatingHistogram` (muted bars, lava on hover and selection, a star
   at each end, tooltip "12 ratings of 3.5 stars (8%)", the average under it); its math is in
   `utils/ratingHistogram.ts` (tests in `web/tests/ratingHistogram.test.ts`).
-- Edit mode (`?edit=1`, owner only): `ProfileEditPanel` with the tabs Profile
-  (`ProfileEditIdentity`: display name, bio; `ProfileEditImages`: avatar and banner upload with
-  `ProfileEditImageCropper`, remove, banner from a favorite video), Tabs & layout
-  (`ProfileEditTabs`: `ProfileEditTabList` to reorder (drag and drop or arrows), show, rename,
-  pick an icon, add and delete custom tabs; `ProfileEditSections` / `ProfileEditSection` for the
-  sections of the selected tab: add, remove, reorder, template, and the blocks moved by drag and
-  drop between columns and sections or with the arrows of `ProfileEditBlock` (up, down, left,
-  right), shown toggle, "Private" placeholder, options, and who can see the block: its privacy
-  item's audience, saved at once through `PUT /social/privacy`, shared by the blocks of the same
-  item; a custom list block picks a list and shows its audience and dependencies; saved with the
-  button), Custom lists (`ProfileEditLists`: presets Top O, Top rated, Recently liked, Most
+- Edit mode (`?edit=1`, owner only): the profile editor (`components/profile/editor/`,
+  "Editor" below) replaces the header, the tabs and the child page. The custom lists are edited in
+  its "Custom lists" dialog (`ProfileEditLists`: presets Top O, Top rated, Recently liked, Most
   watched, Newest; `ProfileEditListForm`: title, audience, criteria or a saved search, the
-  dependencies and their audiences, the figures (`ProfileEditListFigures`); `ProfileEditListCriteria`: the search interface on its own
-  store, `useProfileListSearchStore`, with a preview of the first results), Favorite videos and Favorite markers (`ProfileEditShowcase`:
-  drag and drop, remove, replace, and "Add" with the search picker `PickerModal`, Videos or
-  Markers tab, multi-select up to the free slots, single select to replace a slot; saved on each
-  change). The picker's Markers tab lists `GET /markers/all?live_only=true`: the markers the user
-  sees on scenes still in the library, the same rule as `marker-candidates` (still used by
-  nothing else in the UI).
+  dependencies and their audiences, the figures (`ProfileEditListFigures`);
+  `ProfileEditListCriteria`: the search interface on its own store, `useProfileListSearchStore`,
+  with a preview of the first results), the showcases in the settings of their block
+  (`ProfileEditShowcase`: reorder, remove, replace, and "Add" with the search picker
+  `PickerModal`, Videos or Markers tab, multi-select up to the free slots, single select to
+  replace a slot). The picker's Markers tab lists `GET /markers/all?live_only=true`: the markers
+  the user sees on scenes still in the library, the same rule as `marker-candidates` (still used
+  by nothing else in the UI).
 - Avatars everywhere a user is shown: `SocialUserAvatar` (`userId`, `avatarVersion`,
   `displayName`, initials fallback), used by the user rows, the friends block and the header,
   where the avatar and name link to "My profile" (`useSocialStore().me`, from `/social/me`).
-- Helpers: `useApiProfiles()`, `useDragReorder()`, `utils/profile.ts` (`avatarUrl`,
+- Helpers: `useApiProfiles()`, `useDragReorder()` (the showcase thumbnails), `utils/profile.ts` (`avatarUrl`,
   `bioSegments` (links as text nodes, http(s) only), `cropFromView`, `moveItem`...), tests in
   `web/tests/profile.test.ts`; `utils/profileLayout.ts` (templates and column classes, ids,
   `moveBlock`, `neighbourPosition`, `setSectionTemplate`, tab paths, `criteriaDependencies`
   mirroring the server, presets), tests in `web/tests/profileLayout.test.ts`.
+
+## Editor
+
+The owner edits their profile in place (`/u/<name>?edit=1`): the real page with edit
+affordances, a toolbar and an inspector. Everything goes to a local **draft**, saved at once.
+
+### Draft, undo and save
+
+- The draft (`utils/profileEditor.ts`, `ProfileDraft`) holds everything the editor changes: the
+  display name and bio, the tabs with their sections and blocks, the audience of every privacy
+  item, the two showcases, the avatar and the banner (a picked image is kept as a pending upload:
+  the file, its crop and its size). Every edit is a pure function returning a new draft (tests in
+  `web/tests/profileEditor.test.ts`).
+- Undo/redo (`utils/undoHistory.ts`, tests in `web/tests/undoHistory.test.ts`): the history keeps
+  the drafts (references, no copies), 100 steps. Edits of one group close in time (typing in a
+  field, a slider, a resize, the arrows of one keyboard move) make one step. Ctrl+Z (Cmd+Z),
+  Ctrl+Shift+Z or Ctrl+Y, and the toolbar buttons; text fields keep their own undo while focused.
+- Save (toolbar or Ctrl+S): `editorChanges` compares the draft with the saved state and sends only
+  what changed in **one** request, `PUT /profiles/me/editor`. The server validates every part
+  first (the same rules as the single routes: limits of the identity, tabs and blocks, lists of
+  the owner, audiences, showcase items still in the library and visible, banner scene) and checks
+  the permission of each one, then writes them in one transaction (`ProfileRepository.SaveEditor`:
+  the profile row, the showcases, the privacy settings): all or nothing. After the commit it
+  removes the files of a removed avatar or replaced banner and notifies the privacy listeners
+  (presence...). The pending images are uploaded after the JSON save (their own multipart routes,
+  `profiles:upload_images`); if an upload fails, the rest stays saved and the image stays pending
+  in the draft. A privacy choice equal to the item's default is sent as `default` (reset).
+- Discard goes back to the saved state. Leaving the edit mode or the page with unsaved changes
+  asks Save and leave / Discard / Keep editing (route guards of the editor); closing the browser
+  tab asks the browser's confirmation (`beforeunload`).
+- Custom lists are records of their own (criteria, audience): they are saved from their dialog at
+  once, not with the draft; their blocks then refresh.
+
+### Layout editing
+
+- The tab bar shows every tab of the draft (hidden ones dimmed): a click edits it, its handle
+  reorders the tabs, "+ Tab" adds a custom tab (`profiles:custom_tabs`).
+- Each section is framed with its handle (reorder), its column layout as miniatures (one click),
+  duplicate and remove; on two column sections a bar between the columns is dragged to resize
+  them and snaps to the templates 1/3, 1/2 or 2/3 (`templateForSplit`; arrow keys on the bar).
+  Columns stack on phones, like on the page.
+- Each block is rendered as on the profile, with the owner's real data and its draft options;
+  hidden blocks are rendered too, dimmed with a "Hidden" badge. Its controls: move handle,
+  show/hide, duplicate, settings, remove. A click selects it. The content is inert (its links do
+  not navigate while editing).
+- The palette lists the block types with a schematic of each (`ProfileEditorPaletteThumb`): drag
+  one into a column, or click it to add it to the column whose "Add a block" opened the palette
+  (else the end of the first column).
+- The inspector (a side panel from `lg`, a bottom sheet above the tab bar on phones, opened by a
+  selection or the floating "+" button) shows the settings of the selection: a block (shown,
+  "Private" placeholder, its options as sliders and segmented choices, the showcase content, the
+  custom list, who can see it), a section (layout, move, duplicate, remove), a tab (title, icon,
+  shown, move, delete), or the name, bio (with its rendering: line breaks and links) and images.
+- Live block preview: as the options of a block change, the block re-renders with its new data.
+  Previews are cached by type and options (`blockPreviewKey`, defaults filled in), so moving or
+  toggling a block never fetches again; a block whose options change is fetched once its options
+  rest for 300 ms, in batches (`POST /profiles/me/blocks/preview`, as the owner sees the blocks,
+  hidden ones included, nothing stored). The page data seeds the cache. The showcase blocks are
+  rendered from the draft without any request.
+- Images: a picked file is cropped in the browser (`ProfileEditImageCropper`, square for the
+  avatar, 3:1 for the banner) and shown at once in the header with its crop
+  (`cropPreviewStyle`); it is uploaded on save.
+
+### Drag and drop
+
+`composables/usePointerDrag.ts`, no dependency: the Pointer Events (mouse, touch and pen alike;
+the HTML5 drag events of the header layout editor and the showcases do not fire on touch
+screens). A drag starts from a handle (`touch-none`, so touch does not scroll) after 5 px, a
+ghost follows the pointer, the page scrolls near the top and bottom edges, and the item drops on
+the innermost zone under the pointer that accepts it (`data-drop-zone`; the index from the boxes
+of its `data-drop-item` children, `utils/dropTarget.ts`, tests in `web/tests/dropTarget.test.ts`).
+A line shows where it would land. Escape cancels. Zones: the tab bar (tabs), the canvas
+(sections), each column (blocks from anywhere in the tab, palette items).
+
+Keyboard (WAI-ARIA sortable pattern): focus a handle (tab, section, block), Space or Enter grabs
+the item, the arrows move it (blocks: up and down through the columns and sections, left and
+right between columns; sections up and down; tabs left and right), Space or Enter drops it,
+Escape puts it back where it was (the moves of one grab are one undo step). Every move is
+announced in a polite live region ("Stats: section 2 of 3, column 1 of 2, position 1 of 4."), as
+are additions, removals, undo and saves.
+
+### View as
+
+The toolbar's "View as" (Everyone, Followers, Mutuals, Friends) shows the draft as that audience
+sees it, computed by the server with the code of the real page (`ProfileService.GetWith`): `POST
+/profiles/me/preview {tab, view_as, tabs?, privacy?}` with the unsaved tabs and privacy choices of
+the draft (validated like a save, nothing stored). `GET /profiles/users/:username?view_as=` does
+the same with the saved profile. Both are for the owner only (`403` otherwise). The audience is a
+typical member: no relation (public), a follower, a mutual, a friend (`Relationship.Passes` on
+the effective audiences, `PrivacyService.EffectiveAudiences`); the counts and lists follow their
+privacy items. The library permissions stay the owner's (a viewer without `scenes:view` would see
+fewer blocks). The preview is read-only and its tabs can be browsed.
+
+### Permissions
+
+| Permission | Allows | Default |
+|---|---|---|
+| `profiles:edit` | display name, bio, a favorite video as the banner, the showcases (with `scenes:view`) | `user`, from `scenes:view` |
+| `profiles:customize_layout` | tabs (order, shown), sections and blocks, block previews | `user`, from `scenes:view` |
+| `profiles:custom_tabs` | adding custom tabs (existing ones may be edited, hidden or deleted without it) | `user`, from `scenes:view` |
+| `profiles:upload_images` | uploading an avatar or a banner | `user`, from `scenes:view` |
+
+Privacy choices and removing one's avatar or banner need no permission. The editor hides or
+disables what the user may not do; the server checks every change (the editor save refuses the
+whole save with `403` if one change lacks its permission). Note: a role without `scenes:view`
+when the permissions were added (first start of this version) does not get them; grant them in
+Settings > Users > roles if such users should edit their profile.
+
+### Components
+
+`components/profile/editor/`: `Root` (loads the edit state), `Workspace` (orchestrator: provides
+`useProfileEditor`, shortcuts, route guards, ghost, live region), `Toolbar`, `Header` (also the
+read-only header of View as), `Image`, `TabBar`, `Canvas`, `Section`, `Column`, `Block`,
+`TemplatePicker` / `TemplateIcon`, `Inspector` / `InspectorBody`, `BlockSettings`,
+`SectionSettings`, `TabSettings`, `IdentitySettings`, `Palette` / `PaletteThumb`, `ListsModal`,
+`ViewAsPreview`. State: `composables/useProfileEditor.ts` (draft, history, selection, previews,
+keyboard moves, save).
+
+There is no profile color or theme setting in the editor: the per-account theme is an app
+setting, not part of the profile.
 
 ## Configuration
 
@@ -443,7 +561,6 @@ profiles:
 - The stats block counts every rating (`rated`, `avg_rating`), trashed scenes included; the
   ratings chart and lists only count the scenes still in the library.
 
-- No permission gates avatar and banner uploads (only the limits above).
 - EXIF orientation is ignored; WebP uploads are refused (no decoder in the standard library).
 - The image files of a deleted user are left in `image_dir` (the rows cascade); they are never
   served by a URL anyone has.

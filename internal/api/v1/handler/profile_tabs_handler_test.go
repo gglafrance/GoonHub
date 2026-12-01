@@ -48,14 +48,17 @@ func newProfileTabsRouter(t *testing.T, access *core.UserAccess) *profileListsEn
 	perm := middleware.RequirePermission
 	e.r.GET("/profiles/users/:username", h.GetProfile)
 	e.r.GET("/profiles/users/:username/lists/:id", perm(core.PermScenesView), h.BrowseList)
-	e.r.PUT("/profiles/me/tabs", h.SetMyTabs)
+	e.r.PUT("/profiles/me/tabs", perm(core.PermProfilesLayout), h.SetMyTabs)
 	e.r.POST("/profiles/me/lists", perm(core.PermScenesView), h.CreateMyList)
 	e.r.DELETE("/profiles/me/lists/:id", h.DeleteMyList)
 	return e
 }
 
 func TestProfileTabsHandler(t *testing.T) {
-	e := newProfileTabsRouter(t, core.NewUserAccess(1, "user", false, core.PermScenesView))
+	if w, _ := doAliasRequest(t, newProfileTabsRouter(t, core.NewUserAccess(1, "user", false, core.PermScenesView)).r, http.MethodPut, "/profiles/me/tabs", `{"reset":true}`); w.Code != http.StatusForbidden {
+		t.Fatalf("tabs without profiles:customize_layout: %d", w.Code)
+	}
+	e := newProfileTabsRouter(t, core.NewUserAccess(1, "user", false, core.PermScenesView, core.PermProfilesLayout, core.PermProfilesCustomTabs))
 	for name, body := range map[string]string{
 		"no tabs":      `{}`,
 		"unknown kind": `{"tabs":[{"id":"x","kind":"feed"}]}`,

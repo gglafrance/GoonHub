@@ -27,6 +27,9 @@ type ProfileRepository interface {
 	// SaveTabs stores the tabs (nil = back to the default tabs: the older layout is cleared
 	// too).
 	SaveTabs(ctx context.Context, userID uint, tabs ProfileTabs) error
+	// SaveEditor writes the changes of one save of the profile editor (identity, tabs,
+	// showcases, banner, avatar removal, privacy settings) in one transaction.
+	SaveEditor(ctx context.Context, userID uint, changes ProfileEditorChanges) error
 
 	// Custom lists of a user (oldest first)
 	Lists(ctx context.Context, userID uint) ([]ProfileList, error)
@@ -165,15 +168,7 @@ func (r *ProfileRepositoryImpl) FavoriteMarkerIDs(ctx context.Context, userID ui
 // replaceShowcase replaces the rows of a showcase table in one transaction.
 func (r *ProfileRepositoryImpl) replaceShowcase(ctx context.Context, table, column string, userID uint, ids []uint) error {
 	return r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`DELETE FROM `+table+` WHERE user_id = ?`, userID).Error; err != nil {
-			return err
-		}
-		for i, id := range ids {
-			if err := tx.Exec(`INSERT INTO `+table+` (user_id, `+column+`, position) VALUES (?, ?, ?)`, userID, id, i).Error; err != nil {
-				return err
-			}
-		}
-		return nil
+		return replaceShowcaseTx(tx, table, column, userID, ids)
 	})
 }
 

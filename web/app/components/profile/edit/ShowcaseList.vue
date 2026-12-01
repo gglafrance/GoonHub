@@ -22,7 +22,7 @@ const remove = (id: number) =>
         <div class="text-dim mb-1.5 text-[10px]">{{ items.length }}/{{ max }}</div>
         <div
             v-if="items.length"
-            class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            class="grid grid-cols-2 gap-2"
             :class="disabled ? 'pointer-events-none opacity-60' : ''"
         >
             <div

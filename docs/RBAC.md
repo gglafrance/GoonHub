@@ -103,6 +103,10 @@ grant (superuser roles never get a grant row).
 | `playlists:create`, `playlists:edit`, `playlists:delete`, `playlists:view_public` | Playlists | as today; they also cover the marker playlists (create, add/remove/reorder markers, delete, like; `docs/MARKER_PLAYLISTS.md`) | existing |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
+| `profiles:edit` | Profile | Edit one's own profile: display name and bio, a favorite video as the banner, the favorite videos and markers showcases (the last two also need `scenes:view`). See `docs/PROFILES.md`, "Permissions" | `user`, from `scenes:view` |
+| `profiles:customize_layout` | Profile | Arrange one's own profile: show, hide and reorder the tabs, add, move, configure and remove sections and blocks (`PUT /profiles/me/tabs`, `/layout`, the tabs of the editor save, the block previews) | `user`, from `scenes:view` |
+| `profiles:custom_tabs` | Profile | Add custom tabs to one's own profile (with `profiles:customize_layout`; existing custom tabs may be edited, hidden or deleted without it) | `user`, from `scenes:view` |
+| `profiles:upload_images` | Profile | Upload an avatar and a banner image (`POST /profiles/me/avatar`, `/banner`). Removing them needs no permission | `user`, from `scenes:view` |
 | `goon2gether:use` | Goon2gether | Join watch lobbies, chat, react, suggest (every `/together` route; see `docs/GOON2GETHER.md`) | from `scenes:view` |
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
@@ -209,8 +213,11 @@ Messages (`docs/MESSAGES.md`) are private too: only the participants of a conver
 No permission (not even a superuser role) reads other users' messages, and there is no admin
 endpoint for them.
 
-Profile pages (`docs/PROFILES.md`) add no permission: editing one's own profile only needs a
-signed-in user (picking scenes or markers needs `scenes:view`). Their blocks combine both: the
+Profile pages (`docs/PROFILES.md`): reading them needs no permission; editing one's own profile
+needs the `profiles:*` permissions above (one per kind of change: text and showcases, layout,
+custom tabs, image uploads; the editor save checks each change it carries), privacy choices and
+removing one's avatar or banner need none. Previewing one's profile as an audience (`view_as`)
+is for the owner only. Their blocks combine both: the
 owner's privacy decides whether a block is sent, the viewer's permissions whether it can be
 (`scenes:view` for the blocks showing scenes or markers, `playlists:view_public` for the
 playlists), and the scenes are redacted with the viewer's file visibility.
