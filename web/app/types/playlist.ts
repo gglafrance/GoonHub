@@ -16,6 +16,18 @@ export interface PlaylistThumbnailScene {
     thumbnail_path: string;
 }
 
+/**
+ * Who sees a playlist besides its owner (docs/PLAYLISTS.md): the privacy audiences. `public` is
+ * every user of the instance (needs playlists:publish), the others need playlists:share.
+ */
+export type PlaylistVisibility = 'private' | 'friends' | 'mutuals' | 'followers' | 'public';
+
+/** A friend a playlist is explicitly shared with. */
+export interface PlaylistShareUser {
+    id: number;
+    username: string;
+}
+
 /** What a playlist holds, chosen at creation (docs/MARKER_PLAYLISTS.md). */
 export type PlaylistKind = 'scenes' | 'markers';
 
@@ -29,7 +41,7 @@ export interface PlaylistListItem {
     uuid: string;
     name: string;
     description: string | null;
-    visibility: string;
+    visibility: PlaylistVisibility;
     kind: PlaylistKind;
     /** Scenes of a scene playlist; scenes the markers come from in a marker playlist */
     scene_count: number;
@@ -91,6 +103,8 @@ export interface PlaylistDetail extends PlaylistListItem {
     /** Play length of a marker without an end, in seconds */
     marker_default_duration: number;
     resume: PlaylistResume | null;
+    /** Friends it is explicitly shared with: sent to the owner only */
+    shared_with?: PlaylistShareUser[];
 }
 
 /** Markers of a marker listing to add at once: a label page, or the filtered list of all markers. */
@@ -124,7 +138,7 @@ export interface PlaylistListResponse {
 export interface CreatePlaylistInput {
     name: string;
     description?: string;
-    visibility?: string;
+    visibility?: PlaylistVisibility;
     kind?: PlaylistKind;
     tag_ids?: number[];
     scene_ids?: number[];
@@ -140,7 +154,13 @@ export interface CreatePlaylistResult {
 export interface UpdatePlaylistInput {
     name?: string;
     description?: string;
-    visibility?: string;
+    visibility?: PlaylistVisibility;
+}
+
+/** POST /playlists/:uuid/duplicate: the new private copy. */
+export interface DuplicatePlaylistResult extends CreatePlaylistResult {
+    /** Items of the source left out (markers the user does not see, over the size limit) */
+    skipped: number;
 }
 
 export type PlaylistSortOption =
@@ -149,11 +169,16 @@ export type PlaylistSortOption =
     | 'name_asc'
     | 'name_desc'
     | 'scene_count_desc'
-    | 'updated_at_desc';
+    | 'updated_at_desc'
+    | 'like_count_desc';
 
-export type PlaylistOwnerFilter = 'me' | 'all';
+/**
+ * List scope (GET /playlists `owner`): mine, liked, shared with me (and from the people I
+ * follow), instance-public, everything I can see, or one user's (`user_id`).
+ */
+export type PlaylistOwnerFilter = 'me' | 'liked' | 'shared' | 'public' | 'all' | 'user';
 export type PlaylistKindFilter = '' | PlaylistKind;
-export type PlaylistVisibilityFilter = '' | 'public' | 'private' | 'unlisted';
+export type PlaylistVisibilityFilter = '' | PlaylistVisibility;
 
 export const PLAYLIST_SORT_OPTIONS: { value: PlaylistSortOption; label: string }[] = [
     { value: 'created_at_desc', label: 'Newest First' },
@@ -162,4 +187,5 @@ export const PLAYLIST_SORT_OPTIONS: { value: PlaylistSortOption; label: string }
     { value: 'name_desc', label: 'Name Z-A' },
     { value: 'scene_count_desc', label: 'Most Items' },
     { value: 'updated_at_desc', label: 'Recently Updated' },
+    { value: 'like_count_desc', label: 'Most Liked' },
 ];

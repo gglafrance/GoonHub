@@ -59,3 +59,9 @@ type AddPlaylistMarkersFromFilterRequest struct {
 	Sort       string `json:"sort"`
 	Seed       int64  `json:"seed"`
 }
+
+// SetPlaylistSharesRequest replaces the friends a playlist is explicitly shared with ([] clears
+// them).
+type SetPlaylistSharesRequest struct {
+	UserIDs []uint `json:"user_ids" binding:"required"`
+}

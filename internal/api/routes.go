@@ -268,7 +268,12 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					playlists.PUT("/:uuid/markers/reorder", perm(core.PermPlaylistsEdit), playlistHandler.ReorderMarkers)
 					playlists.GET("/:uuid/tags", playlistHandler.GetTags)
 					playlists.PUT("/:uuid/tags", perm(core.PermPlaylistsEdit), playlistHandler.SetTags)
-					playlists.POST("/:uuid/like", perm(core.PermPlaylistsPublic), playlistHandler.ToggleLike)
+					playlists.POST("/:uuid/like", perm(core.PermPlaylistsLike), playlistHandler.ToggleLike)
+					// Sharing (docs/PLAYLISTS.md): duplicate, explicit shares, moderation
+					playlists.POST("/:uuid/duplicate", perm(core.PermPlaylistsDuplicate), perm(core.PermPlaylistsCreate), playlistHandler.Duplicate)
+					playlists.GET("/:uuid/shares", playlistHandler.GetShares)
+					playlists.PUT("/:uuid/shares", perm(core.PermPlaylistsEdit), playlistHandler.SetShares)
+					playlists.POST("/:uuid/unpublish", perm(core.PermPlaylistsModerate), playlistHandler.Unpublish)
 					playlists.GET("/:uuid/like", playlistHandler.GetLikeStatus)
 					playlists.GET("/:uuid/progress", playlistHandler.GetProgress)
 					playlists.PUT("/:uuid/progress", playlistHandler.UpdateProgress)

@@ -97,6 +97,20 @@ func (mr *MockPlaylistRepositoryMockRecorder) Delete(id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockPlaylistRepository)(nil).Delete), id)
 }
 
+// Duplicate mocks base method.
+func (m *MockPlaylistRepository) Duplicate(sourceID uint, dst *data.Playlist, markerIDs []uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Duplicate", sourceID, dst, markerIDs)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Duplicate indicates an expected call of Duplicate.
+func (mr *MockPlaylistRepositoryMockRecorder) Duplicate(sourceID, dst, markerIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Duplicate", reflect.TypeOf((*MockPlaylistRepository)(nil).Duplicate), sourceID, dst, markerIDs)
+}
+
 // FilterVisibleMarkerIDs mocks base method.
 func (m *MockPlaylistRepository) FilterVisibleMarkerIDs(userID uint, markerIDs []uint) ([]uint, error) {
 	m.ctrl.T.Helper()
@@ -369,6 +383,21 @@ func (mr *MockPlaylistRepositoryMockRecorder) List(params any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockPlaylistRepository)(nil).List), params)
 }
 
+// ListUserShares mocks base method.
+func (m *MockPlaylistRepository) ListUserShares(playlistID uint) ([]data.PlaylistShareUser, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUserShares", playlistID)
+	ret0, _ := ret[0].([]data.PlaylistShareUser)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUserShares indicates an expected call of ListUserShares.
+func (mr *MockPlaylistRepositoryMockRecorder) ListUserShares(playlistID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserShares", reflect.TypeOf((*MockPlaylistRepository)(nil).ListUserShares), playlistID)
+}
+
 // RemoveMarkers mocks base method.
 func (m *MockPlaylistRepository) RemoveMarkers(playlistID uint, markerIDs []uint) (int64, error) {
 	m.ctrl.T.Helper()
@@ -469,6 +498,20 @@ func (mr *MockPlaylistRepositoryMockRecorder) SetPlaylistTags(playlistID, tagIDs
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetPlaylistTags", reflect.TypeOf((*MockPlaylistRepository)(nil).SetPlaylistTags), playlistID, tagIDs)
 }
 
+// SetUserShares mocks base method.
+func (m *MockPlaylistRepository) SetUserShares(playlistID uint, userIDs []uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetUserShares", playlistID, userIDs)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SetUserShares indicates an expected call of SetUserShares.
+func (mr *MockPlaylistRepositoryMockRecorder) SetUserShares(playlistID, userIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetUserShares", reflect.TypeOf((*MockPlaylistRepository)(nil).SetUserShares), playlistID, userIDs)
+}
+
 // ToggleLike mocks base method.
 func (m *MockPlaylistRepository) ToggleLike(userID, playlistID uint) (bool, error) {
 	m.ctrl.T.Helper()
@@ -510,4 +553,19 @@ func (m *MockPlaylistRepository) UpsertProgress(userID, playlistID, sceneID uint
 func (mr *MockPlaylistRepositoryMockRecorder) UpsertProgress(userID, playlistID, sceneID, markerID, positionS any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertProgress", reflect.TypeOf((*MockPlaylistRepository)(nil).UpsertProgress), userID, playlistID, sceneID, markerID, positionS)
+}
+
+// VisibleTo mocks base method.
+func (m *MockPlaylistRepository) VisibleTo(viewerID uint, playlistIDs []uint) (map[uint]bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "VisibleTo", viewerID, playlistIDs)
+	ret0, _ := ret[0].(map[uint]bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// VisibleTo indicates an expected call of VisibleTo.
+func (mr *MockPlaylistRepositoryMockRecorder) VisibleTo(viewerID, playlistIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VisibleTo", reflect.TypeOf((*MockPlaylistRepository)(nil).VisibleTo), viewerID, playlistIDs)
 }

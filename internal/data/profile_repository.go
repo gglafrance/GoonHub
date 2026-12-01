@@ -76,8 +76,10 @@ type ProfileRepository interface {
 	TopTags(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
 	TopActors(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
 	TopStudios(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
-	// PublicPlaylists returns the user's public playlists, last updated first, and their count.
-	PublicPlaylists(ctx context.Context, userID uint, limit int) ([]ProfilePlaylist, int64, error)
+	// VisiblePlaylists returns the playlists of the user that the viewer can see (all of them
+	// for the user, else those whose audience the viewer is in, PlaylistVisibleSQL), last
+	// updated first, and their count.
+	VisiblePlaylists(ctx context.Context, userID, viewerID uint, limit int) ([]ProfilePlaylist, int64, error)
 	// RatingSummary returns the user's ratings per half-star bucket (non-empty ones,
 	// ascending) and their average, over live scenes.
 	RatingSummary(ctx context.Context, userID uint) (*ProfileRatingSummary, error)
@@ -376,9 +378,12 @@ func (r *ProfileRepositoryImpl) TopStudios(ctx context.Context, userID uint, sin
 		GROUP BY st.id, st.uuid, st.name ORDER BY views DESC, st.name LIMIT ?`, userID, since, limit)
 }
 
-func (r *ProfileRepositoryImpl) PublicPlaylists(ctx context.Context, userID uint, limit int) ([]ProfilePlaylist, int64, error) {
+func (r *ProfileRepositoryImpl) VisiblePlaylists(ctx context.Context, userID, viewerID uint, limit int) ([]ProfilePlaylist, int64, error) {
+	visible, args := PlaylistVisibleSQL("p", viewerID, true)
+	where := "p.user_id = ? AND " + visible
+	whereArgs := append([]any{userID}, args...)
 	var total int64
-	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM playlists WHERE user_id = ? AND visibility = 'public'`, userID).Scan(&total).Error; err != nil {
+	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM playlists p WHERE `+where, whereArgs...).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var rows []ProfilePlaylist
@@ -389,9 +394,9 @@ func (r *ProfileRepositoryImpl) PublicPlaylists(ctx context.Context, userID uint
 			(SELECT ps.scene_id FROM playlist_scenes ps JOIN scenes s ON s.id = ps.scene_id AND `+liveSceneSQL("s")+`
 			  WHERE ps.playlist_id = p.id ORDER BY ps.position, ps.id LIMIT 1) AS cover_scene_id
 		FROM playlists p
-		WHERE p.user_id = ? AND p.visibility = 'public'
+		WHERE `+where+`
 		ORDER BY p.updated_at DESC, p.id DESC
-		LIMIT ?`, userID, limit).Scan(&rows).Error
+		LIMIT ?`, append(whereArgs, limit)...).Scan(&rows).Error
 	if err != nil {
 		return nil, 0, err
 	}

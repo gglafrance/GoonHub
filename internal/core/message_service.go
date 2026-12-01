@@ -344,11 +344,13 @@ func (s *MessageService) prepareAttachment(ctx context.Context, sender MessageAc
 		if err != nil {
 			return err
 		}
-		rows, err := s.repo.PlaylistCards(ctx, []uint{id})
+		rows, err := s.repo.PlaylistCards(ctx, sender.ID, []uint{id})
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 || (rows[0].UserID != sender.ID && rows[0].Visibility != "public") {
+		// The sender must see the playlist; the recipient's card is resolved when read (a
+		// recipient outside its audience gets "private")
+		if len(rows) == 0 || (rows[0].UserID != sender.ID && (!rows[0].VisibleToViewer || !sender.Access.Has(PermPlaylistsPublic))) {
 			return apperrors.ErrShareNotAvailable("this playlist does not exist")
 		}
 		msg.AttachmentPlaylistID = &id

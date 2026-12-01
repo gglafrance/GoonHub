@@ -40,7 +40,7 @@ added. The check and the insert run in one transaction that locks the playlist r
 Markers are per user; a user reads the markers of others only when they share them
 (`users.share_markers`, `data.VisibleMarkersSQL`). For marker playlists:
 
-- **Viewing**: whoever can view the playlist (its owner; anyone for a public playlist) sees all
+- **Viewing**: whoever can view the playlist (its owner; its audience, `docs/PLAYLISTS.md`) sees all
   its markers, including markers of users who do not share theirs. Sharing a playlist shares the
   moments it lists: that is its point. What is exposed is limited to what playing needs (marker
   id, owner id, scene id, times, label, color, thumbnail version; scene id, title, duration).
@@ -50,8 +50,9 @@ Markers are per user; a user reads the markers of others only when they share th
   user cannot see answer the same `404 PLAYLIST_MARKER_NOT_FOUND`, and the whole request fails.
 - A marker added while its owner shared markers stays in the playlist if they stop sharing.
 - Changing (add, remove, reorder) needs ownership plus `playlists:edit`; creating needs
-  `playlists:create`, deleting `playlists:delete`, liking `playlists:view_public`, reading a
-  playlist `scenes:view` (the existing playlist permissions, no new one).
+  `playlists:create`, deleting `playlists:delete`, liking `playlists:like`, reading a
+  playlist `scenes:view` (and seeing someone else's `playlists:view_public`; sharing and
+  duplicating: `docs/PLAYLISTS.md`).
 
 ## API
 

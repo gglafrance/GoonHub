@@ -100,7 +100,13 @@ grant (superuser roles never get a grant row).
 | `actors:merge` | Library | Merge actors | existing |
 | `studios:manage` | Library | Create, edit and delete studios and their logos | none |
 | `studios:merge` | Library | Merge studios | existing |
-| `playlists:create`, `playlists:edit`, `playlists:delete`, `playlists:view_public` | Playlists | as today; they also cover the marker playlists (create, add/remove/reorder markers, delete, like; `docs/MARKER_PLAYLISTS.md`) | existing |
+| `playlists:create`, `playlists:edit`, `playlists:delete` | Playlists | create, change (items, name, visibility, tags, shares by name) and delete one's own playlists, of both kinds (`docs/MARKER_PLAYLISTS.md`) | existing |
+| `playlists:view_public` | Playlists | see and play other users' playlists one is in the audience of: public, or shared with friends, mutuals, followers or by name (`docs/PLAYLISTS.md`); without it every list only holds one's own playlists. Its name is kept for the existing grants; it used to cover public playlists and likes only | existing |
+| `playlists:like` | Playlists | like playlists one sees (Liked tab) | from `playlists:view_public` |
+| `playlists:share` | Playlists | give one's own playlists the friends, mutuals or followers audience, and share them with friends by name | from `playlists:create` |
+| `playlists:publish` | Playlists | make one's own playlists public to every user of the instance (Public tab). Without it a playlist cannot be made public (a playlist already public stays so until changed) | moderator |
+| `playlists:duplicate` | Playlists | duplicate a playlist one sees into a private playlist of one's own (also needs `playlists:create`) | from `playlists:create` |
+| `playlists:moderate` | Playlists | unpublish other users' public playlists (they become private) | moderator |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
 | `profiles:edit` | Profile | Edit one's own profile: display name and bio, a favorite video as the banner, the favorite videos and markers showcases (the last two also need `scenes:view`). See `docs/PROFILES.md`, "Permissions" | `user`, from `scenes:view` |
@@ -146,6 +152,10 @@ grant (superuser roles never get a grant row).
 | `import:use` | Admin | Import API | none |
 | `stats:view_streams` | Admin | Stream statistics | none |
 | `users:create`, `users:delete` | (deprecated) | folded into `users:manage`, kept in the table, not shown | |
+
+Since the playlist sharing (migration 114, `docs/PLAYLISTS.md`), the `user` role cannot make a
+playlist public to the whole instance anymore (no `playlists:publish`); it shares with friends,
+mutuals and followers. Grant `playlists:publish` to `user` to restore the old behavior.
 
 Migration 094 also sets the `user` role to the "regular viewer" profile: `scenes:upload` is
 revoked from `user` (it keeps `scenes:view` and playlists; it gets `scenes:share` and
@@ -205,7 +215,8 @@ responses). Admin-only payloads (duplicates, trash, library health, jobs) are no
 Resolution (width/height) and duration stay visible to everyone who can view scenes.
 
 Messages (`docs/MESSAGES.md`): the share cards are resolved with the **reader's** permissions:
-scenes and markers need `scenes:view`, someone else's public playlist `playlists:view_public`,
+scenes and markers need `scenes:view`, someone else's playlist `playlists:view_public` and being
+in its audience (`docs/PLAYLISTS.md`),
 lobby invites `goon2gether:use` (the playing title `scenes:view`); without them the card is
 "not available". A card never carries file information. A shared marker is shown to the
 recipient even if its owner does not share their markers.
@@ -245,7 +256,12 @@ removing one's avatar or banner need none. Previewing one's profile as an audien
 is for the owner only. Their blocks combine both: the
 owner's privacy decides whether a block is sent, the viewer's permissions whether it can be
 (`scenes:view` for the blocks showing scenes or markers, `playlists:view_public` for the
-playlists), and the scenes are redacted with the viewer's file visibility.
+playlists, each playlist also by its own audience), and the scenes are redacted with the
+viewer's file visibility.
+
+Playlists (`docs/PLAYLISTS.md`) use the same audiences as the privacy items, per playlist
+(`playlists.visibility`), with no administrator bypass either: a superuser sees another user's
+non-public playlist only when in its audience.
 
 Themes (`docs/THEMES.md`): the instance default is public (`GET /appearance`, the login page
 needs it) and carries only a theme id and a color; a user's appearance is only served to them

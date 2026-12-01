@@ -43,7 +43,7 @@ var ErrPlaylistForbidden = &ForbiddenError{
 // ErrPlaylistInvalidVisibility is returned when visibility value is invalid.
 var ErrPlaylistInvalidVisibility = &ValidationError{
 	baseError: baseError{
-		message:    "visibility must be 'private' or 'public'",
+		message:    "visibility must be 'private', 'friends', 'mutuals', 'followers' or 'public'",
 		code:       "PLAYLIST_INVALID_VISIBILITY",
 		httpStatus: http.StatusBadRequest,
 	},
@@ -128,4 +128,35 @@ var ErrPlaylistMarkerNotInPlaylist = &ValidationError{
 		httpStatus: http.StatusBadRequest,
 	},
 	Field: "marker_id",
+}
+
+// ErrPlaylistPublishForbidden is returned when a user without playlists:publish makes a
+// playlist public to the whole instance.
+var ErrPlaylistPublishForbidden = &ForbiddenError{
+	baseError: baseError{
+		message:    "you are not allowed to make playlists public to everyone",
+		code:       "PLAYLIST_PUBLISH_FORBIDDEN",
+		httpStatus: http.StatusForbidden,
+	},
+}
+
+// ErrPlaylistShareForbidden is returned when a user without playlists:share shares a playlist
+// with friends, mutuals, followers or chosen friends.
+var ErrPlaylistShareForbidden = &ForbiddenError{
+	baseError: baseError{
+		message:    "you are not allowed to share playlists",
+		code:       "PLAYLIST_SHARE_FORBIDDEN",
+		httpStatus: http.StatusForbidden,
+	},
+}
+
+// ErrPlaylistShareNotFriend is returned when a playlist is shared by name with a user who is
+// not a friend of its owner.
+var ErrPlaylistShareNotFriend = &ValidationError{
+	baseError: baseError{
+		message:    "a playlist can only be shared with your friends",
+		code:       "PLAYLIST_SHARE_NOT_FRIEND",
+		httpStatus: http.StatusBadRequest,
+	},
+	Field: "user_ids",
 }

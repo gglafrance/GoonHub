@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PlaylistDetail } from '~/types/playlist';
 
-defineProps<{
+const props = defineProps<{
     playlist: PlaylistDetail;
     isOwner: boolean;
 }>();
@@ -10,9 +10,24 @@ const emit = defineEmits<{
     edit: [];
     delete: [];
     toggleLike: [];
+    duplicate: [];
+    unpublish: [];
 }>();
 
 const { formatDuration } = useFormatter();
+const perms = useMyPermissions();
+
+// Sharing actions (docs/PLAYLISTS.md), each behind its permission
+const visibility = computed(() => playlistVisibilityOption(props.playlist.visibility));
+const canLike = computed(() => perms.has('playlists:like'));
+const canDuplicate = computed(
+    () => perms.has('playlists:duplicate') && perms.has('playlists:create'),
+);
+const canUnpublish = computed(
+    () =>
+        !props.isOwner && props.playlist.visibility === 'public' && perms.has('playlists:moderate'),
+);
+const sharedNames = computed(() => (props.playlist.shared_with ?? []).map((u) => u.username));
 </script>
 
 <template>
@@ -33,27 +48,44 @@ const { formatDuration } = useFormatter();
                         Markers
                     </span>
                     <span
-                        v-if="playlist.visibility !== 'public'"
-                        class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                        class="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px]
+                            font-semibold"
                         :class="
                             playlist.visibility === 'private'
                                 ? 'bg-amber-500/20 text-amber-400'
-                                : 'bg-blue-500/20 text-blue-400'
+                                : playlist.visibility === 'public'
+                                  ? 'bg-white/5 text-white/70'
+                                  : 'bg-emerald-500/15 text-emerald-400'
                         "
+                        :title="visibility.description"
                     >
-                        {{ playlist.visibility === 'private' ? 'Private' : 'Unlisted' }}
+                        <Icon :name="visibility.icon" size="10" />
+                        {{ visibility.badge }}
                     </span>
                 </div>
                 <p v-if="playlist.description" class="text-dim mt-1 text-sm">
                     {{ playlist.description }}
                 </p>
+                <p v-if="isOwner && sharedNames.length" class="text-dim mt-1 text-[11px]">
+                    <Icon name="heroicons:user-plus" size="11" class="mr-0.5 align-[-1px]" />
+                    Also shared with {{ sharedNames.join(', ') }}
+                </p>
             </div>
 
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 <button
                     class="border-border bg-surface hover:bg-elevated flex items-center gap-1.5
-                        rounded-lg border px-3 py-1.5 text-xs transition-all"
+                        rounded-lg border px-3 py-1.5 text-xs transition-all
+                        disabled:cursor-default"
                     :class="playlist.is_liked ? 'text-pink-400' : 'text-dim hover:text-pink-400'"
+                    :disabled="!canLike"
+                    :title="
+                        canLike
+                            ? playlist.is_liked
+                                ? 'Remove from your liked playlists'
+                                : 'Like: add to your liked playlists'
+                            : 'Likes'
+                    "
                     @click="emit('toggleLike')"
                 >
                     <Icon
@@ -63,6 +95,28 @@ const { formatDuration } = useFormatter();
                     {{ playlist.like_count }}
                 </button>
 
+                <button
+                    v-if="canDuplicate"
+                    class="border-border bg-surface text-dim hover:border-border-hover
+                        hover:bg-elevated flex items-center gap-1.5 rounded-lg border px-3 py-1.5
+                        text-xs transition-all hover:text-white"
+                    title="Make a private copy of this playlist"
+                    @click="emit('duplicate')"
+                >
+                    <Icon name="heroicons:document-duplicate" size="14" />
+                    Duplicate
+                </button>
+                <button
+                    v-if="canUnpublish"
+                    class="border-border bg-surface text-dim hover:border-lava/30 hover:text-lava
+                        flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs
+                        transition-all"
+                    title="Take it off the Public tab: it becomes private to its owner"
+                    @click="emit('unpublish')"
+                >
+                    <Icon name="heroicons:eye-slash" size="14" />
+                    Unpublish
+                </button>
                 <template v-if="isOwner">
                     <button
                         class="border-border bg-surface text-dim hover:border-border-hover

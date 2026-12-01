@@ -20,12 +20,14 @@ const (
 	maxPlaylistMarkerResolve = 10000
 )
 
-// PlaylistService handles playlist business logic
+// PlaylistService handles playlist business logic. Who sees a playlist: docs/PLAYLISTS.md.
 type PlaylistService struct {
 	repo      data.PlaylistRepository
 	sceneRepo data.SceneRepository
 	tagRepo   data.TagRepository
-	logger    *zap.Logger
+	// social tells who the friends of an owner are (explicit shares)
+	social data.SocialRepository
+	logger *zap.Logger
 	// maxMarkers is the size limit of a marker playlist (0 = none)
 	maxMarkers int
 	// markerDefaultDuration is the play length of a marker without an end, in seconds
@@ -33,7 +35,7 @@ type PlaylistService struct {
 }
 
 // NewPlaylistService creates a new PlaylistService
-func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, cfg config.PlaylistsConfig, logger *zap.Logger) *PlaylistService {
+func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, social data.SocialRepository, cfg config.PlaylistsConfig, logger *zap.Logger) *PlaylistService {
 	maxMarkers := cfg.MaxMarkers
 	if maxMarkers < 0 {
 		maxMarkers = 0
@@ -46,6 +48,7 @@ func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneReposi
 		repo:                  repo,
 		sceneRepo:             sceneRepo,
 		tagRepo:               tagRepo,
+		social:                social,
 		logger:                logger,
 		maxMarkers:            maxMarkers,
 		markerDefaultDuration: defaultDuration,
@@ -56,7 +59,8 @@ func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneReposi
 type CreatePlaylistInput struct {
 	Name        string
 	Description *string
-	Visibility  string
+	// Visibility is a data.PlaylistVisibility* value ("" = private)
+	Visibility string
 	// Kind is data.PlaylistKindScenes (default) or data.PlaylistKindMarkers
 	Kind      string
 	TagIDs    []uint
@@ -137,18 +141,52 @@ type PlaylistResume struct {
 // resume info
 type PlaylistDetail struct {
 	PlaylistListItem
-	Scenes  []PlaylistSceneEntry  `json:"scenes"`
-	Markers []PlaylistMarkerEntry `json:"markers"`
+	// SharedWith are the friends the playlist is explicitly shared with (owner only, nil for
+	// the other viewers)
+	SharedWith []data.PlaylistShareUser `json:"shared_with,omitempty"`
+	Scenes     []PlaylistSceneEntry     `json:"scenes"`
+	Markers    []PlaylistMarkerEntry    `json:"markers"`
 	// MarkerDefaultDuration is the play length of a marker without an end (marker playlists)
 	MarkerDefaultDuration int             `json:"marker_default_duration"`
 	Resume                *PlaylistResume `json:"resume"`
 }
 
 func validateVisibility(v string) error {
-	if v != "" && v != "private" && v != "public" {
+	if v != "" && !data.ValidPlaylistVisibility(v) {
 		return apperrors.ErrPlaylistInvalidVisibility
 	}
 	return nil
+}
+
+// checkVisibilityAllowed checks that the viewer may set a playlist's visibility from current
+// to next ("" = private): public to the instance needs playlists:publish, an audience of
+// friends, mutuals or followers needs playlists:share. Keeping the current value, or making it
+// private, is always allowed (a playlist published before stays public until changed).
+func checkVisibilityAllowed(viewer *UserAccess, current, next string) error {
+	if next == "" {
+		next = data.PlaylistVisibilityPrivate
+	}
+	if next == current || next == data.PlaylistVisibilityPrivate {
+		return nil
+	}
+	if next == data.PlaylistVisibilityPublic {
+		if !viewer.Has(PermPlaylistsPublish) {
+			return apperrors.ErrPlaylistPublishForbidden
+		}
+		return nil
+	}
+	if !viewer.Has(PermPlaylistsShare) {
+		return apperrors.ErrPlaylistShareForbidden
+	}
+	return nil
+}
+
+// viewerID is the user id of a viewer (0 without one).
+func viewerID(viewer *UserAccess) uint {
+	if viewer == nil {
+		return 0
+	}
+	return viewer.UserID
 }
 
 // normalizeKind validates a playlist kind; "" is data.PlaylistKindScenes.
@@ -170,9 +208,43 @@ func playlistKind(p *data.Playlist) string {
 	return data.PlaylistKindScenes
 }
 
-// canViewPlaylist: the owner, and anyone for a public playlist.
-func canViewPlaylist(userID uint, p *data.Playlist) bool {
-	return p.UserID == userID || p.Visibility == "public"
+// canView reports whether the viewer can see the playlist: the owner always; another user
+// with playlists:view_public when public, or in its audience, or explicitly shared with
+// (docs/PLAYLISTS.md).
+func (s *PlaylistService) canView(viewer *UserAccess, p *data.Playlist) (bool, error) {
+	if viewer == nil {
+		return false, nil
+	}
+	if p.UserID == viewer.UserID {
+		return true, nil
+	}
+	if !viewer.Has(PermPlaylistsPublic) {
+		return false, nil
+	}
+	if p.Visibility == data.PlaylistVisibilityPublic {
+		return true, nil
+	}
+	visible, err := s.repo.VisibleTo(viewer.UserID, []uint{p.ID})
+	if err != nil {
+		return false, apperrors.NewInternalError("failed to check the playlist audience", err)
+	}
+	return visible[p.ID], nil
+}
+
+// viewablePlaylist loads a playlist the viewer can see (ErrPlaylistForbidden otherwise).
+func (s *PlaylistService) viewablePlaylist(viewer *UserAccess, uuid string) (*data.Playlist, error) {
+	playlist, err := s.findPlaylist(uuid)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.canView(viewer, playlist)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, apperrors.ErrPlaylistForbidden
+	}
+	return playlist, nil
 }
 
 // findPlaylist loads a playlist by UUID with typed errors.
@@ -202,8 +274,9 @@ func (s *PlaylistService) ownedPlaylistOfKind(userID uint, uuid, kind string) (*
 	return playlist, nil
 }
 
-// Create creates a new playlist
-func (s *PlaylistService) Create(userID uint, input CreatePlaylistInput) (*data.Playlist, error) {
+// Create creates a new playlist of the viewer
+func (s *PlaylistService) Create(viewer *UserAccess, input CreatePlaylistInput) (*data.Playlist, error) {
+	userID := viewerID(viewer)
 	if input.Name == "" {
 		return nil, apperrors.ErrPlaylistNameRequired
 	}
@@ -211,6 +284,9 @@ func (s *PlaylistService) Create(userID uint, input CreatePlaylistInput) (*data.
 		return nil, apperrors.ErrPlaylistNameTooLong
 	}
 	if err := validateVisibility(input.Visibility); err != nil {
+		return nil, err
+	}
+	if err := checkVisibilityAllowed(viewer, "", input.Visibility); err != nil {
 		return nil, err
 	}
 	kind, err := normalizeKind(input.Kind)
@@ -236,7 +312,7 @@ func (s *PlaylistService) Create(userID uint, input CreatePlaylistInput) (*data.
 
 	visibility := input.Visibility
 	if visibility == "" {
-		visibility = "private"
+		visibility = data.PlaylistVisibilityPrivate
 	}
 
 	playlist := &data.Playlist{
@@ -285,20 +361,13 @@ func (s *PlaylistService) Create(userID uint, input CreatePlaylistInput) (*data.
 	return created, nil
 }
 
-// GetByUUID returns a playlist detail by UUID
-func (s *PlaylistService) GetByUUID(userID uint, uuid string) (*PlaylistDetail, error) {
-	playlist, err := s.repo.GetByUUID(uuid)
+// GetByUUID returns a playlist detail by UUID, if the viewer can see it
+func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistDetail, error) {
+	playlist, err := s.viewablePlaylist(viewer, uuid)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrPlaylistNotFound(uuid)
-		}
-		return nil, apperrors.NewInternalError("failed to find playlist", err)
+		return nil, err
 	}
-
-	// Access check: owner always, public to any auth user
-	if playlist.UserID != userID && playlist.Visibility != "public" {
-		return nil, apperrors.ErrPlaylistForbidden
-	}
+	userID := viewer.UserID
 
 	// Build detail
 	items, err := s.enrichPlaylistItems(userID, []data.Playlist{*playlist})
@@ -311,6 +380,13 @@ func (s *PlaylistService) GetByUUID(userID uint, uuid string) (*PlaylistDetail, 
 		Scenes:                []PlaylistSceneEntry{},
 		Markers:               []PlaylistMarkerEntry{},
 		MarkerDefaultDuration: s.markerDefaultDuration,
+	}
+	if playlist.UserID == userID {
+		shared, err := s.repo.ListUserShares(playlist.ID)
+		if err != nil {
+			return nil, apperrors.NewInternalError("failed to get playlist shares", err)
+		}
+		detail.SharedWith = shared
 	}
 	if playlistKind(playlist) == data.PlaylistKindMarkers {
 		if detail.Markers, err = s.playlistMarkerEntries(playlist.ID); err != nil {
@@ -349,9 +425,30 @@ func (s *PlaylistService) GetByUUID(userID uint, uuid string) (*PlaylistDetail, 
 	return detail, nil
 }
 
-// List returns a paginated list of playlists
-func (s *PlaylistService) List(userID uint, params data.PlaylistListParams) ([]PlaylistListItem, int64, error) {
+// validPlaylistScopes are the list scopes (data.PlaylistScope*).
+var validPlaylistScopes = map[string]bool{
+	data.PlaylistScopeMine: true, data.PlaylistScopeAll: true, data.PlaylistScopeLiked: true,
+	data.PlaylistScopeShared: true, data.PlaylistScopePublic: true, data.PlaylistScopeUser: true,
+}
+
+// List returns a paginated list of the playlists the viewer can see, in a scope
+// (data.PlaylistScope*)
+func (s *PlaylistService) List(viewer *UserAccess, params data.PlaylistListParams) ([]PlaylistListItem, int64, error) {
+	userID := viewerID(viewer)
 	params.UserID = userID
+	params.CanViewOthers = viewer.Has(PermPlaylistsPublic)
+	if params.Owner == "" {
+		params.Owner = data.PlaylistScopeAll
+	}
+	if !validPlaylistScopes[params.Owner] {
+		return nil, 0, apperrors.NewValidationErrorWithField("owner", "owner must be one of me, all, liked, shared, public, user")
+	}
+	if params.Owner == data.PlaylistScopeUser && params.OwnerID == 0 {
+		return []PlaylistListItem{}, 0, nil
+	}
+	if err := validateVisibility(params.Visibility); err != nil {
+		return nil, 0, err
+	}
 	if params.Kind != "" {
 		kind, err := normalizeKind(params.Kind)
 		if err != nil {
@@ -385,8 +482,9 @@ func (s *PlaylistService) List(userID uint, params data.PlaylistListParams) ([]P
 	return items, total, nil
 }
 
-// Update updates a playlist
-func (s *PlaylistService) Update(userID uint, uuid string, input UpdatePlaylistInput) (*data.Playlist, error) {
+// Update updates a playlist of the viewer
+func (s *PlaylistService) Update(viewer *UserAccess, uuid string, input UpdatePlaylistInput) (*data.Playlist, error) {
+	userID := viewerID(viewer)
 	playlist, err := s.repo.GetByUUID(uuid)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -417,7 +515,14 @@ func (s *PlaylistService) Update(userID uint, uuid string, input UpdatePlaylistI
 		if err := validateVisibility(*input.Visibility); err != nil {
 			return nil, err
 		}
-		playlist.Visibility = *input.Visibility
+		if err := checkVisibilityAllowed(viewer, playlist.Visibility, *input.Visibility); err != nil {
+			return nil, err
+		}
+		if *input.Visibility == "" {
+			playlist.Visibility = data.PlaylistVisibilityPrivate
+		} else {
+			playlist.Visibility = *input.Visibility
+		}
 	}
 
 	if err := s.repo.Update(playlist); err != nil {
@@ -553,18 +658,11 @@ func (s *PlaylistService) SetTags(userID uint, uuid string, tagIDs []uint) ([]da
 	return tags, nil
 }
 
-// GetTags returns tags for a playlist
-func (s *PlaylistService) GetTags(userID uint, uuid string) ([]data.Tag, error) {
-	playlist, err := s.repo.GetByUUID(uuid)
+// GetTags returns tags for a playlist the viewer can see
+func (s *PlaylistService) GetTags(viewer *UserAccess, uuid string) ([]data.Tag, error) {
+	playlist, err := s.viewablePlaylist(viewer, uuid)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrPlaylistNotFound(uuid)
-		}
-		return nil, apperrors.NewInternalError("failed to find playlist", err)
-	}
-
-	if playlist.UserID != userID && playlist.Visibility != "public" {
-		return nil, apperrors.ErrPlaylistForbidden
+		return nil, err
 	}
 
 	tags, err := s.repo.GetPlaylistTags(playlist.ID)
@@ -575,22 +673,15 @@ func (s *PlaylistService) GetTags(userID uint, uuid string) ([]data.Tag, error) 
 	return tags, nil
 }
 
-// ToggleLike toggles a like on a playlist
-func (s *PlaylistService) ToggleLike(userID uint, uuid string) (bool, error) {
-	playlist, err := s.repo.GetByUUID(uuid)
+// ToggleLike toggles a like of the viewer on a playlist they can see (it goes to their Liked
+// playlists)
+func (s *PlaylistService) ToggleLike(viewer *UserAccess, uuid string) (bool, error) {
+	playlist, err := s.viewablePlaylist(viewer, uuid)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false, apperrors.ErrPlaylistNotFound(uuid)
-		}
-		return false, apperrors.NewInternalError("failed to find playlist", err)
+		return false, err
 	}
 
-	// Must be public or own playlist
-	if playlist.UserID != userID && playlist.Visibility != "public" {
-		return false, apperrors.ErrPlaylistForbidden
-	}
-
-	liked, err := s.repo.ToggleLike(userID, playlist.ID)
+	liked, err := s.repo.ToggleLike(viewer.UserID, playlist.ID)
 	if err != nil {
 		return false, apperrors.NewInternalError("failed to toggle like", err)
 	}
@@ -598,17 +689,15 @@ func (s *PlaylistService) ToggleLike(userID uint, uuid string) (bool, error) {
 	return liked, nil
 }
 
-// GetLikeStatus returns whether a user has liked a playlist
-func (s *PlaylistService) GetLikeStatus(userID uint, uuid string) (bool, int64, error) {
-	playlist, err := s.repo.GetByUUID(uuid)
+// GetLikeStatus returns whether the viewer has liked a playlist they can see, and its like
+// count
+func (s *PlaylistService) GetLikeStatus(viewer *UserAccess, uuid string) (bool, int64, error) {
+	playlist, err := s.viewablePlaylist(viewer, uuid)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false, 0, apperrors.ErrPlaylistNotFound(uuid)
-		}
-		return false, 0, apperrors.NewInternalError("failed to find playlist", err)
+		return false, 0, err
 	}
 
-	liked, err := s.repo.GetLikeStatus(userID, playlist.ID)
+	liked, err := s.repo.GetLikeStatus(viewer.UserID, playlist.ID)
 	if err != nil {
 		return false, 0, apperrors.NewInternalError("failed to get like status", err)
 	}
@@ -621,17 +710,14 @@ func (s *PlaylistService) GetLikeStatus(userID uint, uuid string) (bool, int64, 
 	return liked, count, nil
 }
 
-// GetProgress returns resume progress for a playlist
-func (s *PlaylistService) GetProgress(userID uint, uuid string) (*PlaylistResume, error) {
-	playlist, err := s.findPlaylist(uuid)
+// GetProgress returns the viewer's resume progress in a playlist they can see
+func (s *PlaylistService) GetProgress(viewer *UserAccess, uuid string) (*PlaylistResume, error) {
+	playlist, err := s.viewablePlaylist(viewer, uuid)
 	if err != nil {
 		return nil, err
 	}
-	if !canViewPlaylist(userID, playlist) {
-		return nil, apperrors.ErrPlaylistForbidden
-	}
 
-	progress, err := s.repo.GetProgress(userID, playlist.ID)
+	progress, err := s.repo.GetProgress(viewer.UserID, playlist.ID)
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to get progress", err)
 	}
@@ -649,14 +735,12 @@ func (s *PlaylistService) GetProgress(userID uint, uuid string) (*PlaylistResume
 
 // UpdateProgress updates resume progress for a playlist: the scene played, or, in a marker
 // playlist, the marker played (markerID, which must be in the playlist; its scene is stored).
-func (s *PlaylistService) UpdateProgress(userID uint, uuid string, sceneID uint, markerID *uint, positionS float64) error {
-	playlist, err := s.findPlaylist(uuid)
+func (s *PlaylistService) UpdateProgress(viewer *UserAccess, uuid string, sceneID uint, markerID *uint, positionS float64) error {
+	playlist, err := s.viewablePlaylist(viewer, uuid)
 	if err != nil {
 		return err
 	}
-	if !canViewPlaylist(userID, playlist) {
-		return apperrors.ErrPlaylistForbidden
-	}
+	userID := viewer.UserID
 	if positionS < 0 {
 		positionS = 0
 	}

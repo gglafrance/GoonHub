@@ -21,6 +21,8 @@ const thumbs = computed(() =>
               src: `/thumbnails/${s.id}`,
           })),
 );
+// Audience badge (docs/PLAYLISTS.md): none for the instance-public ones
+const visibility = computed(() => playlistVisibilityOption(props.playlist.visibility));
 const countLabel = computed(() => {
     const n = isMarkers.value ? props.playlist.marker_count : props.playlist.scene_count;
     const word = isMarkers.value ? 'marker' : 'scene';
@@ -88,15 +90,13 @@ const countLabel = computed(() => {
             <!-- Visibility badge -->
             <div
                 v-if="playlist.visibility !== 'public'"
-                class="absolute top-1.5 right-1.5 z-10 rounded px-1.5 py-0.5 text-[9px]
-                    font-semibold backdrop-blur-sm"
-                :class="
-                    playlist.visibility === 'private'
-                        ? 'bg-amber-500/90 text-white'
-                        : 'bg-blue-500/90 text-white'
-                "
+                class="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded px-1.5
+                    py-0.5 text-[9px] font-semibold backdrop-blur-sm"
+                :class="playlistVisibilityBadgeClass(playlist.visibility)"
+                :title="visibility.description"
             >
-                {{ playlist.visibility === 'private' ? 'Private' : 'Unlisted' }}
+                <Icon :name="visibility.icon" size="9" />
+                {{ visibility.badge }}
             </div>
 
             <!-- Hover overlay -->

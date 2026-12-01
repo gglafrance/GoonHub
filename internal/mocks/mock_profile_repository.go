@@ -285,22 +285,6 @@ func (mr *MockProfileRepositoryMockRecorder) MostWatched(ctx, userID, since, lim
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MostWatched", reflect.TypeOf((*MockProfileRepository)(nil).MostWatched), ctx, userID, since, limit)
 }
 
-// PublicPlaylists mocks base method.
-func (m *MockProfileRepository) PublicPlaylists(ctx context.Context, userID uint, limit int) ([]data.ProfilePlaylist, int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "PublicPlaylists", ctx, userID, limit)
-	ret0, _ := ret[0].([]data.ProfilePlaylist)
-	ret1, _ := ret[1].(int64)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
-}
-
-// PublicPlaylists indicates an expected call of PublicPlaylists.
-func (mr *MockProfileRepositoryMockRecorder) PublicPlaylists(ctx, userID, limit any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PublicPlaylists", reflect.TypeOf((*MockProfileRepository)(nil).PublicPlaylists), ctx, userID, limit)
-}
-
 // RatedScenes mocks base method.
 func (m *MockProfileRepository) RatedScenes(ctx context.Context, userID uint, q data.ProfileListQuery) ([]data.ProfileSceneRef, int64, error) {
 	m.ctrl.T.Helper()
@@ -576,4 +560,20 @@ func (m *MockProfileRepository) VisibleMarkers(ctx context.Context, userID uint,
 func (mr *MockProfileRepositoryMockRecorder) VisibleMarkers(ctx, userID, markerIDs any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VisibleMarkers", reflect.TypeOf((*MockProfileRepository)(nil).VisibleMarkers), ctx, userID, markerIDs)
+}
+
+// VisiblePlaylists mocks base method.
+func (m *MockProfileRepository) VisiblePlaylists(ctx context.Context, userID, viewerID uint, limit int) ([]data.ProfilePlaylist, int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "VisiblePlaylists", ctx, userID, viewerID, limit)
+	ret0, _ := ret[0].([]data.ProfilePlaylist)
+	ret1, _ := ret[1].(int64)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// VisiblePlaylists indicates an expected call of VisiblePlaylists.
+func (mr *MockProfileRepositoryMockRecorder) VisiblePlaylists(ctx, userID, viewerID, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VisiblePlaylists", reflect.TypeOf((*MockProfileRepository)(nil).VisiblePlaylists), ctx, userID, viewerID, limit)
 }
