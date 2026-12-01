@@ -110,6 +110,16 @@ grant (superuser roles never get a grant row).
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
 | `appearance:custom_accent` | Appearance | Any accent color (color picker, hex code), not only the presets; needs `appearance:customize` too. A stored custom color without it falls back to the default accent | `user`, from `scenes:view` |
 | `appearance:manage_default` | Appearance | Set the instance default theme and accent (`PUT /admin/appearance`): accounts without their own choice, login page | from `settings:manage` |
+| `sessions:view_own` | Sessions | Settings > Account > Sessions: one's own signed-in devices (`docs/SESSIONS.md`) | `user`, `moderator`, from `scenes:view` |
+| `sessions:revoke_own` | Sessions | Sign out one of one's devices, "Sign out all other sessions" | `user`, `moderator`, from `scenes:view` |
+| `sessions:view_all` | Sessions | Every user's sessions, with their IP addresses (Settings > Users) | none |
+| `sessions:revoke_all` | Sessions | Sign out a session of any user, or all of a user's sessions (not a superuser account's, unless superuser) | none |
+| `sessions:revoke_everyone` | Sessions | "Sign out everyone" (confirmed; keeps one's own session and, for a non-superuser, the superuser accounts) | none |
+| `invites:create` | Invites | Create invitation links and see, revoke and delete one's own (Settings > Users > Invites, `docs/INVITES.md`). The invite gives the default role (`invites.default_role`) unless `invites:grant_roles`; the delegation rules apply to what it gives | moderator |
+| `invites:manage_all` | Invites | See, revoke and delete every user's invites and the accounts created through them; receive the `invite:redeemed` live event | none |
+| `invites:grant_roles` | Invites | Choose the role an invite gives, among the roles one may assign (delegation) | none |
+| `invites:grant_permissions` | Invites | Add permission overrides to an invite: `allow` only for permissions one holds, `deny` any | none |
+| `invites:bypass_limits` | Invites | Create invites beyond `invites.max_uses`, `invites.max_expiry` (unlimited uses, no expiry) and `invites.max_active_per_user` | none |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -198,7 +208,9 @@ a field added later stays private until it is listed. An unknown event type is s
 data. Superusers get every event as is. Notable rules: `scan:*` need `storage:manage`; job
 events need `jobs:view_status`; `fingerprint_type` of `scene:fingerprint_complete` needs
 `files:view_technical`; the `error` of `scene:failed` needs `files:view_technical` and
-`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`.
+`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
+(account created through an invite) needs `invites:manage_all` (the inviter gets their own copy,
+targeted at them).
 
 ### Social privacy
 
@@ -274,8 +286,23 @@ in the editor and never shown, wherever the user put it.
 The rest of `/admin` needs the permission of its area (see the catalog). There is no
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.
 
+The `/invites` routes need `invites:create` or `invites:manage_all` (creating one needs
+`invites:create`; revoking and deleting someone else's invite needs `invites:manage_all`, else
+`404`). The public `/invite-links/:code` routes need no session (`docs/INVITES.md`). An invite
+stops working when its creator loses `invites:create` or what it gives (checked at sign-up).
+
 The `/social` routes need a signed-in user; those creating a relation need `social:use`
 (`docs/SOCIAL.md`).
+
+Sessions (`docs/SESSIONS.md`): `/auth/sessions` needs `sessions:view_own` (list) and
+`sessions:revoke_own` (revocations); `/admin/sessions` needs `sessions:view_all` (list),
+`sessions:revoke_all` (one session, `DELETE /admin/users/:id/sessions`) and
+`sessions:revoke_everyone` (`POST /admin/sessions/revoke-everyone`). Revoking another user's
+sessions follows the "acting on a user" delegation rule. Logout and the revocations of a
+password change or an admin password reset need no session permission. The Users settings tab
+opens with `users:manage`, `roles:manage`, `sessions:view_all` or `sessions:revoke_everyone`.
+A revoked session is refused at its next request (`401`, `/events` and the Goon2gether sockets
+included, their open connections are closed).
 
 Routes listing scenes need `scenes:view`: `/scenes...`, `/actors/:uuid/scenes`,
 `/studios/:uuid/scenes`, `/history...`, `/homepage...`, `GET /playlists/:uuid`, the profile lists

@@ -41,6 +41,8 @@ var SSE_EVENT_TYPES = [
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',
+    // account created through an invite (managers and the inviter, see app/utils/invites.ts)
+    'invite:redeemed',
 ];
 
 function broadcast(type, payload) {
