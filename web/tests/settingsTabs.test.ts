@@ -50,6 +50,15 @@ describe('visibleSettingsTabs', () => {
         expect(tabs.find((t) => t.id === 'marker-labels')?.admin).toBeUndefined();
     });
 
+    test('the users tab opens for inviters too (Invites panel)', () => {
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('invites:create'))),
+        ).toContain('users');
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('invites:manage_all'))),
+        ).toContain('users');
+    });
+
     test('each admin tab follows its own permission', () => {
         const tabs = visibleSettingsTabs(
             SETTINGS_TABS,

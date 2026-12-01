@@ -69,7 +69,8 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'Users',
         icon: 'heroicons:users',
         admin: true,
-        permissions: ['users:manage', 'roles:manage'],
+        // invites: the Invites panel (docs/INVITES.md), also for non-admin inviters
+        permissions: ['users:manage', 'roles:manage', 'invites:create', 'invites:manage_all'],
     },
     {
         id: 'jobs',

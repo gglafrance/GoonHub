@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"goonhub/internal/api/middleware"
@@ -20,6 +21,21 @@ type AdminHandler struct {
 	RBACService     RBACManager
 	SceneService    *core.SceneService
 	AppSettingsRepo data.AppSettingsRepository
+	// Invites tells who invited each account in the user list (nil: not shown)
+	Invites InvitedByLookup
+}
+
+// InvitedByLookup returns who invited the given accounts (core.InviteService, docs/INVITES.md).
+type InvitedByLookup interface {
+	InvitedBy(ctx context.Context, userIDs []uint) (map[uint]data.InvitedBy, error)
+}
+
+// invitedByResponse is who invited an account (inviter null once deleted, invite_id null once
+// the invite was deleted).
+type invitedByResponse struct {
+	InviterID       *uint  `json:"inviter_id"`
+	InviterUsername string `json:"inviter_username"`
+	InviteID        *uint  `json:"invite_id"`
 }
 
 func NewAdminHandler(adminService *core.AdminService, rbacService RBACManager, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository) *AdminHandler {
@@ -55,6 +71,21 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 		ShareMarkers bool   `json:"share_markers"`
 		CreatedAt    string `json:"created_at"`
 		LastLoginAt  string `json:"last_login_at,omitempty"`
+		// InvitedBy: the account was created through an invite
+		InvitedBy *invitedByResponse `json:"invited_by,omitempty"`
+	}
+
+	var invitedBy map[uint]data.InvitedBy
+	if h.Invites != nil && len(users) > 0 {
+		ids := make([]uint, len(users))
+		for i := range users {
+			ids[i] = users[i].ID
+		}
+		var err error
+		if invitedBy, err = h.Invites.InvitedBy(c.Request.Context(), ids); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list users"})
+			return
+		}
 	}
 
 	userList := make([]userResponse, 0, len(users))
@@ -68,6 +99,9 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 		}
 		if u.LastLoginAt != nil {
 			ur.LastLoginAt = u.LastLoginAt.Format("2006-01-02T15:04:05Z")
+		}
+		if ib, ok := invitedBy[u.ID]; ok {
+			ur.InvitedBy = &invitedByResponse{InviterID: ib.InviterID, InviterUsername: ib.InviterUsername, InviteID: ib.InviteID}
 		}
 		userList = append(userList, ur)
 	}
