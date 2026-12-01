@@ -6,6 +6,7 @@ import type {
     ResolveGroupResult,
     SceneCopyBulkResult,
     SceneCopyIds,
+    SceneCopyKeepResult,
     SceneCopyListResponse,
     SelectableDuplicateIds,
     TrashAllResult,
@@ -241,7 +242,30 @@ export const useApiDuplicates = () => {
         return handleResponse(response);
     };
 
+    // Fast sort: keeps one file of a scene (keepCopyId null = the main file) and deletes or
+    // forgets all its other copies; copyIds are the copies shown (409 when they changed)
+    const keepSceneFile = async (
+        sceneId: number,
+        keepCopyId: number | null,
+        copyIds: number[],
+        others: 'delete' | 'forget',
+    ): Promise<SceneCopyKeepResult> => {
+        const response = await fetch(`/api/v1/admin/duplicates/copies/scenes/${sceneId}/keep`, {
+            ...fetchOptions(),
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+                keep_copy_id: keepCopyId,
+                copy_ids: copyIds,
+                others,
+                confirm: others === 'delete',
+            }),
+        });
+        return handleResponse(response);
+    };
+
     return {
+        keepSceneFile,
         listCopies,
         listCopyIds,
         copyAction,

@@ -33,6 +33,7 @@ func newCopyTriageRouter(t *testing.T) (*gin.Engine, *mocks.MockSceneCopyReposit
 	r.POST("/duplicates/copies/delete-files-bulk", h.DeleteCopyFilesBulk)
 	r.POST("/duplicates/copies/:id/forget", h.ForgetCopy)
 	r.POST("/duplicates/copies/:id/delete-file", h.DeleteCopyFile)
+	r.POST("/duplicates/copies/scenes/:id/keep", h.KeepSceneFile)
 	r.GET("/duplicates/:id", func(c *gin.Context) { c.Status(http.StatusTeapot) })
 	r.POST("/duplicates/:id/resolve", func(c *gin.Context) { c.Status(http.StatusTeapot) })
 	return r, copies
@@ -48,7 +49,7 @@ func doJSON(r *gin.Engine, method, url, body string) *httptest.ResponseRecorder 
 
 func TestListCopies_BadParams(t *testing.T) {
 	r, _ := newCopyTriageRouter(t)
-	for _, q := range []string{"sort_by=title", "storage_path_id=x", "storage_path_id=0", "min_size=-1", "max_size=abc", "min_size=10&max_size=5"} {
+	for _, q := range []string{"sort_by=title", "sort_by=largest", "storage_path_id=x", "storage_path_id=0", "min_size=-1", "max_size=abc", "min_size=10&max_size=5"} {
 		if w := doJSON(r, http.MethodGet, "/duplicates/copies?"+q, ""); w.Code != http.StatusBadRequest {
 			t.Fatalf("%s: expected 400, got %d", q, w.Code)
 		}
@@ -157,5 +158,83 @@ func TestForgetCopies(t *testing.T) {
 	// The group routes with a parameter still answer
 	if w := doJSON(r, http.MethodGet, "/duplicates/12", ""); w.Code != http.StatusTeapot {
 		t.Fatalf("group route shadowed: %d", w.Code)
+	}
+}
+
+func TestKeepSceneFile_Validation(t *testing.T) {
+	r, _ := newCopyTriageRouter(t)
+	cases := []struct{ url, body string }{
+		{"/duplicates/copies/scenes/abc/keep", `{"others":"forget"}`},
+		{"/duplicates/copies/scenes/0/keep", `{"others":"forget"}`},
+		{"/duplicates/copies/scenes/4/keep", `not json`},
+		{"/duplicates/copies/scenes/4/keep", `{"others":"trash"}`},
+		{"/duplicates/copies/scenes/4/keep", `{"copy_ids":[1]}`},
+		{"/duplicates/copies/scenes/4/keep", `{"others":"forget"}`},
+		{"/duplicates/copies/scenes/4/keep", `{"others":"forget","copy_ids":[]}`},
+		// Deleting the other files needs confirm=true
+		{"/duplicates/copies/scenes/4/keep", `{"others":"delete","copy_ids":[1]}`},
+		{"/duplicates/copies/scenes/4/keep", `{"others":"delete","copy_ids":[1],"confirm":false}`},
+	}
+	for _, tc := range cases {
+		if w := doJSON(r, http.MethodPost, tc.url, tc.body); w.Code != http.StatusBadRequest {
+			t.Fatalf("%s %s: expected 400, got %d", tc.url, tc.body, w.Code)
+		}
+	}
+}
+
+func TestKeepSceneFile_ForgetsTheOthers(t *testing.T) {
+	r, copies := newCopyTriageRouter(t)
+	copies.EXPECT().GetSceneFile(uint(4)).Return(&data.SceneFileRow{ID: 4, StoredPath: "/m/a.mp4"}, nil).Times(2)
+	copies.EXPECT().ListBySceneID(uint(4)).Return([]data.SceneCopy{{ID: 9, SceneID: 4}, {ID: 10, SceneID: 4}}, nil).Times(2)
+	copies.EXPECT().Delete(uint(9)).Return(nil)
+	copies.EXPECT().Delete(uint(10)).Return(nil)
+
+	w := doJSON(r, http.MethodPost, "/duplicates/copies/scenes/4/keep", `{"keep_copy_id":null,"copy_ids":[9,10],"others":"forget"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		SceneID  uint   `json:"scene_id"`
+		KeptPath string `json:"kept_path"`
+		MadeMain bool   `json:"made_main"`
+		Done     []uint `json:"done"`
+		Failed   []any  `json:"failed"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.SceneID != 4 || body.KeptPath != "/m/a.mp4" || body.MadeMain || len(body.Done) != 2 || len(body.Failed) != 0 {
+		t.Fatalf("unexpected body: %s", w.Body.String())
+	}
+
+	// The copies changed since they were shown: 409, nothing done
+	copies.EXPECT().GetSceneFile(uint(4)).Return(&data.SceneFileRow{ID: 4, StoredPath: "/m/a.mp4"}, nil)
+	if w := doJSON(r, http.MethodPost, "/duplicates/copies/scenes/4/keep", `{"copy_ids":[9],"others":"forget"}`); w.Code != http.StatusConflict {
+		t.Fatalf("changed copies: expected 409, got %d", w.Code)
+	}
+
+	copies.EXPECT().GetSceneFile(uint(5)).Return(nil, gorm.ErrRecordNotFound)
+	if w := doJSON(r, http.MethodPost, "/duplicates/copies/scenes/5/keep", `{"copy_ids":[1],"others":"forget"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown scene: expected 404, got %d", w.Code)
+	}
+}
+
+// all_copies=true keeps the filter for the scenes but returns every copy of each scene.
+func TestListCopies_AllCopies(t *testing.T) {
+	r, copies := newCopyTriageRouter(t)
+	sp := uint(3)
+	f := data.SceneCopyFilter{StoragePathID: &sp}
+	q := data.SceneCopyQuery{SceneCopyFilter: f, Sort: "name", Page: 1, Limit: 50, AllCopies: true}
+	copies.EXPECT().CopyTotals(f).Return(data.SceneCopyTotals{Scenes: 1, Copies: 1}, nil)
+	copies.EXPECT().ListScenesWithCopies(q).Return([]data.SceneWithCopiesRow{{SceneID: 4}}, nil)
+	copies.EXPECT().LastCompletedScanStart().Return(nil, nil)
+	copies.EXPECT().ListCopiesOfScenes([]uint{4}, data.SceneCopyFilter{}).Return([]data.SceneCopy{{ID: 9, SceneID: 4}, {ID: 10, SceneID: 4}}, nil)
+
+	w := doJSON(r, http.MethodGet, "/duplicates/copies?storage_path_id=3&sort_by=name&limit=50&all_copies=true", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"id":10`) {
+		t.Fatalf("expected every copy: %s", w.Body.String())
 	}
 }

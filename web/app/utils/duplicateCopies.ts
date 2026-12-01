@@ -13,8 +13,11 @@ const MB = 1024 * 1024;
 
 export const COPY_SORTS: { value: SceneCopySort; label: string }[] = [
     { value: 'newest', label: 'Newest' },
-    { value: 'size', label: 'Size' },
-    { value: 'copies', label: 'Copies' },
+    { value: 'oldest', label: 'Oldest' },
+    { value: 'size', label: 'Largest' },
+    { value: 'small', label: 'Smallest' },
+    { value: 'copies', label: 'Most copies' },
+    { value: 'name', label: 'Name' },
 ];
 
 export function defaultCopyFilters(): SceneCopyFilters {

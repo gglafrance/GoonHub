@@ -26,7 +26,20 @@ const (
 	SceneCopySortNewest = "newest" // most recently recorded copy first
 	SceneCopySortSize   = "size"   // largest file first
 	SceneCopySortCopies = "copies" // most copies first
+	SceneCopySortOldest = "oldest" // least recently recorded copy first
+	SceneCopySortSmall  = "small"  // smallest file first
+	SceneCopySortName   = "name"   // title (else main file path), A to Z
 )
+
+// IsSceneCopySort tells whether sort is one of the triage list sorts.
+func IsSceneCopySort(sort string) bool {
+	switch sort {
+	case SceneCopySortNewest, SceneCopySortSize, SceneCopySortCopies,
+		SceneCopySortOldest, SceneCopySortSmall, SceneCopySortName:
+		return true
+	}
+	return false
+}
 
 // SceneCopyQuery is a page of the triage list.
 type SceneCopyQuery struct {
@@ -34,6 +47,9 @@ type SceneCopyQuery struct {
 	Sort  string
 	Page  int
 	Limit int
+	// AllCopies returns every copy of the listed scenes, not only those matching the filter
+	// (fast sort: the user picks among all the files of a scene)
+	AllCopies bool
 }
 
 // SceneWithCopiesRow is a scene with copies matching the filter, with its main file.
@@ -96,6 +112,12 @@ func sceneCopyOrder(sort string) string {
 		return "s.size DESC, s.id DESC"
 	case SceneCopySortCopies:
 		return "copy_count DESC, s.id DESC"
+	case SceneCopySortOldest:
+		return "latest_copy_at ASC, s.id ASC"
+	case SceneCopySortSmall:
+		return "s.size ASC, s.id ASC"
+	case SceneCopySortName:
+		return "LOWER(COALESCE(NULLIF(s.title, ''), s.stored_path, '')) ASC, s.id ASC"
 	default:
 		return "latest_copy_at DESC, s.id DESC"
 	}

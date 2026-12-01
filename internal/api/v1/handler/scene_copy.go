@@ -54,7 +54,8 @@ func parseCopyID(c *gin.Context) (uint, bool) {
 }
 
 // ListCopies returns a page of the scenes with copies, their copies and the totals.
-// GET /api/v1/admin/duplicates/copies?page&limit&storage_path_id&q&min_size&max_size&sort_by
+// GET /api/v1/admin/duplicates/copies?page&limit&storage_path_id&q&min_size&max_size&sort_by&all_copies
+// all_copies=true returns every copy of the listed scenes (the filter still selects the scenes).
 func (h *ScanHandler) ListCopies(c *gin.Context) {
 	f, err := parseSceneCopyFilter(c)
 	if err != nil {
@@ -65,13 +66,12 @@ func (h *ScanHandler) ListCopies(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	page, limit = clampPagination(page, limit, 20, 100)
 	sortBy := c.DefaultQuery("sort_by", data.SceneCopySortNewest)
-	switch sortBy {
-	case data.SceneCopySortNewest, data.SceneCopySortSize, data.SceneCopySortCopies:
-	default:
-		response.BadRequest(c, "sort_by must be one of newest, size, copies")
+	if !data.IsSceneCopySort(sortBy) {
+		response.BadRequest(c, "sort_by must be one of newest, oldest, size, small, copies, name")
 		return
 	}
-	list, err := h.copyService.List(data.SceneCopyQuery{SceneCopyFilter: f, Sort: sortBy, Page: page, Limit: limit})
+	allCopies := c.Query("all_copies") == "true"
+	list, err := h.copyService.List(data.SceneCopyQuery{SceneCopyFilter: f, Sort: sortBy, Page: page, Limit: limit, AllCopies: allCopies})
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -211,4 +211,50 @@ func (h *ScanHandler) DeleteCopyFilesBulk(c *gin.Context) {
 		return
 	}
 	response.OK(c, h.copyService.DeleteFilesBulk(req.CopyIDs))
+}
+
+// keepSceneFileRequest picks the file of a scene to keep: keep_copy_id null keeps the main
+// file. others = delete needs confirm=true (the other files are deleted from disk).
+// copy_ids are the copies the user saw (the request is refused when they changed).
+type keepSceneFileRequest struct {
+	KeepCopyID *uint  `json:"keep_copy_id"`
+	CopyIDs    []uint `json:"copy_ids"`
+	Others     string `json:"others"`
+	Confirm    bool   `json:"confirm"`
+}
+
+// KeepSceneFile keeps one file of a scene and deletes (or forgets) all its other copies, for
+// the fast sort of the copies.
+// POST /api/v1/admin/duplicates/copies/scenes/:id/keep
+// {"keep_copy_id": n|null, "copy_ids": [...], "others": "delete"|"forget", "confirm": true}
+// -> {"scene_id", "kept_path", "made_main", "done", "failed", "freed_bytes"}
+func (h *ScanHandler) KeepSceneFile(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "Invalid scene ID")
+		return
+	}
+	var req keepSceneFileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body")
+		return
+	}
+	if req.Others != core.SceneCopyOthersDelete && req.Others != core.SceneCopyOthersForget {
+		response.BadRequest(c, "others must be delete or forget")
+		return
+	}
+	if len(req.CopyIDs) == 0 {
+		response.BadRequest(c, "copy_ids (the copies shown) is required")
+		return
+	}
+	if req.Others == core.SceneCopyOthersDelete && !req.Confirm {
+		response.BadRequest(c, "confirm must be true: the other files are deleted from disk")
+		return
+	}
+	res, err := h.copyService.Keep(uint(id), req.KeepCopyID, req.CopyIDs, req.Others)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, res)
 }

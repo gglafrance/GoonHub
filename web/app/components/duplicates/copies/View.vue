@@ -15,6 +15,10 @@ const { fetchStoragePaths } = useApiStorage();
 const { formatSize } = useFormatter();
 
 const filters = ref<SceneCopyFilters>(defaultCopyFilters());
+// List of the copies, or fast sort (one scene at a time, click the file to keep)
+const mode = useUrlQueryRef<'list' | 'fast'>('mode', 'list', (raw) =>
+    raw === 'fast' ? 'fast' : undefined,
+);
 const page = ref(1);
 const limit = ref(20);
 const scenes = ref<SceneWithCopies[]>([]);
@@ -72,6 +76,13 @@ watch(
     { deep: true },
 );
 watch(page, load);
+// The fast sort changes the copies: reload the list when coming back to it
+watch(mode, (m) => {
+    if (m === 'list') {
+        selected.value = new Set();
+        load();
+    }
+});
 
 const toggle = (id: number) => {
     const next = new Set(selected.value);
@@ -168,7 +179,30 @@ const openBulkDelete = () => {
             it, or delete its file to free disk space.
         </p>
 
-        <div class="mb-4 grid grid-cols-3 gap-3">
+        <div class="mb-3 flex items-center gap-2">
+            <div class="border-border flex overflow-hidden rounded-md border text-[11px]">
+                <button
+                    v-for="m in [
+                        { value: 'list', label: 'List', icon: 'heroicons:queue-list' },
+                        { value: 'fast', label: 'Fast sort', icon: 'heroicons:bolt' },
+                    ] as const"
+                    :key="m.value"
+                    class="flex items-center gap-1 px-2.5 py-1 transition-colors"
+                    :class="
+                        mode === m.value ? 'bg-lava/15 text-white' : 'text-dim hover:text-white'
+                    "
+                    @click="mode = m.value"
+                >
+                    <Icon :name="m.icon" size="12" />
+                    {{ m.label }}
+                </button>
+            </div>
+            <span v-if="mode === 'fast'" class="text-dim text-[11px]">
+                Click the file to keep: the other files of the scene go, the next scene comes.
+            </span>
+        </div>
+
+        <div v-if="mode === 'list'" class="mb-4 grid grid-cols-3 gap-3">
             <div class="border-border rounded-lg border bg-white/2 p-3">
                 <div class="text-lg font-bold text-white">{{ totals.scenes }}</div>
                 <div class="text-dim text-[11px]">Scenes with copies</div>
@@ -186,62 +220,69 @@ const openBulkDelete = () => {
         <DuplicatesCopiesFilters v-model="filters" :storage-paths="storagePaths" />
         <p v-if="rangeError" class="text-lava mb-3 text-[11px]">{{ rangeError }}</p>
 
-        <DuplicatesCopiesBulkBar
-            v-if="totals.copies > 0"
-            :selected-count="summary.count"
-            :selected-size="summary.size"
-            :unknown-count="summary.unknown"
-            :page-count="pageCopyIds.length"
-            :matching-count="totals.copies"
-            :busy="bulkBusy"
-            @select-page="setSelected(pageCopyIds, true)"
-            @select-matching="selectMatching"
-            @clear="selected = new Set()"
-            @forget="showBulkForget = true"
-            @delete="openBulkDelete"
+        <DuplicatesCopiesFastSort
+            v-if="mode === 'fast' && !rangeError"
+            :filters="filters"
+            :storage-paths="storagePaths"
         />
-
-        <div
-            v-if="message || error"
-            class="border-border mb-3 flex items-center justify-between rounded-md border px-3
-                py-1.5 text-[11px]"
-            :class="error ? 'text-lava' : 'text-dim'"
-        >
-            <span>{{ error || message }}</span>
-            <button class="hover:text-white" @click="clearNotice">
-                <Icon name="heroicons:x-mark" size="12" />
-            </button>
-        </div>
-
-        <div v-if="loading" class="flex items-center justify-center py-20">
-            <div
-                class="border-lava/30 border-t-lava h-6 w-6 animate-spin rounded-full border-2"
-            ></div>
-        </div>
-        <div v-else-if="scenes.length === 0" class="py-20 text-center">
-            <Icon name="heroicons:document-duplicate" size="48" class="text-dim mx-auto mb-3" />
-            <p class="text-dim text-sm">No copies found</p>
-        </div>
-        <div v-else class="space-y-2">
-            <DuplicatesCopiesSceneCard
-                v-for="scene in scenes"
-                :key="scene.scene_id"
-                :scene="scene"
-                :storage-paths="storagePathMap"
-                :selected="selected"
-                @toggle="toggle"
-                @toggle-all="setSelected"
-                @action="(act: CopyAction, copy: SceneCopyItem) => onAction(scene, act, copy)"
+        <template v-if="mode === 'list'">
+            <DuplicatesCopiesBulkBar
+                v-if="totals.copies > 0"
+                :selected-count="summary.count"
+                :selected-size="summary.size"
+                :unknown-count="summary.unknown"
+                :page-count="pageCopyIds.length"
+                :matching-count="totals.copies"
+                :busy="bulkBusy"
+                @select-page="setSelected(pageCopyIds, true)"
+                @select-matching="selectMatching"
+                @clear="selected = new Set()"
+                @forget="showBulkForget = true"
+                @delete="openBulkDelete"
             />
-        </div>
 
-        <Pagination
-            v-if="totals.scenes > limit"
-            v-model="page"
-            :total="totals.scenes"
-            :limit="limit"
-            class="mt-6"
-        />
+            <div
+                v-if="message || error"
+                class="border-border mb-3 flex items-center justify-between rounded-md border px-3
+                    py-1.5 text-[11px]"
+                :class="error ? 'text-lava' : 'text-dim'"
+            >
+                <span>{{ error || message }}</span>
+                <button class="hover:text-white" @click="clearNotice">
+                    <Icon name="heroicons:x-mark" size="12" />
+                </button>
+            </div>
+
+            <div v-if="loading" class="flex items-center justify-center py-20">
+                <div
+                    class="border-lava/30 border-t-lava h-6 w-6 animate-spin rounded-full border-2"
+                ></div>
+            </div>
+            <div v-else-if="scenes.length === 0" class="py-20 text-center">
+                <Icon name="heroicons:document-duplicate" size="48" class="text-dim mx-auto mb-3" />
+                <p class="text-dim text-sm">No copies found</p>
+            </div>
+            <div v-else class="space-y-2">
+                <DuplicatesCopiesSceneCard
+                    v-for="scene in scenes"
+                    :key="scene.scene_id"
+                    :scene="scene"
+                    :storage-paths="storagePathMap"
+                    :selected="selected"
+                    @toggle="toggle"
+                    @toggle-all="setSelected"
+                    @action="(act: CopyAction, copy: SceneCopyItem) => onAction(scene, act, copy)"
+                />
+            </div>
+
+            <Pagination
+                v-if="totals.scenes > limit"
+                v-model="page"
+                :total="totals.scenes"
+                :limit="limit"
+                class="mt-6"
+            />
+        </template>
 
         <DuplicatesCopiesActionModal
             :visible="action !== null"
