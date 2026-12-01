@@ -21,6 +21,9 @@ type SceneDocument struct {
 	// SourceSite is the normalized site of the scene's source URL ("pornhub.com"), "" when
 	// the scene has no source. Always sent (never omitted) so that "no source" filters match.
 	SourceSite string `json:"source_site"`
+	// AlternativeTitles are the names of the deleted copies of the scene (a file attribute,
+	// like original_filename and path)
+	AlternativeTitles []string `json:"alternative_titles"`
 }
 
 // SearchParams contains parameters for searching scenes.
@@ -64,6 +67,7 @@ type SearchParams struct {
 var SearchableAttributes = []string{
 	"title",
 	"original_filename",
+	"alternative_titles",
 	"path",
 	"description",
 	"actors",
@@ -72,7 +76,7 @@ var SearchableAttributes = []string{
 }
 
 // ContentSearchAttributes are the searchable attributes without the file ones
-// (original_filename, path).
+// (original_filename, alternative_titles, path).
 var ContentSearchAttributes = []string{
 	"title",
 	"description",

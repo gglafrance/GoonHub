@@ -43,6 +43,8 @@ type SearchService struct {
 	actorRepo       data.ActorRepository
 	markerRepo      data.MarkerRepository
 	logger          *zap.Logger
+	// altTitles gives the alternative titles indexed with the scenes (nil: none)
+	altTitles AlternativeTitleSource
 }
 
 // NewSearchService creates a new SearchService.
@@ -596,8 +598,36 @@ func (s *SearchService) buildMeiliParams(params data.SceneSearchParams, preFilte
 	return meiliParams
 }
 
-// buildSceneDocument creates a Meilisearch document from a scene with its tags and actors.
-func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor) meilisearch.SceneDocument {
+// AlternativeTitleSource gives the alternative titles of scenes (names of their deleted copies).
+type AlternativeTitleSource interface {
+	ListAlternativeTitlesOfScenes(sceneIDs []uint) (map[uint][]string, error)
+}
+
+// SetAlternativeTitleSource sets where the alternative titles indexed with the scenes come from.
+func (s *SearchService) SetAlternativeTitleSource(src AlternativeTitleSource) {
+	s.altTitles = src
+}
+
+// alternativeTitlesOf returns the alternative titles of the scenes (an empty map when there is
+// no source or on error: the scenes are indexed without them).
+func (s *SearchService) alternativeTitlesOf(sceneIDs []uint) map[uint][]string {
+	if s.altTitles == nil || len(sceneIDs) == 0 {
+		return map[uint][]string{}
+	}
+	titles, err := s.altTitles.ListAlternativeTitlesOfScenes(sceneIDs)
+	if err != nil {
+		s.logger.Warn("failed to get alternative titles for indexing", zap.Int("scenes", len(sceneIDs)), zap.Error(err))
+		return map[uint][]string{}
+	}
+	return titles
+}
+
+// buildSceneDocument creates a Meilisearch document from a scene with its tags, actors and
+// alternative titles.
+func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor, altTitles []string) meilisearch.SceneDocument {
+	if altTitles == nil {
+		altTitles = []string{}
+	}
 	tagIDs := make([]uint, len(tags))
 	tagNames := make([]string, len(tags))
 	for i, tag := range tags {
@@ -612,7 +642,7 @@ func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor)
 		actorAliases = append(actorAliases, actor.Aliases...)
 	}
 
-	return meilisearch.SceneDocument{
+	doc := meilisearch.SceneDocument{
 		ID:               scene.ID,
 		Title:            scene.Title,
 		OriginalFilename: scene.OriginalFilename,
@@ -631,6 +661,8 @@ func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor)
 		ViewCount:        int(scene.ViewCount),
 		SourceSite:       SourceSiteFromURL(scene.SourceURL),
 	}
+	doc.AlternativeTitles = altTitles
+	return doc
 }
 
 // IndexScene adds or updates a scene in the Meilisearch index.
@@ -649,7 +681,8 @@ func (s *SearchService) IndexScene(scene *data.Scene) error {
 		s.logger.Warn("failed to get scene actors for indexing", zap.Uint("scene_id", scene.ID), zap.Error(err))
 	}
 
-	return s.meiliClient.IndexScene(buildSceneDocument(scene, tags, actors))
+	altTitles := s.alternativeTitlesOf([]uint{scene.ID})
+	return s.meiliClient.IndexScene(buildSceneDocument(scene, tags, actors, altTitles[scene.ID]))
 }
 
 // UpdateSceneIndex updates a scene in the Meilisearch index.
@@ -683,10 +716,12 @@ func (s *SearchService) BulkUpdateSceneIndex(scenes []data.Scene) error {
 		actorsByScene = make(map[uint][]data.Actor)
 	}
 
+	altTitlesByScene := s.alternativeTitlesOf(sceneIDs)
+
 	// Build documents
 	docs := make([]meilisearch.SceneDocument, len(scenes))
 	for i, scene := range scenes {
-		docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID])
+		docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID], altTitlesByScene[scene.ID])
 	}
 
 	// Bulk index
@@ -754,9 +789,11 @@ func (s *SearchService) ReindexAll() error {
 			actorsByScene = make(map[uint][]data.Actor)
 		}
 
+		altTitlesByScene := s.alternativeTitlesOf(batchIDs)
+
 		docs := make([]meilisearch.SceneDocument, len(batch))
 		for i, scene := range batch {
-			docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID])
+			docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID], altTitlesByScene[scene.ID])
 		}
 
 		if err := s.meiliClient.BulkIndex(docs); err != nil {
