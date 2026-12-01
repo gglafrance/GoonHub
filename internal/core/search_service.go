@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"sort"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -242,7 +243,10 @@ func isJizzSortOrder(sort string) bool {
 	return false
 }
 
-// jizzLookupBatch bounds the scene IDs sent per o query (PostgreSQL parameter limit).
+// jizzLookupBatch is the most scene IDs whose sort keys are read with the IDs in the query (one
+// IN list, under the PostgreSQL parameter limit). Beyond, all the user's keys are read in one
+// query on the user's own rows (usually far fewer than the library) and only
+// those of the listed scenes are used: same keys, without sending the library as IN lists.
 const jizzLookupBatch = 10000
 
 // handleJizzSort orders the matching scenes by the user's o, then paginates:
@@ -256,48 +260,12 @@ func (s *SearchService) handleJizzSort(allIDs []uint, params data.SceneSearchPar
 	byCount := params.Sort == sortJizzCountDesc || params.Sort == sortJizzCountAsc
 	desc := params.Sort == sortLastJizzDesc || params.Sort == sortJizzCountDesc
 
-	keys := make(map[uint]int64, len(allIDs))
-	if params.UserID != 0 && s.interactionRepo != nil {
-		for start := 0; start < len(allIDs); start += jizzLookupBatch {
-			end := min(start+jizzLookupBatch, len(allIDs))
-			batch := allIDs[start:end]
-			if byCount {
-				counts, err := s.interactionRepo.GetJizzCountsBySceneIDs(params.UserID, batch)
-				if err != nil {
-					return nil, fmt.Errorf("failed to get o counts: %w", err)
-				}
-				for id, count := range counts {
-					keys[id] = int64(count)
-				}
-				continue
-			}
-			times, err := s.interactionRepo.GetLastJizzTimes(params.UserID, batch)
-			if err != nil {
-				return nil, fmt.Errorf("failed to get last o times: %w", err)
-			}
-			for id, at := range times {
-				keys[id] = at.UnixNano()
-			}
-		}
+	keys, err := s.jizzSortKeys(params.UserID, allIDs, byCount)
+	if err != nil {
+		return nil, err
 	}
-
-	ordered := make([]uint, len(allIDs))
-	copy(ordered, allIDs)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		ki, okI := keys[ordered[i]]
-		kj, okJ := keys[ordered[j]]
-		if !byCount && okI != okJ {
-			return okI // scenes with a dated o first
-		}
-		// A missing count reads as 0 (the zero value)
-		if ki != kj {
-			if desc {
-				return ki > kj
-			}
-			return ki < kj
-		}
-		return ordered[i] < ordered[j]
-	})
+	// A missing count reads as 0 (the zero value); scenes without a dated o come last
+	ordered := orderIDsByKey(allIDs, keys, desc, !byCount)
 
 	total := int64(len(ordered))
 	page, limit := params.Page, params.Limit
@@ -318,6 +286,47 @@ func (s *SearchService) handleJizzSort(allIDs []uint, params data.SceneSearchPar
 		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
 	}
 	return &SearchResult{Scenes: scenes, Total: total}, nil
+}
+
+// jizzSortKeys reads the o sort key of the scenes of ids the user has one for: the o count, or
+// the time of the last dated o (UnixNano).
+func (s *SearchService) jizzSortKeys(userID uint, ids []uint, byCount bool) (map[uint]int64, error) {
+	if userID == 0 || s.interactionRepo == nil {
+		return map[uint]int64{}, nil
+	}
+	allOfUser := len(ids) > jizzLookupBatch
+	if byCount {
+		var counts map[uint]int
+		var err error
+		if allOfUser {
+			counts, err = s.interactionRepo.GetUserJizzCounts(userID)
+		} else {
+			counts, err = s.interactionRepo.GetJizzCountsBySceneIDs(userID, ids)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to get o counts: %w", err)
+		}
+		keys := make(map[uint]int64, len(counts))
+		for id, count := range counts {
+			keys[id] = int64(count)
+		}
+		return keys, nil
+	}
+	var times map[uint]time.Time
+	var err error
+	if allOfUser {
+		times, err = s.interactionRepo.GetUserLastJizzTimes(userID)
+	} else {
+		times, err = s.interactionRepo.GetLastJizzTimes(userID, ids)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get last o times: %w", err)
+	}
+	keys := make(map[uint]int64, len(times))
+	for id, at := range times {
+		keys[id] = at.UnixNano()
+	}
+	return keys, nil
 }
 
 // hasUserFilters returns true if the params include user-specific filters.

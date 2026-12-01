@@ -280,6 +280,9 @@ type MeilisearchConfig struct {
 	Host      string `mapstructure:"host"`
 	APIKey    string `mapstructure:"api_key"`
 	IndexName string `mapstructure:"index_name"`
+	// IDFetchParallelism is the number of id ranges read concurrently when a search needs
+	// every matching ID (random and per-user sorts); 1 reads them in one request
+	IDFetchParallelism int `mapstructure:"id_fetch_parallelism"`
 }
 
 type ServerConfig struct {
@@ -466,6 +469,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("meilisearch.host", "http://localhost:7700")
 	v.SetDefault("meilisearch.api_key", "goonhub_dev_master_key")
 	v.SetDefault("meilisearch.index_name", "videos")
+	v.SetDefault("meilisearch.id_fetch_parallelism", 8)
 	v.SetDefault("porndb.api_key", "")
 	v.SetDefault("shutdown.graceful_timeout", 30*time.Second)
 	v.SetDefault("shutdown.job_completion_wait", 15*time.Second)

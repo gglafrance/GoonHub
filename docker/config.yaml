@@ -66,6 +66,8 @@ meilisearch:
   host: "http://meilisearch:7700"
   # api_key: set via GOONHUB_MEILISEARCH_API_KEY env var
   index_name: "videos"
+  # id ranges read concurrently when a sort needs every matching scene (random, o, rating...)
+  # id_fetch_parallelism: 8
 
 processing:
   frame_interval: 10
