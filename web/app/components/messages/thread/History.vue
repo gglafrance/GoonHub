@@ -31,6 +31,15 @@ let clock: ReturnType<typeof setInterval> | null = null;
 // scroll height before older messages are prepended
 let anchorHeight = 0;
 
+// Day keys of today and yesterday for the separators. String computeds: the clock ticks every
+// second but the list only re-renders when the day changes, not on every tick.
+const todayKey = computed(() => messageDayKey(new Date(now.value)));
+const yesterdayKey = computed(() => {
+    const y = new Date(now.value);
+    y.setDate(y.getDate() - 1);
+    return messageDayKey(y);
+});
+
 const typing = computed(
     () => props.conversationId != null && messagesStore.isTyping(props.conversationId, now.value),
 );
@@ -98,12 +107,8 @@ onBeforeUnmount(() => {
             <div v-if="item.kind === 'day'" class="my-3 flex items-center gap-3">
                 <div class="bg-border h-px flex-1" />
                 <span class="text-dim text-[10px] font-medium tracking-wider uppercase">
-                    <template v-if="relativeDay(item.day, new Date(now)) === 'today'"
-                        >Today</template
-                    >
-                    <template v-else-if="relativeDay(item.day, new Date(now)) === 'yesterday'">
-                        Yesterday
-                    </template>
+                    <template v-if="item.day === todayKey">Today</template>
+                    <template v-else-if="item.day === yesterdayKey"> Yesterday </template>
                     <UiFormattedDate v-else :datetime="item.date" />
                 </span>
                 <div class="bg-border h-px flex-1" />

@@ -124,7 +124,8 @@ const posterUrl = computed(() => {
 });
 
 // Ambient glow effect
-const playerVttCues = ref<VttCue[]>([]);
+// Shallow: replaced as a whole when the player loads the cues
+const playerVttCues = shallowRef<VttCue[]>([]);
 const isScenePlaying = ref(false);
 // Account setting: off, the glow does not run at all and its layers are not rendered
 const ambientGlow = computed(() => settingsStore.ambientGlow);

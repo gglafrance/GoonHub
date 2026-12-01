@@ -59,7 +59,8 @@ export function parseVttCues(text: string): VttCue[] {
 }
 
 export function useVttParser() {
-    const vttCues = ref<VttCue[]>([]);
+    // Shallow: thousands of cues, only ever replaced as a whole (never mutated in place)
+    const vttCues = shallowRef<VttCue[]>([]);
 
     async function loadVttCues(url: string) {
         try {

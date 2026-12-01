@@ -51,6 +51,41 @@ export function findCueIndex(cues: readonly ScrubberCue[], time: number): number
     return lo;
 }
 
+// Lists checked by findCoveringCue: sorted by start and without overlaps (each cue ends at or
+// before the next one starts), which is how the server writes the sprite VTT files.
+const orderedCueLists = new WeakMap<readonly ScrubberCue[], boolean>();
+
+function cuesOrdered(cues: readonly ScrubberCue[]): boolean {
+    let ordered = orderedCueLists.get(cues);
+    if (ordered === undefined) {
+        ordered = true;
+        for (let i = 1; i < cues.length; i++) {
+            const prev = cues[i - 1]!;
+            const cur = cues[i]!;
+            if (!(prev.start <= cur.start && prev.end <= cur.start)) {
+                ordered = false;
+                break;
+            }
+        }
+        orderedCueLists.set(cues, ordered);
+    }
+    return ordered;
+}
+
+// The first cue covering `time` (start <= time < end), or undefined: the same result as
+// `cues.find((c) => time >= c.start && time < c.end)`, in O(log n) for ordered lists (checked once
+// per list, other lists are searched linearly). Called on every mouse move over the seek bar.
+export function findCoveringCue<T extends ScrubberCue>(
+    cues: readonly T[],
+    time: number,
+): T | undefined {
+    if (cues.length === 0) return undefined;
+    if (!cuesOrdered(cues)) return cues.find((c) => time >= c.start && time < c.end);
+    // In an ordered list only the last cue starting at or before `time` can cover it
+    const cue = cues[findCueIndex(cues, time)]!;
+    return time >= cue.start && time < cue.end ? cue : undefined;
+}
+
 // Horizontal position in the strip content of `time` (px from the start of the first thumbnail).
 export function timeToOffset(
     cues: readonly ScrubberCue[],
