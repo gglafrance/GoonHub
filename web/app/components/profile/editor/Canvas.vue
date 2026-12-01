@@ -47,13 +47,13 @@ const LIST_TAB_TEXT: Record<string, string> = {
             <template v-for="(section, i) in sections" :key="section.id">
                 <div
                     v-if="over === i"
-                    class="bg-lava h-0.5 rounded-full shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                    class="bg-lava h-0.5 rounded-full shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
                 />
                 <ProfileEditorSection data-drop-item :section="section" :index="i" />
             </template>
             <div
                 v-if="over === sections.length"
-                class="bg-lava h-0.5 rounded-full shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                class="bg-lava h-0.5 rounded-full shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
             />
         </div>
         <div

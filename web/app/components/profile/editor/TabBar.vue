@@ -78,7 +78,7 @@ function addTab() {
                 <span
                     v-if="over === i"
                     class="bg-lava h-6 w-0.5 shrink-0 rounded-full
-                        shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                        shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
                 />
                 <div
                     data-drop-item
@@ -125,7 +125,7 @@ function addTab() {
             </template>
             <span
                 v-if="over === tabs.length"
-                class="bg-lava h-6 w-0.5 shrink-0 rounded-full shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                class="bg-lava h-6 w-0.5 shrink-0 rounded-full shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
             />
             <button
                 v-if="canAdd"

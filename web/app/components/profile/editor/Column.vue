@@ -84,7 +84,7 @@ function openPalette() {
             <div
                 v-if="over === bi"
                 class="bg-lava -my-2 h-0.5 shrink-0 rounded-full
-                    shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                    shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
             />
             <ProfileEditorBlock
                 data-drop-item
@@ -94,7 +94,7 @@ function openPalette() {
         </template>
         <div
             v-if="over === column.length"
-            class="bg-lava -my-2 h-0.5 shrink-0 rounded-full shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+            class="bg-lava -my-2 h-0.5 shrink-0 rounded-full shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
         />
         <button
             v-if="editor.can.value.layout && !full"
