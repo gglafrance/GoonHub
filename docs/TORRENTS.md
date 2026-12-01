@@ -682,6 +682,162 @@ category of the catalog (`docs/WEBHOOKS.md`).
   one (a single picker: the disk service).
 - `TorrentHealthService.SetImporter(TorrentImporter)`: the "Import" repair.
 - `streaming.StreamLimiter.StreamActivity()`: stream activity for other consumers.
+## Seeding policies, trackers and RSS
+
+Seed feature (migration 129): a seeding rotation driven by per-tracker policies, a tracker
+dashboard with a daily history, a Seeding tab on every torrent, and the RSS feeds and
+auto-download rules of qBittorrent with "follow a performer".
+
+| Layer | Files |
+|---|---|
+| Storage | migration 129, `data/torrent_seed_models.go`, `data/torrent_seed_repository.go` (`TorrentSeedRepository`, `TorrentRSSFollowRepository`; `docs/DATABASE.md`) |
+| Planner (pure) | `core/torrent_seed_planner.go` (`PlanSeeding`) |
+| Services | `core/torrent_seed_service.go` (settings, policies, runs, per-torrent view, dashboard, background tasks), `core/torrent_tracker_stats.go` (aggregation, tracker messages, redaction), `core/torrent_rss_service.go`, `core/torrent_rss_match.go` (qBittorrent rule syntax, follow expressions) |
+| API | `handler/torrent_seed.go`, `handler/torrent_rss.go` (route modules) |
+| Frontend | `pages/torrents/trackers.vue`, `pages/torrents/rss.vue`, `components/torrents/trackers/*`, `components/torrents/rss/*`, `components/torrents/tabs/Seeding.vue` (+ `tabs/seeding/*`), `components/settings/torrents/Seeding.vue` (+ `seeding/*`), `utils/torrentSeeding.ts`, `types/torrentSeeding.ts`, `types/torrentRss.ts`, `useApiTorrentSeeding`, `useApiTorrentRss` |
+
+### Seeding rotation
+
+The client cannot seed every torrent at once (SOCKS5 proxy, no incoming port, qBittorrent
+"max active uploads"), so the rotation keeps the torrents that need it most seeding within the
+caps. **Off by default** (Settings > Torrents > Seeding). Every `interval_seconds` while it is
+on (and on "Run now"), `PlanSeeding` computes the plan from the live snapshot, the per-torrent
+states and the policies, then the service applies it.
+
+**Safety.** The rotation only calls `torrents/start`, `torrents/stop`, `torrents/addTags` and
+`torrents/removeTags` (removing the tag when a torrent is excluded). It never deletes, moves,
+rechecks nor changes a file priority; it never touches a torrent whose progress is below 1;
+it only stops torrents carrying its tag (`managed_tag`, `goonhub:seeding` by default), never a
+torrent started by hand, an excluded one, one in error. A torrent it starts gets the tag (the
+tag is the source of truth: tag a running torrent by hand to hand it over).
+
+**Policies** (`torrent_seeding_policies`): one per tracker host plus the default one (host
+`''`). The tracker host of a torrent is the main tracker of its archived `.torrent`, else its
+current tracker, else the first tracker URL listed for it by `sync/maindata`. Fields: rotation
+on/off for the tracker, minimum seeding time (hit-and-run rule), target ratio, maximum seeding
+time (stop once the minimum and the ratio are met), per-tracker cap, keep seeding the torrents
+that met their targets on free slots, idle rotation and cooldown, priority criteria, excluded
+categories and tags.
+
+**Planner rules** (table-driven tests in `torrent_seed_planner_test.go`):
+
+1. Downloading torrents are ignored (not counted). Every running complete torrent counts
+   against the global cap and its tracker's cap, managed or not.
+2. Fixed (never changed): excluded by the user, in error (`error`, `missingFiles`), manual
+   override, excluded category or tag, rotation off for the tracker, running without the tag
+   (started by hand).
+3. **Manual overrides**: a managed torrent stopped while the rotation's last action was a start
+   (or running after a stop) gets `override = stopped` (`started`) once 2 minutes passed (the
+   sync needs a moment). It is never started (stopped) again until the user clicks "Let the
+   rotation manage it again" (Seeding tab), which clears it. qBittorrent stopping a torrent on
+   its own share limit also counts as a manual stop.
+4. Pinned torrents always seed (started above the caps, counted).
+5. Managed running torrents with missing files or unregistered at the tracker, past the
+   maximum seeding time, or that met their targets when the policy does not keep them, are
+   stopped.
+6. Candidates (complete, stopped or managed running) are grouped: **below the minimum seeding
+   time** (hit-and-run protection), then **below the target ratio**, then **targets met**.
+   Inside a group the running ones come first (a running torrent is only displaced by a
+   torrent of a better group, never swapped for one of its own group), then the policy's
+   criteria: `hnr` (furthest from the minimum first), `ratio` (lowest), `leechers` (most, from
+   the scrape), `seeders` (fewest), `oldest`, `newest`, `recent_activity`, `smallest`,
+   `largest`, then the hash (stable). Groups are filled round robin across trackers within
+   the global and per-tracker caps.
+7. A torrent the rotation started stays at least `min_active_minutes`. A managed running
+   torrent past its minimum seeding time without upload for `idle_minutes` is rotated out and
+   not started again for `cooldown_minutes` (so that the slots try other torrents).
+8. At most `max_changes_per_run` stops (ineligible first, then the lowest priority) and starts
+   (by priority) per run, and never above the caps.
+
+Before starting a torrent, its wanted files are checked on disk through the path mappings
+(cached 6 h); missing ones are excluded (`missing_files`) and the plan computed again. Tracker
+messages of the running torrents are read every `tracker_check_minutes` (4 requests at a
+time); an "unregistered" message (`unregistered`, `torrent not found`, `infohash not found`,
+`trumped`...) excludes the torrent. Each action is written to `torrent_seeding_log`
+(retention `log_retention_days`, 20000 rows at most).
+
+### Tracker dashboard
+
+`/torrents/trackers` (`torrents:view`): per tracker host, the torrents, complete, seeding now,
+stopped, downloading and managed counts, the ratio (uploaded / downloaded) and the average
+ratio, total size, uploaded and downloaded (`files:view_size`), seeding time average, median
+and how many are past the minimum, the **hit-and-run risk** (complete, below the minimum of
+their policy, not seeding; most time left first), the **issues** (unregistered, tracker
+errors, errored torrents, missing files) with the tracker message (announce URLs and
+passkey-like tokens removed), and the announce URLs (`torrents:trackers` only). The history
+chart reads `torrent_tracker_snapshots` (one row per host and day, rewritten every hour,
+retention `snapshot_retention_days`): ratio, uploaded, seeding, hit-and-run risk, torrents.
+
+### Seeding tab
+
+`?tab=seeding` of a torrent: the policy of its tracker, seeding time against the minimum (and
+the maximum), ratio against the target, the rotation's decision for it now (reason, group,
+rank on its tracker, next action), the tracker message, Pin / Exclude / re-enable
+(`torrents:policies`), the per-torrent share limits (`torrents:manage`), its log.
+
+### RSS
+
+`/torrents/rss` (`torrents:rss`). Feed URLs (passkeys) are only returned by these routes; the
+download URL of an article never leaves the server (articles are referred to by feed path and
+id), article links are redacted (`redactURL`), and no URL is logged nor put in an error.
+
+- **Feeds**: add (a name is required so that the URL never becomes the feed's name), remove,
+  refresh, articles. "Add" on an article downloads its `.torrent` server side (16 MiB max,
+  30 s) and opens the Add dialog with the inspected torrent (`AddModal` prop
+  `initialItems`); a magnet is inspected as such. If GoonHub cannot download it (the tracker
+  only answers through the client's proxy), "Send to qBittorrent" hands the URL to
+  qBittorrent, which adds the torrent **stopped** with the default storage path's save path.
+- **Rules**: must contain / must not contain / regex / episode filter / smart filter / feeds /
+  ignore days / category / storage path / add stopped. Saved with `torrentParams` (`save_path`
+  = the qBittorrent root of the chosen writable mapped storage path, `use_auto_tmm: false`,
+  `content_layout: Original`, `stopped`) plus the legacy fields; unknown fields of an existing
+  rule are kept. The editor previews the matching articles with GoonHub's evaluation of
+  qBittorrent's syntax (wildcards: words all present, `|` alternatives, `*` `?` `[...]`;
+  regex: one case-insensitive expression; RE2, so PCRE-only constructs cannot be previewed;
+  the episode filter is not previewed); "Matches" shows qBittorrent's own
+  `rss/matchingArticles` of a saved rule.
+- **Follow a performer** (`torrent_rss_follows`, button "Follow on RSS" on the actor page, or
+  the picker of the RSS page): a regex rule matching the actor's name and aliases (3 letters
+  at least) as whole words, any separator between the words (`Jane Doe`, `Jane.Doe`,
+  `JaneDoe`, `Jane_Doe`), every regex metacharacter escaped, built without lookarounds so the
+  same expression runs in qBittorrent (PCRE) and in the preview (RE2)
+  (`BuildFollowExpression`). Every 10 minutes (and when the RSS page opens) the follows whose
+  actor's names changed get their "must contain" rebuilt (the other settings of the rule are
+  kept, the rule name stays). A rule removed in qBittorrent is reported (`sync_error`), not
+  recreated. Removing the rule removes the follow; unfollowing removes the rule unless
+  `keep_rule=true`.
+
+### Settings
+
+Settings > Torrents > Seeding (`torrents:policies`): rotation switch, cap, interval, minimum
+active time, changes per run, tag, tracker message interval, retentions; the policies; the dry
+run ("What the rotation would do now": per-tracker counts, the starts, stops and overrides
+with their reasons) and "Run now" (applies even while the switch is off, after a
+confirmation); the activity log.
+
+### API (seed feature)
+
+| Route | Permission | |
+|---|---|---|
+| `GET /torrents/trackers?days=90` | view | `{trackers, history, tracker_checked_at, synced_at, snapshot_retention_days, rotation_enabled, can_see_tracker_urls}` |
+| `GET /torrents/seeding/preview` | policies | `{summary, plan: {start, stop, overrides, trackers, cap, active_now, active_after}}` (dry run) |
+| `POST /torrents/seeding/run` | policies | same, applied |
+| `GET /torrents/seeding/log?limit&offset&torrent_id` | view | `{entries, total}` |
+| `GET /torrents/:id/seeding` | view | policy, seeding time / minimum / maximum, ratio / target, `state`, `decision`, `tracker_message`, `share_limits`, `log` |
+| `PUT /torrents/:id/seeding` | policies | `{pinned?, excluded?, re_enable?}` |
+| `GET/PUT /admin/torrents/seeding` | policies | `{settings, policies, criteria, last_run, trackers}` |
+| `POST /admin/torrents/seeding/policies`, `PUT/DELETE .../policies/:id` | policies | policy fields (the default one cannot be deleted) |
+| `GET /torrents/rss` | rss | `{feeds, rules, follows, options}` |
+| `GET /torrents/rss/articles?feed=&limit=` | rss | `{feeds: [{..., articles}]}` |
+| `POST /torrents/rss/feeds`, `/feeds/remove`, `/feeds/refresh` | rss | `{url, path}`, `{path}`, `{path}` (`""` = every feed) |
+| `POST /torrents/rss/articles/inspect` | rss + add | `{feed, article_id}` -> `{items}` (inspect items with tokens) |
+| `POST /torrents/rss/articles/add` | rss + add | `{feed, article_id, storage_path_id, category}` (qBittorrent downloads it, added stopped) |
+| `GET/PUT /torrents/rss/rules`, `POST /rules/remove`, `POST /rules/preview`, `GET /rules/matching?name=` | rss | rules |
+| `GET /torrents/rss/follows[?actor_id=]`, `POST /follows`, `POST /follows/sync`, `DELETE /follows/:id[?keep_rule=true]` | rss | follows |
+
+Background tasks (`AddBackgroundTask`, while the integration is enabled): `torrent_seeding`
+(rotation loop), `torrent_tracker_stats` (tracker messages, hourly snapshot, daily purge),
+`torrent_rss_follows` (follow sync).
 
 ## Testing
 
@@ -700,6 +856,13 @@ category of the catalog (`docs/WEBHOOKS.md`).
   are built with `torrentmeta.BuildFromPath` from files written under the data directory and
   added with that save path: they complete after the check, without any peer
   (`core/torrent_qbittorrent_integration_test.go`, `newRealTorrentEnv`).
+- Seed feature: `TestPlanSeeding*` (planner), `TestAggregateTrackerStats`, `TestRSSMatcher*`,
+  `TestBuildFollowExpression`, the services against the fake (`torrent_seed_service_test.go`,
+  `torrent_rss_service_test.go`), `TestTorrentSeedRepositoryIntegration` (PostgreSQL), and on a
+  real qBittorrent `TestTorrentSeedRealQBittorrentRotation` and `TestTorrentRSSRealQBittorrent`
+  (the latter serves an RSS feed to qBittorrent when `GOONHUB_TEST_QBITTORRENT_FEED_HOST` names
+  the test container on `gh-it`, i.e. run it with `--name <that name>`, and checks that
+  qBittorrent matches the follow expression like the preview does).
 - qBittorrent 5.2 facts: login answers 204 with `QBT_SID_<port>`, bad credentials 401;
   `torrents/add` answers JSON (`added_torrent_ids`) and 409 for a duplicate; file indexes skip
   padding files and names include the root folder (Original layout); a magnet without peers

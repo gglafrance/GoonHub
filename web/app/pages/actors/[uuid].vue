@@ -604,6 +604,11 @@ definePageMeta({
                                     {{ actor.scene_count }}
                                     {{ actor.scene_count === 1 ? 'scene' : 'scenes' }}
                                 </div>
+                                <TorrentsRssFollowButton
+                                    class="mt-2 inline-block"
+                                    :actor-id="actor.id"
+                                    :actor-name="actor.name"
+                                />
                             </div>
 
                             <!-- Desktop: Full admin buttons -->

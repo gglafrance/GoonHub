@@ -164,8 +164,8 @@ grant (superuser roles never get a grant row).
 | `torrents:trackers` | Torrents | Full tracker URLs and magnet links, download of the archived `.torrent` (passkeys) | none |
 | `torrents:client_settings` | Torrents | Read and change the qBittorrent preferences (secrets write-only, WebUI connection keys locked) | none |
 | `torrents:integration` | Torrents | Settings > Torrents: toggle, connection, password (write-only), path mappings, defaults | none |
-| `torrents:policies` | Torrents | Seeding policies; Settings > Torrents > Operations (health intervals, disk reserve and refusal, auto-pick, disk guard, stream-aware throttling, torrent toasts); starting the torrents the disk guard stopped | none |
-| `torrents:rss` | Torrents | RSS feeds and auto-download rules (feed URLs carry passkeys) | none |
+| `torrents:policies` | Torrents | Seeding policies and rotation (Settings > Torrents > Seeding, dry run, run now, pin / exclude / re-enable a torrent in its Seeding tab); Settings > Torrents > Operations (health intervals, disk reserve and refusal, auto-pick, disk guard, stream-aware throttling, torrent toasts); starting the torrents the disk guard stopped. The tracker dashboard and the Seeding tab themselves need `torrents:view` | none |
+| `torrents:rss` | Torrents | RSS feeds, auto-download rules and performer follows (`/torrents/rss`, "Follow on RSS" on the actor page; feed URLs carry passkeys). Adding an article also needs `torrents:add` | none |
 | `torrents:health` | Torrents | Torrents > Health: checks, drill-down lists (the orphan files list also needs `files:view_paths`), repairs (deselect missing files, stop, recheck, reannounce, import), never a deletion | none |
 | `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
 | `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |

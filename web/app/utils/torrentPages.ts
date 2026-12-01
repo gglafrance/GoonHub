@@ -26,6 +26,21 @@ export const TORRENT_PAGES: TorrentPageDef[] = [
         permission: 'torrents:health',
         order: 20,
     },
+    {
+        id: 'trackers',
+        label: 'Trackers',
+        icon: 'heroicons:signal',
+        to: '/torrents/trackers',
+        order: 30,
+    },
+    {
+        id: 'rss',
+        label: 'RSS',
+        icon: 'heroicons:rss',
+        to: '/torrents/rss',
+        permission: 'torrents:rss',
+        order: 40,
+    },
 ];
 
 /** Pages the user can open, by order. */

@@ -175,6 +175,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
             { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
             { id: 'library', label: 'Library', permissions: ['torrents:link'] },
+            { id: 'seeding', label: 'Seeding', permissions: ['torrents:policies'] },
             { id: 'operations', label: 'Operations', permissions: ['torrents:policies'] },
         ],
     },

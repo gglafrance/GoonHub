@@ -48,6 +48,13 @@ export const TORRENT_TABS: TorrentTabDef[] = [
         order: 40,
         component: () => import('~/components/torrents/tabs/Library.vue'),
     },
+    {
+        id: 'seeding',
+        label: 'Seeding',
+        icon: 'heroicons:arrow-up-circle',
+        order: 60,
+        component: () => import('~/components/torrents/tabs/Seeding.vue'),
+    },
 ];
 
 /** Tabs the user can open, by order. */

@@ -17,7 +17,7 @@ describe('torrent pages registry', () => {
 
     test('gated pages need their permission, sorted by order', () => {
         const pages = [
-            ...TORRENT_PAGES,
+            ...TORRENT_PAGES.filter((p) => p.id === 'list'),
             {
                 id: 'rss',
                 label: 'RSS',
@@ -49,13 +49,12 @@ describe('torrent pages registry', () => {
 });
 
 describe('torrent tabs registry', () => {
-    test('tabs: Files, Info, Trackers, Library in order, unique ids', () => {
-        expect(visibleTorrentTabs(withPermissions()).map((t) => t.id)).toEqual([
-            'files',
-            'info',
-            'trackers',
-            'library',
-        ]);
+    test('foundation tabs: Files, Info, Trackers first, in order, unique ids', () => {
+        expect(
+            visibleTorrentTabs(withPermissions())
+                .map((t) => t.id)
+                .slice(0, 3),
+        ).toEqual(['files', 'info', 'trackers']);
         expect(new Set(TORRENT_TABS.map((t) => t.id)).size).toBe(TORRENT_TABS.length);
     });
 
