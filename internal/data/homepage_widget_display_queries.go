@@ -145,7 +145,7 @@ func (q DisplayWidgetQueries) UnratedRecentlyWatched(userID uint, since time.Tim
 		return nil, 0, err
 	}
 	var scenes []Scene
-	err := q.DB.Raw(`SELECT s.* `+unratedRecentlyWatchedFrom+`
+	err := q.DB.Raw(`SELECT `+SceneColumns(q.DB, "s")+` `+unratedRecentlyWatchedFrom+`
 		ORDER BY w.last_watched DESC
 		LIMIT ?`, userID, since, userID, limit).Scan(&scenes).Error
 	return scenes, total, err

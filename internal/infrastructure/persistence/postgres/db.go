@@ -35,6 +35,10 @@ func NewDB(cfg *config.Config, logger *logging.Logger) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
 
+	if err := registerSceneColumns(db); err != nil {
+		return nil, fmt.Errorf("failed to register scene column callback: %w", err)
+	}
+
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
