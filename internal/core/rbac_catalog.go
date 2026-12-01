@@ -49,6 +49,9 @@ const (
 	PermTogetherHost       = "goon2gether:host"
 	PermTogetherModerate   = "goon2gether:moderate"
 	PermEmotesManage       = "emotes:manage"
+	PermAuditView          = "audit:view"
+	PermAuditViewOwn       = "audit:view_own"
+	PermAuditExport        = "audit:export"
 	// Editing one's own profile (docs/PROFILES.md, "Permissions")
 	PermProfilesEdit         = "profiles:edit"
 	PermProfilesLayout       = "profiles:customize_layout"
@@ -95,6 +98,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupAudit      = "Audit"
 	PermGroupProfile    = "Profile"
 	PermGroupWatchLater = "Watch later"
 	PermGroupAppearance = "Appearance"
@@ -188,6 +192,9 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPornDBUse, Group: PermGroupAdmin, Description: "PornDB search and applying scene metadata"},
 	{Name: PermImportUse, Group: PermGroupAdmin, Description: "Import API"},
 	{Name: PermStatsViewStreams, Group: PermGroupAdmin, Description: "Stream statistics"},
+	{Name: PermAuditView, Group: PermGroupAudit, Description: "Audit log: every user's actions, sign-ins and system entries (Settings > Audit log)"},
+	{Name: PermAuditViewOwn, Group: PermGroupAudit, Description: "Audit log: one's own actions and sign-ins only", GrantRoles: []string{"user", "moderator"}},
+	{Name: PermAuditExport, Group: PermGroupAudit, Description: "Export the audit log entries one can see as CSV"},
 }
 
 // DeprecatedPermissions are kept in the table but not shown nor checked anymore (folded

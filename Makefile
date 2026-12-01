@@ -52,6 +52,7 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_profile_repository.go -package=mocks goonhub/internal/data ProfileRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_presence_repository.go -package=mocks goonhub/internal/data PresenceRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_message_repository.go -package=mocks goonhub/internal/data MessageRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_audit_repository.go -package=mocks goonhub/internal/data AuditRepository
 
 test: mocks
 	go test ./...

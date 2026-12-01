@@ -269,6 +269,12 @@ func (s *AuthService) LoginFrom(username, password string, client SessionClient)
 	return token, user, nil
 }
 
+// IsLockedOut reports whether sign-ins of the username are refused by the lockout (the
+// audit log tells a lockout from a plain failed sign-in with it).
+func (s *AuthService) IsLockedOut(username string) bool {
+	return s.lockout.IsLocked(username)
+}
+
 // StartSession issues a session token for a user who just proved who they are another way
 // than a password login (an account created through an invite, docs/INVITES.md) and records
 // the login time.

@@ -14,6 +14,7 @@ export type SettingsTabId =
     | 'tags'
     | 'marker-labels'
     | 'parsing-rules'
+    | 'audit'
     | 'users'
     | 'jobs'
     | 'storage'
@@ -71,6 +72,13 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         permissions: ['marker_labels:manage'],
     },
     { id: 'parsing-rules', label: 'Parsing Rules', icon: 'heroicons:funnel' },
+    {
+        // Everyone's actions with audit:view, one's own with audit:view_own (docs/AUDIT_LOG.md)
+        id: 'audit',
+        label: 'Audit log',
+        icon: 'heroicons:clipboard-document-list',
+        permissions: ['audit:view', 'audit:view_own'],
+    },
     {
         id: 'users',
         label: 'Users',

@@ -169,7 +169,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	savedSearchHandler := provideSavedSearchHandler(savedSearchService)
 	playlistRepository := providePlaylistRepository(db)
 	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, searchService, configConfig, logger)
-	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, logger)
+	auditRepository := provideAuditRepository(db)
+	auditService := provideAuditService(auditRepository, configConfig, eventBus, logger)
+	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, auditService, logger)
 	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, rbacService, logger)
 	homepageHandler := provideHomepageHandler(homepageService)
 	markerHandler := provideMarkerHandler(markerService, markerLabelRepository, tagRepository, db, configConfig, logger)
@@ -211,11 +213,13 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	inviteHandler := provideInviteHandler(inviteService, authHandler, configConfig, logger)
 	ipRateLimiter := provideRateLimiter(configConfig)
 	ogMiddleware := provideOGMiddleware(sceneRepository, actorRepository, studioRepository, playlistRepository, shareLinkRepository, appSettingsRepository, logger)
-	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
+	auditHandler := provideAuditHandler(auditService, configConfig)
+	routerExtras := provideRouterExtras(auditService, auditHandler, userRepository, configConfig)
+	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
-	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, sessionService)
+	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, sessionService)
 	return serverServer, nil
 }
 
@@ -701,10 +705,12 @@ func provideSceneFingerprintIndex(matchingService *core.MatchingService) core.Sc
 	return matchingService
 }
 
-func provideDuplicateService(dupGroupRepo data.DuplicateGroupRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, interactionRepo data.InteractionRepository, sceneService *core.SceneService, dupConfigRepo data.DuplicationConfigRepository, markerService *core.MarkerService, logger *logging.Logger) *core.DuplicateService {
+func provideDuplicateService(dupGroupRepo data.DuplicateGroupRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, interactionRepo data.InteractionRepository, sceneService *core.SceneService, dupConfigRepo data.DuplicationConfigRepository, markerService *core.MarkerService, audit *core.AuditService, logger *logging.Logger) *core.DuplicateService {
 	svc := core.NewDuplicateService(dupGroupRepo, sceneRepo, tagRepo, actorRepo, markerRepo, interactionRepo, sceneService, logger.Logger)
 	svc.SetConfigRepo(dupConfigRepo)
 	svc.SetMarkerService(markerService)
+
+	svc.SetAuditor(audit)
 	return svc
 }
 
@@ -1056,6 +1062,7 @@ func provideRouter(
 	rbacService *core.RBACService,
 	rateLimiter *middleware.IPRateLimiter,
 	ogMiddleware *middleware.OGMiddleware,
+	extras api.RouterExtras,
 ) *gin.Engine {
 	return api.NewRouter(
 		logger, cfg,
@@ -1064,7 +1071,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware, extras,
 	)
 }
 
@@ -1111,6 +1118,7 @@ func provideServer(
 	presenceService *core.PresenceService,
 	messageService *core.MessageService,
 	trashCleanup *core.TrashCleanupWorker,
+	audit *core.AuditService,
 	sessions *core.SessionService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
@@ -1123,12 +1131,47 @@ func provideServer(
 	srv.SetPresence(presenceService)
 	srv.SetMessages(messageService)
 	srv.SetTrashCleanup(trashCleanup)
+	srv.SetAudit(audit)
 	srv.SetSessions(sessions)
 	return srv
 }
 
-func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.SceneRepository, appSettingsRepo data.AppSettingsRepository, logger *logging.Logger) *core.TrashCleanupWorker {
-	return core.NewTrashCleanupWorker(sceneService, sceneRepo, appSettingsRepo, logger.Logger)
+func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.SceneRepository, appSettingsRepo data.AppSettingsRepository, audit *core.AuditService, logger *logging.Logger) *core.TrashCleanupWorker {
+	w := core.NewTrashCleanupWorker(sceneService, sceneRepo, appSettingsRepo, logger.Logger)
+
+	w.SetAuditor(audit)
+	return w
+}
+
+func provideAuditRepository(db *gorm.DB) data.AuditRepository {
+	return data.NewAuditRepository(db)
+}
+
+// provideAuditService creates the audit log. Its writer, retention purge and scan listener
+// run while the server runs (started and flushed by the server).
+func provideAuditService(repo data.AuditRepository, cfg *config.Config, eventBus *core.EventBus, logger *logging.Logger) *core.AuditService {
+	return core.NewAuditService(repo, cfg.Audit, eventBus, logger.Logger)
+}
+
+func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.AuditHandler {
+	return handler.NewAuditHandler(audit, cfg.Pagination.MaxItemsPerPage)
+}
+
+// provideRouterExtras gives the router the audit middleware, its routes and the account
+// lookup of the sign-in entries.
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+	return api.RouterExtras{
+		Audit:        audit,
+		AuditConfig:  cfg.Audit,
+		AuditHandler: auditHandler,
+		Users: func(username string) (uint, string, bool) {
+			u, err := userRepo.GetByUsername(username)
+			if err != nil || u == nil {
+				return 0, "", false
+			}
+			return u.ID, u.Username, true
+		},
+	}
 }
 
 func provideWorkerRepository(db *gorm.DB) data.WorkerRepository {
