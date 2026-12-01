@@ -164,8 +164,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         admin: true,
         permissions: ['announcements:publish', 'announcements:manage'],
     },
-];
-
+    {
         // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
         id: 'webhooks',
         label: 'Webhooks',
