@@ -140,6 +140,14 @@ export function useCommandPaletteCommands() {
                 hint: 'Admin',
             },
             {
+                id: 'page:/whats-new',
+                group: 'pages',
+                label: "What's new",
+                icon: 'heroicons:sparkles',
+                to: '/whats-new',
+                keywords: ['changelog', 'updates', 'release notes', 'announcements', 'news'],
+            },
+            {
                 id: 'page:/settings',
                 group: 'pages',
                 label: 'Settings',

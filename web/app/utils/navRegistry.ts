@@ -115,6 +115,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...topRight,
     },
     {
+        id: 'whats_new',
+        label: "What's new",
+        icon: 'heroicons:sparkles',
+        folderable: true,
+        to: '/whats-new',
+        ...topRight,
+    },
+    {
         id: 'settings',
         label: 'Settings',
         icon: 'heroicons:cog-6-tooth',

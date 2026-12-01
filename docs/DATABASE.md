@@ -22,7 +22,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
-13. [Application Settings](#application-settings) (and [Appearance](#appearance))
+13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new))
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
 16. [Entity Relationship Diagram](#entity-relationship-diagram)
@@ -159,6 +159,7 @@ Per-user application preferences.
 | `ambient_glow` | BOOLEAN | NO | true | Blurred glow in the video colours behind the watch page player; off, the glow is not computed nor rendered (migration 109) |
 | `watch_later_auto_remove` | BOOLEAN | NO | true | An item leaves the Watch later queue once watched to the end; off, it is marked watched (`watch_later_items.watched_at`) (migration 116) |
 | `watch_later_add_position` | VARCHAR(10) | NO | 'bottom' | Where new Watch later items go: `top` or `bottom` (migration 116) |
+| `whats_new_auto_open` | BOOLEAN | NO | true | The What's new window opens on its own after an update when something is unread; off, only the dot (migration 119, `docs/WHATS_NEW.md`) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
@@ -2291,6 +2292,44 @@ get, and the login page. Created with Deep Space and Lava (today's look).
 The server keeps the row in memory (`core.AppearanceService`): it is read on every settings load
 and only changes through `PUT /api/v1/admin/appearance`.
 
+## What's new
+
+The What's new changelog is embedded in the binary (`internal/changelog/releases/*.yaml`); the
+database keeps what each user has read and the announcements (migration 119,
+`docs/WHATS_NEW.md`).
+
+### `whats_new_reads`
+
+Items a user has read in the What's new window or page. No row needed for new accounts nor, on
+the first deploy, for existing ones: entries older than the account and history releases never
+count as unread.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `user_id` | BIGINT | NO | - | FK to `users.id` (CASCADE) |
+| `item_key` | VARCHAR(80) | NO | - | Changelog entry id, or `announcement:<id>` |
+| `read_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Primary key:** `(user_id, item_key)`. Deleting an announcement deletes its rows
+(`item_key = 'announcement:<id>'`) in the same transaction.
+
+### `announcements`
+
+Announcements published by the users holding `announcements:publish`, shown to every user.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `title` | VARCHAR(120) | NO | - | One line, not blank |
+| `body` | TEXT | NO | '' | Markdown subset, stored as typed (at most 5000 characters) |
+| `author_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | `created_at` is the publication date |
+
+**Indexes:** `idx_announcements_created_at` on `created_at DESC`. **Constraints:** CHECK
+`chk_announcements_title` (not blank), `chk_announcements_body` (length).
+
+---
+
 ## Audit Log
 
 ### `audit_log`
@@ -2542,7 +2581,7 @@ Internal references still use BIGSERIAL `id` for performance.
 
 ### Foreign Key Cascade Rules
 
-- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, invites (of their creator) and invite redemptions, interactions, markers, share_links, playlists, playlist shares by name, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
+- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, What's new read state, invites (of their creator) and invite redemptions, interactions, markers, share_links, playlists, playlist shares by name, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)

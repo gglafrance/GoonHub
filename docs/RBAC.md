@@ -118,6 +118,8 @@ grant (superuser roles never get a grant row).
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
+| `announcements:publish` | What's new | Publish announcements shown to every user in the What's new window, edit and delete one's own (Settings > Announcements, `docs/WHATS_NEW.md`) | none |
+| `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
 | `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
@@ -284,6 +286,10 @@ needs it) and carries only a theme id and a color; a user's appearance is only s
 value is not a change: a client sending back the settings it read is not refused. The
 `appearance:default` live event (theme and accent of the new default) goes to every user;
 `settings:appearance` is targeted.
+
+What's new (`docs/WHATS_NEW.md`): reading the window and the page only needs a signed-in user.
+Each changelog entry can name permissions: it is only sent to users holding one of them (the
+names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,

@@ -48,6 +48,8 @@ export type PermissionName =
     | 'goon2gether:use'
     | 'goon2gether:host'
     | 'goon2gether:moderate'
+    | 'announcements:publish'
+    | 'announcements:manage'
     | 'audit:view'
     | 'audit:view_own'
     | 'audit:export'

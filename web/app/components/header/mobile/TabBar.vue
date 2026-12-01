@@ -20,13 +20,15 @@ const menuActive = computed(
         menuOpen.value || mobileMenuPages(props.nav).some((to) => isNavItemActive(route.path, to)),
 );
 
-// A dot on Menu when an item inside has a badge (unread messages, requests, public lobbies;
-// not the quiet counts like Watch later)
+// A dot on Menu when an item inside has a badge (unread messages, requests, public lobbies,
+// unread What's new; not the quiet counts like Watch later)
 const menuBadge = computed(() =>
-    [...props.nav.sections.flatMap((s) => s.items), ...props.nav.social].some((i) => {
-        const b = badge(i.id);
-        return b !== null && !b.quiet;
-    }),
+    [...props.nav.sections.flatMap((s) => s.items), ...props.nav.social, ...props.nav.account].some(
+        (i) => {
+            const b = badge(i.id);
+            return b !== null && !b.quiet;
+        },
+    ),
 );
 
 const BAR_HEIGHT = 'calc(3.5rem + env(safe-area-inset-bottom))';

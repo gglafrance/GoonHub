@@ -53,6 +53,8 @@ var sseEventRules = map[string]sseEventRule{
 	"jobs:bulk_cancelled":   {require: core.PermJobsViewStatus, fields: map[string][]string{"phases": nil, "pending_cancelled": nil, "queued_skipped": nil, "running_cancelled": nil}},
 	// Goon2gether: number of public lobbies (nav badge), no personal data
 	"together:public_count": {require: core.PermTogetherUse, fields: map[string][]string{"count": nil}},
+	// What's new: an announcement was published, edited or deleted (no data, docs/WHATS_NEW.md)
+	core.AnnouncementsChangedEvent: {},
 	// Instance default theme and accent changed (docs/THEMES.md): public, like GET /appearance
 	core.AppearanceDefaultEvent: {fields: map[string][]string{"theme": nil, "accent_color": nil}},
 	// Account created through an invite (docs/INVITES.md): the invite managers get it; the

@@ -49,6 +49,7 @@ the user on every device. Editor: Settings > Navigation.
 | `presence` | both | no (popover) | | |
 | `messages` | both | yes (link to /messages) | | |
 | `friends` | both | yes | | |
+| `whats_new` (What's new, dot while unread, `docs/WHATS_NEW.md`) | both | yes (link to /whats-new) | | |
 | `settings` | both | yes | yes | |
 | `logout` | both | yes | yes | |
 | `search`, `markers`, `playlists`, `history`, `actors`, `studios`, `triage` | both | yes | | |

@@ -75,6 +75,7 @@ func existingSettings() *data.UserSettings {
 		ScrubberMode:             "free",
 		ScrubberWheel:            true,
 		AmbientGlow:              true,
+		WhatsNewAutoOpen:         true,
 		ContentWidth:             "wide",
 	}
 }
@@ -165,6 +166,7 @@ func TestPatchSettings_EveryField(t *testing.T) {
 		{`{"scrubber_mode": "centered"}`, func(s *data.UserSettings) bool { return s.ScrubberMode == "centered" && s.ShowScrubber }},
 		{`{"scrubber_wheel": false}`, func(s *data.UserSettings) bool { return !s.ScrubberWheel && s.ShowScrubber }},
 		{`{"ambient_glow": false}`, func(s *data.UserSettings) bool { return !s.AmbientGlow && s.ScrubberWheel }},
+		{`{"whats_new_auto_open": false}`, func(s *data.UserSettings) bool { return !s.WhatsNewAutoOpen && s.AmbientGlow }},
 		{`{"content_width": "full"}`, func(s *data.UserSettings) bool { return s.ContentWidth == "full" && s.GridDensity == "large" }},
 	}
 	for _, tt := range tests {
@@ -295,7 +297,7 @@ func TestUpdateAllSettings_PutUnchanged(t *testing.T) {
 			t.Fatalf("full body not applied: %+v", saved)
 		}
 		// Optional fields of PUT left out keep their value
-		if !saved.ShowScrubber || !saved.InfiniteScroll || saved.GestureSeekStep != 15 || !saved.PlayerGestures || saved.ScrubberMode != "free" || !saved.ScrubberWheel || !saved.AmbientGlow || saved.ContentWidth != "wide" {
+		if !saved.ShowScrubber || !saved.InfiniteScroll || saved.GestureSeekStep != 15 || !saved.PlayerGestures || saved.ScrubberMode != "free" || !saved.ScrubberWheel || !saved.AmbientGlow || !saved.WhatsNewAutoOpen || saved.ContentWidth != "wide" {
 			t.Fatalf("optional fields reset: %+v", saved)
 		}
 	})

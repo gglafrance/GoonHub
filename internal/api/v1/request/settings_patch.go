@@ -52,6 +52,7 @@ type PatchSettingsRequest struct {
 	ScrubberMode             *string                       `json:"scrubber_mode"`
 	ScrubberWheel            *bool                         `json:"scrubber_wheel"`
 	AmbientGlow              *bool                         `json:"ambient_glow"`
+	WhatsNewAutoOpen         *bool                         `json:"whats_new_auto_open"`
 	ContentWidth             *string                       `json:"content_width"`
 	WatchLaterAutoRemove     *bool                         `json:"watch_later_auto_remove"`
 	WatchLaterAddPosition    *string                       `json:"watch_later_add_position"`

@@ -38,7 +38,7 @@ describe('buildMobileNav', () => {
         // messages is a quick icon, not a row; shortcuts are keyboard only
         expect(ids(nav.social)).toEqual(['friends', 'presence']);
         expect(ids(nav.toggles)).toEqual(['safe_mode', 'preview_sound']);
-        expect(ids(nav.account)).toEqual(['settings', 'logout']);
+        expect(ids(nav.account)).toEqual(['whats_new', 'settings', 'logout']);
         expect(nav.profile).toBe(true);
         const all = [
             nav.quick,

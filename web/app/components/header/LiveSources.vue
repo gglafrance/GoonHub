@@ -3,8 +3,9 @@
 // hidden, put in a folder or shown twice (the settings preview) and still have its badge.
 // Social summary (friend requests, the header avatar), messages (unread count, toasts),
 // presence (also reports this tab's activity), public lobby count (Together), the Watch later
-// queue (count badge, state of the cards) and the header layout itself. Refreshes them all when
-// the live stream comes back.
+// queue (count badge, state of the cards), What's new (the unread dot, and the window it opens
+// after an update) and the header layout itself. Refreshes them all when the live stream comes
+// back.
 const perms = useMyPermissions();
 const jobStatusStore = useJobStatusStore();
 const socialStore = useSocialStore();
@@ -12,6 +13,7 @@ const messagesStore = useMessagesStore();
 const presenceStore = usePresenceStore();
 const togetherLobbies = useTogetherLobbiesStore();
 const navLayoutStore = useNavLayoutStore();
+const whatsNewStore = useWhatsNewStore();
 const watchLater = useWatchLaterStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
@@ -21,6 +23,7 @@ onMounted(() => {
     messagesStore.start();
     presenceStore.start();
     navLayoutStore.start();
+    whatsNewStore.start();
 });
 
 watch(
@@ -47,6 +50,7 @@ onBeforeUnmount(() => {
     presenceStore.stop();
     togetherLobbies.stop();
     navLayoutStore.stop();
+    whatsNewStore.stop();
     watchLater.stop();
 });
 
@@ -58,6 +62,7 @@ watch(
         messagesStore.reconnected();
         presenceStore.refresh();
         navLayoutStore.refresh();
+        whatsNewStore.refresh();
         if (canTogether.value) togetherLobbies.refresh();
         if (watchLater.canUse) watchLater.refresh();
     },
@@ -66,4 +71,5 @@ watch(
 
 <template>
     <MessagesToasts />
+    <WhatsNewModal />
 </template>

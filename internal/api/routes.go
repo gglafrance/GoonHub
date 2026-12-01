@@ -236,6 +236,22 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// What's new window and announcements (docs/WHATS_NEW.md)
+				whatsNew := protected.Group("/whats-new")
+				{
+					whatsNew.GET("", settingsHandler.GetWhatsNew)
+					whatsNew.GET("/status", settingsHandler.GetWhatsNewStatus)
+					whatsNew.POST("/read", settingsHandler.MarkWhatsNewRead)
+				}
+				announcements := protected.Group("/announcements")
+				{
+					announcementEditors := anyPerm(core.PermAnnouncementsPublish, core.PermAnnouncementsManage)
+					announcements.GET("", announcementEditors, settingsHandler.ListAnnouncements)
+					announcements.POST("", perm(core.PermAnnouncementsPublish), settingsHandler.CreateAnnouncement)
+					announcements.PUT("/:id", announcementEditors, settingsHandler.UpdateAnnouncement)
+					announcements.DELETE("/:id", announcementEditors, settingsHandler.DeleteAnnouncement)
+				}
+
 				homepage := protected.Group("/homepage")
 				homepage.Use(perm(core.PermScenesView))
 				{

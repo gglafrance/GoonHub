@@ -161,7 +161,8 @@ func (s *SettingsService) UpdateHomepageConfig(userID uint, config data.Homepage
 
 	settings, err := s.settingsRepo.GetByUserID(userID)
 	if err != nil {
-		settings = &data.UserSettings{UserID: userID, HomepageConfig: data.DefaultHomepageConfig()}
+		// a first save creates the row with the defaults (the booleans on by default too)
+		settings = newSettingsRow(userID)
 	}
 
 	settings.HomepageConfig = config
@@ -346,11 +347,8 @@ func (s *SettingsService) UpdateParsingRules(userID uint, rules data.ParsingRule
 
 	settings, err := s.settingsRepo.GetByUserID(userID)
 	if err != nil {
-		settings = &data.UserSettings{
-			UserID:         userID,
-			HomepageConfig: data.DefaultHomepageConfig(),
-			ParsingRules:   data.DefaultParsingRulesSettings(),
-		}
+		// a first save creates the row with the defaults (the booleans on by default too)
+		settings = newSettingsRow(userID)
 	}
 
 	settings.ParsingRules = rules
@@ -472,6 +470,17 @@ func WithAmbientGlow(enabled *bool) SettingsOption {
 	return func(settings *data.UserSettings) error {
 		if enabled != nil {
 			settings.AmbientGlow = *enabled
+		}
+		return nil
+	}
+}
+
+// WithWhatsNewAutoOpen sets whether the What's new window opens on its own after an update;
+// nil keeps the current value (on for a new row).
+func WithWhatsNewAutoOpen(enabled *bool) SettingsOption {
+	return func(settings *data.UserSettings) error {
+		if enabled != nil {
+			settings.WhatsNewAutoOpen = *enabled
 		}
 		return nil
 	}
@@ -937,6 +946,7 @@ func defaultUserSettings(userID uint) *data.UserSettings {
 		WatchLaterAddPosition:  WatchLaterAddBottom,
 		PlayerGestures:         true,
 		AmbientGlow:            true,
+		WhatsNewAutoOpen:       true,
 		GestureSeekStep:        DefaultGestureSeekStep,
 		ShowReplayHeatmap:      true,
 		RecordReplayHeatmap:    true,

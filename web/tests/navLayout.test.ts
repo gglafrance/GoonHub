@@ -40,7 +40,8 @@ const ids = (bar: ResolvedNavBar) =>
         ),
     );
 
-// The header before the layouts existed (AppHeader + NavBar + ManageMenu)
+// The header before the layouts existed (AppHeader + NavBar + ManageMenu), plus the items
+// added since (whats_new)
 const TODAY_TOP_RIGHT = [
     'command_palette',
     'profile',
@@ -51,6 +52,7 @@ const TODAY_TOP_RIGHT = [
     'presence',
     'messages',
     'friends',
+    'whats_new',
     'settings',
     'logout',
 ];

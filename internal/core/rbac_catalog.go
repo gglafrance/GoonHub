@@ -89,6 +89,12 @@ const (
 	PermAppearanceManageDefault = "appearance:manage_default"
 )
 
+// What's new permissions (docs/WHATS_NEW.md).
+const (
+	PermAnnouncementsPublish = "announcements:publish"
+	PermAnnouncementsManage  = "announcements:manage"
+)
+
 // Permission groups (shown by the UI).
 const (
 	PermGroupScenes     = "Scenes"
@@ -100,6 +106,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupWhatsNew   = "What's new"
 	PermGroupAudit      = "Audit"
 	PermGroupWebhooks   = "Webhooks"
 	PermGroupProfile    = "Profile"
@@ -161,6 +168,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAnnouncementsPublish, Group: PermGroupWhatsNew, Description: "Publish announcements in everyone's What's new window, edit and delete one's own"},
+	{Name: PermAnnouncementsManage, Group: PermGroupWhatsNew, Description: "Edit and delete the announcements of every user"},
 	{Name: PermProfilesEdit, Group: PermGroupProfile, Description: "Edit one's own profile: display name, bio, banner from a video, favorite videos and markers", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermProfilesLayout, Group: PermGroupProfile, Description: "Arrange one's own profile: show, hide and reorder tabs, sections and blocks", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermProfilesCustomTabs, Group: PermGroupProfile, Description: "Add custom tabs to one's own profile (needs the layout permission)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
