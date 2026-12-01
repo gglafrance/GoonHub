@@ -52,6 +52,12 @@ type SceneCopyRepository interface {
 	PromoteToScene(copyID uint, scene *Scene) error
 	Delete(id uint) error
 	DeleteByIDs(ids []uint) (int64, error)
+
+	// Alternative titles: names of the files of deleted copies (scene_alternative_title_repository.go)
+	RecordAlternativeTitle(sceneID uint, title string) (id uint, created bool, err error)
+	DeleteAlternativeTitle(id uint) error
+	ListAlternativeTitles(sceneID uint) ([]SceneAlternativeTitle, error)
+	ListAlternativeTitlesOfScenes(sceneIDs []uint) (map[uint][]string, error)
 }
 
 type SceneCopyRepositoryImpl struct {

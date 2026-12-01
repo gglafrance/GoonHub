@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -319,7 +320,10 @@ func (s *SceneCopyService) ForgetBulk(ids []uint) *SceneCopyBulkResult {
 // DeleteFile permanently deletes a copy's file from disk, then its row. Refused when the copy
 // is the scene's main file (same path or same file on disk), when its storage path is
 // read-only, and when the copy and the scene's main file no longer have the same oshash (both
-// re-hashed now; an unreadable main file refuses too). Returns the size of the deleted file.
+// re-hashed now; an unreadable main file refuses too). Right before the file is removed, its
+// name (without extension) is kept as an alternative title of the scene, unless it is the name
+// of the main file; when that cannot be recorded nothing is deleted. Returns the size of the
+// deleted file.
 func (s *SceneCopyService) DeleteFile(copyID uint) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -363,11 +367,31 @@ func (s *SceneCopyService) deleteFileLocked(copyID uint) (int64, error) {
 		return 0, apperrors.NewValidationError("the copy no longer has the same content as the scene's main file: it is kept")
 	}
 
+	// The copy's file name is kept on the scene before the file goes: no deletion without it
+	title := alternativeTitleOf(c.StoredPath)
+	recorded := false
+	var titleID uint
+	if title != "" && title != alternativeTitleOf(scene.StoredPath) {
+		titleID, recorded, err = s.copyRepo.RecordAlternativeTitle(scene.ID, title)
+		if err != nil {
+			return 0, apperrors.NewInternalError("failed to keep the copy's file name as an alternative title: nothing deleted", err)
+		}
+	}
+
 	if err := s.guard.RemoveMediaFile(c.StoragePathID, c.StoredPath); err != nil {
+		if recorded {
+			if derr := s.copyRepo.DeleteAlternativeTitle(titleID); derr != nil {
+				s.logger.Warn("Failed to remove the alternative title of a copy that was not deleted",
+					zap.Uint("copy_id", c.ID), zap.Error(derr))
+			}
+		}
 		return 0, err
 	}
 	if err := s.copyRepo.Delete(c.ID); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		s.logger.Warn("Copy file deleted but its row could not be removed", zap.Uint("copy_id", c.ID), zap.Error(err))
+	}
+	if recorded {
+		s.reindex(scene.ID)
 	}
 	s.logger.Info("Scene copy file deleted",
 		zap.Uint("copy_id", c.ID),
@@ -482,6 +506,28 @@ func (s *SceneCopyService) Keep(sceneID uint, keepCopyID *uint, shownCopyIDs []u
 		zap.Int64("freed_bytes", res.FreedBytes),
 	)
 	return res, nil
+}
+
+// ListAlternativeTitles returns the names of the deleted copies of a scene, oldest first.
+func (s *SceneCopyService) ListAlternativeTitles(sceneID uint) ([]data.SceneAlternativeTitle, error) {
+	titles, err := s.copyRepo.ListAlternativeTitles(sceneID)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to list the alternative titles of the scene", err)
+	}
+	return titles, nil
+}
+
+// alternativeTitleOf is the alternative title kept for a file: its name without the extension
+// (only the last one), as valid UTF-8 (a file name in another encoding is not lost).
+func alternativeTitleOf(path string) string {
+	if path == "" {
+		return ""
+	}
+	name := filepath.Base(path)
+	if ext := filepath.Ext(name); ext != "" && ext != name {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return strings.TrimSpace(strings.ToValidUTF8(name, "�"))
 }
 
 // sameIDSet tells whether the copies are exactly the given IDs (duplicates ignored).

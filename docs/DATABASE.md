@@ -1708,8 +1708,10 @@ Triage (Duplicates page > Copies, `/api/v1/admin/duplicates/copies...`, `SceneCo
 - **Delete file**: the only action that deletes a file. Refused for a read-only storage path
   (`MediaFileGuard`), for the scene's main file (same path or same file on disk), and unless
   the copy and the scene's main file still have the same oshash, both re-read right before
-  (an unreadable main file refuses). Then the file is removed through
-  `MediaFileGuard.RemoveMediaFile` and the row deleted. Bulk forget/delete: 500 copies max,
+  (an unreadable main file refuses). The copy's file name is then recorded in
+  `scene_alternative_titles` (unless it is the main file's name; when it cannot be recorded
+  nothing is deleted), the file is removed through `MediaFileGuard.RemoveMediaFile` (on a
+  failure the title just recorded is removed again) and the row deleted. Bulk forget/delete: 500 copies max,
   per-copy results.
 - **Keep one file** (fast sort, `POST .../copies/scenes/:id/keep`): the request carries the
   copy IDs the user saw and is refused (409) unless they are exactly the scene's copies. A
@@ -1733,6 +1735,34 @@ Triage (Duplicates page > Copies, `/api/v1/admin/duplicates/copies...`, `SceneCo
 
 **Constraints:**
 - UNIQUE `uq_scene_copies_stored_path` on `stored_path` (a path is recorded once)
+
+---
+
+### `scene_alternative_titles`
+
+Names of the files of the deleted copies of a scene (migration 110), so that what a file
+name told (performer, studio, title) is never lost when a duplicate file is deleted. Recorded
+by `SceneCopyService` right before a copy's file is removed (Delete file, bulk delete, Keep one
+file with `others=delete`, the old main file included when a copy is kept): the title is the
+file name without its last extension, as valid UTF-8. Forgetting a copy or separating it into
+its own scene records nothing (the file stays). A name equal to the kept main file's name is
+not recorded.
+
+Listed by `GET /api/v1/scenes/:id/alternative-titles` (`files:view_paths`), shown in the
+"Alternative titles" dropdown under the title on the watch page. Indexed with the scene in
+Meilisearch (`alternative_titles`, a file attribute: not searched without `files:view_paths`);
+the scene is re-indexed when a title is added. Deleting the scene removes its titles (CASCADE).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `scene_id` | BIGINT | NO | - | FK to `scenes.id` (CASCADE), the scene the deleted copy belonged to |
+| `title` | TEXT | NO | - | File name of the deleted copy, without its extension |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When the copy was deleted |
+
+**Constraints:**
+- UNIQUE `uq_scene_alternative_titles_scene_title` on `(scene_id, title)` (also serves the
+  lookups by scene)
 
 ---
 

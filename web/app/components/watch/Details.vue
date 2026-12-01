@@ -203,6 +203,13 @@ function handleSceneDeleted() {
                         @save="saveTitle"
                     />
 
+                    <!-- Names of the deleted copies (files:view_paths, hidden when none) -->
+                    <WatchDetailsAlternativeTitles
+                        v-if="scene"
+                        :scene-id="scene.id"
+                        class="-mt-2"
+                    />
+
                     <!-- Description -->
                     <WatchDetailsDescriptionEditor
                         :description="scene?.description || ''"
