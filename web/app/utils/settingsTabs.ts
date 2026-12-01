@@ -8,6 +8,7 @@ export type SettingsTabId =
     | 'privacy'
     | 'player'
     | 'app'
+    | 'appearance'
     | 'homepage'
     | 'navigation'
     | 'tags'
@@ -55,6 +56,12 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             { id: 'advanced', label: 'Advanced', permissions: ['settings:manage'] },
         ],
     },
+    {
+        id: 'appearance',
+        label: 'Appearance',
+        icon: 'heroicons:swatch',
+        permissions: ['appearance:customize', 'appearance:manage_default'],
+    },
     { id: 'homepage', label: 'Homepage', icon: 'heroicons:home' },
     { id: 'navigation', label: 'Navigation', icon: 'heroicons:bars-3' },
     { id: 'tags', label: 'Tags', icon: 'heroicons:tag' },
@@ -77,7 +84,16 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'Users',
         icon: 'heroicons:users',
         admin: true,
-        permissions: ['users:manage', 'roles:manage'],
+        // invites: the Invites panel (docs/INVITES.md), also for non-admin inviters; sessions:
+        // the active sessions of every user (docs/SESSIONS.md)
+        permissions: [
+            'users:manage',
+            'roles:manage',
+            'invites:create',
+            'invites:manage_all',
+            'sessions:view_all',
+            'sessions:revoke_everyone',
+        ],
     },
     {
         id: 'jobs',

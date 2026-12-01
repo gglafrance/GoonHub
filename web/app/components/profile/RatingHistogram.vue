@@ -63,7 +63,8 @@ function onClick(bar: { rating: number; count: number }) {
                         class="w-full rounded-t-[2px] transition-colors duration-100"
                         :class="
                             selected === bar.rating
-                                ? 'bg-lava shadow-[0_0_10px_rgba(255,77,77,0.45)]'
+                                ? `bg-lava
+                                    shadow-[0_0_10px_color-mix(in_srgb,var(--color-lava)_45%,transparent)]`
                                 : hovered === bar.rating && bar.count > 0
                                   ? 'bg-lava/75'
                                   : selected != null

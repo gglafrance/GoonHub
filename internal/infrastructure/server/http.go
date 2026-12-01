@@ -52,6 +52,7 @@ type Server struct {
 	messageService    *core.MessageService
 	trashCleanup      *core.TrashCleanupWorker
 	audit             *core.AuditService
+	sessions          *core.SessionService
 	srv               *http.Server
 }
 
@@ -71,6 +72,12 @@ func (s *Server) SetTrashCleanup(w *core.TrashCleanupWorker) {
 // flushed after the HTTP shutdown, so the last requests are recorded).
 func (s *Server) SetAudit(a *core.AuditService) {
 	s.audit = a
+}
+
+// SetSessions gives the server the session service (its activity saves and cleanup run with
+// the server, the queued activities are saved at shutdown).
+func (s *Server) SetSessions(sessions *core.SessionService) {
+	s.sessions = sessions
 }
 
 // SetMessages gives the server the message service (its retention cleanup runs with the
@@ -252,6 +259,11 @@ func (s *Server) Start() error {
 		s.trashCleanup.Start()
 	}
 
+	// Session activity saves and cleanup of the stale sessions
+	if s.sessions != nil {
+		s.sessions.Start()
+	}
+
 	// Apply the scheduled deletions of resolved duplicates, and classify the duplicate group
 	// members recorded before their relation (identical, contained...) was stored
 	if s.matchingService != nil {
@@ -369,6 +381,11 @@ func (s *Server) Start() error {
 	if s.trashCleanup != nil {
 		s.trashCleanup.Stop()
 		s.logger.Info("Trash cleanup worker stopped")
+	}
+
+	if s.sessions != nil {
+		s.sessions.Stop()
+		s.logger.Info("Session service stopped")
 	}
 
 	if s.retryScheduler != nil {

@@ -142,7 +142,7 @@ useCommandPaletteHotkey();
                 <div
                     class="border-border-hover bg-panel/90 relative flex max-h-[70vh] w-full
                         max-w-2xl flex-col overflow-hidden rounded-xl border
-                        shadow-[0_0_0_1px_rgba(255,77,77,0.06),0_24px_80px_-12px_rgba(0,0,0,0.9)]
+                        shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-lava)_6%,transparent),0_24px_80px_-12px_rgba(0,0,0,0.9)]
                         backdrop-blur-xl"
                     role="dialog"
                     aria-modal="true"

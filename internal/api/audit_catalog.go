@@ -175,6 +175,17 @@ var auditRoutes = map[string]auditRoute{
 	// Profile (one's own page; social relations and messages are never recorded)
 	"PATCH " + v1 + "/profiles/me": {Action: "profile.update"},
 
+	// Invites (docs/INVITES.md), sessions (docs/SESSIONS.md), instance appearance (docs/THEMES.md)
+	"POST " + v1 + "/invites":                        {Action: "invite.create", Fields: []string{"role", "max_uses", "expires_in", "auto_friend"}},
+	"POST " + v1 + "/invites/:id/revoke":             {Action: "invite.revoke", Resource: "invite", IDParam: "id"},
+	"DELETE " + v1 + "/invites/:id":                  {Action: "invite.delete", Resource: "invite", IDParam: "id"},
+	"DELETE " + v1 + "/auth/sessions/:id":            {Action: "session.revoke_own"},
+	"POST " + v1 + "/auth/sessions/revoke-others":    {Action: "session.revoke_others"},
+	"DELETE " + v1 + "/admin/sessions/:id":           {Action: "session.revoke"},
+	"DELETE " + v1 + "/admin/users/:id/sessions":     {Action: "session.revoke_user", Resource: "user", IDParam: "id"},
+	"POST " + v1 + "/admin/sessions/revoke-everyone": {Action: "session.revoke_everyone"},
+	"PUT " + v1 + "/admin/appearance":                {Action: "settings.appearance_default", Fields: []string{"theme", "accent_color"}},
+
 	// Audit log export (a read, recorded on purpose)
 	"GET " + v1 + "/audit/export": {Action: "audit.export"},
 }
@@ -200,6 +211,12 @@ var auditExcludedRoutes = []string{
 	"POST " + v1 + "/studios/:uuid/like",
 	"POST " + v1 + "/playlists/:uuid/like",
 	"PUT " + v1 + "/playlists/:uuid/progress",
+	// Watch later queue (personal, docs/WATCH_LATER.md)
+	"POST " + v1 + "/watch-later",
+	"POST " + v1 + "/watch-later/remove",
+	"PUT " + v1 + "/watch-later/order",
+	"DELETE " + v1 + "/watch-later",
+	"POST " + v1 + "/watch-later/markers/:markerId/watched",
 	// Personal preferences saved as the user goes (volume, layout...)
 	"PATCH " + v1 + "/settings",
 	"PUT " + v1 + "/settings",

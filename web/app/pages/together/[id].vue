@@ -158,6 +158,7 @@ definePageMeta({
                     <TogetherRoomPlayer />
                     <div class="flex flex-wrap items-start gap-2">
                         <TogetherRoomReactionBar class="min-w-0 flex-1" />
+                        <TogetherRouletteButton />
                         <TogetherRoomAutoNext />
                     </div>
                 </div>
@@ -184,6 +185,9 @@ definePageMeta({
                 <TogetherQueuePanel
                     :class="['min-w-0 self-start', sideBySide && 'lg:col-start-1 lg:row-start-2']"
                 />
+
+                <!-- The roulette round, over the room for every member -->
+                <TogetherRouletteOverlay />
             </div>
         </div>
 

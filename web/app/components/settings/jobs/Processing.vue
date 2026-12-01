@@ -496,7 +496,7 @@ onMounted(() => {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #ff4d4d;
+    background: var(--color-lava);
     cursor: pointer;
     border: 2px solid rgba(0, 0, 0, 0.3);
 }
@@ -505,7 +505,7 @@ onMounted(() => {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #ff4d4d;
+    background: var(--color-lava);
     cursor: pointer;
     border: 2px solid rgba(0, 0, 0, 0.3);
 }
