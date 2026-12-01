@@ -29,6 +29,8 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     // Filters
     const ownerFilter = ref<PlaylistOwnerFilter>('me');
+    // The user listed by the 'user' scope (a profile's "See all")
+    const userIdFilter = ref(0);
     const visibilityFilter = ref<PlaylistVisibilityFilter>('');
     const kindFilter = ref<PlaylistKindFilter>('');
     const sortOrder = ref<PlaylistSortOption>('created_at_desc');
@@ -55,6 +57,9 @@ export const usePlaylistStore = defineStore('playlist', () => {
                 owner: ownerFilter.value,
                 sort: sortOrder.value,
             };
+            if (ownerFilter.value === 'user') {
+                params.user_id = userIdFilter.value;
+            }
 
             if (visibilityFilter.value) {
                 params.visibility = visibilityFilter.value;
@@ -289,6 +294,7 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     const resetFilters = () => {
         ownerFilter.value = 'me';
+        userIdFilter.value = 0;
         visibilityFilter.value = '';
         kindFilter.value = '';
         sortOrder.value = 'created_at_desc';
@@ -314,6 +320,7 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
         // Filters
         ownerFilter,
+        userIdFilter,
         visibilityFilter,
         kindFilter,
         sortOrder,

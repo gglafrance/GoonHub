@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"goonhub/internal/core"
+	"goonhub/internal/data"
 )
 
 // PlaylistOwnerResponse represents the owner of a playlist
@@ -76,6 +77,8 @@ type PlaylistDetailResponse struct {
 	// MarkerDefaultDuration is the play length of a marker without an end (seconds)
 	MarkerDefaultDuration int                     `json:"marker_default_duration"`
 	Resume                *PlaylistResumeResponse `json:"resume"`
+	// SharedWith: the friends the playlist is explicitly shared with, only sent to its owner
+	SharedWith []PlaylistShareUserResponse `json:"shared_with,omitempty"`
 }
 
 // NewPlaylistListItemResponse converts a service PlaylistListItem to an API response
@@ -159,6 +162,11 @@ func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) 
 		}
 	}
 
+	var sharedWith []PlaylistShareUserResponse
+	if detail.SharedWith != nil {
+		sharedWith = NewPlaylistShareUsers(detail.SharedWith)
+	}
+
 	markers := detail.Markers
 	if markers == nil {
 		markers = []core.PlaylistMarkerEntry{}
@@ -170,5 +178,21 @@ func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) 
 		Markers:                  markers,
 		MarkerDefaultDuration:    detail.MarkerDefaultDuration,
 		Resume:                   resume,
+		SharedWith:               sharedWith,
 	}
+}
+
+// PlaylistShareUserResponse is a friend a playlist is explicitly shared with
+type PlaylistShareUserResponse struct {
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
+}
+
+// NewPlaylistShareUsers converts the explicit shares of a playlist ([] when none)
+func NewPlaylistShareUsers(users []data.PlaylistShareUser) []PlaylistShareUserResponse {
+	out := make([]PlaylistShareUserResponse, len(users))
+	for i, u := range users {
+		out[i] = PlaylistShareUserResponse{ID: u.ID, Username: u.Username}
+	}
+	return out
 }

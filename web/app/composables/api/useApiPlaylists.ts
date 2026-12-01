@@ -9,6 +9,8 @@ import type {
     PlaylistResume,
     MarkerPlaylistFilter,
     AddPlaylistMarkersResult,
+    DuplicatePlaylistResult,
+    PlaylistShareUser,
 } from '~/types/playlist';
 
 /**
@@ -221,7 +223,49 @@ export const useApiPlaylists = () => {
         await handleResponseWithNoContent(response);
     };
 
+    // Sharing (docs/PLAYLISTS.md)
+    const duplicatePlaylist = async (uuid: string): Promise<DuplicatePlaylistResult> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/duplicate`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const fetchShares = async (uuid: string): Promise<PlaylistShareUser[]> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/shares`, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        const body: { data: PlaylistShareUser[] } = await handleResponse(response);
+        return body.data ?? [];
+    };
+
+    const setShares = async (uuid: string, userIDs: number[]): Promise<PlaylistShareUser[]> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/shares`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ user_ids: userIDs }),
+        });
+        const body: { data: PlaylistShareUser[] } = await handleResponse(response);
+        return body.data ?? [];
+    };
+
+    const unpublishPlaylist = async (uuid: string): Promise<{ visibility: string }> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/unpublish`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
     return {
+        duplicatePlaylist,
+        fetchShares,
+        setShares,
+        unpublishPlaylist,
         fetchPlaylists,
         fetchPlaylist,
         createPlaylist,

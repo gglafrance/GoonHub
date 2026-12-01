@@ -617,7 +617,13 @@ func (s *HomepageService) fetchPlaylistSection(userID uint, section data.Homepag
 		Limit:      section.Limit,
 	}
 
-	items, total, err := s.playlistService.List(userID, params)
+	// The section lists what the user can see (their permissions decide whether other users'
+	// playlists are included)
+	viewer := NewUserAccess(userID, "", false)
+	if s.userHas(userID, PermPlaylistsPublic) {
+		viewer = NewUserAccess(userID, "", false, PermPlaylistsPublic)
+	}
+	items, total, err := s.playlistService.List(viewer, params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list playlists: %w", err)
 	}

@@ -160,7 +160,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	savedSearchService := provideSavedSearchService(savedSearchRepository, logger)
 	savedSearchHandler := provideSavedSearchHandler(savedSearchService)
 	playlistRepository := providePlaylistRepository(db)
-	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, configConfig, logger)
+	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, configConfig, logger)
 	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, logger)
 	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, rbacService, logger)
 	homepageHandler := provideHomepageHandler(homepageService)
@@ -319,7 +319,7 @@ func provideSearchConfigRepository(db *gorm.DB) data.SearchConfigRepository {
 }
 
 func provideAppSettingsRepository(db *gorm.DB) data.AppSettingsRepository {
-	// Cached: read on hot paths, written only through this repository (Upsert clears it)
+
 	return data.NewCachedAppSettingsRepository(data.NewAppSettingsRepository(db))
 }
 
@@ -608,8 +608,8 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
-	return core.NewPlaylistService(repo, sceneRepo, tagRepo, cfg.Playlists, logger.Logger)
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+	return core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
 }
 
 // provideShareService creates the share links; links can share a marker range (read through

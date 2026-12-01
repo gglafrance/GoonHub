@@ -285,18 +285,18 @@ func (mr *MockMessageRepositoryMockRecorder) ParticipantIDs(ctx, conversationID 
 }
 
 // PlaylistCards mocks base method.
-func (m *MockMessageRepository) PlaylistCards(ctx context.Context, ids []uint) ([]data.SharePlaylistRow, error) {
+func (m *MockMessageRepository) PlaylistCards(ctx context.Context, viewerID uint, ids []uint) ([]data.SharePlaylistRow, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "PlaylistCards", ctx, ids)
+	ret := m.ctrl.Call(m, "PlaylistCards", ctx, viewerID, ids)
 	ret0, _ := ret[0].([]data.SharePlaylistRow)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // PlaylistCards indicates an expected call of PlaylistCards.
-func (mr *MockMessageRepositoryMockRecorder) PlaylistCards(ctx, ids any) *gomock.Call {
+func (mr *MockMessageRepositoryMockRecorder) PlaylistCards(ctx, viewerID, ids any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlaylistCards", reflect.TypeOf((*MockMessageRepository)(nil).PlaylistCards), ctx, ids)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlaylistCards", reflect.TypeOf((*MockMessageRepository)(nil).PlaylistCards), ctx, viewerID, ids)
 }
 
 // PlaylistIDByUUID mocks base method.

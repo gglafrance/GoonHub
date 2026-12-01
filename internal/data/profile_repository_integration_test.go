@@ -226,9 +226,13 @@ func TestProfileRepositoryIntegration(t *testing.T) {
 	if err := db.Exec("INSERT INTO playlist_scenes (playlist_id, scene_id, position) VALUES (?, ?, 0), (?, ?, 1)", pub.ID, trashed.ID, pub.ID, c.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	pls, plTotal, err := repo.PublicPlaylists(ctx, owner.ID, 10)
+	// A viewer without any relation sees the public one only; the owner sees both
+	pls, plTotal, err := repo.VisiblePlaylists(ctx, owner.ID, owner.ID+100000, 10)
 	if err != nil || plTotal != 1 || len(pls) != 1 || pls[0].Name != "pub" || pls[0].SceneCount != 1 || pls[0].CoverSceneID == nil || *pls[0].CoverSceneID != c.ID {
 		t.Fatalf("public playlists: %+v %d %v", pls, plTotal, err)
+	}
+	if _, ownTotal, err := repo.VisiblePlaylists(ctx, owner.ID, owner.ID, 10); err != nil || ownTotal != 2 {
+		t.Fatalf("own playlists: %d %v", ownTotal, err)
 	}
 
 	// Deleting the user cascades

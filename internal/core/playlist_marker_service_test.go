@@ -41,7 +41,7 @@ func TestCreateMarkerPlaylist_WithVisibleMarkers(t *testing.T) {
 	repo.EXPECT().AddMarkers(uint(4), []uint{7, 8}, 3).Return(2, nil)
 	repo.EXPECT().GetByID(uint(4)).Return(markerPlaylist(4, 1, "private"), nil)
 
-	got, err := svc.Create(1, CreatePlaylistInput{Name: "Moments", Kind: "markers", MarkerIDs: []uint{7, 8, 7}})
+	got, err := svc.Create(testViewer(1), CreatePlaylistInput{Name: "Moments", Kind: "markers", MarkerIDs: []uint{7, 8, 7}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestCreatePlaylist_KindValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, _, _, _ := newTestPlaylistService(t)
-			if _, err := svc.Create(1, tt.input); !errors.Is(err, tt.want) {
+			if _, err := svc.Create(testViewer(1), tt.input); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
 		})
@@ -75,7 +75,7 @@ func TestCreateMarkerPlaylist_HiddenMarkerRefused(t *testing.T) {
 	// Marker 9 belongs to a user who does not share markers: not visible
 	repo.EXPECT().FilterVisibleMarkerIDs(uint(1), []uint{7, 9}).Return([]uint{7}, nil)
 
-	_, err := svc.Create(1, CreatePlaylistInput{Name: "x", Kind: "markers", MarkerIDs: []uint{7, 9}})
+	_, err := svc.Create(testViewer(1), CreatePlaylistInput{Name: "x", Kind: "markers", MarkerIDs: []uint{7, 9}})
 	if !errors.Is(err, apperrors.ErrPlaylistMarkerNotFound) || !apperrors.IsNotFound(err) {
 		t.Fatalf("err = %v, want marker not found", err)
 	}
@@ -85,7 +85,7 @@ func TestCreateMarkerPlaylist_OverLimit(t *testing.T) {
 	svc, repo, _, _ := newTestPlaylistService(t)
 	repo.EXPECT().FilterVisibleMarkerIDs(uint(1), []uint{1, 2, 3, 4}).Return([]uint{1, 2, 3, 4}, nil)
 
-	_, err := svc.Create(1, CreatePlaylistInput{Name: "x", Kind: "markers", MarkerIDs: []uint{1, 2, 3, 4}})
+	_, err := svc.Create(testViewer(1), CreatePlaylistInput{Name: "x", Kind: "markers", MarkerIDs: []uint{1, 2, 3, 4}})
 	if !errors.Is(err, apperrors.ErrPlaylistFull) {
 		t.Fatalf("err = %v, want playlist full", err)
 	}
@@ -272,7 +272,7 @@ func TestGetMarkerPlaylist_EntriesAndRanges(t *testing.T) {
 	repo.EXPECT().GetProgress(uint(9), uint(2)).Return(nil, nil)
 
 	// A viewer of the public playlist (user 9) sees its markers, including those of user 3
-	detail, err := svc.GetByUUID(9, p.UUID.String())
+	detail, err := svc.GetByUUID(testViewer(9), p.UUID.String())
 	if err != nil {
 		t.Fatalf("GetByUUID: %v", err)
 	}
@@ -304,8 +304,9 @@ func TestGetMarkerPlaylist_PrivateDenied(t *testing.T) {
 	svc, repo, _, _ := newTestPlaylistService(t)
 	p := markerPlaylist(2, 1, "private")
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
+	repo.EXPECT().VisibleTo(uint(9), []uint{2}).Return(map[uint]bool{}, nil)
 
-	if _, err := svc.GetByUUID(9, p.UUID.String()); !errors.Is(err, apperrors.ErrPlaylistForbidden) {
+	if _, err := svc.GetByUUID(testViewer(9), p.UUID.String()); !errors.Is(err, apperrors.ErrPlaylistForbidden) {
 		t.Fatalf("err = %v, want forbidden", err)
 	}
 }
@@ -321,7 +322,7 @@ func TestUpdateProgress_MarkerPlaylist(t *testing.T) {
 		repo.EXPECT().UpsertProgress(uint(9), uint(2), uint(100), &markerID, 12.5).Return(nil)
 
 		// the scene sent by the client is ignored: the marker's scene is stored
-		if err := svc.UpdateProgress(9, p.UUID.String(), 55, &markerID, 12.5); err != nil {
+		if err := svc.UpdateProgress(testViewer(9), p.UUID.String(), 55, &markerID, 12.5); err != nil {
 			t.Fatalf("UpdateProgress: %v", err)
 		}
 	})
@@ -330,7 +331,7 @@ func TestUpdateProgress_MarkerPlaylist(t *testing.T) {
 		svc, repo, _, _ := newTestPlaylistService(t)
 		p := markerPlaylist(2, 1, "public")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-		if err := svc.UpdateProgress(9, p.UUID.String(), 100, nil, 1); !apperrors.IsValidation(err) {
+		if err := svc.UpdateProgress(testViewer(9), p.UUID.String(), 100, nil, 1); !apperrors.IsValidation(err) {
 			t.Fatalf("err = %v, want validation", err)
 		}
 	})
@@ -340,7 +341,7 @@ func TestUpdateProgress_MarkerPlaylist(t *testing.T) {
 		p := markerPlaylist(2, 1, "public")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		repo.EXPECT().HasMarker(uint(2), markerID).Return(false, uint(0), nil)
-		if err := svc.UpdateProgress(9, p.UUID.String(), 0, &markerID, 1); !errors.Is(err, apperrors.ErrPlaylistMarkerNotInPlaylist) {
+		if err := svc.UpdateProgress(testViewer(9), p.UUID.String(), 0, &markerID, 1); !errors.Is(err, apperrors.ErrPlaylistMarkerNotInPlaylist) {
 			t.Fatalf("err = %v, want not in playlist", err)
 		}
 	})
@@ -349,7 +350,8 @@ func TestUpdateProgress_MarkerPlaylist(t *testing.T) {
 		svc, repo, _, _ := newTestPlaylistService(t)
 		p := markerPlaylist(2, 1, "private")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-		if err := svc.UpdateProgress(9, p.UUID.String(), 0, &markerID, 1); !errors.Is(err, apperrors.ErrPlaylistForbidden) {
+		repo.EXPECT().VisibleTo(uint(9), []uint{2}).Return(map[uint]bool{}, nil)
+		if err := svc.UpdateProgress(testViewer(9), p.UUID.String(), 0, &markerID, 1); !errors.Is(err, apperrors.ErrPlaylistForbidden) {
 			t.Fatalf("err = %v, want forbidden", err)
 		}
 	})
@@ -357,7 +359,7 @@ func TestUpdateProgress_MarkerPlaylist(t *testing.T) {
 
 func TestListPlaylists_KindFilter(t *testing.T) {
 	svc, repo, _, _ := newTestPlaylistService(t)
-	if _, _, err := svc.List(1, data.PlaylistListParams{Kind: "bogus"}); !errors.Is(err, apperrors.ErrPlaylistInvalidKind) {
+	if _, _, err := svc.List(testViewer(1), data.PlaylistListParams{Kind: "bogus"}); !errors.Is(err, apperrors.ErrPlaylistInvalidKind) {
 		t.Fatalf("err = %v, want invalid kind", err)
 	}
 
@@ -367,7 +369,7 @@ func TestListPlaylists_KindFilter(t *testing.T) {
 		}
 		return nil, 0, nil
 	})
-	if _, _, err := svc.List(1, data.PlaylistListParams{Kind: "markers"}); err != nil {
+	if _, _, err := svc.List(testViewer(1), data.PlaylistListParams{Kind: "markers"}); err != nil {
 		t.Fatalf("List: %v", err)
 	}
 }

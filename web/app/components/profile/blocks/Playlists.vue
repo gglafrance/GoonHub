@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { ProfileBlock, ProfilePlaylistsPayload } from '~/types/profile';
 
-// playlists: the owner's public playlists (profile block). The cover is the thumbnail of the
-// first scene, sent only to viewers with scenes:view.
+// playlists: the owner's playlists that the viewer can see, each by its own audience (profile
+// block, docs/PLAYLISTS.md). The cover is the thumbnail of the first scene, sent only to
+// viewers with scenes:view.
 const props = defineProps<{ block: ProfileBlock<ProfilePlaylistsPayload>; owner: boolean }>();
 const items = computed(() => props.block.widget?.items ?? []);
 </script>

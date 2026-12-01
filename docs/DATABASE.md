@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control)
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing)
-5. [Playlists](#playlists)
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing))
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -554,7 +554,8 @@ Shareable links for scenes with configurable visibility and expiration.
 ## Playlists
 
 Playlists of scenes or of markers (migrations 046, 096; see `docs/MARKER_PLAYLISTS.md`). The
-kind is fixed at creation; the items live in `playlist_scenes` or `playlist_markers`.
+kind is fixed at creation; the items live in `playlist_scenes` or `playlist_markers`. Who sees a
+playlist (its audience, shares by name): migration 114, `docs/PLAYLISTS.md`.
 
 ### `playlists`
 
@@ -565,7 +566,7 @@ kind is fixed at creation; the items live in `playlist_scenes` or `playlist_mark
 | `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
 | `name` | VARCHAR(255) | NO | - | Name |
 | `description` | TEXT | YES | NULL | Description |
-| `visibility` | VARCHAR(20) | NO | 'private' | `private` or `public` |
+| `visibility` | VARCHAR(20) | NO | 'private' | Audience: `private`, `friends`, `mutuals`, `followers` or `public` (every user; migration 114, before: `private` or `public`) |
 | `kind` | VARCHAR(20) | NO | 'scenes' | `scenes` or `markers` (migration 096) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
@@ -574,8 +575,9 @@ kind is fixed at creation; the items live in `playlist_scenes` or `playlist_mark
 `idx_playlists_visibility` on `visibility` WHERE `visibility = 'public'`, `idx_playlists_kind`
 on `kind`.
 
-**Constraints:** CHECK `visibility IN ('private', 'public')`, CHECK `chk_playlists_kind`:
-`kind IN ('scenes', 'markers')`.
+**Constraints:** CHECK `chk_playlists_visibility`: `visibility IN ('private', 'friends',
+'mutuals', 'followers', 'public')` (migration 114; it replaced `playlists_visibility_check`),
+CHECK `chk_playlists_kind`: `kind IN ('scenes', 'markers')`.
 
 ---
 
@@ -626,7 +628,8 @@ Tags of a playlist (the `tags` table). UNIQUE `(playlist_id, tag_id)`, both FK C
 | `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Like timestamp |
 
-**Indexes:** UNIQUE `(user_id, playlist_id)`.
+**Indexes:** UNIQUE `(user_id, playlist_id)`, `idx_playlist_likes_playlist_id` on
+`playlist_id` (like counts, "most liked" sort; migration 114).
 
 ### `playlist_progress`
 
@@ -642,6 +645,34 @@ Resume point of a user in a playlist (one row per user and playlist).
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last save |
 
 **Indexes:** UNIQUE `(user_id, playlist_id)` (upsert target).
+
+---
+
+## Playlist Sharing
+
+Who sees a playlist besides its owner (migration 114, `docs/PLAYLISTS.md`): its audience
+(`playlists.visibility`: `private`, `friends`, `mutuals`, `followers`, `public`, the privacy
+audiences of `docs/SOCIAL.md`) and the friends it is shared with by name. The visibility check
+is `data.PlaylistVisibleSQL` (friendships and follows of the Social Graph tables). Migration 114
+also adds `idx_playlist_likes_playlist_id` (like counts, "most liked" sort).
+
+### `playlist_user_shares`
+
+Friends a playlist is shared with by name, on top of its audience (migration 114,
+`docs/PLAYLISTS.md`). A share only counts while the owner and the user are friends (checked
+when read, `data.PlaylistOthersVisibleSQL`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
+| `user_id` | BIGINT | NO | - | The friend, FK to `users.id` (CASCADE) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When it was shared |
+
+**Primary key:** `(playlist_id, user_id)`. **Indexes:** `idx_playlist_user_shares_user_id` on
+`user_id`.
+
+Migration 114 down: the `friends`, `mutuals` and `followers` playlists become `private`, the
+shares are dropped.
 
 ---
 
@@ -2239,7 +2270,7 @@ Internal references still use BIGSERIAL `id` for performance.
 
 ### Foreign Key Cascade Rules
 
-- User-owned data: `ON DELETE CASCADE` (settings, header layouts, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
+- User-owned data: `ON DELETE CASCADE` (settings, header layouts, interactions, markers, share_links, playlists, playlist shares by name, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)

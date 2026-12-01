@@ -300,6 +300,8 @@ export interface ProfileStatsPayload {
 }
 
 export interface ProfilePlaylistsPayload {
+    /** Links to the owner's playlists: /playlists?owner=user&user_id= */
+    owner_id?: number;
     items: {
         uuid: string;
         name: string;

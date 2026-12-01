@@ -25,7 +25,7 @@ func newPlaylistMarkerHandlerForTest(t *testing.T) (*gin.Engine, *mocks.MockPlay
 	ctrl := gomock.NewController(t)
 	repo := mocks.NewMockPlaylistRepository(ctrl)
 	svc := core.NewPlaylistService(repo, mocks.NewMockSceneRepository(ctrl), mocks.NewMockTagRepository(ctrl),
-		config.PlaylistsConfig{MaxMarkers: 100, MarkerDefaultDuration: 20}, zap.NewNop())
+		nil, config.PlaylistsConfig{MaxMarkers: 100, MarkerDefaultDuration: 20}, zap.NewNop())
 	h := NewPlaylistHandler(svc, 100)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -155,6 +155,7 @@ func TestPlaylistMarkerHandler_DetailHasNoFileInfo(t *testing.T) {
 			ThumbnailPath: "/data/marker_8.webp", UpdatedAt: updated, SceneTitle: "Scene", SceneDuration: 25},
 	}, nil)
 	repo.EXPECT().GetProgress(uint(1), uint(3)).Return(nil, nil)
+	repo.EXPECT().ListUserShares(uint(3)).Return(nil, nil)
 
 	w := doPlaylistRequest(r, http.MethodGet, "/playlists/"+p.UUID.String(), ``)
 	if w.Code != http.StatusOK {

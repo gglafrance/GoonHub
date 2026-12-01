@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PlaylistDetail, UpdatePlaylistInput } from '~/types/playlist';
+import type { PlaylistDetail, PlaylistVisibility, UpdatePlaylistInput } from '~/types/playlist';
 
 interface TagItem {
     id: number;
@@ -17,12 +17,17 @@ const emit = defineEmits<{
     updated: [];
 }>();
 
-const { updatePlaylist, setPlaylistTags } = useApiPlaylists();
+const { updatePlaylist, setPlaylistTags, setShares } = useApiPlaylists();
 const { fetchTags } = useApiTags();
+const perms = useMyPermissions();
 
 const name = ref('');
 const description = ref('');
-const visibility = ref('public');
+const visibility = ref<PlaylistVisibility>('private');
+// Friends it is shared with by name (docs/PLAYLISTS.md)
+const sharedWith = ref<number[]>([]);
+const initialShares = computed(() => props.playlist?.shared_with ?? []);
+const canShare = computed(() => perms.has('playlists:share') || initialShares.value.length > 0);
 const selectedTagIds = ref<number[]>([]);
 const availableTags = ref<TagItem[]>([]);
 const loading = ref(false);
@@ -44,6 +49,7 @@ watch(
             name.value = props.playlist.name;
             description.value = props.playlist.description || '';
             visibility.value = props.playlist.visibility;
+            sharedWith.value = initialShares.value.map((u) => u.id);
             selectedTagIds.value = props.playlist.tags?.map((t) => t.id) ?? [];
             error.value = '';
             await loadTags();
@@ -88,10 +94,18 @@ const handleSubmit = async () => {
             selectedTagIds.value.length !== currentTagIds.length ||
             selectedTagIds.value.some((id) => !currentTagIds.includes(id));
 
+        const currentShares = initialShares.value.map((u) => u.id);
+        const sharesChanged =
+            sharedWith.value.length !== currentShares.length ||
+            sharedWith.value.some((id) => !currentShares.includes(id));
+
         await updatePlaylist(props.playlist.uuid, input);
 
         if (tagsChanged) {
             await setPlaylistTags(props.playlist.uuid, selectedTagIds.value);
+        }
+        if (sharesChanged) {
+            await setShares(props.playlist.uuid, sharedWith.value);
         }
 
         emit('updated');
@@ -166,23 +180,20 @@ const handleSubmit = async () => {
                         >
                             Visibility
                         </label>
-                        <div class="flex gap-2">
-                            <button
-                                v-for="opt in ['public', 'private']"
-                                :key="opt"
-                                type="button"
-                                class="rounded-lg border px-3 py-1.5 text-xs font-medium
-                                    transition-all"
-                                :class="
-                                    visibility === opt
-                                        ? 'border-lava/40 bg-lava/10 text-lava'
-                                        : 'border-border bg-void/50 text-dim hover:text-white'
-                                "
-                                @click="visibility = opt"
-                            >
-                                {{ opt.charAt(0).toUpperCase() + opt.slice(1) }}
-                            </button>
-                        </div>
+                        <PlaylistVisibilityPicker
+                            v-model="visibility"
+                            :current="playlist?.visibility"
+                        />
+                    </div>
+
+                    <div v-if="canShare">
+                        <label
+                            class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
+                                uppercase"
+                        >
+                            Also share with
+                        </label>
+                        <PlaylistSharePicker v-model="sharedWith" :initial="initialShares" />
                     </div>
 
                     <!-- Tag selection -->
