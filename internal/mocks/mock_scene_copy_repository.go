@@ -84,6 +84,20 @@ func (mr *MockSceneCopyRepositoryMockRecorder) Delete(id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockSceneCopyRepository)(nil).Delete), id)
 }
 
+// DeleteAlternativeTitle mocks base method.
+func (m *MockSceneCopyRepository) DeleteAlternativeTitle(id uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteAlternativeTitle", id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteAlternativeTitle indicates an expected call of DeleteAlternativeTitle.
+func (mr *MockSceneCopyRepositoryMockRecorder) DeleteAlternativeTitle(id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteAlternativeTitle", reflect.TypeOf((*MockSceneCopyRepository)(nil).DeleteAlternativeTitle), id)
+}
+
 // DeleteByIDs mocks base method.
 func (m *MockSceneCopyRepository) DeleteByIDs(ids []uint) (int64, error) {
 	m.ctrl.T.Helper()
@@ -174,6 +188,36 @@ func (mr *MockSceneCopyRepositoryMockRecorder) LastCompletedScanStart() *gomock.
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LastCompletedScanStart", reflect.TypeOf((*MockSceneCopyRepository)(nil).LastCompletedScanStart))
 }
 
+// ListAlternativeTitles mocks base method.
+func (m *MockSceneCopyRepository) ListAlternativeTitles(sceneID uint) ([]data.SceneAlternativeTitle, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListAlternativeTitles", sceneID)
+	ret0, _ := ret[0].([]data.SceneAlternativeTitle)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListAlternativeTitles indicates an expected call of ListAlternativeTitles.
+func (mr *MockSceneCopyRepositoryMockRecorder) ListAlternativeTitles(sceneID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAlternativeTitles", reflect.TypeOf((*MockSceneCopyRepository)(nil).ListAlternativeTitles), sceneID)
+}
+
+// ListAlternativeTitlesOfScenes mocks base method.
+func (m *MockSceneCopyRepository) ListAlternativeTitlesOfScenes(sceneIDs []uint) (map[uint][]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListAlternativeTitlesOfScenes", sceneIDs)
+	ret0, _ := ret[0].(map[uint][]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListAlternativeTitlesOfScenes indicates an expected call of ListAlternativeTitlesOfScenes.
+func (mr *MockSceneCopyRepositoryMockRecorder) ListAlternativeTitlesOfScenes(sceneIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListAlternativeTitlesOfScenes", reflect.TypeOf((*MockSceneCopyRepository)(nil).ListAlternativeTitlesOfScenes), sceneIDs)
+}
+
 // ListBySceneID mocks base method.
 func (m *MockSceneCopyRepository) ListBySceneID(sceneID uint) ([]data.SceneCopy, error) {
 	m.ctrl.T.Helper()
@@ -247,6 +291,22 @@ func (m *MockSceneCopyRepository) PromoteToScene(copyID uint, scene *data.Scene)
 func (mr *MockSceneCopyRepositoryMockRecorder) PromoteToScene(copyID, scene any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PromoteToScene", reflect.TypeOf((*MockSceneCopyRepository)(nil).PromoteToScene), copyID, scene)
+}
+
+// RecordAlternativeTitle mocks base method.
+func (m *MockSceneCopyRepository) RecordAlternativeTitle(sceneID uint, title string) (uint, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RecordAlternativeTitle", sceneID, title)
+	ret0, _ := ret[0].(uint)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// RecordAlternativeTitle indicates an expected call of RecordAlternativeTitle.
+func (mr *MockSceneCopyRepositoryMockRecorder) RecordAlternativeTitle(sceneID, title any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecordAlternativeTitle", reflect.TypeOf((*MockSceneCopyRepository)(nil).RecordAlternativeTitle), sceneID, title)
 }
 
 // SwapWithMain mocks base method.

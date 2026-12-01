@@ -257,11 +257,10 @@ func TestGetMarkerPlaylist_EntriesAndRanges(t *testing.T) {
 	end := 70
 
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-	repo.EXPECT().GetMarkerStats(uint(2), 30).Return(data.PlaylistMarkerStats{MarkerCount: 3, SceneCount: 2, TotalDuration: 60}, nil)
-	repo.EXPECT().GetThumbnailMarkers(uint(2), 4).Return([]data.MarkerThumbnailRef{{ID: 10, UpdatedAt: updated}}, nil)
-	repo.EXPECT().GetPlaylistTags(uint(2)).Return(nil, nil)
-	repo.EXPECT().GetLikeStatus(uint(9), uint(2)).Return(false, nil)
-	repo.EXPECT().GetLikeCount(uint(2)).Return(int64(0), nil)
+	repo.EXPECT().GetMarkerStatsMultiple([]uint{2}, 30).Return(map[uint]data.PlaylistMarkerStats{2: {MarkerCount: 3, SceneCount: 2, TotalDuration: 60}}, nil)
+	repo.EXPECT().GetThumbnailMarkersMultiple([]uint{2}, 4).Return(map[uint][]data.MarkerThumbnailRef{2: {{ID: 10, UpdatedAt: updated}}}, nil)
+	repo.EXPECT().GetPlaylistTagsMultiple([]uint{2}).Return(nil, nil)
+	repo.EXPECT().GetLikeInfoMultiple(uint(9), []uint{2}).Return(nil, nil)
 	repo.EXPECT().GetPlaylistMarkers(uint(2)).Return([]data.PlaylistMarkerRow{
 		// range marker: plays its range
 		{Position: 0, MarkerID: 10, MarkerUserID: 3, SceneID: 100, Timestamp: 40, EndTimestamp: &end, ThumbnailPath: "x.webp", UpdatedAt: updated, SceneTitle: "A", SceneDuration: 600},

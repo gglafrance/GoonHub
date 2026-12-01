@@ -81,6 +81,25 @@ type PlaylistMarkerStats struct {
 	TotalDuration int64
 }
 
+// PlaylistSceneStats sums up a scene playlist: SceneCount counts its rows, TotalDuration sums
+// the durations of its scenes that are not deleted.
+type PlaylistSceneStats struct {
+	SceneCount    int64
+	TotalDuration int64
+}
+
+// PlaylistThumbnailRef is a scene picked as a thumbnail of a scene playlist card.
+type PlaylistThumbnailRef struct {
+	ID            uint
+	ThumbnailPath string
+}
+
+// PlaylistLikeInfo is the like count of a playlist and whether a given user likes it.
+type PlaylistLikeInfo struct {
+	LikeCount int64
+	IsLiked   bool
+}
+
 type PlaylistTag struct {
 	PlaylistID uint `gorm:"not null" json:"playlist_id"`
 	TagID      uint `gorm:"not null" json:"tag_id"`

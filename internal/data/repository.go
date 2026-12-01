@@ -2,6 +2,7 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/lib/pq"
@@ -111,6 +112,9 @@ type SceneRepository interface {
 	List(page, limit int) ([]Scene, int64, error)
 	GetByID(id uint) (*Scene, error)
 	GetByIDs(ids []uint) ([]Scene, error)
+	// AllExist reports whether every given scene exists and is neither trashed nor deleted (as
+	// GetByIDs returning one scene per ID), reading only their IDs.
+	AllExist(ids []uint) (bool, error)
 	GetAll() ([]Scene, error)
 	GetAllWithStoragePath() ([]Scene, error)
 	GetAllStoredPathSet() (map[string]struct{}, error)
@@ -126,7 +130,12 @@ type SceneRepository interface {
 	UpdateProcessingStatus(id uint, status string, errorMsg string) error
 	UpdateIsCorrupted(id uint, isCorrupted bool) error
 	GetPendingProcessing() ([]Scene, error)
+	// GetScenesNeedingPhase returns the scenes a "missing" run of the phase queues a job for,
+	// with only the columns job creation reads (id, title, duration).
 	GetScenesNeedingPhase(phase string) ([]Scene, error)
+	// GetAllJobTargets returns every scene not in the trash, like GetAll, with only the columns
+	// job creation reads (id, title, duration).
+	GetAllJobTargets() ([]Scene, error)
 	Delete(id uint) error
 	UpdateDetails(id uint, title, description string, releaseDate *time.Time) error
 	UpdateSceneMetadata(id uint, title, description, studio string, releaseDate *time.Time, porndbSceneID string) error
@@ -139,6 +148,9 @@ type SceneRepository interface {
 	GetBySizeAndFilename(size int64, filename string) (*Scene, error)
 	BulkUpdateStudio(sceneIDs []uint, studio string) error
 	UpdateActors(id uint, actors []string) error
+	// UpdateActorsBatch does UpdateActors for several scenes (in order) in one transaction:
+	// one commit instead of one per scene. Nothing is written when it fails.
+	UpdateActorsBatch(updates []SceneActorNames) error
 	UpdateOriginAndType(id uint, origin, sceneType string) error
 
 	// Trash management
@@ -164,6 +176,9 @@ type SceneRepository interface {
 
 	// Fingerprint operations
 	UpdateFingerprint(id uint, fpType string, audioFP []byte, visualFP []byte) error
+	// GetFingerprints returns the stored audio and visual fingerprints of a scene (trashed
+	// included). They are not part of Scene: nil when the scene has none or does not exist.
+	GetFingerprints(id uint) (audio []byte, visual []byte, err error)
 	GetScenesNeedingFingerprint(limit int) ([]Scene, error)
 }
 
@@ -228,6 +243,21 @@ func (r *SceneRepositoryImpl) GetByIDs(ids []uint) ([]Scene, error) {
 	}
 
 	return result, nil
+}
+
+func (r *SceneRepositoryImpl) AllExist(ids []uint) (bool, error) {
+	unique := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		unique[id] = struct{}{}
+	}
+	if len(unique) == 0 {
+		return true, nil
+	}
+	var count int64
+	if err := r.DB.Model(&Scene{}).Where("id IN ? AND trashed_at IS NULL", ids).Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count == int64(len(unique)), nil
 }
 
 func (r *SceneRepositoryImpl) GetAll() ([]Scene, error) {
@@ -317,7 +347,19 @@ func (r *SceneRepositoryImpl) GetScenesNeedingPhase(phase string) ([]Scene, erro
 		return nil, nil
 	}
 	var scenes []Scene
-	if err := query.Find(&scenes).Error; err != nil {
+	if err := query.Select(jobTargetColumns).Find(&scenes).Error; err != nil {
+		return nil, err
+	}
+	return scenes, nil
+}
+
+// jobTargetColumns are the scene columns job creation reads: loading full rows of the whole
+// library for a bulk run costs far more than the jobs themselves.
+const jobTargetColumns = "scenes.id, scenes.title, scenes.duration"
+
+func (r *SceneRepositoryImpl) GetAllJobTargets() ([]Scene, error) {
+	var scenes []Scene
+	if err := r.DB.Model(&Scene{}).Select(jobTargetColumns).Where("trashed_at IS NULL").Find(&scenes).Error; err != nil {
 		return nil, err
 	}
 	return scenes, nil
@@ -404,12 +446,18 @@ func (r *SceneRepositoryImpl) GetDistinctStudios() ([]string, error) {
 
 func (r *SceneRepositoryImpl) GetDistinctActors() ([]string, error) {
 	var actors []string
-	// Get actor names from the actors table (those with at least one scene)
+	// Get actor names from the actors table (those with at least one scene that is not deleted).
+	// scene_actors.scene_id is a foreign key to scenes, so "the scene exists and is not deleted"
+	// is "no deleted scene has this id": the few deleted scenes are read from their index
+	// instead of joining every scene row.
 	err := r.DB.Raw(`
 		SELECT DISTINCT a.name
 		FROM actors a
-		INNER JOIN scene_actors sa ON sa.actor_id = a.id
-		INNER JOIN scenes s ON s.id = sa.scene_id AND s.deleted_at IS NULL
+		INNER JOIN (
+			SELECT DISTINCT sa.actor_id
+			FROM scene_actors sa
+			WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.id = sa.scene_id AND s.deleted_at IS NOT NULL)
+		) live ON live.actor_id = a.id
 		ORDER BY a.name ASC
 	`).Scan(&actors).Error
 	if err != nil {
@@ -520,6 +568,26 @@ func (r *SceneRepositoryImpl) BulkUpdateStudio(sceneIDs []uint, studio string) e
 		return nil
 	}
 	return r.DB.Model(&Scene{}).Where("id IN ?", sceneIDs).Update("studio", studio).Error
+}
+
+// SceneActorNames is the denormalized actor names of a scene (scenes.actors).
+type SceneActorNames struct {
+	SceneID uint
+	Actors  []string
+}
+
+func (r *SceneRepositoryImpl) UpdateActorsBatch(updates []SceneActorNames) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		for _, u := range updates {
+			if err := tx.Model(&Scene{}).Where("id = ?", u.SceneID).Update("actors", pq.StringArray(u.Actors)).Error; err != nil {
+				return fmt.Errorf("failed to update the actors of scene %d: %w", u.SceneID, err)
+			}
+		}
+		return nil
+	})
 }
 
 func (r *SceneRepositoryImpl) UpdateActors(id uint, actors []string) error {
@@ -676,6 +744,17 @@ func (r *SceneRepositoryImpl) UpdateFingerprint(id uint, fpType string, audioFP 
 		updates["visual_fingerprint"] = visualFP
 	}
 	return r.DB.Model(&Scene{}).Where("id = ?", id).Updates(updates).Error
+}
+
+func (r *SceneRepositoryImpl) GetFingerprints(id uint) ([]byte, []byte, error) {
+	var row struct {
+		AudioFingerprint  []byte
+		VisualFingerprint []byte
+	}
+	if err := r.DB.Raw("SELECT audio_fingerprint, visual_fingerprint FROM scenes WHERE id = ?", id).Scan(&row).Error; err != nil {
+		return nil, nil, fmt.Errorf("failed to load fingerprints of scene %d: %w", id, err)
+	}
+	return row.AudioFingerprint, row.VisualFingerprint, nil
 }
 
 func (r *SceneRepositoryImpl) GetScenesNeedingFingerprint(limit int) ([]Scene, error) {

@@ -202,6 +202,20 @@ func (mr *MockJobHistoryRepositoryMockRecorder) CreatePending(record any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePending", reflect.TypeOf((*MockJobHistoryRepository)(nil).CreatePending), record)
 }
 
+// CreatePendingIfNoActive mocks base method.
+func (m *MockJobHistoryRepository) CreatePendingIfNoActive(records []*data.JobHistory) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreatePendingIfNoActive", records)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreatePendingIfNoActive indicates an expected call of CreatePendingIfNoActive.
+func (mr *MockJobHistoryRepositoryMockRecorder) CreatePendingIfNoActive(records any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePendingIfNoActive", reflect.TypeOf((*MockJobHistoryRepository)(nil).CreatePendingIfNoActive), records)
+}
+
 // DeleteByStatus mocks base method.
 func (m *MockJobHistoryRepository) DeleteByStatus(status string) (int64, error) {
 	m.ctrl.T.Helper()
@@ -394,6 +408,21 @@ func (m *MockJobHistoryRepository) MarkStuckPendingJobsAsFailed(olderThan time.D
 func (mr *MockJobHistoryRepositoryMockRecorder) MarkStuckPendingJobsAsFailed(olderThan, excludePhases any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkStuckPendingJobsAsFailed", reflect.TypeOf((*MockJobHistoryRepository)(nil).MarkStuckPendingJobsAsFailed), olderThan, excludePhases)
+}
+
+// PendingPhases mocks base method.
+func (m *MockJobHistoryRepository) PendingPhases(phases []string) (map[string]bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PendingPhases", phases)
+	ret0, _ := ret[0].(map[string]bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PendingPhases indicates an expected call of PendingPhases.
+func (mr *MockJobHistoryRepositoryMockRecorder) PendingPhases(phases any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PendingPhases", reflect.TypeOf((*MockJobHistoryRepository)(nil).PendingPhases), phases)
 }
 
 // PurgeFinishedBatch mocks base method.

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	gormlogger "gorm.io/gorm/logger"
 )
 
@@ -27,8 +29,13 @@ type JobHistoryRepository interface {
 	// DB-backed job queue methods
 	CreatePending(record *JobHistory) error
 	CreateBatch(records []*JobHistory) error
+	// CreatePendingIfNoActive inserts pending jobs in one statement, skipping the jobs whose
+	// (scene, phase) already has a pending or running job (the active-job unique index).
+	CreatePendingIfNoActive(records []*JobHistory) error
 	ClaimPendingJobs(phase string, limit int, opts ClaimOptions) ([]JobHistory, error)
 	CountPendingByPhase() (map[string]int, error)
+	// PendingPhases tells, in one query, which of the phases have at least one pending job.
+	PendingPhases(phases []string) (map[string]bool, error)
 	ExistsPendingOrRunning(sceneID uint, phase string) (bool, error)
 	MarkOrphanedRunningAsFailed(olderThan time.Duration) (int64, error)
 
@@ -207,6 +214,23 @@ func (r *JobHistoryRepositoryImpl) CreateBatch(records []*JobHistory) error {
 	return r.DB.CreateInBatches(records, 100).Error
 }
 
+// CreatePendingIfNoActive inserts the records as pending jobs in a single INSERT; a record whose
+// (scene, phase) already has a pending or running job is skipped (ON CONFLICT on the partial
+// unique index idx_job_history_scene_phase_active), like a check before each insert would.
+func (r *JobHistoryRepositoryImpl) CreatePendingIfNoActive(records []*JobHistory) error {
+	if len(records) == 0 {
+		return nil
+	}
+	for _, record := range records {
+		record.Status = JobStatusPending
+	}
+	return r.DB.Clauses(clause.OnConflict{
+		Columns:     []clause.Column{{Name: "scene_id"}, {Name: "phase"}},
+		TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "status IN ('pending', 'running')"}}},
+		DoNothing:   true,
+	}).Create(records).Error
+}
+
 // ClaimOptions tunes the order in which ClaimPendingJobs picks pending jobs.
 type ClaimOptions struct {
 	// NewSceneSince, when not zero, claims the jobs of scenes created at or after this time
@@ -234,17 +258,21 @@ func (r *JobHistoryRepositoryImpl) ClaimPendingJobs(phase string, limit int, opt
 				FOR UPDATE SKIP LOCKED
 			`, phase, limit).Scan(&jobs).Error
 		} else {
+			// Order: priority DESC, (scene created since NewSceneSince) DESC, created_at ASC.
 			// A job whose scene is gone sorts with the old ones; the feeder fails it.
-			selectErr = tx.Raw(`
-				SELECT jh.* FROM job_history jh
-				LEFT JOIN scenes s ON s.id = jh.scene_id
-				WHERE jh.phase = ? AND jh.status = 'pending'
-				ORDER BY jh.priority DESC,
-					(s.created_at IS NOT NULL AND s.created_at >= ?) DESC,
-					jh.created_at ASC
-				LIMIT ?
-				FOR UPDATE OF jh SKIP LOCKED
-			`, phase, opts.NewSceneSince, limit).Scan(&jobs).Error
+			ids, err := lockOrderedPending(tx, claimQuery{
+				from:      "job_history jh LEFT JOIN scenes s ON s.id = jh.scene_id",
+				where:     "jh.phase = ? AND jh.status = 'pending'",
+				whereArgs: []any{phase},
+				flags: []claimFlag{{
+					sql:  "s.created_at IS NOT NULL AND s.created_at >= ?",
+					args: []any{opts.NewSceneSince},
+				}},
+			}, limit)
+			if err != nil {
+				return err
+			}
+			selectErr = scanJobsInOrder(tx, ids, &jobs)
 		}
 		if selectErr != nil {
 			return selectErr
@@ -283,6 +311,29 @@ func (r *JobHistoryRepositoryImpl) ClaimPendingJobs(phase string, limit int, opt
 	return jobs, err
 }
 
+// scanJobsInOrder loads the job rows of ids (already locked by the transaction) in the order of ids.
+func scanJobsInOrder(tx *gorm.DB, ids []uint, jobs *[]JobHistory) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	var rows []JobHistory
+	if err := tx.Where("id IN ?", ids).Find(&rows).Error; err != nil {
+		return err
+	}
+	byID := make(map[uint]JobHistory, len(rows))
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	out := make([]JobHistory, 0, len(ids))
+	for _, id := range ids {
+		if r, ok := byID[id]; ok {
+			out = append(out, r)
+		}
+	}
+	*jobs = out
+	return nil
+}
+
 // CountPendingByPhase returns pending count per phase
 func (r *JobHistoryRepositoryImpl) CountPendingByPhase() (map[string]int, error) {
 	type phaseCount struct {
@@ -304,6 +355,26 @@ func (r *JobHistoryRepositoryImpl) CountPendingByPhase() (map[string]int, error)
 		result[c.Phase] = c.Count
 	}
 
+	return result, nil
+}
+
+// PendingPhases tells which of the phases have at least one pending job: one index probe per
+// phase (idx_job_history_pending_poll), in a single statement.
+func (r *JobHistoryRepositoryImpl) PendingPhases(phases []string) (map[string]bool, error) {
+	result := make(map[string]bool, len(phases))
+	if len(phases) == 0 {
+		return result, nil
+	}
+	var found []string
+	if err := r.DB.Raw(`
+		SELECT p.phase FROM unnest(?::text[]) AS p(phase)
+		WHERE EXISTS (SELECT 1 FROM job_history jh WHERE jh.phase = p.phase AND jh.status = 'pending')
+	`, pq.StringArray(phases)).Scan(&found).Error; err != nil {
+		return nil, err
+	}
+	for _, phase := range found {
+		result[phase] = true
+	}
 	return result, nil
 }
 

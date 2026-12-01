@@ -25,7 +25,7 @@ func TestResolveGroupPropagatesFailures(t *testing.T) {
 			}, nil)
 			switch failure {
 			case "metadata":
-				tags.EXPECT().GetSceneTags(uint(10)).Return(nil, cause)
+				tags.EXPECT().GetSceneTagsMultiple([]uint{10, 20}).Return(nil, cause)
 			case "member flag":
 				groups.EXPECT().UpdateMemberBest(uint(1), uint(10), true).Return(cause)
 			default:
@@ -145,20 +145,18 @@ func TestMergeMetadataPropagatesFailures(t *testing.T) {
 			switch failure {
 			case "source tags", "write tags":
 				svc.tagRepo = tags
-				tags.EXPECT().GetSceneTags(uint(10)).Return(nil, nil)
 				if failure == "source tags" {
-					tags.EXPECT().GetSceneTags(uint(20)).Return(nil, cause)
+					tags.EXPECT().GetSceneTagsMultiple([]uint{10, 20}).Return(nil, cause)
 				} else {
-					tags.EXPECT().GetSceneTags(uint(20)).Return([]data.Tag{{ID: 1}}, nil)
+					tags.EXPECT().GetSceneTagsMultiple([]uint{10, 20}).Return(map[uint][]data.Tag{20: {{ID: 1}}}, nil)
 					tags.EXPECT().BulkAddTagsToScenes([]uint{10}, []uint{1}).Return(cause)
 				}
 			case "source actors", "write actors":
 				svc.actorRepo = actors
-				actors.EXPECT().GetSceneActors(uint(10)).Return(nil, nil)
 				if failure == "source actors" {
-					actors.EXPECT().GetSceneActors(uint(20)).Return(nil, cause)
+					actors.EXPECT().GetSceneActorsMultiple([]uint{10, 20}).Return(nil, cause)
 				} else {
-					actors.EXPECT().GetSceneActors(uint(20)).Return([]data.Actor{{ID: 1}}, nil)
+					actors.EXPECT().GetSceneActorsMultiple([]uint{10, 20}).Return(map[uint][]data.Actor{20: {{ID: 1}}}, nil)
 					actors.EXPECT().BulkAddActorsToScenes([]uint{10}, []uint{1}).Return(cause)
 				}
 			case "scenes":

@@ -93,11 +93,11 @@ func (q *HomepageSceneQueries) SceneIDs(userID uint, f HomepageSceneFilter, unwa
 		args = append(args, userID)
 	}
 
-	var total int64
-	if err := q.DB.Raw("SELECT COUNT(*) FROM scenes s WHERE TRUE"+where, args...).Scan(&total).Error; err != nil {
-		return nil, 0, err
-	}
-	if total == 0 || limit <= 0 {
+	if limit <= 0 {
+		var total int64
+		if err := q.DB.Raw("SELECT COUNT(*) FROM scenes s WHERE TRUE"+where, args...).Scan(&total).Error; err != nil {
+			return nil, 0, err
+		}
 		return []uint{}, total, nil
 	}
 
@@ -105,10 +105,25 @@ func (q *HomepageSceneQueries) SceneIDs(userID uint, f HomepageSceneFilter, unwa
 	if order == HomepageSceneOrderNewest {
 		orderBy = "s.created_at DESC, s.id DESC"
 	}
-	var ids []uint
-	err := q.DB.Raw("SELECT s.id FROM scenes s WHERE TRUE"+where+" ORDER BY "+orderBy+" LIMIT ?",
-		append(args, limit)...).Scan(&ids).Error
-	return ids, total, err
+	// One pass gives the page and the number of matches (the window count is computed over
+	// every match, before the limit); the filtered columns are in idx_scenes_live, read
+	// without the scenes heap
+	var rows []struct {
+		ID    uint
+		Total int64
+	}
+	err := q.DB.Raw("SELECT s.id, COUNT(*) OVER () AS total FROM scenes s WHERE TRUE"+where+" ORDER BY "+orderBy+" LIMIT ?",
+		append(args, limit)...).Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]uint, len(rows))
+	var total int64
+	for i, r := range rows {
+		ids[i] = r.ID
+		total = r.Total
+	}
+	return ids, total, nil
 }
 
 // RediscoverRow is a favorite scene not watched recently.
@@ -138,29 +153,35 @@ func (q *HomepageSceneQueries) RediscoverScenes(userID uint, opts RediscoverOpti
 		return []RediscoverRow{}, nil
 	}
 	var rows []RediscoverRow
+	// The candidates come from the user's likes, jizz counts and ratings (each unique per user
+	// and scene), not from a scan of the whole library
 	err := q.DB.Raw(`
-		WITH fav AS (
+		WITH cand AS (
+			SELECT scene_id FROM user_scene_likes WHERE ?::boolean AND user_id = ?
+			UNION
+			SELECT scene_id FROM user_scene_jizzed WHERE ?::boolean AND user_id = ? AND count > 0
+			UNION
+			SELECT scene_id FROM user_scene_ratings WHERE ?::numeric > 0 AND user_id = ? AND rating >= ?::numeric
+		), fav AS (
 			SELECT s.id AS scene_id,
 				COALESCE(j.count, 0) AS jizz_count,
 				COALESCE(r.rating, 0) AS rating,
 				(l.scene_id IS NOT NULL) AS liked,
-				(SELECT COUNT(*) FROM user_scene_watches w WHERE w.user_id = ? AND w.scene_id = s.id) AS views,
-				(SELECT MAX(w.watched_at) FROM user_scene_watches w WHERE w.user_id = ? AND w.scene_id = s.id) AS last_watched
-			FROM scenes s
+				v.views, v.last_watched
+			FROM cand c
+			JOIN scenes s ON s.id = c.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
 			LEFT JOIN user_scene_jizzed j ON j.scene_id = s.id AND j.user_id = ?
 			LEFT JOIN user_scene_ratings r ON r.scene_id = s.id AND r.user_id = ?
 			LEFT JOIN user_scene_likes l ON l.scene_id = s.id AND l.user_id = ?
-			WHERE s.deleted_at IS NULL AND s.trashed_at IS NULL
-				AND ((?::boolean AND l.scene_id IS NOT NULL)
-					OR (?::boolean AND COALESCE(j.count, 0) > 0)
-					OR (?::numeric > 0 AND COALESCE(r.rating, 0) >= ?::numeric))
+			CROSS JOIN LATERAL (SELECT COUNT(*) AS views, MAX(w.watched_at) AS last_watched
+				FROM user_scene_watches w WHERE w.user_id = ? AND w.scene_id = s.id) v
 		)
 		SELECT scene_id, jizz_count, rating, liked, views, last_watched FROM fav
 		WHERE last_watched IS NULL OR last_watched < ?
 		ORDER BY jizz_count DESC, rating DESC, views DESC, last_watched ASC NULLS FIRST, scene_id
 		LIMIT ?`,
-		userID, userID, userID, userID, userID,
-		opts.IncludeLiked, opts.IncludeJizzed, opts.MinRating, opts.MinRating,
+		opts.IncludeLiked, userID, opts.IncludeJizzed, userID, opts.MinRating, userID, opts.MinRating,
+		userID, userID, userID, userID,
 		opts.NotWatchedSince, limit,
 	).Scan(&rows).Error
 	return rows, err
@@ -185,8 +206,7 @@ func (q *HomepageSceneQueries) OnThisDay(userID uint, day time.Time, watched, ad
 			SELECT w.scene_id, EXTRACT(YEAR FROM w.watched_at)::int AS year, 'watched' AS kind,
 				MAX(w.watched_at) AS at
 			FROM user_scene_watches w
-			JOIN scenes s ON s.id = w.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-			WHERE w.user_id = ? AND EXTRACT(MONTH FROM w.watched_at) = ?
+			WHERE w.user_id = ? AND `+liveSceneRefSQL("w.scene_id")+` AND EXTRACT(MONTH FROM w.watched_at) = ?
 				AND EXTRACT(DAY FROM w.watched_at) = ? AND EXTRACT(YEAR FROM w.watched_at) < ?
 			GROUP BY w.scene_id, EXTRACT(YEAR FROM w.watched_at)`)
 		args = append(args, userID, month, dom, year)
@@ -215,8 +235,7 @@ func (q *HomepageSceneQueries) RecentlyWatchedSceneIDs(userID uint, limit int) (
 	var ids []uint
 	err := q.DB.Raw(`
 		SELECT w.scene_id FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-		WHERE w.user_id = ?
+		WHERE w.user_id = ? AND `+liveSceneRefSQL("w.scene_id")+`
 		GROUP BY w.scene_id
 		ORDER BY MAX(w.watched_at) DESC
 		LIMIT ?`, userID, limit).Scan(&ids).Error

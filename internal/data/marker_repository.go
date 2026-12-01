@@ -13,6 +13,8 @@ import (
 type MarkerRepository interface {
 	Create(marker *UserSceneMarker) error
 	GetByID(id uint) (*UserSceneMarker, error)
+	// GetByIDs returns the markers found among ids, in no particular order.
+	GetByIDs(ids []uint) ([]UserSceneMarker, error)
 	// GetByUserAndScene returns the markers of a scene that the user sees (VisibleMarkersSQL):
 	// their own and the shared ones.
 	GetByUserAndScene(userID, sceneID uint) ([]UserSceneMarker, error)
@@ -96,6 +98,17 @@ func (r *MarkerRepositoryImpl) GetByID(id uint) (*UserSceneMarker, error) {
 		return nil, err
 	}
 	return &marker, nil
+}
+
+func (r *MarkerRepositoryImpl) GetByIDs(ids []uint) ([]UserSceneMarker, error) {
+	markers := []UserSceneMarker{}
+	if len(ids) == 0 {
+		return markers, nil
+	}
+	if err := r.DB.Where("id IN ?", ids).Find(&markers).Error; err != nil {
+		return nil, err
+	}
+	return markers, nil
 }
 
 func (r *MarkerRepositoryImpl) GetByUserAndScene(userID, sceneID uint) ([]UserSceneMarker, error) {
@@ -250,8 +263,7 @@ func markerFilterSQL(opts MarkerListOptions, alias string, withLabels bool) (str
 		args = append(args, like, like)
 	}
 	if opts.LiveScenesOnly {
-		sql += " AND " + alias + `.scene_id IN (
-			SELECT ls.id FROM scenes ls WHERE ls.deleted_at IS NULL AND ls.trashed_at IS NULL)`
+		sql += " AND " + markerOnLiveSceneSQL(alias)
 	}
 	return sql, args
 }
@@ -333,9 +345,8 @@ func (r *MarkerRepositoryImpl) GetMarkersByLabelForUser(userID uint, label strin
 	// Get markers with scene title
 	var markers []MarkerWithScene
 	err = r.DB.Raw(`
-		SELECT m.*, s.title as scene_title
+		SELECT m.*, `+markerSceneTitleSQL+` as scene_title
 		FROM user_scene_markers m
-		JOIN scenes s ON m.scene_id = s.id
 		WHERE `+VisibleMarkersSQL("m")+` AND `+markerLabelInSQL("m")+filter+`
 		ORDER BY m.created_at DESC
 		LIMIT ? OFFSET ?
@@ -346,6 +357,12 @@ func (r *MarkerRepositoryImpl) GetMarkersByLabelForUser(userID uint, label strin
 
 	return markers, totalCount, nil
 }
+
+// markerSceneTitleSQL reads the scene title of the marker aliased m. user_scene_markers.scene_id
+// is a NOT NULL foreign key to scenes, so this equals joining scenes, but the title is only
+// read for the markers of the page (after the sort and the limit) instead of joining every
+// marker to every scene.
+const markerSceneTitleSQL = `(SELECT s.title FROM scenes s WHERE s.id = m.scene_id)`
 
 // allMarkersSortMap maps sort parameter values to safe SQL ORDER BY clauses for individual markers
 var allMarkersSortMap = map[string]string{
@@ -382,9 +399,8 @@ func (r *MarkerRepositoryImpl) GetAllMarkersForUser(userID uint, offset, limit i
 
 	var markers []MarkerWithScene
 	err = r.DB.Raw(`
-		SELECT m.*, s.title as scene_title
+		SELECT m.*, `+markerSceneTitleSQL+` as scene_title
 		FROM user_scene_markers m
-		JOIN scenes s ON m.scene_id = s.id
 		WHERE `+VisibleMarkersSQL("m")+filter+`
 		ORDER BY `+orderClause+`
 		LIMIT ? OFFSET ?

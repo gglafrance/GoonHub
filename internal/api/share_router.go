@@ -2,20 +2,16 @@ package api
 
 import (
 	"fmt"
-	"goonhub"
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/handler"
 	"goonhub/internal/config"
 	"goonhub/internal/infrastructure/logging"
-	"io"
-	"io/fs"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/gin-contrib/cors"
-	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,10 +36,7 @@ func NewShareRouter(cfg *config.Config, shareHandler *handler.ShareHandler, ogMi
 	// Middleware
 	r.Use(gin.Recovery())
 
-	r.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPathsRegexs([]string{
-		`/api/v1/shares/.*/stream`,
-		`/api/v1/shares/.*/transcode`,
-	})))
+	r.Use(middleware.Gzip())
 
 	r.Use(middleware.SecurityHeaders(cfg.Environment))
 	r.Use(middleware.RequestID())
@@ -94,65 +87,13 @@ func NewShareRouter(cfg *config.Config, shareHandler *handler.ShareHandler, ogMi
 	}
 
 	// SPA fallback for /share/* paths only
-	fsys, _ := fs.Sub(goonhub.WebDist, "web/dist")
-
+	// Prepared once (bytes, gzip, ETag): see spa.go
+	spa, err := embeddedSPA()
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to load the embedded SPA: %v", err))
+	}
 	serveFile := func(c *gin.Context, filePath string) bool {
-		f, err := fsys.Open(filePath)
-		if err != nil {
-			return false
-		}
-		defer f.Close()
-
-		stat, err := f.Stat()
-		if err != nil || stat.IsDir() {
-			return false
-		}
-
-		content, err := io.ReadAll(f)
-		if err != nil {
-			return false
-		}
-
-		contentType := "application/octet-stream"
-		switch filepath.Ext(filePath) {
-		case ".html":
-			contentType = "text/html; charset=utf-8"
-		case ".css":
-			contentType = "text/css; charset=utf-8"
-		case ".js", ".mjs":
-			contentType = "application/javascript"
-		case ".json":
-			contentType = "application/json"
-		case ".svg":
-			contentType = "image/svg+xml"
-		case ".png":
-			contentType = "image/png"
-		case ".jpg", ".jpeg":
-			contentType = "image/jpeg"
-		case ".gif":
-			contentType = "image/gif"
-		case ".webp":
-			contentType = "image/webp"
-		case ".ico":
-			contentType = "image/x-icon"
-		case ".woff":
-			contentType = "font/woff"
-		case ".woff2":
-			contentType = "font/woff2"
-		case ".ttf":
-			contentType = "font/ttf"
-		case ".txt":
-			contentType = "text/plain; charset=utf-8"
-		}
-
-		if strings.HasPrefix(filePath, "_nuxt/") {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-		} else if filePath == "index.html" || filePath == "sw.js" {
-			c.Header("Cache-Control", "no-cache, must-revalidate")
-		}
-
-		c.Data(http.StatusOK, contentType, content)
-		return true
+		return spa.serve(c, filePath)
 	}
 
 	r.NoRoute(func(c *gin.Context) {

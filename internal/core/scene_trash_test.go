@@ -117,10 +117,9 @@ func TestDeleteTrashedScenes_OnlyTrashedScenes(t *testing.T) {
 	now := time.Now()
 	trashed := &data.Scene{ID: 1, StoredPath: video, Size: 1000, TrashedAt: &now}
 
-	repo.EXPECT().GetByIDIncludingTrashed(uint(1)).Return(trashed, nil)
+	// Scene 2 is not trashed, scene 3 does not exist
+	repo.EXPECT().GetByIDsIncludingTrashed([]uint{1, 2, 3}).Return([]data.Scene{*trashed, {ID: 2, Size: 50}}, nil)
 	repo.EXPECT().HardDelete(uint(1)).Return(trashed, nil)
-	repo.EXPECT().GetByIDIncludingTrashed(uint(2)).Return(&data.Scene{ID: 2, Size: 50}, nil) // not trashed
-	repo.EXPECT().GetByIDIncludingTrashed(uint(3)).Return(nil, gorm.ErrRecordNotFound)
 
 	result := svc.DeleteTrashedScenes([]uint{1, 2, 3, 1})
 	if len(result.Succeeded) != 1 || result.Succeeded[0] != 1 || result.Size != 1000 {
@@ -138,7 +137,7 @@ func TestDeleteTrashedScenes_OnlyTrashedScenes(t *testing.T) {
 func TestDeleteTrashedScenes_ReportsHardDeleteFailure(t *testing.T) {
 	svc, repo := newTestSceneService(t)
 	now := time.Now()
-	repo.EXPECT().GetByIDIncludingTrashed(uint(5)).Return(&data.Scene{ID: 5, TrashedAt: &now}, nil)
+	repo.EXPECT().GetByIDsIncludingTrashed([]uint{5}).Return([]data.Scene{{ID: 5, TrashedAt: &now}}, nil)
 	repo.EXPECT().HardDelete(uint(5)).Return(nil, gorm.ErrInvalidDB)
 
 	result := svc.DeleteTrashedScenes([]uint{5})
@@ -150,16 +149,50 @@ func TestDeleteTrashedScenes_ReportsHardDeleteFailure(t *testing.T) {
 func TestRestoreScenesFromTrash(t *testing.T) {
 	svc, repo := newTestSceneService(t)
 	now := time.Now()
-	repo.EXPECT().GetByIDIncludingTrashed(uint(1)).Return(&data.Scene{ID: 1, Size: 70, TrashedAt: &now}, nil).Times(2)
+	idx := &bulkRecordingIndexer{}
+	svc.indexer = idx
+	bus := NewEventBus(zap.NewNop())
+	svc.EventBus = bus
+	subID, events := bus.Subscribe()
+	defer bus.Unsubscribe(subID)
+	// Scenes 1 and 4 are trashed, 2 is not, 3 does not exist: read in one query, re-indexed
+	// in one batch
+	repo.EXPECT().GetByIDsIncludingTrashed([]uint{1, 2, 3, 4}).Return([]data.Scene{
+		{ID: 4, Size: 5, TrashedAt: &now, Title: "d"}, {ID: 1, Size: 70, TrashedAt: &now, Title: "a"}, {ID: 2},
+	}, nil)
 	repo.EXPECT().RestoreFromTrash(uint(1)).Return(nil)
-	repo.EXPECT().GetByID(uint(1)).Return(&data.Scene{ID: 1}, nil)
-	repo.EXPECT().GetByIDIncludingTrashed(uint(2)).Return(&data.Scene{ID: 2}, nil).Times(2) // not trashed
+	repo.EXPECT().RestoreFromTrash(uint(4)).Return(nil)
+	repo.EXPECT().GetByIDs([]uint{1, 4}).Return([]data.Scene{{ID: 1}, {ID: 4}}, nil)
 
-	result := svc.RestoreScenesFromTrash([]uint{1, 2})
-	if len(result.Succeeded) != 1 || result.Succeeded[0] != 1 || result.Size != 70 {
+	result := svc.RestoreScenesFromTrash([]uint{1, 2, 3, 4, 1})
+	if len(result.Succeeded) != 2 || result.Succeeded[0] != 1 || result.Succeeded[1] != 4 || result.Size != 75 {
 		t.Fatalf("unexpected result: %+v", result)
 	}
-	if len(result.Failed) != 1 || result.Failed[0].SceneID != 2 {
+	if len(result.Failed) != 2 || result.Failed[0].SceneID != 2 || result.Failed[0].Error != "scene is not in trash" ||
+		result.Failed[1].SceneID != 3 || result.Failed[1].Error != "scene not found" {
 		t.Fatalf("unexpected failures: %+v", result.Failed)
+	}
+	if len(idx.bulk) != 2 || idx.bulk[0] != 1 || idx.bulk[1] != 4 {
+		t.Fatalf("re-indexed %v, want [1 4]", idx.bulk)
+	}
+	for _, want := range []uint{1, 4} {
+		select {
+		case ev := <-events:
+			if ev.Type != "scene:restored" || ev.SceneID != want {
+				t.Fatalf("event %+v, want scene:restored of %d", ev, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("no restored event for scene %d", want)
+		}
+	}
+}
+
+func TestRestoreScenesFromTrash_LookupFailure(t *testing.T) {
+	svc, repo := newTestSceneService(t)
+	repo.EXPECT().GetByIDsIncludingTrashed([]uint{1, 2}).Return(nil, gorm.ErrInvalidDB)
+
+	result := svc.RestoreScenesFromTrash([]uint{1, 2})
+	if len(result.Succeeded) != 0 || len(result.Failed) != 2 || result.Failed[1].SceneID != 2 {
+		t.Fatalf("unexpected result: %+v", result)
 	}
 }

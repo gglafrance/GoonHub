@@ -84,7 +84,22 @@ Main content table storing video/scene metadata and processing state. Originally
 - `idx_scenes_type` on `type` WHERE type IS NOT NULL
 - `idx_scenes_stored_path` on `stored_path` WHERE deleted_at IS NULL
 - `idx_scenes_size_filename` on `(size, original_filename)`
+- `idx_scenes_live_studio` on `studio` WHERE deleted_at IS NULL AND studio <> '' (studio names of the search filters, migration 112)
+- `idx_scenes_live_storage_path` on `storage_path_id` WHERE deleted_at IS NULL AND trashed_at IS NULL (scene counts per storage path, migration 112)
+- `idx_scenes_explorer_path` on `(storage_path_id, stored_path text_pattern_ops)` INCLUDE `(id, duration, size)` WHERE deleted_at IS NULL AND trashed_at IS NULL (explorer folder views: `stored_path LIKE 'prefix%'`, the collation is not C; migration 112)
 - `idx_scenes_studio_id` on `studio_id`
+- Partial indexes of the homepage widgets and profile blocks (migration 111), read with index-only
+  scans instead of the scenes heap. The queries repeat each predicate word for word
+  (`internal/data/scene_live_sql.go`, `visibleScenesSQL`):
+  - `idx_scenes_live` on `id` INCLUDE `(duration, height, size, storage_path_id, studio_id, studio, created_at)`
+    WHERE deleted_at IS NULL AND trashed_at IS NULL (library counts and totals, widget filters)
+  - `idx_scenes_gone` on `id` WHERE deleted_at IS NOT NULL OR trashed_at IS NOT NULL (the "scene of
+    this row is live" check becomes an anti join on this small index)
+  - `idx_scenes_visible` on `id` INCLUDE `(duration, created_at)` and `idx_scenes_visible_preview` on `id`
+    INCLUDE `(created_at)`: live, not corrupted, with a thumbnail (and a preview video); random picks
+    of the display widgets
+  - `idx_scenes_incomplete` on `id`: live scenes missing a thumbnail, sprites, a preview or a
+    fingerprint (curation and coverage counts)
 
 ---
 
@@ -1342,6 +1357,7 @@ Processing job records for the worker pool system.
 - `idx_job_history_started_at` on `started_at`
 - `idx_job_history_status` on `status`
 - `idx_job_history_next_retry` on `next_retry_at` WHERE next_retry_at IS NOT NULL AND status = 'failed'
+- `idx_job_history_failed_completed` on `completed_at` INCLUDE `phase` WHERE status = 'failed' (recent failures of the job status header, latest failed jobs; migration 113)
 - `idx_job_history_pending_poll` on `(phase, priority DESC, created_at ASC)` WHERE status = 'pending'
 - `idx_job_history_scene_phase_active` UNIQUE on `(scene_id, phase)` WHERE status IN ('pending', 'running')
 - `idx_job_history_remote_lease_expiry` on `lease_expires_at` WHERE status = 'running' AND worker_id IS NOT NULL (expiry sweep)
@@ -1708,8 +1724,10 @@ Triage (Duplicates page > Copies, `/api/v1/admin/duplicates/copies...`, `SceneCo
 - **Delete file**: the only action that deletes a file. Refused for a read-only storage path
   (`MediaFileGuard`), for the scene's main file (same path or same file on disk), and unless
   the copy and the scene's main file still have the same oshash, both re-read right before
-  (an unreadable main file refuses). Then the file is removed through
-  `MediaFileGuard.RemoveMediaFile` and the row deleted. Bulk forget/delete: 500 copies max,
+  (an unreadable main file refuses). The copy's file name is then recorded in
+  `scene_alternative_titles` (unless it is the main file's name; when it cannot be recorded
+  nothing is deleted), the file is removed through `MediaFileGuard.RemoveMediaFile` (on a
+  failure the title just recorded is removed again) and the row deleted. Bulk forget/delete: 500 copies max,
   per-copy results.
 - **Keep one file** (fast sort, `POST .../copies/scenes/:id/keep`): the request carries the
   copy IDs the user saw and is refused (409) unless they are exactly the scene's copies. A
@@ -1733,6 +1751,34 @@ Triage (Duplicates page > Copies, `/api/v1/admin/duplicates/copies...`, `SceneCo
 
 **Constraints:**
 - UNIQUE `uq_scene_copies_stored_path` on `stored_path` (a path is recorded once)
+
+---
+
+### `scene_alternative_titles`
+
+Names of the files of the deleted copies of a scene (migration 110), so that what a file
+name told (performer, studio, title) is never lost when a duplicate file is deleted. Recorded
+by `SceneCopyService` right before a copy's file is removed (Delete file, bulk delete, Keep one
+file with `others=delete`, the old main file included when a copy is kept): the title is the
+file name without its last extension, as valid UTF-8. Forgetting a copy or separating it into
+its own scene records nothing (the file stays). A name equal to the kept main file's name is
+not recorded.
+
+Listed by `GET /api/v1/scenes/:id/alternative-titles` (`files:view_paths`), shown in the
+"Alternative titles" dropdown under the title on the watch page. Indexed with the scene in
+Meilisearch (`alternative_titles`, a file attribute: not searched without `files:view_paths`);
+the scene is re-indexed when a title is added. Deleting the scene removes its titles (CASCADE).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `scene_id` | BIGINT | NO | - | FK to `scenes.id` (CASCADE), the scene the deleted copy belonged to |
+| `title` | TEXT | NO | - | File name of the deleted copy, without its extension |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When the copy was deleted |
+
+**Constraints:**
+- UNIQUE `uq_scene_alternative_titles_scene_title` on `(scene_id, title)` (also serves the
+  lookups by scene)
 
 ---
 
@@ -2213,6 +2259,7 @@ Performance optimization for common query patterns:
 - `idx_scenes_trashed_at` WHERE trashed_at IS NOT NULL
 - `idx_job_history_pending_poll` WHERE status = 'pending'
 - `idx_job_history_scene_phase_active` WHERE status IN ('pending', 'running')
+- `idx_job_history_failed_completed` WHERE status = 'failed'
 
 ### Job Queue Pattern
 
