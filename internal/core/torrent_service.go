@@ -20,6 +20,14 @@ import (
 // torrentMaxBulk bounds the torrents of one bulk action.
 const torrentMaxBulk = 5000
 
+const (
+	// torrentTabTimeout bounds the live reads of the detail tabs that have no stored
+	// fallback (trackers, pieces): past it the request answers 503 QBITTORRENT_BUSY.
+	torrentTabTimeout = 5 * time.Second
+	// torrentPropsMaxAge: cached torrents/properties answered while qBittorrent is slow.
+	torrentPropsMaxAge = 5 * time.Minute
+)
+
 // TorrentService serves the torrent pages: list, details, files, trackers, pieces, and the
 // actions on torrents (docs/TORRENTS.md, "API"). File sizes and paths follow the files:view_*
 // permissions, tracker URLs and the archive torrents:trackers.
@@ -28,6 +36,9 @@ type TorrentService struct {
 	repo            data.TorrentRepository
 	storagePathRepo data.StoragePathRepository
 	logger          *zap.Logger
+	// props caches the last torrents/properties per torrent (answers that came after the
+	// request gave up included)
+	props *liveCache[qbittorrent.TorrentProperties]
 }
 
 // NewTorrentService creates the service.
@@ -35,7 +46,8 @@ func NewTorrentService(integration *TorrentIntegration, repo data.TorrentReposit
 	if logger == nil {
 		logger = zap.NewNop()
 	}
-	return &TorrentService{integration: integration, repo: repo, storagePathRepo: storagePathRepo, logger: logger.With(zap.String("component", "torrent_service"))}
+	return &TorrentService{integration: integration, repo: repo, storagePathRepo: storagePathRepo, logger: logger.With(zap.String("component", "torrent_service")),
+		props: newLiveCache[qbittorrent.TorrentProperties](256)}
 }
 
 // Integration returns the runtime (feature services reach the client and snapshot with it).
@@ -286,8 +298,9 @@ type TorrentDetail struct {
 	LastActivity int64      `json:"last_activity"`
 	TimeActive   int64      `json:"time_active"`
 	Popularity   float64    `json:"popularity"`
-	// Properties is the live torrents/properties (nil when not in qBittorrent or unavailable);
-	// the paths in it are removed without files:view_paths
+	// Properties is the live torrents/properties (nil when not in qBittorrent or unavailable:
+	// the request waits at most torrentLiveTimeout for it, then answers the last one read in
+	// the last minutes, if any); the paths in it are removed without files:view_paths
 	Properties *qbittorrent.TorrentProperties `json:"properties,omitempty"`
 	// files:view_paths: the GoonHub path of the content
 	LocalContentPath *string `json:"local_content_path,omitempty"`
@@ -305,14 +318,14 @@ func (s *TorrentService) Get(ctx context.Context, access *UserAccess, id uint) (
 	if err != nil {
 		return nil, err
 	}
-	stats, _ := s.repo.FileStats()
+	stats, _ := s.repo.FileStatsOf(row.ID)
 	d := &TorrentDetail{
-		TorrentListItem: listItem(lt, row, stats[row.ID], access),
+		TorrentListItem: listItem(lt, row, stats, access),
 		Comment:         row.Comment, CreatedBy: row.CreatedBy, CreationDate: row.CreationDate,
 		PieceLength: row.PieceLength, HasMetainfo: row.FileCount > 0 || row.PieceLength > 0,
 	}
-	if meta, err := s.repo.GetMetainfo(row.ID); err == nil {
-		d.HasMetainfo = meta != nil
+	if has, err := s.repo.HasMetainfo(row.ID); err == nil {
+		d.HasMetainfo = has
 	}
 	if lt != nil {
 		i := lt.Info
@@ -322,7 +335,7 @@ func (s *TorrentService) Get(ctx context.Context, access *UserAccess, id uint) (
 		if d.Comment == "" {
 			d.Comment = i.Comment
 		}
-		if props, err := client.Properties(ctx, lt.ID()); err == nil {
+		if props, ok := s.properties(ctx, client, lt.ID()); ok {
 			if !access.Has(PermFilesViewPaths) {
 				props.SavePath, props.DownloadPath = "", ""
 			}
@@ -355,6 +368,27 @@ func (s *TorrentService) Get(ctx context.Context, access *UserAccess, id uint) (
 	return d, nil
 }
 
+// properties reads torrents/properties for a request: live within torrentLiveTimeout, else
+// the cached answer (a late answer is cached for the next request). The value is a copy.
+func (s *TorrentService) properties(ctx context.Context, client qbittorrent.Client, hash string) (*qbittorrent.TorrentProperties, bool) {
+	props, err := callWithin(qbittorrent.Interactive(ctx), torrentLiveTimeout, func(ctx context.Context) (*qbittorrent.TorrentProperties, error) {
+		return client.Properties(ctx, hash)
+	}, func(p *qbittorrent.TorrentProperties, err error) {
+		if err == nil && p != nil {
+			s.props.put(hash, *p)
+		}
+	})
+	if err == nil && props != nil {
+		s.props.put(hash, *props)
+		cp := *props
+		return &cp, true
+	}
+	if cached, ok := s.props.get(hash, torrentPropsMaxAge); ok {
+		return &cached, true
+	}
+	return nil, false
+}
+
 // TorrentFileItem is one file of GET /torrents/:id/files.
 type TorrentFileItem struct {
 	Index        int     `json:"index"`
@@ -375,15 +409,20 @@ type TorrentFileItem struct {
 // TorrentFilesResponse is GET /torrents/:id/files.
 type TorrentFilesResponse struct {
 	Files []TorrentFileItem `json:"files"`
-	// Live: read from qBittorrent now; else the stored rows
-	Live bool `json:"live"`
+	// Live: read from qBittorrent now; else the sync snapshot (Source "snapshot") or the
+	// stored rows (Source "stored")
+	Live   bool   `json:"live"`
+	Source string `json:"source"`
+	// SyncedAt: when the files served were read from qBittorrent (snapshot), if known
+	SyncedAt *time.Time `json:"synced_at,omitempty"`
 }
 
-// Files returns the files of a torrent: live from qBittorrent when present (with the scene
-// links of the stored rows), else the stored rows.
+// Files returns the files of a torrent (with the scene links of the stored rows): the sync
+// snapshot's when recent enough or the torrent is complete, else live from qBittorrent
+// within torrentLiveTimeout, falling back on the snapshot or the stored rows
+// (TorrentIntegration.FilesOf).
 func (s *TorrentService) Files(ctx context.Context, access *UserAccess, id uint) (*TorrentFilesResponse, error) {
-	client, err := s.integration.Client()
-	if err != nil {
+	if _, err := s.integration.Client(); err != nil {
 		return nil, err
 	}
 	row, lt, err := s.resolve(id)
@@ -400,11 +439,20 @@ func (s *TorrentService) Files(ctx context.Context, access *UserAccess, id uint)
 	}
 	seeSize, seePaths := access.Has(PermFilesViewSize), access.Has(PermFilesViewPaths)
 	mapper := s.integration.Mapper()
-	resp := &TorrentFilesResponse{Files: []TorrentFileItem{}}
+	resp := &TorrentFilesResponse{Files: []TorrentFileItem{}, Source: "stored"}
 	if lt != nil {
-		files, err := client.Files(ctx, lt.ID())
-		if err == nil {
-			resp.Live = true
+		files, live, err := s.integration.FilesOf(ctx, lt)
+		if err == nil && files != nil {
+			resp.Live = live
+			if live {
+				resp.Source = "live"
+			} else {
+				resp.Source = "snapshot"
+				if !lt.FilesSyncedAt.IsZero() {
+					at := lt.FilesSyncedAt
+					resp.SyncedAt = &at
+				}
+			}
 			for _, f := range files {
 				it := TorrentFileItem{Index: f.Index, Path: f.Name, Progress: f.Progress, Priority: f.Priority, Availability: f.Availability}
 				if len(f.PieceRange) == 2 {
@@ -425,7 +473,7 @@ func (s *TorrentService) Files(ctx context.Context, access *UserAccess, id uint)
 			}
 			return resp, nil
 		}
-		if !errors.Is(err, qbittorrent.ErrNotFound) {
+		if err != nil && !errors.Is(err, qbittorrent.ErrNotFound) {
 			return nil, mapClientError(err)
 		}
 	}
@@ -473,7 +521,9 @@ func (s *TorrentService) Trackers(ctx context.Context, access *UserAccess, id ui
 	if lt == nil {
 		return out, nil
 	}
-	trackers, err := client.Trackers(ctx, lt.ID())
+	tctx, cancel := context.WithTimeout(qbittorrent.Interactive(ctx), torrentTabTimeout)
+	defer cancel()
+	trackers, err := client.Trackers(tctx, lt.ID())
 	if err != nil {
 		return nil, mapClientError(err)
 	}
@@ -521,7 +571,9 @@ func (s *TorrentService) Pieces(ctx context.Context, id uint) (*TorrentPieces, e
 	if lt == nil {
 		return nil, apperrors.NewConflictError("torrent", "the torrent is not in qBittorrent")
 	}
-	states, err := client.PieceStates(ctx, lt.ID())
+	pctx, cancel := context.WithTimeout(qbittorrent.Interactive(ctx), torrentTabTimeout)
+	defer cancel()
+	states, err := client.PieceStates(pctx, lt.ID())
 	if err != nil {
 		return nil, mapClientError(err)
 	}

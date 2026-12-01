@@ -108,8 +108,8 @@ its services (type-assert the client, or wrap it).
     GoonHub restart marks those that left meanwhile;
   - fetches the files of the torrents that changed (progress, size, state, metadata; at most
     every 10 s for a torrent that keeps downloading, at once on completion or state change),
-    24 torrents per poll, 4 requests at a time, incomplete torrents first, then fills the
-    files of the others (first start: about 70 s for 1700 torrents at 2 s);
+    then fills the files of the others while qBittorrent answers quickly (backfill); after a
+    restart the stored files are reused (see "Load on qBittorrent");
   - archives the `.torrent` of every torrent (`torrents/export`) and writes its files
     (`torrent_files`: structure from the archive, path/priority/progress from qBittorrent);
   - fires the hooks and publishes the live events (below);
@@ -133,7 +133,7 @@ Received by `torrents:view` holders (`handler/sse_filter.go`); never a path; byt
 
 | Event | Data |
 |---|---|
-| `torrent:status` | `enabled`, `connected`, `error` |
+| `torrent:status` | `enabled`, `connected`, `error`, `busy`, `client_latency_ms` |
 | `torrent:updated` | `torrents`: compact items of the changed torrents (`id`, `torrent_id`, `name`, `state`, `progress`, `dlspeed`, `upspeed`, `eta`, `ratio`, `num_seeds`, `num_leechs`, `category`, `tags`, `seeding_time`, `availability`, `completion_on`); `sizes` (`files:view_size`): `{torrent_id: {size, total_size, downloaded, uploaded, amount_left}}` |
 | `torrent:added` / `torrent:completed` | `id`, `torrent_id`, `name` |
 | `torrent:removed` | `id`, `torrent_id` |
@@ -176,10 +176,10 @@ of the list), 5000 at most.
 
 | Route | Permission | |
 |---|---|---|
-| `GET /torrents/status` | view | `{enabled, configured, connected, error, version, webapi_version, last_sync_at, torrent_count}` |
+| `GET /torrents/status` | view | `{enabled, configured, connected, error, version, webapi_version, last_sync_at, torrent_count, client_latency_ms, busy, poll_interval_ms, files_pending}` |
 | `GET /torrents?include_removed=true` | view | `{torrents, categories, tags, trackers (hosts), transfer, status}` (all torrents, newest first; filter, sort and page client side) |
 | `GET /torrents/:id` | view | list item + `comment`, `created_by`, `creation_date`, `piece_length`, `has_metainfo`, `has_metadata`, limits, toggles, live `properties`, `local_content_path` (paths), `magnet_uri` (trackers) |
-| `GET /torrents/:id/files` | view | `{files: [{index, path, progress, priority, availability, first_piece, last_piece, scene_id, link_method, size?, local_path?}], live}` |
+| `GET /torrents/:id/files` | view | `{files: [{index, path, progress, priority, availability, first_piece, last_piece, scene_id, link_method, size?, local_path?}], live, source, synced_at?}` (`source`: `live`, `snapshot` or `stored`, see "Load on qBittorrent") |
 | `PUT /torrents/:id/files/priority` | manage | `{indexes, priority}` (0, 1, 6, 7; 0 never deletes data) |
 | `GET /torrents/:id/trackers` | view | `{trackers: [{url, host, status, tier, num_*, msg}]}` (`url` = host without trackers) |
 | `GET /torrents/:id/pieces` | view | `{piece_length, states}` (one digit per piece: 0 missing, 1 downloading, 2 have) |
@@ -972,11 +972,117 @@ with a second qBittorrent seeding, `GOONHUB_TEST_QBITTORRENT_SEED_URL` and
 container), `data/torrent_preview_repository_integration_test.go`, migration test,
 `web/tests/torrentPreview.test.ts`.
 
+## Load on qBittorrent
+
+qBittorrent serves its WebAPI on its **main thread**. With a few thousand torrents
+(production: 1751 torrents, ~150k files, data on NFS), a `sync/maindata`, the files of a large
+torrent or `rss/items` with the articles cost it seconds, and concurrent requests only queue up
+there: every answer gets slower (even `app/version`), and a background job that keeps asking
+can saturate it for good. GoonHub therefore stays gentle with it, keeps the pages fast when it
+is slow, and still converges.
+
+### Request limiter (`qbittorrent.Limiter`, `LimitedClient`)
+
+- Every request of the integration goes through one limiter per client
+  (`TorrentIntegration.Reload` wraps the client: `qbittorrent.NewLimitedClient`): at most
+  **2 requests in flight** (`DefaultMaxInFlight`), of which the background uses **at most 1**:
+  one slot always stays for the user. Waiting requests are served by priority (user first),
+  FIFO within a priority.
+- **Priority**: background by default (sync worker, backfill, feature workers); the torrent
+  routes mark their requests as user facing (`handler.InteractiveQBittorrent` on
+  `/torrents/*` and `/admin/torrents/*`, i.e. `qbittorrent.Interactive(ctx)`).
+- A request whose caller gives up (timeout, closed page) is **not cancelled**: qBittorrent
+  would do the work anyway, so it completes in the background and keeps its slot until then
+  (bounded by the client's timeouts); the caller gets `qbittorrent.ErrBusy` at once
+  (`503 QBITTORRENT_BUSY`, "qBittorrent is slow to answer"). GoonHub never has more requests
+  queued in qBittorrent than the limiter allows.
+- **Latency**: moving average of the time qBittorrent takes (not the queue), weight 0.25,
+  forgotten after 2 minutes without a request. **Busy** when the average reaches 1 s
+  (`DefaultBusyLatency`) or a request has been running for 3 s. `TorrentIntegration.Load()`,
+  `Busy()`, `WaitResponsive(ctx, max)` give it to the workers.
+- Timeouts of the large answers (`sync/maindata`, `torrents/files`, `torrents/export`,
+  `rss/items`): 60 s (`SlowTimeout`; 15 s for the others): giving up on them only made
+  qBittorrent start again.
+- `GET /torrents/status` (and the `torrent:status` event) has `client_latency_ms` and `busy`
+  (cleared once the average is back under 0.7 s), plus `poll_interval_ms` (current) and
+  `files_pending` (torrents whose files were never read yet). The torrent pages show a discreet
+  hint while it is busy ("qBittorrent is slow to answer, data may be a few seconds old",
+  `components/torrents/SlowHint.vue`, in `PageNav` and the detail page).
+
+### Adaptive polling
+
+The wait between two `sync/maindata` is `max(poll interval, 5 x the last maindata latency)`,
+capped at 60 s (or the configured interval when longer). Polls never overlap (one worker
+goroutine); a wake-up after an action syncs sooner, but not before 2 x the last maindata
+latency after the previous poll.
+
+### Files: refreshes and backfill
+
+The worker reads the files of a torrent (`torrents/files`) in two classes, one request at a
+time:
+
+- **Refreshes** (priority): torrents whose files are known and changed (progress, size, state,
+  save path; at most every 10 s for one that keeps downloading, at once on completion or state
+  change), explicit `RefreshFiles` requests, and active downloads never read. Up to 24 per
+  poll, **2 while qBittorrent is busy** (the explicit requests left over are kept for the next
+  poll).
+- **Backfill**: the first read (and the archive export) of the torrents never read: stopped or
+  complete torrents after the first start. Only while qBittorrent is responsive (average
+  latency under **500 ms**, not busy, no user request waiting), at most **2 torrents per poll**
+  and **4000 files** (the archived file count of a torrent counts before reading it; the first
+  torrent of a poll always goes), incomplete then newest first. At 2 s per poll it covers about
+  1 torrent per second while qBittorrent answers quickly and pauses as soon as it does not.
+- A failed export is not retried for 10 minutes.
+- Until the files of a torrent are known, the scanner guard skips its whole content when it is
+  incomplete **or has unwanted files** (they can be partial), so a slow backfill never lets a
+  partial file into the library.
+
+### Restart
+
+At start the worker loads, besides the known torrents, the stored files of the present torrents
+whose structure is archived (`.torrent` archived and `torrent_files` rows:
+`TorrentRepository.ListStructuredFiles`). At the first sight of such a torrent its snapshot
+files are those rows (`LiveTorrent.FilesLive = false`), and they are **not read again** unless
+the torrent changed: incomplete now or when last written, a different wanted size (file
+selection changed meanwhile), a state or progress change later, or an explicit `RefreshFiles`.
+The scanner guard works from those rows (progress below 1 = skipped). Hooks keep their
+semantics: no `OnFileCompleted` for the files that completed while GoonHub was stopped (as
+before: the first read after a start fires no file event), no added/completed hooks for known
+torrents.
+
+### Request paths (what a page waits for)
+
+| Path | Behaviour |
+|---|---|
+| `GET /torrents/:id` | `torrents/properties` waited for at most **1.5 s**; then the last properties read in the last 5 minutes (a late answer is cached for the next request), else none (the Info tab shows what it has). File counts of this torrent only (no global aggregate), archive presence without reading it |
+| `GET /torrents/:id/files` | the snapshot's files when no refresh is pending and the torrent is complete (a completion or a new selection is read again by the worker) or qBittorrent is busy (`source: "snapshot"`, `synced_at`); else (a download in progress) live within 1.5 s (`source: "live"`, `live: true`); on timeout the snapshot's older files, else the stored rows (`source: "stored"`) |
+| `GET /torrents/:id/trackers`, `/pieces` | live, 5 s at most, then `503 QBITTORRENT_BUSY` |
+| Previews (`/torrents/:id/previews`, gallery images) | the same files logic; each gallery image uses the snapshot's files whenever known (never one `torrents/files` per image) |
+| RSS (`/torrents/rss*`) | the feed list is `rss/items` **without** the articles (`withData=false`, 5 s); the articles (`withData=true`, every article of every feed) are read once into a cache shared by the articles list, the rule preview and the article actions: fresh for 1 minute, refreshed in the background when the list is opened, a request waits at most 15 s for it (then the last copy). The counts and states of the feeds in the list come from that cache (first opening: waits at most 2 s for them). Adding, removing or refreshing a feed invalidates it |
+| Throttle status | the alternative speed mode from the snapshot when synced after the last toggle |
+
+### Feature workers (background priority)
+
+- Tracker messages (seeding): one `torrents/trackers` at a time (was 4), each after
+  `WaitResponsive` (30 s at most, else the round stops; the messages read are kept).
+- Video peeks: no pass while qBittorrent is busy, and passes at least 10 x the average
+  latency apart.
+- Deletion sync (deselections): the queue waits while qBittorrent is busy.
+- Stream throttling: no round while busy (the speed mode is still read live before a toggle).
+- Health checks, linking and the disk guard work from the snapshot and the database; their
+  actions (repair, stop, start) are not delayed.
+
 ## Testing
+
+- Load: `qbittorrent/limiter_test.go` (priority, slot kept for the user, give-up while queued,
+  max in flight under `-race`, latency and busy, `LimitedClient` against a slow fake),
+  `core/torrent_load_test.go` (adaptive interval, backfill budget and busy skip, candidate
+  split, restart seeding without re-reads nor spurious hooks with the guard on stored rows,
+  `FilesOf` fallback, detail/files timeouts, RSS list without articles, status and busy event).
 
 - Unit tests use the fake qBittorrent `qbittorrent/qbtfake` (`qbtfake.New(t)`: state,
   `sync/maindata` diffs per rid, `Restart`, `ExpireSessions`, `FailNext`, `Calls`, `Added`,
-  `SetOnAdd`...). In `internal/core`, `torrent_testhelpers_test.go` gives in-memory
+  `SetOnAdd`, `SetDelay` (a slow endpoint), `MaxInFlight`...). In `internal/core`, `torrent_testhelpers_test.go` gives in-memory
   repositories and `newTorrentTestEnv(t, configure)` (the integration running against a fake,
   mapping `/downloads` -> storage path 2 `/media/data`, `/ro` -> read-only storage path 3),
   `seedTorrent`, `waitFor`, `userAccess`; `torrent_sync_worker_test.go` has

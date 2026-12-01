@@ -98,7 +98,8 @@ func TestTorrentServiceDetailFilesTrackers(t *testing.T) {
 		t.Fatalf("detail %+v %v", d, err)
 	}
 	files, err := svc.Files(ctx, viewer, dbID(env, hashA))
-	if err != nil || !files.Live || len(files.Files) != 1 || files.Files[0].Size != nil || files.Files[0].LocalPath != nil {
+	// a complete torrent: the snapshot's files, no request to qBittorrent
+	if err != nil || files.Live || files.Source != "snapshot" || len(files.Files) != 1 || files.Files[0].Size != nil || files.Files[0].LocalPath != nil {
 		t.Fatalf("files %+v %v", files, err)
 	}
 	paths := userAccess(2, PermTorrentsView, PermFilesViewPaths)

@@ -122,6 +122,32 @@ func TestTorrentRepositoryIntegration(t *testing.T) {
 	if err != nil || stats[idA].FileCount != 2 || stats[idA].LinkedCount != 1 {
 		t.Fatalf("stats %+v, %v", stats[idA], err)
 	}
+	if one, err := repo.FileStatsOf(idA); err != nil || one.TorrentID != idA || one.FileCount != 2 || one.LinkedCount != 1 {
+		t.Fatalf("stats of one torrent %+v, %v", one, err)
+	}
+	// archive flag without reading it; structured files only for archived present torrents
+	if has, err := repo.HasMetainfo(idA); err != nil || !has {
+		t.Fatalf("HasMetainfo(a) = %v, %v", has, err)
+	}
+	rowB, err := repo.GetByTorrentID(hash("b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idB := rowB.ID
+	if has, err := repo.HasMetainfo(idB); err != nil || has {
+		t.Fatalf("HasMetainfo(b) = %v, %v", has, err)
+	}
+	if err := repo.UpsertFiles(idB, []TorrentFile{{FileIndex: 0, Path: "B/b.mp4", Size: 5, Priority: 1, Progress: 0.5}}); err != nil {
+		t.Fatal(err)
+	}
+	structured, err := repo.ListStructuredFiles()
+	if err != nil || len(structured[idA]) != 2 || structured[idA][1].Path != "A/b.jpg" || structured[idA][1].Progress != 0.75 ||
+		structured[idA][0].Priority != 6 {
+		t.Fatalf("structured files %+v, %v", structured[idA], err)
+	}
+	if _, ok := structured[idB]; ok {
+		t.Fatal("a torrent without archive must not be seeded")
+	}
 	// deleting the scene keeps the file row (link cleared)
 	db.Exec(`DELETE FROM scenes WHERE id = ?`, sceneID)
 	files, _ = repo.ListFiles(idA)

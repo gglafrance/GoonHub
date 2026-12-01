@@ -244,7 +244,20 @@ func (c *HTTPClient) post(ctx context.Context, endpoint string, form url.Values)
 }
 
 func (c *HTTPClient) postJSON(ctx context.Context, endpoint string, form url.Values, out any) error {
-	data, err := c.post(ctx, endpoint, form)
+	return c.postJSONTimeout(ctx, endpoint, form, c.cfg.Timeout, out)
+}
+
+// slowTimeout is the timeout of the large answers (SlowTimeout, or the configured timeout
+// when longer).
+func (c *HTTPClient) slowTimeout() time.Duration {
+	return max(c.cfg.Timeout, SlowTimeout)
+}
+
+func (c *HTTPClient) postJSONTimeout(ctx context.Context, endpoint string, form url.Values, timeout time.Duration, out any) error {
+	if form == nil {
+		form = url.Values{}
+	}
+	data, err := c.call(ctx, endpoint, formBody(form), timeout)
 	if err != nil {
 		return err
 	}
@@ -368,7 +381,7 @@ func (c *HTTPClient) DefaultSavePath(ctx context.Context) (string, error) {
 
 func (c *HTTPClient) MainData(ctx context.Context, rid int64) (*MainData, error) {
 	var md MainData
-	if err := c.postJSON(ctx, "sync/maindata", url.Values{"rid": {strconv.FormatInt(rid, 10)}}, &md); err != nil {
+	if err := c.postJSONTimeout(ctx, "sync/maindata", url.Values{"rid": {strconv.FormatInt(rid, 10)}}, c.slowTimeout(), &md); err != nil {
 		return nil, err
 	}
 	return &md, nil
@@ -422,7 +435,7 @@ func (c *HTTPClient) Properties(ctx context.Context, hash string) (*TorrentPrope
 
 func (c *HTTPClient) Files(ctx context.Context, hash string) ([]TorrentFile, error) {
 	out := []TorrentFile{}
-	if err := c.postJSON(ctx, "torrents/files", url.Values{"hash": {hash}}, &out); err != nil {
+	if err := c.postJSONTimeout(ctx, "torrents/files", url.Values{"hash": {hash}}, c.slowTimeout(), &out); err != nil {
 		return nil, err
 	}
 	// WebAPI < 2.8.2 had no index field: the position is the index.
@@ -726,7 +739,7 @@ func (c *HTTPClient) ExportTorrent(ctx context.Context, hash string) ([]byte, er
 	if !ok {
 		return nil, ErrUnsupported
 	}
-	return c.post(ctx, "torrents/export", url.Values{"hash": {hash}})
+	return c.call(ctx, "torrents/export", formBody(url.Values{"hash": {hash}}), c.slowTimeout())
 }
 
 // --- Categories and tags ---
@@ -838,7 +851,7 @@ func (c *HTTPClient) SetGlobalUploadLimit(ctx context.Context, limit int64) erro
 
 func (c *HTTPClient) RSSItems(ctx context.Context, withData bool) (map[string]json.RawMessage, error) {
 	out := map[string]json.RawMessage{}
-	if err := c.postJSON(ctx, "rss/items", url.Values{"withData": {boolStr(withData)}}, &out); err != nil {
+	if err := c.postJSONTimeout(ctx, "rss/items", url.Values{"withData": {boolStr(withData)}}, c.slowTimeout(), &out); err != nil {
 		return nil, err
 	}
 	return out, nil

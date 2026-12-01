@@ -81,6 +81,7 @@ watch(id, () => {
             <Icon name="heroicons:arrow-left" size="12" />
             Torrents
         </NuxtLink>
+        <TorrentsSlowHint />
         <div v-if="loading" class="text-dim py-10 text-center text-xs">Loading...</div>
         <div
             v-else-if="error"

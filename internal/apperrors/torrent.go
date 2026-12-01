@@ -11,6 +11,7 @@ const (
 	CodeQBittorrentUnreachable = "QBITTORRENT_UNREACHABLE"
 	CodeQBittorrentAuth        = "QBITTORRENT_AUTH"
 	CodeQBittorrentError       = "QBITTORRENT_ERROR"
+	CodeQBittorrentBusy        = "QBITTORRENT_BUSY"
 	CodeTorrentUnsafe          = "TORRENT_UNSAFE"
 	CodeTorrentConfirmRequired = "CONFIRM_REQUIRED"
 )
@@ -33,6 +34,11 @@ func ErrTorrentsDisabled() *TorrentError {
 // ErrQBittorrentUnreachable: qBittorrent did not answer.
 func ErrQBittorrentUnreachable(cause error) *TorrentError {
 	return NewTorrentError(CodeQBittorrentUnreachable, http.StatusBadGateway, "qBittorrent is unreachable", cause)
+}
+
+// ErrQBittorrentBusy: qBittorrent did not answer in time (it is overloaded); try again.
+func ErrQBittorrentBusy(cause error) *TorrentError {
+	return NewTorrentError(CodeQBittorrentBusy, http.StatusServiceUnavailable, "qBittorrent is slow to answer, try again in a moment", cause)
 }
 
 // ErrQBittorrentAuth: qBittorrent refused the credentials (or banned the address).

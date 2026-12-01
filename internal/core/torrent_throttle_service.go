@@ -9,6 +9,7 @@ import (
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
+	"goonhub/internal/infrastructure/qbittorrent"
 
 	"go.uber.org/zap"
 )
@@ -117,6 +118,9 @@ type TorrentThrottleService struct {
 	schedCache  bool
 	schedReadAt time.Time
 	lastErr     string
+	// toggledAt is when the worker last toggled the alternative speed limits: a snapshot
+	// synced after it tells the current mode without a request
+	toggledAt time.Time
 }
 
 // NewTorrentThrottleService creates the service and registers its background task.
@@ -202,6 +206,19 @@ func (s *TorrentThrottleService) schedulerEnabled(ctx context.Context) (bool, er
 	return on, nil
 }
 
+// altSpeedMode reads whether the alternative speed limits are on for the status: from the
+// snapshot when it was synced after the last toggle of the worker, else from qBittorrent.
+func (s *TorrentThrottleService) altSpeedMode(ctx context.Context, client qbittorrent.Client) (bool, error) {
+	snap := s.integration.Snapshot()
+	s.mu.Lock()
+	toggled := s.toggledAt
+	s.mu.Unlock()
+	if !snap.SyncedAt.IsZero() && snap.SyncedAt.After(toggled) && time.Since(snap.SyncedAt) < time.Minute {
+		return snap.Server.UseAltSpeedLimits, nil
+	}
+	return client.SpeedLimitsMode(ctx)
+}
+
 // Tick runs one round of the throttling.
 func (s *TorrentThrottleService) Tick(ctx context.Context) error {
 	s.loadState()
@@ -217,10 +234,14 @@ func (s *TorrentThrottleService) Tick(ctx context.Context) error {
 	if (!cfg.ThrottleEnabled && !st.Engaged) || (!streaming && !st.Engaged && !st.Suppressed) {
 		return nil // nothing to do: no request to qBittorrent
 	}
+	if s.integration.Busy() {
+		return nil // next round (docs/TORRENTS.md, "Load on qBittorrent")
+	}
 	scheduler, err := s.schedulerEnabled(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to read the scheduler preference: %w", err)
 	}
+	// read live: the decision must not act on a snapshot a poll late
 	altOn, err := client.SpeedLimitsMode(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to read the speed limits mode: %w", err)
@@ -231,6 +252,10 @@ func (s *TorrentThrottleService) Tick(ctx context.Context) error {
 		if err := client.ToggleSpeedLimitsMode(ctx); err != nil {
 			return fmt.Errorf("failed to toggle the alternative speed limits: %w", err)
 		}
+		s.mu.Lock()
+		s.toggledAt = time.Now() // compared with the snapshot's (wall clock) sync time
+		s.mu.Unlock()
+		s.integration.RequestSync()
 		s.logger.Info("Alternative speed limits toggled for streams", zap.Bool("on", action == throttleTurnOn))
 	}
 	s.mu.Lock()
@@ -289,7 +314,7 @@ func (s *TorrentThrottleService) Status(ctx context.Context) TorrentThrottleStat
 		out.Error = apperrors.ErrTorrentsDisabled().Error()
 		return out
 	}
-	if on, err := client.SpeedLimitsMode(ctx); err == nil {
+	if on, err := s.altSpeedMode(ctx, client); err == nil {
 		out.AltOn = on
 	} else {
 		out.Error = connectionErrorMessage(err)

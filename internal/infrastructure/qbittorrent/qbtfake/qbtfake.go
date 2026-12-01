@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"goonhub/internal/infrastructure/qbittorrent"
 )
@@ -146,6 +147,10 @@ type Server struct {
 	failNext map[string]int
 	onAdd    func(AddCall) error
 
+	delays      map[string]time.Duration
+	inFlight    int
+	maxInFlight int
+
 	rid       int64
 	snapshots map[int64]snapshot
 }
@@ -172,6 +177,7 @@ func New(t testing.TB, opts ...Option) *Server {
 		rssRules:   map[string]qbittorrent.RSSRule{},
 		rssMatches: map[string]map[string][]string{},
 		failNext:   map[string]int{},
+		delays:     map[string]time.Duration{},
 		snapshots:  map[int64]snapshot{},
 	}
 	s.server.ConnectionStatus = "connected"
@@ -440,6 +446,25 @@ func (s *Server) FailNext(endpoint string, status int) {
 	s.failNext[endpoint] = status
 }
 
+// SetDelay makes every request to the endpoint ("sync/maindata", "torrents/files"...; "*"
+// for every endpoint) wait d before being answered (a slow qBittorrent). 0 removes it.
+func (s *Server) SetDelay(endpoint string, d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d <= 0 {
+		delete(s.delays, endpoint)
+		return
+	}
+	s.delays[endpoint] = d
+}
+
+// MaxInFlight is the largest number of requests the fake answered at the same time.
+func (s *Server) MaxInFlight() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maxInFlight
+}
+
 // Calls returns the requests received, in order.
 func (s *Server) Calls() []Call {
 	s.mu.Lock()
@@ -487,6 +512,26 @@ func cloneFiles(files []qbittorrent.TorrentFile) []qbittorrent.TorrentFile {
 
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	endpoint := strings.TrimPrefix(r.URL.Path, "/api/v2/")
+	s.mu.Lock()
+	s.inFlight++
+	s.maxInFlight = max(s.maxInFlight, s.inFlight)
+	delay := s.delays[endpoint]
+	if d, ok := s.delays["*"]; ok && d > delay {
+		delay = d
+	}
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.inFlight--
+		s.mu.Unlock()
+	}()
+	if delay > 0 {
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	var add *AddCall
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		if err := r.ParseMultipartForm(64 << 20); err != nil {
@@ -916,7 +961,11 @@ func (s *Server) dispatch(w http.ResponseWriter, endpoint string, form url.Value
 		s.globalUl, _ = strconv.ParseInt(form.Get("limit"), 10, 64)
 		s.server.UpRateLimit = s.globalUl
 	case "rss/items":
-		writeJSON(w, s.rssItems)
+		if form.Get("withData") == "true" {
+			writeJSON(w, s.rssItems)
+		} else {
+			writeJSON(w, rssWithoutData(s.rssItems))
+		}
 	case "rss/addFeed":
 		path := form.Get("path")
 		if path == "" {
@@ -967,6 +1016,24 @@ func (s *Server) dispatch(w http.ResponseWriter, endpoint string, form url.Value
 	default:
 		http.Error(w, "Not Found", http.StatusNotFound)
 	}
+}
+
+// rssWithoutData is the rss/items tree as qBittorrent answers it with withData=false: the
+// feeds with their uid and url only.
+func rssWithoutData(items map[string]any) map[string]any {
+	out := make(map[string]any, len(items))
+	for name, v := range items {
+		obj, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, feed := obj["url"]; feed {
+			out[name] = map[string]any{"uid": obj["uid"], "url": obj["url"]}
+			continue
+		}
+		out[name] = rssWithoutData(obj)
+	}
+	return out
 }
 
 func editTags(current string, tags []string, add bool) string {

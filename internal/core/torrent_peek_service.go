@@ -344,6 +344,10 @@ func (s *TorrentPreviewService) runPeeks(ctx context.Context) {
 	}
 }
 
+// peekLatencyFactor: two passes of the peek worker are at least this many times the
+// average qBittorrent latency apart.
+const peekLatencyFactor = 10
+
 // peekTick runs one pass of the worker.
 func (s *TorrentPreviewService) peekTick(ctx context.Context) {
 	client, err := s.integration.Client()
@@ -355,6 +359,16 @@ func (s *TorrentPreviewService) peekTick(ctx context.Context) {
 		s.logger.Warn("Failed to list the peeks", zap.Error(err))
 		return
 	}
+	if len(peeks) == 0 {
+		return
+	}
+	// a few requests per running peek and pass: none while qBittorrent is busy, and spaced
+	// out when it answers slowly (docs/TORRENTS.md, "Load on qBittorrent")
+	load := s.integration.Load()
+	if load.Busy || time.Since(s.lastPeekPass) < time.Duration(peekLatencyFactor*load.LatencyMS)*time.Millisecond {
+		return
+	}
+	s.lastPeekPass = time.Now()
 	settings := s.Settings()
 	running := 0
 	for _, p := range peeks {

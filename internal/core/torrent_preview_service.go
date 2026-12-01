@@ -36,8 +36,10 @@ type TorrentPreviewService struct {
 	tool            previewMediaTool
 	logger          *zap.Logger
 	now             func() time.Time
-	// tick is the interval of the peek worker
-	tick time.Duration
+	// tick is the interval of the peek worker; lastPeekPass is when it last read
+	// qBittorrent (worker goroutine only)
+	tick         time.Duration
+	lastPeekPass time.Time
 
 	settingsMu sync.RWMutex
 	settings   *data.TorrentPreviewSettings
@@ -718,8 +720,7 @@ type TorrentPreviewView struct {
 // View returns the gallery of a torrent: its image folders, its videos and their peeks, the
 // images first session.
 func (s *TorrentPreviewService) View(ctx context.Context, access *UserAccess, id uint) (*TorrentPreviewView, error) {
-	client, err := s.integration.Client()
-	if err != nil {
+	if _, err := s.integration.Client(); err != nil {
 		return nil, err
 	}
 	row, lt, err := s.previewTarget(id)
@@ -733,13 +734,15 @@ func (s *TorrentPreviewService) View(ctx context.Context, access *UserAccess, id
 	var files []qbittorrent.TorrentFile
 	live := false
 	if lt != nil {
-		if fs, err := client.Files(ctx, lt.ID()); err == nil {
+		// snapshot or live within the request timeout (TorrentIntegration.FilesOf); live
+		// here means "files of the torrent in qBittorrent" (not the stored rows)
+		if fs, _, err := s.integration.FilesOf(ctx, lt); err == nil && fs != nil {
 			files, live = fs, true
-		} else if !errors.Is(err, qbittorrent.ErrNotFound) {
+		} else if err != nil && !errors.Is(err, qbittorrent.ErrNotFound) {
 			return nil, mapClientError(err)
 		}
 	}
-	if !live {
+	if files == nil {
 		files = storedFiles(stored)
 	}
 	state, err := s.repo.GetState(row.ID)
@@ -1004,10 +1007,17 @@ func (s *TorrentPreviewService) torrentFileAt(ctx context.Context, row *data.Tor
 	}
 	var files []qbittorrent.TorrentFile
 	if lt != nil {
-		if client, err := s.integration.Client(); err == nil {
-			if fs, err := client.Files(ctx, lt.ID()); err == nil {
-				files = fs
+		// the snapshot's entry when it is complete already (each image of the gallery is a
+		// request: they must not each read the files from qBittorrent), else the files
+		// through TorrentIntegration.FilesOf (live within the request timeout unless
+		// qBittorrent is busy)
+		for _, f := range lt.Files {
+			if f.Index == index && f.Progress >= 1 {
+				return f, nil
 			}
+		}
+		if fs, _, err := s.integration.FilesOf(ctx, lt); err == nil {
+			files = fs
 		}
 	}
 	if files == nil {

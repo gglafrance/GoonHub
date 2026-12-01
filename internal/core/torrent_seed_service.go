@@ -1053,7 +1053,8 @@ func (s *TorrentSeedService) Trackers(access *UserAccess, days int) (*TrackerDas
 }
 
 // refreshTrackerMessages reads the trackers of the running torrents (and the errored ones),
-// 4 requests at a time.
+// one request at a time (background priority), pausing while qBittorrent is busy: the round
+// stops when it stays busy (the messages read so far are kept, the others at the next round).
 func (s *TorrentSeedService) refreshTrackerMessages(ctx context.Context) {
 	client, err := s.integration.Client()
 	if err != nil {
@@ -1070,31 +1071,23 @@ func (s *TorrentSeedService) refreshTrackerMessages(ctx context.Context) {
 	}
 	sort.Strings(targets)
 	now := s.nowFn()
-	var mu sync.Mutex
 	msgs := map[string]trackerMessage{}
-	sem := make(chan struct{}, 4)
-	var wg sync.WaitGroup
 	for _, hash := range targets {
-		if ctx.Err() != nil {
+		if !s.integration.WaitResponsive(ctx, seedBusyWait) {
+			s.logger.Debug("Tracker check paused: qBittorrent is busy", zap.Int("read", len(msgs)), zap.Int("targets", len(targets)))
 			break
 		}
-		sem <- struct{}{}
-		wg.Add(1)
-		go func(hash string) {
-			defer func() { <-sem; wg.Done() }()
-			trackers, err := client.Trackers(ctx, hash)
-			if err != nil {
-				return
-			}
-			m := trackerMessageOf(trackers, now)
-			mu.Lock()
-			msgs[hash] = m
-			mu.Unlock()
-		}(hash)
+		trackers, err := client.Trackers(ctx, hash)
+		if err != nil {
+			continue
+		}
+		msgs[hash] = trackerMessageOf(trackers, now)
 	}
-	wg.Wait()
 	s.messages.update(msgs, present, now)
 }
+
+// seedBusyWait is how long a background round waits for a busy qBittorrent before giving up.
+const seedBusyWait = 30 * time.Second
 
 // WriteSnapshot writes today's statistics per tracker host.
 func (s *TorrentSeedService) WriteSnapshot() error {

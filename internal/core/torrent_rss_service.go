@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"goonhub/internal/apperrors"
@@ -35,6 +36,9 @@ type TorrentRSSService struct {
 	storage     data.StoragePathRepository
 	httpClient  *http.Client
 	logger      *zap.Logger
+	// articles caches rss/items with the articles (every article of every feed: large and
+	// slow on a busy qBittorrent); zero value ready
+	articles rssArticleCache
 }
 
 // torrentRSSActorLookup reads actors (data.ActorRepository).
@@ -198,20 +202,166 @@ func stripTags(s string) string {
 	return strings.Join(strings.Fields(htmlTag.ReplaceAllString(s, " ")), " ")
 }
 
-// feeds reads the feeds (with their articles when asked).
-func (s *TorrentRSSService) feeds(ctx context.Context, withArticles bool) ([]TorrentRSSFeed, error) {
+// RSS and qBittorrent's load (docs/TORRENTS.md, "Load on qBittorrent"): rss/items with
+// withData=true returns every article of every feed (with their HTML descriptions), the
+// slowest answer of the RSS pages. The feed list is read without the articles; the articles
+// are read in the background into a cache, shared by the article list, the rule preview and
+// the article actions.
+const (
+	// rssListTimeout bounds the live read of the feed list (without articles).
+	rssListTimeout = 5 * time.Second
+	// rssCountsWait is how long the overview waits for the articles (for the counts) when
+	// none were read yet.
+	rssCountsWait = 2 * time.Second
+	// rssArticlesWait bounds the wait of a request for the articles (the read goes on in the
+	// background and fills the cache).
+	rssArticlesWait = 15 * time.Second
+	// rssArticlesMaxAge: cached articles younger than this are served as they are.
+	rssArticlesMaxAge = time.Minute
+	// rssArticleLookupMaxAge: an article acted on (inspect, add) is looked up in a copy at
+	// most this old (read again when not found).
+	rssArticleLookupMaxAge = 10 * time.Minute
+)
+
+// rssArticleCache holds the last rss/items read with the articles. One read at a time.
+type rssArticleCache struct {
+	mu      sync.Mutex
+	feeds   []TorrentRSSFeed
+	at      time.Time
+	stale   bool
+	lastErr error
+	loading chan struct{}
+}
+
+// invalidate makes the next request read the articles again (the copy stays as fallback).
+func (c *rssArticleCache) invalidate() {
+	c.mu.Lock()
+	c.stale = true
+	c.mu.Unlock()
+}
+
+// snapshot returns the cached feeds and when they were read (nil when none).
+func (c *rssArticleCache) snapshot() ([]TorrentRSSFeed, time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.feeds, c.at
+}
+
+// load returns the feeds with their articles read at most maxAge ago: from the cache, else
+// read (one read at a time, detached from ctx so that it fills the cache even when the
+// request gives up), waiting at most wait. When the read does not end in time or fails, the
+// older copy is returned if any.
+func (c *rssArticleCache) load(ctx context.Context, client qbittorrent.Client, maxAge, wait time.Duration) ([]TorrentRSSFeed, error) {
+	c.mu.Lock()
+	if c.feeds != nil && !c.stale && time.Since(c.at) <= maxAge {
+		feeds := c.feeds
+		c.mu.Unlock()
+		return feeds, nil
+	}
+	if c.loading == nil {
+		done := make(chan struct{})
+		c.loading = done
+		readCtx := context.WithoutCancel(ctx)
+		go func() {
+			items, err := client.RSSItems(readCtx, true)
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.lastErr = err
+			if err == nil {
+				c.feeds = parseRSSItems(items, true)
+				if c.feeds == nil {
+					c.feeds = []TorrentRSSFeed{}
+				}
+				c.at, c.stale = time.Now(), false
+			}
+			c.loading = nil
+			close(done)
+		}()
+	}
+	done := c.loading
+	c.mu.Unlock()
+
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	fresh := false
+	select {
+	case <-done:
+		fresh = true
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.feeds != nil {
+		return c.feeds, nil // fresh, or the last copy when the read failed or is late
+	}
+	if fresh && c.lastErr != nil {
+		return nil, mapClientError(c.lastErr)
+	}
+	return nil, apperrors.ErrQBittorrentBusy(nil)
+}
+
+// feedList reads the feeds without their articles (fast), with the counts and states of the
+// cached articles: read now when none were read yet (waiting at most rssCountsWait), and
+// read again in the background when old.
+func (s *TorrentRSSService) feedList(ctx context.Context) ([]TorrentRSSFeed, error) {
 	client, err := s.integration.Client()
 	if err != nil {
 		return nil, err
 	}
-	items, err := client.RSSItems(ctx, true)
-	if err != nil {
-		return nil, mapClientError(err)
+	lctx, cancel := context.WithTimeout(ctx, rssListTimeout)
+	items, err := client.RSSItems(lctx, false)
+	cancel()
+	var out []TorrentRSSFeed
+	if err == nil {
+		out = parseRSSItems(items, false)
 	}
-	out := parseRSSItems(items, withArticles)
+	cached, at := s.articles.snapshot()
+	switch {
+	case cached == nil:
+		cached, _ = s.articles.load(ctx, client, rssArticlesMaxAge, rssCountsWait)
+	case time.Since(at) > rssArticlesMaxAge && !s.integration.Busy():
+		go func() { _, _ = s.articles.load(context.WithoutCancel(ctx), client, rssArticlesMaxAge, 0) }()
+	}
+	if err != nil {
+		if cached == nil {
+			return nil, mapClientError(err)
+		}
+		// qBittorrent slow: the feeds of the last read
+		out = make([]TorrentRSSFeed, len(cached))
+		copy(out, cached)
+	}
+	byPath := make(map[string]TorrentRSSFeed, len(cached))
+	for _, f := range cached {
+		byPath[f.Path] = f
+	}
+	for i := range out {
+		if c, ok := byPath[out[i].Path]; ok {
+			out[i].Title, out[i].LastBuildDate, out[i].IsLoading, out[i].HasError = c.Title, c.LastBuildDate, c.IsLoading, c.HasError
+			out[i].ArticleCount, out[i].UnreadCount = c.ArticleCount, c.UnreadCount
+		}
+		out[i].Articles = nil
+	}
 	if out == nil {
 		out = []TorrentRSSFeed{}
 	}
+	return out, nil
+}
+
+// articleFeeds returns the feeds with their articles, read at most maxAge ago when
+// qBittorrent answers in time (else the last copy).
+func (s *TorrentRSSService) articleFeeds(ctx context.Context, maxAge time.Duration) ([]TorrentRSSFeed, error) {
+	client, err := s.integration.Client()
+	if err != nil {
+		return nil, err
+	}
+	feeds, err := s.articles.load(ctx, client, maxAge, rssArticlesWait)
+	if err != nil {
+		return nil, err
+	}
+	// copies: callers trim the articles
+	out := make([]TorrentRSSFeed, len(feeds))
+	copy(out, feeds)
 	return out, nil
 }
 
@@ -224,9 +374,10 @@ type TorrentRSSOverview struct {
 	Options *TorrentAddOptions `json:"options"`
 }
 
-// Overview returns the feeds (without articles), the rules and the follows (synced first).
+// Overview returns the feeds (without articles; their counts from the article cache), the
+// rules and the follows (synced first).
 func (s *TorrentRSSService) Overview(ctx context.Context, access *UserAccess) (*TorrentRSSOverview, error) {
-	feeds, err := s.feeds(ctx, false)
+	feeds, err := s.feedList(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +400,7 @@ func (s *TorrentRSSService) Overview(ctx context.Context, access *UserAccess) (*
 // Articles returns the articles of one feed (by path) or of every feed (path ""), newest
 // first, at most limit.
 func (s *TorrentRSSService) Articles(ctx context.Context, path string, limit int) ([]TorrentRSSFeed, error) {
-	feeds, err := s.feeds(ctx, true)
+	feeds, err := s.articleFeeds(ctx, rssArticlesMaxAge)
 	if err != nil {
 		return nil, err
 	}
@@ -300,6 +451,7 @@ func (s *TorrentRSSService) AddFeed(ctx context.Context, userID uint, feedURL, p
 		}
 		return mapRSSError(err)
 	}
+	s.articles.invalidate()
 	s.logger.Info("RSS feed added", zap.Uint("user_id", userID), zap.String("path", path), zap.String("host", u.Hostname()))
 	return nil
 }
@@ -325,6 +477,7 @@ func (s *TorrentRSSService) RemoveFeed(ctx context.Context, userID uint, path st
 	if err := client.RSSRemoveItem(ctx, path); err != nil {
 		return mapRSSError(err)
 	}
+	s.articles.invalidate()
 	s.logger.Info("RSS feed removed", zap.Uint("user_id", userID), zap.String("path", path))
 	return nil
 }
@@ -335,8 +488,9 @@ func (s *TorrentRSSService) RefreshFeed(ctx context.Context, path string) error 
 	if err != nil {
 		return err
 	}
+	defer s.articles.invalidate()
 	if path == "" {
-		feeds, err := s.feeds(ctx, false)
+		feeds, err := s.feedList(ctx)
 		if err != nil {
 			return err
 		}
@@ -355,7 +509,16 @@ func (s *TorrentRSSService) RefreshFeed(ctx context.Context, path string) error 
 
 // article finds an article of a feed by id.
 func (s *TorrentRSSService) article(ctx context.Context, feedPath, articleID string) (*TorrentRSSArticle, error) {
-	feeds, err := s.feeds(ctx, true)
+	if a, err := s.findArticle(ctx, rssArticleLookupMaxAge, feedPath, articleID); err == nil || !apperrors.IsNotFound(err) {
+		return a, err
+	}
+	// not in the cached copy: the feed may have new articles
+	return s.findArticle(ctx, 0, feedPath, articleID)
+}
+
+// findArticle looks an article up in the articles read at most maxAge ago.
+func (s *TorrentRSSService) findArticle(ctx context.Context, maxAge time.Duration, feedPath, articleID string) (*TorrentRSSArticle, error) {
+	feeds, err := s.articleFeeds(ctx, maxAge)
 	if err != nil {
 		return nil, err
 	}
@@ -612,7 +775,7 @@ func (s *TorrentRSSService) validateRuleInput(ctx context.Context, client qbitto
 	if len(in.MustContain) > 10000 || len(in.MustNotContain) > 10000 || len(in.EpisodeFilter) > 1000 {
 		return "", "", apperrors.NewValidationError("the rule is too long")
 	}
-	feeds, err := s.feeds(ctx, false)
+	feeds, err := s.feedList(ctx)
 	if err != nil {
 		return "", "", err
 	}
@@ -718,7 +881,7 @@ type TorrentRSSPreview struct {
 // PreviewRule lists the articles of the rule's feeds (every feed when none is set) matching
 // its conditions (GoonHub's evaluation of qBittorrent's syntax, without the episode filter).
 func (s *TorrentRSSService) PreviewRule(ctx context.Context, in TorrentRSSRuleInput) (*TorrentRSSPreview, error) {
-	feeds, err := s.feeds(ctx, true)
+	feeds, err := s.articleFeeds(ctx, rssArticlesMaxAge)
 	if err != nil {
 		return nil, err
 	}

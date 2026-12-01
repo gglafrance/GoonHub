@@ -3,6 +3,7 @@ package handler
 import (
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/core"
+	"goonhub/internal/infrastructure/qbittorrent"
 
 	"github.com/gin-gonic/gin"
 )
@@ -37,7 +38,7 @@ func (h *TorrentHandler) RegisterTorrentRoutes(protected *gin.RouterGroup) {
 	// The state of the integration (the header hides the entry when disabled)
 	protected.GET("/torrents/status", perm(core.PermTorrentsView), h.Status)
 
-	t := protected.Group("/torrents", h.RequireEnabled())
+	t := protected.Group("/torrents", h.RequireEnabled(), InteractiveQBittorrent())
 	{
 		t.GET("", perm(core.PermTorrentsView), h.List)
 		t.GET("/add-options", perm(core.PermTorrentsAdd), h.AddOptions)
@@ -71,7 +72,7 @@ func (h *TorrentHandler) RegisterTorrentRoutes(protected *gin.RouterGroup) {
 		t.GET("/:id/metainfo", perm(core.PermTorrentsTrackers), h.Metainfo)
 	}
 
-	admin := protected.Group("/admin/torrents")
+	admin := protected.Group("/admin/torrents", InteractiveQBittorrent())
 	{
 		admin.GET("/settings", perm(core.PermTorrentsIntegration), h.GetSettings)
 		admin.PUT("/settings", perm(core.PermTorrentsIntegration), h.UpdateSettings)
@@ -83,5 +84,15 @@ func (h *TorrentHandler) RegisterTorrentRoutes(protected *gin.RouterGroup) {
 	routes := TorrentRoutes{Torrents: t, Admin: admin, Perm: perm, AnyPerm: anyPerm}
 	for _, m := range h.Modules {
 		m.RegisterTorrentRoutes(routes)
+	}
+}
+
+// InteractiveQBittorrent marks the requests to qBittorrent made while serving the request as
+// user facing: the client's limiter serves them before the background work (docs/TORRENTS.md,
+// "Load on qBittorrent").
+func InteractiveQBittorrent() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request = c.Request.WithContext(qbittorrent.Interactive(c.Request.Context()))
+		c.Next()
 	}
 }

@@ -22,6 +22,10 @@ type Config struct {
 const (
 	DefaultTimeout = 15 * time.Second
 	UploadTimeout  = 60 * time.Second
+	// SlowTimeout is the timeout of the answers that grow with the library (sync/maindata,
+	// the files of a torrent, torrents/export, rss/items with articles): a saturated
+	// qBittorrent can take tens of seconds, and giving up only makes it start again.
+	SlowTimeout = 60 * time.Second
 )
 
 // Client is the qBittorrent WebAPI v2. Implementations are safe for concurrent use. A

@@ -20,8 +20,12 @@ type LiveTorrent struct {
 	// Files of the torrent (nil until fetched: fetched once, then again when the torrent's
 	// progress, size or state changes)
 	Files []qbittorrent.TorrentFile
-	// FilesSyncedAt is when Files was fetched
+	// FilesSyncedAt is when Files was fetched (zero when seeded from the database)
 	FilesSyncedAt time.Time
+	// FilesLive: Files were read from qBittorrent by this process; false when they were
+	// seeded from the stored rows after a GoonHub restart (structure archived, state as last
+	// written), until the torrent changes and its files are read again
+	FilesLive bool
 }
 
 // ID is the qBittorrent id (hash) of the torrent.

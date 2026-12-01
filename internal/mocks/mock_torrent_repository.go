@@ -56,6 +56,21 @@ func (mr *MockTorrentRepositoryMockRecorder) FileStats() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FileStats", reflect.TypeOf((*MockTorrentRepository)(nil).FileStats))
 }
 
+// FileStatsOf mocks base method.
+func (m *MockTorrentRepository) FileStatsOf(torrentID uint) (data.TorrentFileStats, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FileStatsOf", torrentID)
+	ret0, _ := ret[0].(data.TorrentFileStats)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FileStatsOf indicates an expected call of FileStatsOf.
+func (mr *MockTorrentRepositoryMockRecorder) FileStatsOf(torrentID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FileStatsOf", reflect.TypeOf((*MockTorrentRepository)(nil).FileStatsOf), torrentID)
+}
+
 // GetByID mocks base method.
 func (m *MockTorrentRepository) GetByID(id uint) (*data.Torrent, error) {
 	m.ctrl.T.Helper()
@@ -99,6 +114,21 @@ func (m *MockTorrentRepository) GetMetainfo(id uint) ([]byte, error) {
 func (mr *MockTorrentRepositoryMockRecorder) GetMetainfo(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMetainfo", reflect.TypeOf((*MockTorrentRepository)(nil).GetMetainfo), id)
+}
+
+// HasMetainfo mocks base method.
+func (m *MockTorrentRepository) HasMetainfo(id uint) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasMetainfo", id)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// HasMetainfo indicates an expected call of HasMetainfo.
+func (mr *MockTorrentRepositoryMockRecorder) HasMetainfo(id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasMetainfo", reflect.TypeOf((*MockTorrentRepository)(nil).HasMetainfo), id)
 }
 
 // IDsWithoutMetainfo mocks base method.
@@ -159,6 +189,21 @@ func (m *MockTorrentRepository) ListFiles(torrentID uint) ([]data.TorrentFile, e
 func (mr *MockTorrentRepositoryMockRecorder) ListFiles(torrentID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListFiles", reflect.TypeOf((*MockTorrentRepository)(nil).ListFiles), torrentID)
+}
+
+// ListStructuredFiles mocks base method.
+func (m *MockTorrentRepository) ListStructuredFiles() (map[uint][]data.TorrentFile, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListStructuredFiles")
+	ret0, _ := ret[0].(map[uint][]data.TorrentFile)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListStructuredFiles indicates an expected call of ListStructuredFiles.
+func (mr *MockTorrentRepositoryMockRecorder) ListStructuredFiles() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListStructuredFiles", reflect.TypeOf((*MockTorrentRepository)(nil).ListStructuredFiles))
 }
 
 // MarkRemoved mocks base method.

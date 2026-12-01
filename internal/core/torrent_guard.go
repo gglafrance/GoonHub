@@ -68,10 +68,12 @@ func (g *torrentGuardIndex) build(snap *TorrentSnapshot, mapper *TorrentPathMapp
 			roots = append(roots, t.Info.DownloadPath)
 		}
 		if t.Files == nil {
-			if t.Info.Progress >= 1 {
+			if t.Info.Progress >= 1 && t.Info.Size >= t.Info.TotalSize {
 				continue
 			}
-			// files unknown yet: the whole content of the incomplete torrent
+			// files unknown yet (the backfill reads them while qBittorrent is responsive):
+			// the whole content of the incomplete torrent, or of a complete one with
+			// unwanted files (they can be partial)
 			for _, root := range roots {
 				content := t.Info.ContentPath
 				if root != t.Info.SavePath || content == "" {

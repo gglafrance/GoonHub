@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Sub-navigation of the torrent pages, from the registry utils/torrentPages.ts (features add
-// their page there). Hidden when there is only one page.
+// their page there). Hidden when there is only one page. Followed by the "qBittorrent is
+// slow" hint.
 const perms = useMyPermissions();
 const route = useRoute();
 const pages = computed(() => visibleTorrentPages(perms.has));
@@ -25,4 +26,5 @@ const active = computed(() => activeTorrentPage(route.path, pages.value)?.id);
             {{ p.label }}
         </NuxtLink>
     </nav>
+    <TorrentsSlowHint />
 </template>

@@ -206,6 +206,16 @@ func (r *memTorrentRepo) GetMetainfo(id uint) ([]byte, error) {
 	return append([]byte(nil), t.Metainfo...), nil
 }
 
+func (r *memTorrentRepo) HasMetainfo(id uint) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.torrents[id]
+	if !ok {
+		return false, gorm.ErrRecordNotFound
+	}
+	return t.Metainfo != nil, nil
+}
+
 func (r *memTorrentRepo) IDsWithoutMetainfo(limit int) ([]data.Torrent, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -278,6 +288,29 @@ func (r *memTorrentRepo) FileStats() (map[uint]data.TorrentFileStats, error) {
 			}
 		}
 		out[id] = st
+	}
+	return out, nil
+}
+
+func (r *memTorrentRepo) FileStatsOf(torrentID uint) (data.TorrentFileStats, error) {
+	all, _ := r.FileStats()
+	st := all[torrentID]
+	st.TorrentID = torrentID
+	return st, nil
+}
+
+func (r *memTorrentRepo) ListStructuredFiles() (map[uint][]data.TorrentFile, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[uint][]data.TorrentFile{}
+	for id, t := range r.torrents {
+		if t.Metainfo == nil || t.RemovedFromClientAt != nil || len(r.files[id]) == 0 {
+			continue
+		}
+		for _, f := range r.files[id] {
+			out[id] = append(out[id], f)
+		}
+		sort.Slice(out[id], func(i, j int) bool { return out[id][i].FileIndex < out[id][j].FileIndex })
 	}
 	return out, nil
 }

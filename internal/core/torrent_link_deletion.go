@@ -123,8 +123,8 @@ func (s *TorrentLinkService) runDeselects(ctx context.Context) {
 // torrents left without a wanted file when asked, and reschedules on failure.
 func (s *TorrentLinkService) processDeselects(ctx context.Context) {
 	client := s.clientOrNil()
-	if client == nil {
-		return
+	if client == nil || s.integration.Busy() {
+		return // busy: the queue waits for the next round (docs/TORRENTS.md, "Load on qBittorrent")
 	}
 	due, err := s.repo.DueDeselects(s.now(), torrentDeselectBatch)
 	if err != nil || len(due) == 0 {

@@ -84,6 +84,8 @@ type TorrentRepository interface {
 	SaveMetainfo(id uint, meta TorrentMetaInfo) error
 	// GetMetainfo returns the archived .torrent (nil when not archived yet).
 	GetMetainfo(id uint) ([]byte, error)
+	// HasMetainfo reports whether the .torrent is archived (without reading it).
+	HasMetainfo(id uint) (bool, error)
 	// IDsWithoutMetainfo returns the present torrents without an archive yet.
 	IDsWithoutMetainfo(limit int) ([]Torrent, error)
 
@@ -96,6 +98,13 @@ type TorrentRepository interface {
 	UpdateFileStates(torrentID uint, states []TorrentFileState) error
 	// FileStats counts files and linked files per torrent.
 	FileStats() (map[uint]TorrentFileStats, error)
+	// FileStatsOf counts the files and linked files of one torrent.
+	FileStatsOf(torrentID uint) (TorrentFileStats, error)
+	// ListStructuredFiles returns, by torrent id, the files of the torrents present in
+	// qBittorrent whose structure is stored (archived .torrent and file rows): the sync
+	// worker seeds its snapshot with them after a restart instead of reading them again.
+	// Only the columns the snapshot needs are read (no link columns).
+	ListStructuredFiles() (map[uint][]TorrentFile, error)
 }
 
 type TorrentRepositoryImpl struct {
@@ -322,6 +331,14 @@ func (r *TorrentRepositoryImpl) GetMetainfo(id uint) ([]byte, error) {
 	return row.Metainfo, nil
 }
 
+func (r *TorrentRepositoryImpl) HasMetainfo(id uint) (bool, error) {
+	var row struct{ Has bool }
+	if err := r.DB.Table("torrents").Select("metainfo IS NOT NULL AS has").Where("id = ?", id).Take(&row).Error; err != nil {
+		return false, err
+	}
+	return row.Has, nil
+}
+
 func (r *TorrentRepositoryImpl) IDsWithoutMetainfo(limit int) ([]Torrent, error) {
 	var out []Torrent
 	err := r.DB.Select("id", "torrent_id").
@@ -414,6 +431,41 @@ func (r *TorrentRepositoryImpl) FileStats() (map[uint]TorrentFileStats, error) {
 	out := make(map[uint]TorrentFileStats, len(rows))
 	for _, r := range rows {
 		out[r.TorrentID] = r
+	}
+	return out, nil
+}
+
+func (r *TorrentRepositoryImpl) FileStatsOf(torrentID uint) (TorrentFileStats, error) {
+	out := TorrentFileStats{TorrentID: torrentID}
+	err := r.DB.Table("torrent_files").
+		Select("COUNT(*) AS file_count, COUNT(scene_id) AS linked_count").
+		Where("torrent_id = ?", torrentID).Scan(&out).Error
+	if err != nil {
+		return out, fmt.Errorf("failed to count torrent files: %w", err)
+	}
+	out.TorrentID = torrentID
+	return out, nil
+}
+
+func (r *TorrentRepositoryImpl) ListStructuredFiles() (map[uint][]TorrentFile, error) {
+	rows, err := r.DB.Raw(`SELECT f.torrent_id, f.file_index, f.path, f.size, f.first_piece, f.last_piece, f.priority, f.progress
+		FROM torrent_files f JOIN torrents t ON t.id = f.torrent_id
+		WHERE t.metainfo IS NOT NULL AND t.removed_from_client_at IS NULL
+		ORDER BY f.torrent_id, f.file_index`).Rows()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the stored torrent files: %w", err)
+	}
+	defer rows.Close()
+	out := map[uint][]TorrentFile{}
+	for rows.Next() {
+		var f TorrentFile
+		if err := rows.Scan(&f.TorrentID, &f.FileIndex, &f.Path, &f.Size, &f.FirstPiece, &f.LastPiece, &f.Priority, &f.Progress); err != nil {
+			return nil, fmt.Errorf("failed to read a stored torrent file: %w", err)
+		}
+		out[f.TorrentID] = append(out[f.TorrentID], f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to list the stored torrent files: %w", err)
 	}
 	return out, nil
 }

@@ -60,6 +60,11 @@ export const useTorrentsStore = defineStore('torrents', () => {
                     enabled: d.enabled === true,
                     connected: d.connected === true,
                     error: typeof d.error === 'string' ? d.error : undefined,
+                    busy: d.busy === true,
+                    client_latency_ms:
+                        typeof d.client_latency_ms === 'number'
+                            ? d.client_latency_ms
+                            : status.value?.client_latency_ms,
                 } as TorrentIntegrationStatus;
                 if (!wasEnabled && enabled.value && listUsers > 0) scheduleReload(0);
             }),

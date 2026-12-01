@@ -29,6 +29,13 @@ type TorrentIntegrationStatus struct {
 	WebAPIVersion string     `json:"webapi_version,omitempty"`
 	LastSyncAt    *time.Time `json:"last_sync_at,omitempty"`
 	TorrentCount  int        `json:"torrent_count"`
+	// Load on qBittorrent (docs/TORRENTS.md, "Load on qBittorrent"): the moving average of
+	// its answer time, Busy when it answers slowly (the pages show data from the last sync),
+	// the current poll interval (adaptive) and the torrents whose files were never read yet
+	ClientLatencyMS int64 `json:"client_latency_ms"`
+	Busy            bool  `json:"busy"`
+	PollIntervalMS  int64 `json:"poll_interval_ms"`
+	FilesPending    int   `json:"files_pending"`
 }
 
 // TorrentIntegration is the runtime of the qBittorrent integration: it holds the client of
@@ -58,6 +65,13 @@ type TorrentIntegration struct {
 
 	snapshot atomic.Pointer[TorrentSnapshot]
 	guard    torrentGuardIndex
+
+	// load of the current client (nil when disabled), busy flag with hysteresis
+	limiter      *qbittorrent.Limiter
+	busyMu       sync.Mutex
+	busyFlag     bool
+	pollInterval atomic.Int64 // ms, set by the worker
+	filesPending atomic.Int64 // set by the worker
 }
 
 // NewTorrentIntegration creates the runtime (stopped until Start).
@@ -147,7 +161,7 @@ func (ti *TorrentIntegration) Reload() error {
 
 	ti.mu.Lock()
 	oldCancel, oldDone := ti.cancel, ti.done
-	ti.cancel, ti.done, ti.worker, ti.client = nil, nil, nil, nil
+	ti.cancel, ti.done, ti.worker, ti.client, ti.limiter = nil, nil, nil, nil, nil
 	ti.settings = *settings
 	ti.mapper = mapper
 	enabled := settings.Enabled && settings.BaseURL != "" && ti.started
@@ -162,12 +176,19 @@ func (ti *TorrentIntegration) Reload() error {
 	ti.guard.reset()
 
 	if enabled {
-		client := ti.factory(ti.effectiveConfig(*settings))
+		// every request goes through the limiter (docs/TORRENTS.md, "Load on qBittorrent")
+		limiter := qbittorrent.NewLimiter(qbittorrent.DefaultMaxInFlight, qbittorrent.DefaultBusyLatency)
+		client := qbittorrent.NewLimitedClient(ti.factory(ti.effectiveConfig(*settings)), limiter)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := &sync.WaitGroup{}
 		worker := newTorrentSyncWorker(ti, client, time.Duration(settings.PollIntervalMs)*time.Millisecond)
+		ti.busyMu.Lock()
+		ti.busyFlag = false
+		ti.busyMu.Unlock()
+		ti.pollInterval.Store(int64(worker.interval / time.Millisecond))
+		ti.filesPending.Store(0)
 		ti.mu.Lock()
-		ti.client, ti.cancel, ti.done, ti.worker = client, cancel, done, worker
+		ti.client, ti.cancel, ti.done, ti.worker, ti.limiter = client, cancel, done, worker, limiter
 		ti.mu.Unlock()
 		done.Add(1)
 		go func() {
@@ -236,10 +257,87 @@ func (ti *TorrentIntegration) Snapshot() *TorrentSnapshot {
 // Status returns the live state of the integration.
 func (ti *TorrentIntegration) Status() TorrentIntegrationStatus {
 	ti.mu.RLock()
-	defer ti.mu.RUnlock()
 	st := ti.status
+	enabled := ti.client != nil
+	ti.mu.RUnlock()
 	st.TorrentCount = len(ti.snapshot.Load().Torrents)
+	if enabled {
+		busy, load := ti.busyState()
+		st.ClientLatencyMS, st.Busy = load.LatencyMS, busy
+		st.PollIntervalMS = ti.pollInterval.Load()
+		st.FilesPending = int(ti.filesPending.Load())
+	}
 	return st
+}
+
+// Load is the load of the current client (zero when disabled).
+func (ti *TorrentIntegration) Load() qbittorrent.Load {
+	ti.mu.RLock()
+	l := ti.limiter
+	ti.mu.RUnlock()
+	if l == nil {
+		return qbittorrent.Load{}
+	}
+	return l.Load()
+}
+
+// Busy reports whether qBittorrent answers slowly right now: background work (feature
+// workers, backfill) skips or delays its requests while it is.
+func (ti *TorrentIntegration) Busy() bool {
+	return ti.Load().Busy
+}
+
+// busyRecoverRatio: the busy flag shown to users is cleared once the latency is back under
+// this share of the busy threshold (no flapping).
+const busyRecoverRatio = 0.7
+
+// busyState is the busy flag shown to users (with hysteresis) and the load.
+func (ti *TorrentIntegration) busyState() (bool, qbittorrent.Load) {
+	load := ti.Load()
+	ti.busyMu.Lock()
+	defer ti.busyMu.Unlock()
+	switch {
+	case load.Busy:
+		ti.busyFlag = true
+	case float64(load.LatencyMS) < busyRecoverRatio*float64(qbittorrent.DefaultBusyLatency.Milliseconds()):
+		ti.busyFlag = false
+	}
+	return ti.busyFlag, load
+}
+
+// WaitResponsive waits (up to max) until qBittorrent is not busy; false when it still is
+// (or ctx ended). Background workers call it before each request of a batch.
+func (ti *TorrentIntegration) WaitResponsive(ctx context.Context, max time.Duration) bool {
+	deadline := time.Now().Add(max)
+	for {
+		if ctx.Err() != nil {
+			return false
+		}
+		if !ti.Busy() {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		t := time.NewTimer(min(time.Second, time.Until(deadline)))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return false
+		case <-t.C:
+		}
+	}
+}
+
+// noteLoad publishes a status event when the busy flag shown to users changed (worker,
+// after each poll).
+func (ti *TorrentIntegration) noteLoad() {
+	ti.busyMu.Lock()
+	before := ti.busyFlag
+	ti.busyMu.Unlock()
+	if after, _ := ti.busyState(); after != before {
+		ti.publishStatus()
+	}
 }
 
 // RequestSync asks the worker to sync now (after an action), without waiting.
@@ -291,6 +389,7 @@ func (ti *TorrentIntegration) publishStatus() {
 	st := ti.Status()
 	ti.eventBus.Publish(SceneEvent{Type: TorrentStatusEvent, Data: map[string]any{
 		"enabled": st.Enabled, "connected": st.Connected, "error": st.Error,
+		"busy": st.Busy, "client_latency_ms": st.ClientLatencyMS,
 	}})
 }
 
@@ -356,6 +455,8 @@ func connectionErrorMessage(err error) string {
 		return "qBittorrent banned this address after too many failed logins"
 	case errors.Is(err, qbittorrent.ErrUnreachable):
 		return "qBittorrent is unreachable: " + err.Error()
+	case errors.Is(err, qbittorrent.ErrBusy):
+		return "qBittorrent is slow to answer"
 	default:
 		return err.Error()
 	}
@@ -375,6 +476,8 @@ func mapClientError(err error) error {
 		return apperrors.ErrQBittorrentAuth(err)
 	case errors.Is(err, qbittorrent.ErrUnreachable):
 		return apperrors.ErrQBittorrentUnreachable(err)
+	case errors.Is(err, qbittorrent.ErrBusy):
+		return apperrors.ErrQBittorrentBusy(err)
 	case errors.Is(err, qbittorrent.ErrNotFound):
 		return apperrors.NewNotFoundErrorWithCause("torrent", "", err)
 	case errors.Is(err, qbittorrent.ErrConflict):

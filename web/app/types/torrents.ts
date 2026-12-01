@@ -11,6 +11,13 @@ export interface TorrentIntegrationStatus {
     webapi_version?: string;
     last_sync_at?: string;
     torrent_count: number;
+    /** Load on qBittorrent: average answer time, busy when slow (pages show synced data). */
+    client_latency_ms?: number;
+    busy?: boolean;
+    /** Current poll interval (longer while qBittorrent is slow). */
+    poll_interval_ms?: number;
+    /** Torrents whose files were never read yet (read while qBittorrent is responsive). */
+    files_pending?: number;
 }
 
 export interface TorrentCategory {
@@ -164,7 +171,11 @@ export interface TorrentFileItem {
 
 export interface TorrentFilesResponse {
     files: TorrentFileItem[];
+    /** Read from qBittorrent for this request. */
     live: boolean;
+    /** live, snapshot (the last sync, synced_at) or stored (database rows). */
+    source: 'live' | 'snapshot' | 'stored';
+    synced_at?: string;
 }
 
 /** qBittorrent file priorities. */

@@ -28,10 +28,26 @@ const (
 const (
 	// torrentPersistInterval throttles the writes of the live state to the database.
 	torrentPersistInterval = 10 * time.Second
-	// torrentFilesPerPoll bounds the torrents whose files are fetched in one poll.
-	torrentFilesPerPoll = 24
-	// torrentFilesConcurrency bounds the parallel file requests.
-	torrentFilesConcurrency = 4
+	// torrentFilesPerPoll bounds the refreshes of the files of changing torrents in one
+	// poll (torrentFilesPerPollBusy while qBittorrent is busy). They run one at a time: the
+	// limiter gives the background a single slot anyway.
+	torrentFilesPerPoll     = 24
+	torrentFilesPerPollBusy = 2
+	// Backfill: the first read of the files (and the archive) of torrents never read, done
+	// only while qBittorrent answers quickly (average latency under
+	// torrentBackfillMaxLatency, not busy), at most torrentBackfillPerPoll torrents and
+	// torrentBackfillFileBudget files per poll (a large torrent costs qBittorrent more).
+	torrentBackfillPerPoll    = 2
+	torrentBackfillFileBudget = 4000
+	torrentBackfillMaxLatency = 500 * time.Millisecond
+	// Adaptive polling: the interval is at least torrentPollLatencyFactor times the
+	// latency of the last sync/maindata, up to torrentMaxPollInterval. A wake-up (after an
+	// action) waits at least torrentWakeLatencyFactor times that latency after the last poll.
+	torrentPollLatencyFactor = 5
+	torrentWakeLatencyFactor = 2
+	torrentMaxPollInterval   = 60 * time.Second
+	// torrentExportRetry is the wait before exporting again a torrent whose export failed.
+	torrentExportRetry = 10 * time.Minute
 	// torrentFilesMinRefresh is the minimum time between two file fetches of a torrent that
 	// keeps changing (downloading), unless it completes or its state changes.
 	torrentFilesMinRefresh = 10 * time.Second
@@ -79,6 +95,17 @@ type TorrentSyncWorker struct {
 	hookCh         chan torrentHookEvent
 	ctx            context.Context
 	connected      bool
+	// mainDataLatency is the duration of the last sync/maindata (adaptive polling)
+	mainDataLatency time.Duration
+	// seed: files stored in the database by qBittorrent id, given to the torrents at their
+	// first sight after a start (then dropped); storedProgress/storedFileCount: the stored
+	// progress and file count of the known torrents
+	seed            map[string][]qbittorrent.TorrentFile
+	storedProgress  map[string]float64
+	storedFileCount map[string]int
+	exportFailedAt  map[string]time.Time
+	// load returns the load of the client (tests replace it)
+	load func() qbittorrent.Load
 }
 
 func newTorrentSyncWorker(ti *TorrentIntegration, client qbittorrent.Client, interval time.Duration) *TorrentSyncWorker {
@@ -86,23 +113,28 @@ func newTorrentSyncWorker(ti *TorrentIntegration, client qbittorrent.Client, int
 		interval = 2 * time.Second
 	}
 	return &TorrentSyncWorker{
-		ti:             ti,
-		client:         client,
-		interval:       interval,
-		logger:         ti.logger.With(zap.String("worker", "torrent_sync")),
-		wake:           make(chan struct{}, 1),
-		staleFiles:     map[string]bool{},
-		raw:            map[string]map[string]json.RawMessage{},
-		rawServer:      map[string]json.RawMessage{},
-		categories:     map[string]qbittorrent.Category{},
-		tags:           map[string]bool{},
-		trackers:       map[string][]string{},
-		prev:           emptySnapshot(),
-		dbIDs:          map[string]uint{},
-		presentInDB:    map[string]bool{},
-		dirty:          map[string]bool{},
-		structureSaved: map[string]bool{},
-		lastSSE:        map[string]torrentLiveItem{},
+		ti:              ti,
+		client:          client,
+		interval:        interval,
+		logger:          ti.logger.With(zap.String("worker", "torrent_sync")),
+		wake:            make(chan struct{}, 1),
+		staleFiles:      map[string]bool{},
+		raw:             map[string]map[string]json.RawMessage{},
+		rawServer:       map[string]json.RawMessage{},
+		categories:      map[string]qbittorrent.Category{},
+		tags:            map[string]bool{},
+		trackers:        map[string][]string{},
+		prev:            emptySnapshot(),
+		dbIDs:           map[string]uint{},
+		presentInDB:     map[string]bool{},
+		dirty:           map[string]bool{},
+		structureSaved:  map[string]bool{},
+		lastSSE:         map[string]torrentLiveItem{},
+		seed:            map[string][]qbittorrent.TorrentFile{},
+		storedProgress:  map[string]float64{},
+		storedFileCount: map[string]int{},
+		exportFailedAt:  map[string]time.Time{},
+		load:            ti.Load,
 	}
 }
 
@@ -147,16 +179,7 @@ func (w *TorrentSyncWorker) run(ctx context.Context) {
 	}()
 	defer dispatcher.Wait()
 
-	if rows, err := w.ti.torrentRepo.List(true); err != nil {
-		w.logger.Error("Failed to load the known torrents", zap.Error(err))
-	} else {
-		for _, r := range rows {
-			w.dbIDs[r.TorrentID] = r.ID
-			if r.RemovedFromClientAt == nil {
-				w.presentInDB[r.TorrentID] = true
-			}
-		}
-	}
+	w.loadStored()
 
 	failures := 0
 	for {
@@ -177,21 +200,103 @@ func (w *TorrentSyncWorker) run(ctx context.Context) {
 			w.ti.setConnection(false, connectionErrorMessage(err), "", "", nil)
 		} else {
 			failures = 0
+			wait = w.effectiveInterval()
+			w.ti.pollInterval.Store(int64(wait / time.Millisecond))
+			w.ti.noteLoad()
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-		case <-w.wake:
-			timer.Stop()
-		case <-timer.C:
-		}
+		w.sleep(ctx, wait)
 		if ctx.Err() != nil {
 			break
 		}
 	}
 	// last write of the live state
 	w.persistDirty(time.Now())
+}
+
+// loadStored reads the known torrents and the stored files of those whose structure is
+// archived: after a restart their files are not read from qBittorrent again unless they
+// change (docs/TORRENTS.md, "Load on qBittorrent").
+func (w *TorrentSyncWorker) loadStored() {
+	rows, err := w.ti.torrentRepo.List(true)
+	if err != nil {
+		w.logger.Error("Failed to load the known torrents", zap.Error(err))
+		return
+	}
+	byDBID := make(map[uint]string, len(rows))
+	for _, r := range rows {
+		w.dbIDs[r.TorrentID] = r.ID
+		byDBID[r.ID] = r.TorrentID
+		w.storedProgress[r.TorrentID] = r.Progress
+		w.storedFileCount[r.TorrentID] = r.FileCount
+		if r.RemovedFromClientAt == nil {
+			w.presentInDB[r.TorrentID] = true
+		}
+	}
+	stored, err := w.ti.torrentRepo.ListStructuredFiles()
+	if err != nil {
+		w.logger.Error("Failed to load the stored torrent files", zap.Error(err))
+		return
+	}
+	files := 0
+	for dbID, rows := range stored {
+		hash, ok := byDBID[dbID]
+		if !ok || len(rows) == 0 {
+			continue
+		}
+		out := make([]qbittorrent.TorrentFile, len(rows))
+		for i, r := range rows {
+			out[i] = qbittorrent.TorrentFile{Index: r.FileIndex, Name: r.Path, Size: r.Size, Priority: r.Priority,
+				Progress: r.Progress, PieceRange: []int{r.FirstPiece, r.LastPiece}}
+		}
+		w.seed[hash] = out
+		files += len(out)
+	}
+	if len(w.seed) > 0 {
+		w.logger.Info("Torrent files loaded from the database", zap.Int("torrents", len(w.seed)), zap.Int("files", files))
+	}
+}
+
+// effectiveInterval is the wait before the next poll: the configured interval, or more when
+// sync/maindata is slow (torrentPollLatencyFactor times its latency, capped).
+func (w *TorrentSyncWorker) effectiveInterval() time.Duration {
+	return adaptiveInterval(w.interval, w.mainDataLatency)
+}
+
+// adaptiveInterval is max(interval, torrentPollLatencyFactor x latency), capped at
+// torrentMaxPollInterval (or the interval when longer).
+func adaptiveInterval(interval, latency time.Duration) time.Duration {
+	d := max(interval, time.Duration(torrentPollLatencyFactor)*latency)
+	return min(d, max(interval, torrentMaxPollInterval))
+}
+
+// sleep waits until the next poll: wait, or earlier on a wake-up (an action asked for a
+// sync), but never sooner than torrentWakeLatencyFactor times the last maindata latency
+// after the last poll (a slow qBittorrent is not asked again at once).
+func (w *TorrentSyncWorker) sleep(ctx context.Context, wait time.Duration) {
+	start := time.Now()
+	due := start.Add(wait)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			return
+		case <-w.wake:
+			earliest := start.Add(min(wait, time.Duration(torrentWakeLatencyFactor)*w.mainDataLatency))
+			if earliest.Before(due) {
+				due = earliest
+			}
+			if !time.Now().Before(due) {
+				return
+			}
+			if !timer.Stop() {
+				<-timer.C
+			}
+			timer.Reset(time.Until(due))
+		}
+	}
 }
 
 // backoffDelay doubles the interval per failure, up to torrentMaxBackoff.
@@ -205,10 +310,12 @@ func backoffDelay(interval time.Duration, failures int) time.Duration {
 
 // syncOnce runs one poll.
 func (w *TorrentSyncWorker) syncOnce(ctx context.Context) error {
+	started := time.Now()
 	md, err := w.client.MainData(ctx, w.rid)
 	if err != nil {
 		return err
 	}
+	w.mainDataLatency = time.Since(started)
 	now := time.Now()
 	if !w.connected {
 		version, _ := w.client.Version(ctx)
@@ -265,12 +372,25 @@ func (w *TorrentSyncWorker) syncOnce(ctx context.Context) error {
 			lt.LocalSavePath = local
 			lt.StoragePathID = &spID
 		}
+		seeded := false
 		if had {
-			lt.Files, lt.FilesSyncedAt = old.Files, old.FilesSyncedAt
+			lt.Files, lt.FilesSyncedAt, lt.FilesLive = old.Files, old.FilesSyncedAt, old.FilesLive
+		} else if files, ok := w.seed[hash]; ok {
+			// first sight after a restart: the stored files, read again only if it changed
+			delete(w.seed, hash)
+			lt.Files = files
+			w.structureSaved[hash] = true
+			seeded = true
 		}
 		next.Torrents[hash] = lt
 		w.dirty[hash] = true
-		if info.HasMetadata && (stale[hash] || needsFileRefresh(old, had, info, keys, now)) {
+		refresh := stale[hash]
+		if seeded {
+			refresh = refresh || !seededUnchanged(info, lt.Files, w.storedProgress[hash])
+		} else {
+			refresh = refresh || needsFileRefresh(old, had, info, keys, now)
+		}
+		if info.HasMetadata && refresh {
 			fileCandidates = append(fileCandidates, hash)
 		}
 	}
@@ -318,14 +438,26 @@ func (w *TorrentSyncWorker) syncOnce(ctx context.Context) error {
 			delete(w.dirty, lt.ID())
 			delete(w.structureSaved, lt.ID())
 			delete(w.lastSSE, lt.ID())
+			delete(w.exportFailedAt, lt.ID())
 		}
 		if err := w.ti.torrentRepo.MarkRemoved(ids, now); err != nil {
 			w.logger.Error("Failed to mark removed torrents", zap.Error(err))
 		}
 	}
 
-	// files of the torrents that changed (incomplete ones first), bounded per poll
-	fileEvents := w.syncFiles(ctx, next, fileCandidates, now)
+	// files of the torrents that changed (incomplete ones first), bounded per poll, then the
+	// backfill of those never read while qBittorrent is responsive
+	fileEvents := w.syncFiles(ctx, next, fileCandidates, stale, now)
+	pending := 0
+	for _, lt := range next.Torrents {
+		if lt.Files == nil && lt.Info.HasMetadata {
+			pending++
+		}
+	}
+	w.ti.filesPending.Store(int64(pending))
+	if !w.initialized {
+		w.seed = map[string][]qbittorrent.TorrentFile{} // torrents gone meanwhile
+	}
 
 	if now.Sub(w.lastPersist) >= torrentPersistInterval {
 		w.persistDirtyFrom(next, now)
@@ -436,79 +568,154 @@ func needsFileRefresh(old *LiveTorrent, had bool, info qbittorrent.TorrentInfo, 
 	return relevant && now.Sub(old.FilesSyncedAt) >= torrentFilesMinRefresh
 }
 
+// seededUnchanged reports whether the stored files of a torrent seen for the first time
+// after a restart can be kept without reading them again: the torrent is complete and was
+// complete when last written, and its wanted size matches the stored priorities (a file
+// selection changed in qBittorrent meanwhile changes it).
+func seededUnchanged(info qbittorrent.TorrentInfo, files []qbittorrent.TorrentFile, storedProgress float64) bool {
+	if info.Progress < 1 || storedProgress < 1 {
+		return false
+	}
+	var wanted int64
+	for _, f := range files {
+		if f.Priority > 0 {
+			wanted += f.Size
+		}
+	}
+	return wanted == info.Size
+}
+
 // fileEvent is a file that completed during a poll.
 type fileEvent struct {
 	torrent string
 	file    qbittorrent.TorrentFile
 }
 
-// syncFiles fetches the files of up to torrentFilesPerPoll candidates (incomplete torrents
-// first, then those never fetched), stores them in next (copies) and in the database.
-func (w *TorrentSyncWorker) syncFiles(ctx context.Context, next *TorrentSnapshot, candidates []string, now time.Time) []fileEvent {
+// isRefresh reports whether a file candidate is a refresh (files known and changing, asked
+// for explicitly, or an active download never read) rather than a backfill.
+func isRefresh(lt *LiveTorrent, stale bool) bool {
+	return stale || lt.Files != nil || (lt.Info.Progress < 1 && !lt.Stopped())
+}
+
+// splitFileCandidates sorts the candidates into the refreshes and the backfill (torrents
+// never read), each with the incomplete torrents first, then known files before first
+// reads, then the newest first.
+func splitFileCandidates(snap *TorrentSnapshot, candidates []string, stale map[string]bool) (refresh, backfill []string) {
+	for _, h := range candidates {
+		if isRefresh(snap.Torrents[h], stale[h]) {
+			refresh = append(refresh, h)
+		} else {
+			backfill = append(backfill, h)
+		}
+	}
+	order := func(list []string) {
+		sort.SliceStable(list, func(i, j int) bool {
+			a, b := snap.Torrents[list[i]], snap.Torrents[list[j]]
+			ai, bi := a.Info.Progress < 1, b.Info.Progress < 1
+			if ai != bi {
+				return ai
+			}
+			af, bf := a.Files != nil, b.Files != nil
+			if af != bf {
+				return af // refreshes before first fetches
+			}
+			if a.Info.AddedOn != b.Info.AddedOn {
+				return a.Info.AddedOn > b.Info.AddedOn
+			}
+			return list[i] < list[j]
+		})
+	}
+	order(refresh)
+	order(backfill)
+	return refresh, backfill
+}
+
+// backfillAllowed reports whether qBittorrent answers quickly enough for the backfill.
+func backfillAllowed(load qbittorrent.Load) bool {
+	return !load.Busy && load.QueuedInteractive == 0 && load.LatencyMS < torrentBackfillMaxLatency.Milliseconds()
+}
+
+// syncFiles reads the files of the candidates: first the refreshes (changing torrents, up
+// to torrentFilesPerPoll, fewer while qBittorrent is busy), then the backfill (torrents
+// never read, within its budget and only while qBittorrent is responsive), one request at a
+// time. The files go to next (copies) and to the database.
+func (w *TorrentSyncWorker) syncFiles(ctx context.Context, next *TorrentSnapshot, candidates []string, stale map[string]bool, now time.Time) []fileEvent {
 	if len(candidates) == 0 {
 		return nil
 	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		a, b := next.Torrents[candidates[i]], next.Torrents[candidates[j]]
-		ai, bi := a.Info.Progress < 1, b.Info.Progress < 1
-		if ai != bi {
-			return ai
-		}
-		af, bf := a.Files != nil, b.Files != nil
-		if af != bf {
-			return af // refreshes before first fetches
-		}
-		return a.Info.AddedOn > b.Info.AddedOn
-	})
-	if len(candidates) > torrentFilesPerPoll {
-		candidates = candidates[:torrentFilesPerPoll]
+	refresh, backfill := splitFileCandidates(next, candidates, stale)
+	limit := torrentFilesPerPoll
+	if w.load().Busy {
+		limit = torrentFilesPerPollBusy
 	}
-	type result struct {
-		hash  string
-		files []qbittorrent.TorrentFile
-		err   error
-	}
-	results := make([]result, len(candidates))
-	sem := make(chan struct{}, torrentFilesConcurrency)
-	var wg sync.WaitGroup
-	for i, hash := range candidates {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-			files, err := w.client.Files(ctx, hash)
-			results[i] = result{hash: hash, files: files, err: err}
-		}()
-	}
-	wg.Wait()
-
 	var events []fileEvent
-	for _, r := range results {
-		if r.err != nil {
-			if ctx.Err() == nil {
-				w.logger.Debug("Failed to fetch torrent files", zap.String("torrent_id", r.hash), zap.Error(r.err))
-			}
-			continue
-		}
-		old := next.Torrents[r.hash]
-		cp := *old
-		cp.Files = r.files
-		cp.FilesSyncedAt = now
-		next.Torrents[r.hash] = &cp
-		if old.Files != nil {
-			oldProgress := make(map[int]float64, len(old.Files))
-			for _, f := range old.Files {
-				oldProgress[f.Index] = f.Progress
-			}
-			for _, f := range r.files {
-				if p, ok := oldProgress[f.Index]; ok && p < 1 && f.Progress >= 1 {
-					events = append(events, fileEvent{torrent: r.hash, file: f})
+	for i, hash := range refresh {
+		if i >= limit || ctx.Err() != nil {
+			// not read this time: the explicit requests are kept for the next poll (the
+			// changed torrents come back by themselves: their files are older)
+			for _, h := range refresh[i:] {
+				if stale[h] {
+					w.markStaleQuiet(h)
 				}
 			}
+			break
 		}
-		w.persistFiles(ctx, &cp, old.Files)
+		events = append(events, w.fetchFiles(ctx, next, hash, now)...)
 	}
+	spent, done := 0, 0
+	for _, hash := range backfill {
+		if done >= torrentBackfillPerPoll || ctx.Err() != nil || !backfillAllowed(w.load()) {
+			break
+		}
+		if n := w.storedFileCount[hash]; spent > 0 && spent+n > torrentBackfillFileBudget {
+			break
+		}
+		w.fetchFiles(ctx, next, hash, now)
+		if lt := next.Torrents[hash]; lt.Files != nil {
+			spent += len(lt.Files)
+		}
+		done++
+	}
+	return events
+}
+
+// markStaleQuiet marks the files of a torrent stale without waking the worker.
+func (w *TorrentSyncWorker) markStaleQuiet(torrentID string) {
+	w.staleMu.Lock()
+	w.staleFiles[torrentID] = true
+	w.staleMu.Unlock()
+}
+
+// fetchFiles reads the files of one torrent, stores them in next and the database, and
+// returns the files that completed since the last read (none after files seeded from the
+// database: a file completed while GoonHub was stopped fires no hook, as before).
+func (w *TorrentSyncWorker) fetchFiles(ctx context.Context, next *TorrentSnapshot, hash string, now time.Time) []fileEvent {
+	files, err := w.client.Files(ctx, hash)
+	if err != nil {
+		if ctx.Err() == nil {
+			w.logger.Debug("Failed to fetch torrent files", zap.String("torrent_id", hash), zap.Error(err))
+		}
+		return nil
+	}
+	old := next.Torrents[hash]
+	cp := *old
+	cp.Files = files
+	cp.FilesSyncedAt = now
+	cp.FilesLive = true
+	next.Torrents[hash] = &cp
+	var events []fileEvent
+	if old.Files != nil && old.FilesLive {
+		oldProgress := make(map[int]float64, len(old.Files))
+		for _, f := range old.Files {
+			oldProgress[f.Index] = f.Progress
+		}
+		for _, f := range files {
+			if p, ok := oldProgress[f.Index]; ok && p < 1 && f.Progress >= 1 {
+				events = append(events, fileEvent{torrent: hash, file: f})
+			}
+		}
+	}
+	w.persistFiles(ctx, &cp, old.Files)
 	return events
 }
 
@@ -521,9 +728,16 @@ func (w *TorrentSyncWorker) persistFiles(ctx context.Context, lt *LiveTorrent, o
 	}
 	hash := lt.ID()
 	if !w.structureSaved[hash] {
-		meta, err := w.ensureArchive(ctx, lt)
-		if err != nil {
-			w.logger.Debug("Torrent archive not available", zap.String("torrent_id", hash), zap.Error(err))
+		var meta *torrentmeta.Torrent
+		if at, failed := w.exportFailedAt[hash]; !failed || time.Since(at) >= torrentExportRetry {
+			var err error
+			meta, err = w.ensureArchive(ctx, lt)
+			if err != nil {
+				w.exportFailedAt[hash] = time.Now()
+				w.logger.Debug("Torrent archive not available", zap.String("torrent_id", hash), zap.Error(err))
+			} else {
+				delete(w.exportFailedAt, hash)
+			}
 		}
 		rows := torrentFileRows(lt.Files, meta)
 		if err := w.ti.torrentRepo.UpsertFiles(lt.DBID, rows); err != nil {
