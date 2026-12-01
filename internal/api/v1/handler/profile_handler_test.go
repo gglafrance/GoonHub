@@ -48,9 +48,13 @@ func newProfileTestRouter(t *testing.T, access *core.UserAccess) *profileHandler
 	// same shape as routes.go
 	r.GET("/profiles/users/:username", h.GetProfile)
 	r.GET("/profiles/avatar/:userId/:size", h.GetAvatar)
-	r.PUT("/profiles/me/layout", h.SetMyLayout)
-	r.PUT("/profiles/me/showcases/scenes", perm(core.PermScenesView), h.SetMyFavoriteScenes)
-	r.POST("/profiles/me/avatar", h.UploadMyAvatar)
+	r.GET("/profiles/me", h.GetMyProfile)
+	r.PUT("/profiles/me/layout", perm(core.PermProfilesLayout), h.SetMyLayout)
+	r.PUT("/profiles/me/showcases/scenes", perm(core.PermScenesView), perm(core.PermProfilesEdit), h.SetMyFavoriteScenes)
+	r.POST("/profiles/me/avatar", perm(core.PermProfilesUploadImages), h.UploadMyAvatar)
+	r.PUT("/profiles/me/editor", h.SaveMyEditor)
+	r.POST("/profiles/me/preview", h.PreviewMyProfile)
+	r.POST("/profiles/me/blocks/preview", perm(core.PermProfilesLayout), h.PreviewMyBlocks)
 	return &profileHandlerEnv{r: r, repo: repo, social: socialRepo, privacy: privacyRepo}
 }
 
@@ -101,6 +105,13 @@ func TestProfileHandlerRedactsScenes(t *testing.T) {
 
 func TestProfileHandlerPermissionsAndValidation(t *testing.T) {
 	e := newProfileTestRouter(t, core.NewUserAccess(1, "guest", false))
+	if w, _ := doAliasRequest(t, e.r, http.MethodPut, "/profiles/me/layout", `{"reset":true}`); w.Code != http.StatusForbidden {
+		t.Fatalf("layout without profiles:customize_layout: %d", w.Code)
+	}
+	if w, _ := doAliasRequest(t, e.r, http.MethodPost, "/profiles/me/avatar", ""); w.Code != http.StatusForbidden {
+		t.Fatalf("upload without profiles:upload_images: %d", w.Code)
+	}
+	e = newProfileTestRouter(t, core.NewUserAccess(1, "guest", false, core.PermProfilesLayout, core.PermProfilesEdit, core.PermProfilesUploadImages))
 	if w, _ := doAliasRequest(t, e.r, http.MethodPut, "/profiles/me/showcases/scenes", `{"scene_ids":[1]}`); w.Code != http.StatusForbidden {
 		t.Fatalf("showcase without scenes:view: %d", w.Code)
 	}

@@ -1,33 +1,24 @@
 <script setup lang="ts">
 import type { SceneListItem } from '~/types/scene';
 import type { WidgetMarker } from '~/types/homepageMarkerWidgets';
-import type { ProfileEdit, ShowcaseItem } from '~/types/profile';
+import type { ShowcaseItem } from '~/types/profile';
 import type { PickedItem } from '~/utils/picker';
 
-// Editor of a showcase (favorite videos or favorite markers): the picked items in order, and the
-// search picker to add some (up to the free slots) or replace one. Each change is saved at once.
-// The Markers tab of the picker lists the markers the user sees on scenes still in the library:
-// the showcase rule of the server (GET /profiles/me/marker-candidates).
-const props = defineProps<{ state: ProfileEdit; kind: 'scenes' | 'markers' }>();
-const emit = defineEmits<{ saved: [] }>();
+// Editor of a showcase (favorite videos or favorite markers) in the profile editor's draft:
+// the picked items in order (reorder, replace, remove) and the search picker to add some (up
+// to the free slots) or replace one. Changes go to the draft (the block re-renders at once)
+// and are saved with the profile. The Markers tab of the picker lists the markers the user
+// sees on scenes still in the library: the showcase rule of the server.
+const props = defineProps<{ kind: 'scenes' | 'markers' }>();
+const editor = useProfileEditorContext();
 
-const api = useApiProfiles();
-const scenes = ref<SceneListItem[]>([]);
-const markers = ref<WidgetMarker[]>([]);
-const saving = ref(false);
-const error = ref('');
 const pickerOpen = ref(false);
 // Slot being replaced (single select), null when adding
 const replaceIndex = ref<number | null>(null);
 
-const max = computed(() => props.state.limits.max_showcase_items);
-
-function sync() {
-    scenes.value = props.state.favorite_scenes;
-    markers.value = props.state.favorite_markers;
-}
-watch(() => props.state, sync);
-onMounted(sync);
+const max = computed(() => editor.state.value.limits.max_showcase_items);
+const scenes = computed(() => editor.draft.value.favorite_scenes);
+const markers = computed(() => editor.draft.value.favorite_markers);
 
 const sceneItem = (s: SceneListItem): ShowcaseItem => ({
     id: s.id,
@@ -49,17 +40,19 @@ const exclude = computed(() =>
     props.kind === 'scenes' ? { scenes: ids.value } : { markers: ids.value },
 );
 
-async function save(next: number[]) {
-    saving.value = true;
-    error.value = '';
-    try {
-        if (props.kind === 'scenes') scenes.value = (await api.setFavoriteScenes(next)).scenes;
-        else markers.value = (await api.setFavoriteMarkers(next)).markers;
-        emit('saved');
-    } catch (e: unknown) {
-        error.value = e instanceof Error ? e.message : 'Failed to save the showcase';
-    } finally {
-        saving.value = false;
+function setScenes(next: SceneListItem[]) {
+    editor.commit({ ...editor.draft.value, favorite_scenes: next.slice(0, max.value) });
+}
+function setMarkers(next: WidgetMarker[]) {
+    editor.commit({ ...editor.draft.value, favorite_markers: next.slice(0, max.value) });
+}
+
+// Reorder or remove (the list emits the new order of ids)
+function onChange(order: number[]) {
+    if (props.kind === 'scenes') {
+        setScenes(order.flatMap((id) => scenes.value.filter((s) => s.id === id)));
+    } else {
+        setMarkers(order.flatMap((id) => markers.value.filter((m) => m.id === id)));
     }
 }
 
@@ -69,20 +62,24 @@ const openPicker = (index: number | null) => {
 };
 
 function onPicked(picked: PickedItem[]) {
-    const pickedIds =
-        props.kind === 'scenes'
-            ? pickedScenes(picked).map((s) => s.id)
-            : pickedMarkers(picked).map((m) => m.id);
     pickerOpen.value = false;
-    const first = pickedIds[0];
-    if (first === undefined) return;
     const index = replaceIndex.value;
-    if (index !== null) {
-        const next = [...ids.value];
-        next[index] = first;
-        save(next);
+    if (props.kind === 'scenes') {
+        const added = pickedScenes(picked);
+        if (!added.length) return;
+        if (index !== null) {
+            const next = scenes.value.slice();
+            next[index] = added[0]!;
+            setScenes(next);
+        } else setScenes([...scenes.value, ...added]);
     } else {
-        save([...ids.value, ...pickedIds].slice(0, max.value));
+        const added = pickedMarkers(picked).map(widgetMarkerOf);
+        if (!added.length) return;
+        if (index !== null) {
+            const next = markers.value.slice();
+            next[index] = added[0]!;
+            setMarkers(next);
+        } else setMarkers([...markers.value, ...added]);
     }
 }
 </script>
@@ -92,22 +89,21 @@ function onPicked(picked: PickedItem[]) {
         <ProfileEditShowcaseList
             :items="items"
             :max="max"
-            :disabled="saving"
-            @change="save"
+            @change="onChange"
             @replace="openPicker"
         />
         <button
+            type="button"
             class="border-lava/30 bg-lava/10 hover:bg-lava/20 flex items-center gap-1.5 rounded-lg
                 border px-3 py-1.5 text-xs font-medium text-white transition-colors
                 disabled:opacity-40"
-            :disabled="free === 0 || saving"
+            :disabled="free === 0"
             @click="openPicker(null)"
         >
             <Icon name="heroicons:plus" size="13" class="text-lava" />
             {{ kind === 'scenes' ? 'Add favorite videos' : 'Add favorite markers' }}
             <span class="text-dim font-mono text-[10px]">{{ free }} free</span>
         </button>
-        <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
 
         <PickerModal
             :visible="pickerOpen"

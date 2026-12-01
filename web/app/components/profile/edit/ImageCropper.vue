@@ -2,9 +2,19 @@
 import type { ImageCrop } from '~/types/profile';
 
 // Crop of an avatar (aspect 1) or banner (aspect 3) before the upload: drag to move, slider
-// to zoom. Emits the crop rectangle in source pixels; the server crops and resizes.
-const props = defineProps<{ visible: boolean; file: File | null; aspect: number; title: string }>();
-const emit = defineEmits<{ close: []; confirm: [crop: ImageCrop] }>();
+// to zoom. Emits the crop rectangle in source pixels (and the image size, for a live preview);
+// the server crops and resizes.
+const props = defineProps<{
+    visible: boolean;
+    file: File | null;
+    aspect: number;
+    title: string;
+    confirmLabel?: string;
+}>();
+const emit = defineEmits<{
+    close: [];
+    confirm: [crop: ImageCrop, natural: { width: number; height: number }];
+}>();
 
 const FRAME_W = 320;
 const frame = computed(() => ({ width: FRAME_W, height: Math.round(FRAME_W / props.aspect) }));
@@ -90,6 +100,7 @@ function confirm() {
     emit(
         'confirm',
         cropFromView(natural.value, frame.value, scale.value, offset.value.x, offset.value.y),
+        { ...natural.value },
     );
 }
 </script>
@@ -154,7 +165,7 @@ function confirm() {
                         :disabled="!natural.width"
                         @click="confirm"
                     >
-                        Upload
+                        {{ confirmLabel ?? 'Upload' }}
                     </button>
                 </div>
             </div>
