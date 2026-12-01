@@ -298,42 +298,73 @@ func (s *ActorService) reindexActorScenes(actorID uint) {
 		return
 	}
 
-	for _, sceneID := range sceneIDs {
-		actors, err := s.actorRepo.GetSceneActors(sceneID)
+	if len(sceneIDs) == 0 {
+		return
+	}
+
+	// The actors of all the scenes, in one query
+	actorsByScene, err := s.actorRepo.GetSceneActorsMultiple(sceneIDs)
+	if err != nil {
+		s.logger.Warn("Failed to get actors for scenes during re-index",
+			zap.Uint("actor_id", actorID),
+			zap.Error(err),
+		)
+		return
+	}
+
+	// Update the denormalized actors field of the scenes, in one transaction
+	updates := make([]data.SceneActorNames, len(sceneIDs))
+	for i, sceneID := range sceneIDs {
+		actors := actorsByScene[sceneID]
+		actorNames := make([]string, len(actors))
+		for j, a := range actors {
+			actorNames[j] = a.Name
+		}
+		updates[i] = data.SceneActorNames{SceneID: sceneID, Actors: actorNames}
+	}
+	if err := s.sceneRepo.UpdateActorsBatch(updates); err != nil {
+		// Scene by scene then, each failure logged
+		s.logger.Warn("Failed to update denormalized actors fields in one transaction, updating them one by one",
+			zap.Uint("actor_id", actorID),
+			zap.Error(err),
+		)
+		for _, u := range updates {
+			if err := s.sceneRepo.UpdateActors(u.SceneID, u.Actors); err != nil {
+				s.logger.Warn("Failed to update denormalized actors field",
+					zap.Uint("scene_id", u.SceneID),
+					zap.Error(err),
+				)
+			}
+		}
+	}
+
+	// Re-index the scenes in Meilisearch (trashed ones are not indexed), in batches
+	if s.indexer == nil {
+		return
+	}
+	for start := 0; start < len(sceneIDs); start += actorReindexBatch {
+		batch := sceneIDs[start:min(start+actorReindexBatch, len(sceneIDs))]
+		scenes, err := s.sceneRepo.GetByIDs(batch)
 		if err != nil {
-			s.logger.Warn("Failed to get actors for scene during re-index",
-				zap.Uint("scene_id", sceneID),
+			s.logger.Warn("Failed to get scenes for re-index after actor rename",
+				zap.Uint("actor_id", actorID),
 				zap.Error(err),
 			)
 			continue
 		}
-
-		// Update denormalized actors field on scene
-		actorNames := make([]string, len(actors))
-		for i, a := range actors {
-			actorNames[i] = a.Name
-		}
-		if err := s.sceneRepo.UpdateActors(sceneID, actorNames); err != nil {
-			s.logger.Warn("Failed to update denormalized actors field",
-				zap.Uint("scene_id", sceneID),
+		if err := s.indexer.BulkUpdateSceneIndex(scenes); err != nil {
+			s.logger.Warn("Failed to re-index scenes after actor rename",
+				zap.Uint("actor_id", actorID),
+				zap.Int("count", len(scenes)),
 				zap.Error(err),
 			)
 		}
-
-		// Re-index scene in Meilisearch
-		if s.indexer != nil {
-			scene, err := s.sceneRepo.GetByID(sceneID)
-			if err == nil {
-				if err := s.indexer.UpdateSceneIndex(scene); err != nil {
-					s.logger.Warn("Failed to re-index scene after actor rename",
-						zap.Uint("scene_id", sceneID),
-						zap.Error(err),
-					)
-				}
-			}
-		}
 	}
 }
+
+// actorReindexBatch bounds the scenes read and sent to the search index per request when an
+// actor is renamed.
+const actorReindexBatch = 500
 
 func (s *ActorService) Delete(id uint) error {
 	if _, err := s.actorRepo.GetByID(id); err != nil {

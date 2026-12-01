@@ -146,11 +146,10 @@ func TestPlaylistMarkerHandler_DetailHasNoFileInfo(t *testing.T) {
 	p := ownMarkerPlaylist()
 	updated := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-	repo.EXPECT().GetMarkerStats(uint(3), 20).Return(data.PlaylistMarkerStats{MarkerCount: 1, SceneCount: 1, TotalDuration: 20}, nil)
-	repo.EXPECT().GetThumbnailMarkers(uint(3), 4).Return(nil, nil)
-	repo.EXPECT().GetPlaylistTags(uint(3)).Return(nil, nil)
-	repo.EXPECT().GetLikeStatus(uint(1), uint(3)).Return(false, nil)
-	repo.EXPECT().GetLikeCount(uint(3)).Return(int64(0), nil)
+	repo.EXPECT().GetMarkerStatsMultiple([]uint{3}, 20).Return(map[uint]data.PlaylistMarkerStats{3: {MarkerCount: 1, SceneCount: 1, TotalDuration: 20}}, nil)
+	repo.EXPECT().GetThumbnailMarkersMultiple([]uint{3}, 4).Return(nil, nil)
+	repo.EXPECT().GetPlaylistTagsMultiple([]uint{3}).Return(nil, nil)
+	repo.EXPECT().GetLikeInfoMultiple(uint(1), []uint{3}).Return(nil, nil)
 	repo.EXPECT().GetPlaylistMarkers(uint(3)).Return([]data.PlaylistMarkerRow{
 		{Position: 0, MarkerID: 8, MarkerUserID: 1, SceneID: 40, Timestamp: 10, Label: "Kiss", Color: "#FFFFFF",
 			ThumbnailPath: "/data/marker_8.webp", UpdatedAt: updated, SceneTitle: "Scene", SceneDuration: 25},
