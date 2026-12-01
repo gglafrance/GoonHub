@@ -173,11 +173,24 @@ func (s *SceneFailureService) RecordFailure(sceneID uint, phase, errMsg string) 
 	return failing
 }
 
-// ClearFailure forgets the failures of a (scene, phase), after a success.
+// ClearFailure forgets the failures of a (scene, phase), after a success. When no phase of the
+// scene is failing any more, a scene marked failed by an earlier run is marked completed again
+// (a re-run that worked would otherwise leave it failed for good).
 func (s *SceneFailureService) ClearFailure(sceneID uint, phase string) {
 	if err := s.repo.Clear(sceneID, phase); err != nil {
 		s.logger.Warn("Failed to clear the failures of a scene phase",
 			zap.Uint("scene_id", sceneID), zap.String("phase", phase), zap.Error(err))
+		return
+	}
+	restored, err := s.repo.RestoreSceneStatus(sceneID)
+	if err != nil {
+		s.logger.Warn("Failed to restore the processing status of a scene",
+			zap.Uint("scene_id", sceneID), zap.Error(err))
+		return
+	}
+	if restored {
+		s.logger.Info("Scene processing recovered, no phase failing any more",
+			zap.Uint("scene_id", sceneID), zap.String("phase", phase))
 	}
 }
 

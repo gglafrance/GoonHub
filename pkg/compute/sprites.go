@@ -29,13 +29,13 @@ func Sprites(ctx context.Context, env Env, req Request, p workerproto.SpritesPar
 		return nil, fmt.Errorf("failed to create sprite directory: %w", err)
 	}
 
-	sheets, err := extractSpriteSheets(ctx, env, req, p, interval)
+	sheets, frames, err := extractSpriteSheets(ctx, env, req, p, interval)
 	if err != nil {
 		return nil, fmt.Errorf("sprite sheet generation failed: %w", err)
 	}
 
 	vtt := workerproto.VTTName(p.SceneID)
-	if err := ffmpeg.GenerateVttFile(filepath.Join(req.OutDir, vtt), sheets, req.Video.DurationSec, interval,
+	if err := ffmpeg.GenerateVttFileFrames(filepath.Join(req.OutDir, vtt), sheets, frames, req.Video.DurationSec, interval,
 		p.GridCols, p.GridRows, p.TileWidth, p.TileHeight); err != nil {
 		return nil, fmt.Errorf("VTT generation failed: %w", err)
 	}
@@ -53,19 +53,25 @@ func Sprites(ctx context.Context, env Env, req Request, p workerproto.SpritesPar
 
 // extractSpriteSheets extracts one frame per interval in parallel (input seeking: -ss before
 // -i jumps to the nearest keyframe and decodes a few frames, much faster than an fps filter
-// decoding everything), then tiles them into sheets.
-func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerproto.SpritesParams, interval int) ([]string, error) {
+// decoding everything), then tiles them into sheets. It returns the sheets and the number of
+// frames in them.
+//
+// Frames stop at the end of the video stream, which can come before the end of the file (audio
+// running longer): no frame exists past it. When the container does not give the stream
+// duration, the frames that fail at the end of the timeline are dropped instead of failing
+// the job; a failure before a frame that worked still fails it.
+func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerproto.SpritesParams, interval int) ([]string, int, error) {
 	metadata, err := ffmpeg.GetMetadataWithBinary(ctx, env.ffprobe(), req.Input)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
-		return nil, fmt.Errorf("failed to get video metadata: %w", err)
+		return nil, 0, fmt.Errorf("failed to get video metadata: %w", err)
 	}
 
-	duration := int(metadata.Duration)
+	duration := spriteDuration(metadata)
 	if duration < interval {
-		return []string{}, nil
+		return []string{}, 0, nil
 	}
 
 	totalFrames := duration / interval
@@ -77,7 +83,7 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 
 	tmpDir, err := os.MkdirTemp(env.TempDir, "goonhub-sprites-*")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create temp directory: %w", err)
+		return nil, 0, fmt.Errorf("failed to create temp directory: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
 
@@ -96,7 +102,7 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 	// Phase 1: extract every frame (0-80%)
 	semaphore := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
-	errChan := make(chan error, totalFrames)
+	frameErrs := make([]error, totalFrames)
 	var completedFrames int64
 
 	for i := 0; i < totalFrames; i++ {
@@ -106,14 +112,14 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 
 			select {
 			case <-ctx.Done():
-				errChan <- ctx.Err()
+				frameErrs[frameIndex] = ctx.Err()
 				return
 			case semaphore <- struct{}{}:
 			}
 			defer func() { <-semaphore }()
 
 			if ctx.Err() != nil {
-				errChan <- ctx.Err()
+				frameErrs[frameIndex] = ctx.Err()
 				return
 			}
 
@@ -124,7 +130,7 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 					return spriteFrameArgs(acc, req.Input, framePath, ts, p.TileWidth, p.TileHeight, p.FrameQuality)
 				})
 			if err != nil {
-				errChan <- err
+				frameErrs[frameIndex] = err
 				return
 			}
 
@@ -134,20 +140,24 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 	}
 
 	wg.Wait()
-	close(errChan)
 
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, 0, ctx.Err()
 	}
-	if err := <-errChan; err != nil {
-		return nil, err
+	kept, err := keptSpriteFrames(frameErrs)
+	if err != nil {
+		return nil, 0, err
+	}
+	if kept < totalFrames {
+		totalFrames = kept
+		totalSheets = (totalFrames + framesPerSheet - 1) / framesPerSheet
 	}
 
 	// Phase 2: tile the frames into sheets (80-100%)
 	var sheets []string
 	for sheetIndex := 0; sheetIndex < totalSheets; sheetIndex++ {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, 0, ctx.Err()
 		}
 
 		spriteName := workerproto.SpriteSheetName(p.SceneID, sheetIndex+1)
@@ -162,14 +172,14 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 		// A directory of sequentially numbered links to this sheet's frames
 		sheetDir, err := os.MkdirTemp(env.TempDir, "goonhub-sheet-*")
 		if err != nil {
-			return nil, fmt.Errorf("failed to create sheet temp directory: %w", err)
+			return nil, 0, fmt.Errorf("failed to create sheet temp directory: %w", err)
 		}
 		for i := startFrame; i < endFrame; i++ {
 			src := filepath.Join(tmpDir, fmt.Sprintf("frame_%04d.webp", i))
 			dst := filepath.Join(sheetDir, fmt.Sprintf("%04d.webp", i-startFrame))
 			if err := linkFile(src, dst); err != nil {
 				os.RemoveAll(sheetDir)
-				return nil, fmt.Errorf("failed to create symlink: %w", err)
+				return nil, 0, fmt.Errorf("failed to create symlink: %w", err)
 			}
 		}
 
@@ -177,14 +187,43 @@ func extractSpriteSheets(ctx context.Context, env Env, req Request, p workerprot
 			spriteTileArgs(filepath.Join(sheetDir, "%04d.webp"), spritePath, p.GridCols, p.GridRows, p.FrameQuality))
 		os.RemoveAll(sheetDir)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		sheets = append(sheets, spriteName)
 		req.report(80 + int(float64(sheetIndex+1)/float64(totalSheets)*20))
 	}
 
-	return sheets, nil
+	return sheets, totalFrames, nil
+}
+
+// spriteDuration is the whole seconds the sprite frames can cover: the video stream duration
+// when the container gives one shorter than the file's.
+func spriteDuration(m *ffmpeg.VideoMetadata) int {
+	d := m.Duration
+	if m.VideoDuration > 0 && m.VideoDuration < d {
+		d = m.VideoDuration
+	}
+	return int(d)
+}
+
+// keptSpriteFrames returns how many frames to keep from the extraction results: all of them,
+// or the frames before a run of failures that reaches the end of the timeline (past the last
+// decodable frame). A failure followed by a frame that worked, or no frame at all, is an error.
+func keptSpriteFrames(frameErrs []error) (int, error) {
+	kept := len(frameErrs)
+	for kept > 0 && frameErrs[kept-1] != nil {
+		kept--
+	}
+	for i := 0; i < kept; i++ {
+		if frameErrs[i] != nil {
+			return 0, frameErrs[i]
+		}
+	}
+	if kept == 0 && len(frameErrs) > 0 {
+		return 0, frameErrs[0]
+	}
+	return kept, nil
 }
 
 // SpriteFrameArgs returns the ffmpeg arguments extracting one sprite frame at ts seconds

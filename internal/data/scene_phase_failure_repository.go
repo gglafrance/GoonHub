@@ -57,6 +57,10 @@ type ScenePhaseFailureRepository interface {
 	RecordFailure(rec ScenePhaseFailureRecord) (*ScenePhaseFailure, error)
 	// Clear forgets the failures of a (scene, phase).
 	Clear(sceneID uint, phase string) error
+	// RestoreSceneStatus marks a scene whose processing failed (failed or timed_out) as
+	// completed again, with no error, once no phase of it is failing any more. Returns whether
+	// the scene changed.
+	RestoreSceneStatus(sceneID uint) (bool, error)
 	// List returns the counters matching the filter, most recent failure first, with their scene
 	// (scenes deleted, soft-deleted or in the trash are left out).
 	List(filter ScenePhaseFailureFilter) ([]ScenePhaseFailureRow, error)
@@ -102,6 +106,15 @@ func (r *ScenePhaseFailureRepositoryImpl) RecordFailure(rec ScenePhaseFailureRec
 
 func (r *ScenePhaseFailureRepositoryImpl) Clear(sceneID uint, phase string) error {
 	return r.DB.Where("scene_id = ? AND phase = ?", sceneID, phase).Delete(&ScenePhaseFailure{}).Error
+}
+
+func (r *ScenePhaseFailureRepositoryImpl) RestoreSceneStatus(sceneID uint) (bool, error) {
+	res := r.DB.Exec(`
+		UPDATE scenes SET processing_status = 'completed', processing_error = '', updated_at = NOW()
+		WHERE id = ? AND processing_status IN ('failed', 'timed_out')
+			AND NOT EXISTS (SELECT 1 FROM scene_phase_failures f WHERE f.scene_id = ?)
+	`, sceneID, sceneID)
+	return res.RowsAffected > 0, res.Error
 }
 
 // failureRowsQuery selects the counters with the title and path of their live scene.

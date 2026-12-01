@@ -221,3 +221,68 @@ func TestRequeueInterruptedJobs(t *testing.T) {
 		t.Fatalf("stuck pending job must be put back again, got %s", j.Status)
 	}
 }
+
+// A failed scene is marked completed again once none of its phases is failing.
+func TestScenePhaseFailureRepository_RestoreSceneStatus(t *testing.T) {
+	db := importTestDB(t)
+	repo := NewScenePhaseFailureRepository(db)
+	phase := claimTestPhase()
+	other := claimTestPhase()
+	scene := createClaimTestScene(t, db, "recovering scene", time.Now())
+	t.Cleanup(func() { db.Where("phase IN ?", []string{phase, other}).Delete(&ScenePhaseFailure{}) })
+	setStatus := func(status, msg string) {
+		t.Helper()
+		if err := db.Exec("UPDATE scenes SET processing_status = ?, processing_error = ? WHERE id = ?", status, msg, scene.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func() (string, string) {
+		t.Helper()
+		var row struct{ ProcessingStatus, ProcessingError string }
+		if err := db.Raw("SELECT processing_status, COALESCE(processing_error, '') AS processing_error FROM scenes WHERE id = ?", scene.ID).Scan(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		return row.ProcessingStatus, row.ProcessingError
+	}
+
+	setStatus("failed", "sprite sheet generation failed")
+	for _, p := range []string{phase, other} {
+		if _, err := repo.RecordFailure(ScenePhaseFailureRecord{SceneID: scene.ID, Phase: p, Error: "boom", FailedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Another phase still failing: the scene stays failed
+	if err := repo.Clear(scene.ID, phase); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := repo.RestoreSceneStatus(scene.ID); err != nil || restored {
+		t.Fatalf("restored with a phase still failing: %v, %v", restored, err)
+	}
+	if s, _ := status(); s != "failed" {
+		t.Fatalf("status %q, want failed", s)
+	}
+	// Last failing phase cleared: completed, error emptied
+	if err := repo.Clear(scene.ID, other); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := repo.RestoreSceneStatus(scene.ID); err != nil || !restored {
+		t.Fatalf("not restored: %v, %v", restored, err)
+	}
+	if s, msg := status(); s != "completed" || msg != "" {
+		t.Fatalf("status %q error %q, want completed without error", s, msg)
+	}
+	// Only failed or timed out scenes change
+	for _, st := range []string{"pending", "processing", "completed"} {
+		setStatus(st, "")
+		if restored, err := repo.RestoreSceneStatus(scene.ID); err != nil || restored {
+			t.Fatalf("%s: restored %v, %v", st, restored, err)
+		}
+		if s, _ := status(); s != st {
+			t.Fatalf("status %q, want %q", s, st)
+		}
+	}
+	setStatus("timed_out", "sprite sheet generation timed out")
+	if restored, err := repo.RestoreSceneStatus(scene.ID); err != nil || !restored {
+		t.Fatalf("timed_out not restored: %v, %v", restored, err)
+	}
+}
