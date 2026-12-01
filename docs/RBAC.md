@@ -107,6 +107,8 @@ grant (superuser roles never get a grant row).
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
+| `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
+| `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -165,6 +167,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   adding to a queue needs `scenes:view`.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Watch later (`docs/WATCH_LATER.md`): a queue is only ever read by its owner; its scenes are
+  redacted like every scene payload, trashed scenes and markers the owner no longer sees are left
+  out (kept in the table), and the homepage widget gives `{"forbidden": true}` without
+  `watch_later:use`. Its live event `watch_later:changed` is personal (`PublishToUser`).
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -217,7 +223,7 @@ playlists), and the scenes are redacted with the viewer's file visibility.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates) is left out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
 
@@ -268,7 +274,8 @@ The `/social` routes need a signed-in user; those creating a relation need `soci
 (`docs/SOCIAL.md`).
 
 Routes listing scenes need `scenes:view`: `/scenes...`, `/actors/:uuid/scenes`,
-`/studios/:uuid/scenes`, `/history...`, `/homepage...`, `GET /playlists/:uuid`, the profile lists
+`/studios/:uuid/scenes`, `/history...`, `/homepage...`, `GET /playlists/:uuid`, `GET` and `POST
+/watch-later` (and `/watch-later/ids`; every `/watch-later` route needs `watch_later:use`), the profile lists
 (`/profiles/users/:username/likes`, `/ratings`, `/ratings/histogram`, `/jizz`, `/lists/:id`) and
 the custom list editing routes (`GET`, `POST`, `PUT /profiles/me/lists...`). A custom list with
 size criteria is only served to viewers with `files:view_size`.

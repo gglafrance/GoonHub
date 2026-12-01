@@ -37,8 +37,13 @@ const rowClass = `text-dim focus-visible:ring-lava/40 flex w-full items-center g
         <span class="flex-1 truncate">{{ row.label }}</span>
         <span
             v-if="badge"
-            class="border-lava/30 bg-lava/15 text-lava flex h-4 min-w-4 items-center justify-center
-                rounded-full border px-1 font-mono text-[9px] leading-none font-semibold"
+            class="flex h-4 min-w-4 items-center justify-center rounded-full border px-1 font-mono
+                text-[9px] leading-none font-semibold"
+            :class="
+                badge.quiet
+                    ? 'border-white/15 bg-white/5 text-white/70'
+                    : 'border-lava/30 bg-lava/15 text-lava'
+            "
             :aria-label="badge.title"
         >
             {{ badge.text }}

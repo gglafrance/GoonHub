@@ -53,6 +53,8 @@ type PatchSettingsRequest struct {
 	ScrubberWheel            *bool                         `json:"scrubber_wheel"`
 	AmbientGlow              *bool                         `json:"ambient_glow"`
 	ContentWidth             *string                       `json:"content_width"`
+	WatchLaterAutoRemove     *bool                         `json:"watch_later_auto_remove"`
+	WatchLaterAddPosition    *string                       `json:"watch_later_add_position"`
 }
 
 // requiredKeys lists the keys a nested object must contain, and the requirements of its own

@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control)
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing)
-5. [Playlists](#playlists)
+5. [Playlists](#playlists) (and [Watch Later](#watch-later))
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -155,6 +155,8 @@ Per-user application preferences.
 | `scrubber_mode` | VARCHAR(10) | NO | 'free' | Behaviour of the scrubber strip: `free` (scrolled on its own, click to seek, follows playback) or `centered` (like Stash: the centre line is the playback position, dragging or wheeling the strip seeks the video) (migration 086) |
 | `scrubber_wheel` | BOOLEAN | NO | false | The mouse wheel over the thumbnail scrubber scrolls the strip (free mode) or seeks (centered mode); off, wheel events over the strip are not handled and the page scrolls (migration 108) |
 | `ambient_glow` | BOOLEAN | NO | true | Blurred glow in the video colours behind the watch page player; off, the glow is not computed nor rendered (migration 109) |
+| `watch_later_auto_remove` | BOOLEAN | NO | true | An item leaves the Watch later queue once watched to the end; off, it is marked watched (`watch_later_items.watched_at`) (migration 116) |
+| `watch_later_add_position` | VARCHAR(10) | NO | 'bottom' | Where new Watch later items go: `top` or `bottom` (migration 116) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
@@ -192,6 +194,7 @@ Per-user application preferences.
 - `uni_user_settings_user_id` UNIQUE on `user_id`
 - CHECK `chk_user_settings_scrubber_mode`: `scrubber_mode IN ('free', 'centered')`
 - CHECK `chk_user_settings_content_width`: `content_width IN ('default', 'wide', 'full')`
+- CHECK `chk_user_settings_watch_later_add_position`: `watch_later_add_position IN ('top', 'bottom')`
 - FK to `users(id)` ON DELETE CASCADE
 
 ---
@@ -642,6 +645,40 @@ Resume point of a user in a playlist (one row per user and playlist).
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last save |
 
 **Indexes:** UNIQUE `(user_id, playlist_id)` (upsert target).
+
+---
+
+## Watch Later
+
+The personal "Watch later" queue of each user (migration 116, `docs/WATCH_LATER.md`), separate
+from the playlists.
+
+### `watch_later_items`
+
+One row per queued scene or marker. A row whose scene is trashed or deleted, or whose marker the
+user no longer sees (`VisibleMarkersSQL`), is kept but not listed by the application.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
+| `scene_id` | BIGINT | YES | NULL | Queued scene, FK to `scenes.id` (CASCADE); NULL for a marker |
+| `marker_id` | BIGINT | YES | NULL | Queued marker, FK to `user_scene_markers.id` (CASCADE); NULL for a scene. Its scene is read through the marker (markers can move to another scene) |
+| `position` | INT | NO | - | Order in the queue (ascending; items added at the top get lower, possibly negative, positions; a reorder renumbers from 0) |
+| `added_at` | TIMESTAMPTZ | NO | NOW() | When the item was added |
+| `watched_at` | TIMESTAMPTZ | YES | NULL | Watched to the end while `user_settings.watch_later_auto_remove` is off; cleared when the item is added again |
+
+**Indexes:** `idx_watch_later_items_user_scene` UNIQUE on `(user_id, scene_id)` WHERE `scene_id
+IS NOT NULL`, `idx_watch_later_items_user_marker` UNIQUE on `(user_id, marker_id)` WHERE
+`marker_id IS NOT NULL`, `idx_watch_later_items_user_position` on `(user_id, position)`,
+`idx_watch_later_items_scene_id` on `scene_id` and `idx_watch_later_items_marker_id` on
+`marker_id` (partial, for the deletion cascades).
+
+**Constraints:** CHECK `chk_watch_later_items_one_ref`: exactly one of `scene_id` and
+`marker_id` is set.
+
+Adds take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the size limit
+(`watch_later.max_items`) and the positions hold under concurrent adds.
 
 ---
 
@@ -2242,6 +2279,7 @@ Internal references still use BIGSERIAL `id` for performance.
 - User-owned data: `ON DELETE CASCADE` (settings, header layouts, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
+- Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)
 - Optional references: `ON DELETE SET NULL` (scenes.studio_id)
 

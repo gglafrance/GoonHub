@@ -146,6 +146,10 @@ type UpdateAllSettingsRequest struct {
 	AmbientGlow *bool `json:"ambient_glow"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
+	// Watch later queue (docs/WATCH_LATER.md): remove an item once watched to the end, and
+	// where new items go (top or bottom); nil keeps the current value
+	WatchLaterAutoRemove  *bool   `json:"watch_later_auto_remove"`
+	WatchLaterAddPosition *string `json:"watch_later_add_position"`
 }
 
 // SceneListViewRequest is the grid/table view per scene list page and the table columns.

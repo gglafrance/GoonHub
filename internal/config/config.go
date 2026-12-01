@@ -24,6 +24,7 @@ type Config struct {
 	Streaming     StreamingConfig     `mapstructure:"streaming"`
 	Pagination    PaginationConfig    `mapstructure:"pagination"`
 	Playlists     PlaylistsConfig     `mapstructure:"playlists"`
+	WatchLater    WatchLaterConfig    `mapstructure:"watch_later"`
 	Sharing       SharingConfig       `mapstructure:"sharing"`
 	Duplication   DuplicationConfig   `mapstructure:"duplication"`
 	ClickHouse    ClickHouseConfig    `mapstructure:"clickhouse"`
@@ -204,6 +205,12 @@ type PlaylistsConfig struct {
 	// MarkerDefaultDuration is how long, in seconds, a marker without an end plays in a marker
 	// playlist before the next one.
 	MarkerDefaultDuration int `mapstructure:"marker_default_duration"`
+}
+
+// WatchLaterConfig configures the watch later queues (docs/WATCH_LATER.md).
+type WatchLaterConfig struct {
+	// MaxItems is the most items (scenes and markers) a user's queue holds (0 = no limit).
+	MaxItems int `mapstructure:"max_items"`
 }
 
 type StreamingConfig struct {
@@ -478,6 +485,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("pagination.max_items_per_page", 100)
 	v.SetDefault("playlists.max_markers", 1000)
 	v.SetDefault("playlists.marker_default_duration", 30)
+	v.SetDefault("watch_later.max_items", 1000)
 	v.SetDefault("sharing.base_url", "")
 	v.SetDefault("sharing.port", "")
 

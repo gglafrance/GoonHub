@@ -43,6 +43,8 @@ const (
 	PermTogetherHost       = "goon2gether:host"
 	PermTogetherModerate   = "goon2gether:moderate"
 	PermEmotesManage       = "emotes:manage"
+	PermWatchLaterUse      = "watch_later:use"
+	PermWatchLaterMarkers  = "watch_later:markers"
 	permUsersCreateLegacy  = "users:create"
 	permUsersDeleteLegacy  = "users:delete"
 )
@@ -58,6 +60,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupWatchLater = "Watch later"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -96,6 +99,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsEdit, Group: PermGroupPlaylists, Description: "Edit one's own playlists"},
 	{Name: PermPlaylistsDelete, Group: PermGroupPlaylists, Description: "Delete one's own playlists"},
 	{Name: PermPlaylistsPublic, Group: PermGroupPlaylists, Description: "View and like public playlists of other users"},
+	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

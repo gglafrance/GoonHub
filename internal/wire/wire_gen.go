@@ -144,7 +144,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	watchHistoryService := provideWatchHistoryService(watchHistoryRepository, sceneRepository, searchService, logger)
 	replayHeatmapRepository := provideReplayHeatmapRepository(db)
 	replayHeatmapService := provideReplayHeatmapService(replayHeatmapRepository, sceneRepository, userSettingsRepository, logger)
-	watchHistoryHandler := provideWatchHistoryHandler(watchHistoryService, replayHeatmapService, markerService, interactionRepository, tagRepository, actorRepository)
+	watchLaterRepository := provideWatchLaterRepository(db)
+	watchLaterService := provideWatchLaterService(watchLaterRepository, sceneRepository, userSettingsRepository, eventBus, configConfig, logger)
+	watchHistoryHandler := provideWatchHistoryHandler(watchHistoryService, replayHeatmapService, markerService, interactionRepository, tagRepository, actorRepository, watchLaterService)
 	storagePathService := provideStoragePathService(storagePathRepository, logger)
 	storagePathHandler := provideStoragePathHandler(storagePathService)
 	scanHistoryRepository := provideScanHistoryRepository(db)
@@ -198,9 +200,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	lobbyInvites := provideLobbyInvites(configConfig, hub)
 	messageService := provideMessageService(messageRepository, socialRepository, socialService, rbacService, lobbyInvites, emoteService, eventBus, configConfig, logger)
 	messageHandler := provideMessageHandler(messageService, configConfig)
+	watchLaterHandler := provideWatchLaterHandler(watchLaterService)
 	ipRateLimiter := provideRateLimiter(configConfig)
 	ogMiddleware := provideOGMiddleware(sceneRepository, actorRepository, studioRepository, playlistRepository, shareLinkRepository, appSettingsRepository, logger)
-	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
+	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, logger)
@@ -319,7 +322,7 @@ func provideSearchConfigRepository(db *gorm.DB) data.SearchConfigRepository {
 }
 
 func provideAppSettingsRepository(db *gorm.DB) data.AppSettingsRepository {
-	// Cached: read on hot paths, written only through this repository (Upsert clears it)
+
 	return data.NewCachedAppSettingsRepository(data.NewAppSettingsRepository(db))
 }
 
@@ -736,8 +739,10 @@ func provideSearchHandler(searchService *core.SearchService, searchConfigRepo da
 	return handler.NewSearchHandler(searchService, searchConfigRepo)
 }
 
-func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository) *handler.WatchHistoryHandler {
-	return handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
+func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, watchLater *core.WatchLaterService) *handler.WatchHistoryHandler {
+	h := handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
+	h.WatchLater = watchLater
+	return h
 }
 
 func provideJobHandler(jobHistoryService *core.JobHistoryService, processingService *core.SceneProcessingService, jobQueueFeeder *core.JobQueueFeeder, failures *core.SceneFailureService) *handler.JobHandler {
@@ -898,6 +903,18 @@ func provideMessageHandler(messages *core.MessageService, cfg *config.Config) *h
 	return handler.NewMessageHandler(messages, cfg.Pagination.MaxItemsPerPage)
 }
 
+func provideWatchLaterRepository(db *gorm.DB) data.WatchLaterRepository {
+	return data.NewWatchLaterRepository(db)
+}
+
+func provideWatchLaterService(repo data.WatchLaterRepository, sceneRepo data.SceneRepository, settingsRepo data.UserSettingsRepository, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.WatchLaterService {
+	return core.NewWatchLaterService(repo, sceneRepo, settingsRepo, eventBus, cfg.WatchLater.MaxItems, logger.Logger)
+}
+
+func provideWatchLaterHandler(service *core.WatchLaterService) *handler.WatchLaterHandler {
+	return handler.NewWatchLaterHandler(service)
+}
+
 func provideLibraryHealthRepository(db *gorm.DB) data.LibraryHealthRepository {
 	return data.NewLibraryHealthRepository(db)
 }
@@ -961,6 +978,7 @@ func provideRouter(
 	profileHandler *handler.ProfileHandler,
 	presenceHandler *handler.PresenceHandler,
 	messageHandler *handler.MessageHandler,
+	watchLaterHandler *handler.WatchLaterHandler,
 	authService *core.AuthService,
 	rbacService *core.RBACService,
 	rateLimiter *middleware.IPRateLimiter,
@@ -973,7 +991,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, watchLaterHandler, authService, rbacService, rateLimiter, ogMiddleware,
 	)
 }
 

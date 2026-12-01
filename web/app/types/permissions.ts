@@ -42,7 +42,9 @@ export type PermissionName =
     | 'goon2gether:use'
     | 'goon2gether:host'
     | 'goon2gether:moderate'
-    | 'emotes:manage';
+    | 'emotes:manage'
+    | 'watch_later:use'
+    | 'watch_later:markers';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */
 export interface MyPermissionsResponse {

@@ -771,6 +771,12 @@ onMounted(async () => {
                             >
                                 <Icon name="heroicons:users" size="12" />
                             </button>
+                            <!-- Watch later (docs/WATCH_LATER.md) -->
+                            <WatchLaterToggle
+                                v-if="editingMarkerId !== marker.id"
+                                variant="row"
+                                :marker-id="marker.id"
+                            />
                             <!-- Add to a marker playlist -->
                             <MarkersPlaylistAddButton
                                 v-if="editingMarkerId !== marker.id"

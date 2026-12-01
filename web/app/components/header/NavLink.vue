@@ -21,9 +21,14 @@ const badge = computed(() => badgeFor(props.item.id));
         <span class="hidden sm:inline">{{ item.label }}</span>
         <span
             v-if="badge"
-            class="border-lava/30 bg-lava/15 text-lava absolute top-0 right-0.5 flex h-3.5 min-w-3.5
-                items-center justify-center rounded-full border px-1 font-mono text-[9px]
-                leading-none font-semibold sm:static sm:h-4 sm:min-w-4"
+            class="absolute top-0 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center
+                rounded-full border px-1 font-mono text-[9px] leading-none font-semibold sm:static
+                sm:h-4 sm:min-w-4"
+            :class="
+                badge.quiet
+                    ? 'border-white/15 bg-white/5 text-white/70'
+                    : 'border-lava/30 bg-lava/15 text-lava'
+            "
             :aria-label="badge.title"
         >
             {{ badge.text }}
