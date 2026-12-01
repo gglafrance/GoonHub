@@ -106,6 +106,19 @@ func getActorOrderClause(sort string) string {
 	return "actors.name ASC" // default sort
 }
 
+// liveSceneActorCountsSQL counts the scenes that are not deleted of each actor (columns
+// actor_id, n). scene_actors.scene_id is a foreign key to scenes, so "the scene exists and is
+// not deleted" is "no deleted scene has this id": the few deleted scenes are read from their
+// index instead of joining every scene row.
+const liveSceneActorCountsSQL = `SELECT sa.actor_id, COUNT(*) AS n FROM scene_actors sa
+	WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.id = sa.scene_id AND s.deleted_at IS NOT NULL)
+	GROUP BY sa.actor_id`
+
+// isActorSceneCountSort reports whether the actor list sort is on the scene count.
+func isActorSceneCountSort(sort string) bool {
+	return sort == "scene_count_asc" || sort == "scene_count_desc"
+}
+
 func (r *ActorRepositoryImpl) List(page, limit int, sort string, genders []string) ([]ActorWithCount, int64, error) {
 	var actors []ActorWithCount
 	var total int64
@@ -122,17 +135,25 @@ func (r *ActorRepositoryImpl) List(page, limit int, sort string, genders []strin
 
 	orderClause := getActorOrderClause(sort)
 
-	q := r.DB.
-		Table("actors").
-		Select("actors.*, COALESCE(COUNT(scenes.id), 0) as scene_count").
-		Joins("LEFT JOIN scene_actors ON scene_actors.actor_id = actors.id").
-		Joins("LEFT JOIN scenes ON scenes.id = scene_actors.scene_id AND scenes.deleted_at IS NULL").
-		Where("actors.deleted_at IS NULL")
+	q := r.DB.Table("actors")
+	if isActorSceneCountSort(sort) {
+		// Sorted by the count: the query keeps its former shape, so that the actors having the
+		// same count (an order the query does not specify) keep the order its plan gives them
+		q = q.
+			Select("actors.*, COALESCE(COUNT(scenes.id), 0) as scene_count").
+			Joins("LEFT JOIN scene_actors ON scene_actors.actor_id = actors.id").
+			Joins("LEFT JOIN scenes ON scenes.id = scene_actors.scene_id AND scenes.deleted_at IS NULL").
+			Group("actors.id")
+	} else {
+		q = q.
+			Select("actors.*, COALESCE(live.n, 0) as scene_count").
+			Joins("LEFT JOIN (" + liveSceneActorCountsSQL + ") live ON live.actor_id = actors.id")
+	}
+	q = q.Where("actors.deleted_at IS NULL")
 	if len(genders) > 0 {
 		q = q.Where("actors.gender IN ?", genders)
 	}
 	err := q.
-		Group("actors.id").
 		Order(orderClause).
 		Limit(limit).
 		Offset(offset).

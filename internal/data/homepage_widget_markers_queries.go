@@ -82,6 +82,14 @@ type WidgetTile struct {
 	CoverSceneID       *uint  `json:"cover_scene_id,omitempty"`
 }
 
+// markerOnLiveSceneSQL keeps the markers (of the table aliased as alias) whose scene is neither
+// trashed nor deleted. user_scene_markers.scene_id is a NOT NULL foreign key to scenes, so this
+// equals joining scenes with "trashed_at IS NULL AND deleted_at IS NULL", but only the few
+// trashed or deleted scenes are read (from their partial indexes), not every scene row.
+func markerOnLiveSceneSQL(alias string) string {
+	return liveSceneRefSQL(alias + ".scene_id")
+}
+
 // ListMarkerLabelTiles returns the label tiles of the markers a user sees (own and shared, most
 // used first), each with a random
 // marker thumbnail as cover. With labels, only those labels are returned (in that order).
