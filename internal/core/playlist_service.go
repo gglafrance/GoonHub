@@ -27,7 +27,11 @@ type PlaylistService struct {
 	tagRepo   data.TagRepository
 	// social tells who the friends of an owner are (explicit shares)
 	social data.SocialRepository
-	logger *zap.Logger
+	// searcher resolves the smart playlists (SetSmartSearcher)
+	searcher SmartPlaylistSearcher
+	// smartMax is the most scenes a smart playlist lists (playlists.smart_max_items)
+	smartMax int
+	logger   *zap.Logger
 	// maxMarkers is the size limit of a marker playlist (0 = none)
 	maxMarkers int
 	// markerDefaultDuration is the play length of a marker without an end, in seconds
@@ -49,6 +53,7 @@ func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneReposi
 		sceneRepo:             sceneRepo,
 		tagRepo:               tagRepo,
 		social:                social,
+		smartMax:              cfg.SmartMaxItems,
 		logger:                logger,
 		maxMarkers:            maxMarkers,
 		markerDefaultDuration: defaultDuration,
@@ -61,8 +66,10 @@ type CreatePlaylistInput struct {
 	Description *string
 	// Visibility is a data.PlaylistVisibility* value ("" = private)
 	Visibility string
-	// Kind is data.PlaylistKindScenes (default) or data.PlaylistKindMarkers
+	// Kind is data.PlaylistKindScenes (default), data.PlaylistKindMarkers or
+	// data.PlaylistKindSmart (Smart then holds its rules)
 	Kind      string
+	Smart     *SmartRulesInput
 	TagIDs    []uint
 	SceneIDs  []uint
 	MarkerIDs []uint
@@ -149,6 +156,8 @@ type PlaylistDetail struct {
 	// MarkerDefaultDuration is the play length of a marker without an end (marker playlists)
 	MarkerDefaultDuration int             `json:"marker_default_duration"`
 	Resume                *PlaylistResume `json:"resume"`
+	// Smart: the rules of a smart playlist (its Scenes are resolved for the viewer)
+	Smart *SmartPlaylistInfo `json:"smart,omitempty"`
 }
 
 func validateVisibility(v string) error {
@@ -196,14 +205,17 @@ func normalizeKind(kind string) (string, error) {
 		return data.PlaylistKindScenes, nil
 	case data.PlaylistKindMarkers:
 		return data.PlaylistKindMarkers, nil
+	case data.PlaylistKindSmart:
+		return data.PlaylistKindSmart, nil
 	}
 	return "", apperrors.ErrPlaylistInvalidKind
 }
 
 // playlistKind is the kind of a playlist (rows created before migration 096 hold scenes).
 func playlistKind(p *data.Playlist) string {
-	if p.Kind == data.PlaylistKindMarkers {
-		return data.PlaylistKindMarkers
+	switch p.Kind {
+	case data.PlaylistKindMarkers, data.PlaylistKindSmart:
+		return p.Kind
 	}
 	return data.PlaylistKindScenes
 }
@@ -299,6 +311,24 @@ func (s *PlaylistService) Create(viewer *UserAccess, input CreatePlaylistInput) 
 	if kind == data.PlaylistKindScenes && len(input.MarkerIDs) > 0 {
 		return nil, apperrors.ErrPlaylistKindMismatch
 	}
+	// Smart playlists: rules, no items (docs/SMART_PLAYLISTS.md)
+	var smartFilters *data.Filters
+	var smartLimit *int
+	if kind == data.PlaylistKindSmart {
+		if !viewer.Has(PermPlaylistsSmart) {
+			return nil, apperrors.ErrPlaylistSmartForbidden
+		}
+		if len(input.SceneIDs) > 0 || len(input.MarkerIDs) > 0 {
+			return nil, apperrors.ErrPlaylistKindMismatch
+		}
+		f, limit, err := s.checkSmartRules(viewer, input.Smart)
+		if err != nil {
+			return nil, err
+		}
+		smartFilters, smartLimit = &f, limit
+	} else if input.Smart != nil {
+		return nil, apperrors.ErrPlaylistKindMismatch
+	}
 	// Markers to add: checked before the playlist exists (only visible ones, within the limit)
 	var markerIDs []uint
 	if len(input.MarkerIDs) > 0 {
@@ -321,6 +351,11 @@ func (s *PlaylistService) Create(viewer *UserAccess, input CreatePlaylistInput) 
 		Description: input.Description,
 		Visibility:  visibility,
 		Kind:        kind,
+	}
+	if kind == data.PlaylistKindSmart {
+		playlist.SmartFilters = smartFilters
+		playlist.SmartLimit = smartLimit
+		playlist.SmartSeed = newSmartSeed()
 	}
 
 	if err := s.repo.Create(playlist); err != nil {
@@ -370,7 +405,7 @@ func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistD
 	userID := viewer.UserID
 
 	// Build detail
-	items, err := s.enrichPlaylistItems(userID, []data.Playlist{*playlist})
+	items, err := s.enrichPlaylistItems(viewer, []data.Playlist{*playlist})
 	if err != nil {
 		return nil, err
 	}
@@ -388,11 +423,16 @@ func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistD
 		}
 		detail.SharedWith = shared
 	}
-	if playlistKind(playlist) == data.PlaylistKindMarkers {
+	switch playlistKind(playlist) {
+	case data.PlaylistKindMarkers:
 		if detail.Markers, err = s.playlistMarkerEntries(playlist.ID); err != nil {
 			return nil, err
 		}
-	} else {
+	case data.PlaylistKindSmart:
+		if err := s.smartDetail(viewer, playlist, detail); err != nil {
+			return nil, err
+		}
+	default:
 		playlistScenes, err := s.repo.GetPlaylistScenes(playlist.ID)
 		if err != nil {
 			return nil, apperrors.NewInternalError("failed to get playlist scenes", err)
@@ -461,7 +501,7 @@ func (s *PlaylistService) List(viewer *UserAccess, params data.PlaylistListParam
 		return nil, 0, apperrors.NewInternalError("failed to list playlists", err)
 	}
 
-	items, err := s.enrichPlaylistItems(userID, playlists)
+	items, err := s.enrichPlaylistItems(viewer, playlists)
 	if err != nil {
 		// The cards are still listed, without their stats
 		s.logger.Warn("failed to enrich playlist items", zap.Int("count", len(playlists)), zap.Error(err))
@@ -778,15 +818,20 @@ const playlistThumbnailCount = 4
 
 // enrichPlaylistItems enriches playlists with their stats, tags, thumbnails, and like info, in
 // a few queries for all of them (whatever their number and kind).
-func (s *PlaylistService) enrichPlaylistItems(userID uint, playlists []data.Playlist) ([]PlaylistListItem, error) {
+func (s *PlaylistService) enrichPlaylistItems(viewer *UserAccess, playlists []data.Playlist) ([]PlaylistListItem, error) {
+	userID := viewerID(viewer)
 	allIDs := make([]uint, 0, len(playlists))
 	var sceneIDs, markerIDs []uint
+	hasSmart := false
 	for i := range playlists {
 		p := &playlists[i]
 		allIDs = append(allIDs, p.ID)
-		if playlistKind(p) == data.PlaylistKindMarkers {
+		switch playlistKind(p) {
+		case data.PlaylistKindMarkers:
 			markerIDs = append(markerIDs, p.ID)
-		} else {
+		case data.PlaylistKindSmart:
+			hasSmart = true
+		default:
 			sceneIDs = append(sceneIDs, p.ID)
 		}
 	}
@@ -887,6 +932,9 @@ func (s *PlaylistService) enrichPlaylistItems(userID uint, playlists []data.Play
 			CreatedAt:        p.CreatedAt,
 			UpdatedAt:        p.UpdatedAt,
 		}
+	}
+	if hasSmart {
+		s.enrichSmartCards(viewer, playlists, items)
 	}
 	return items, nil
 }

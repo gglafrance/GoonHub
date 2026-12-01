@@ -72,7 +72,7 @@ var ErrPlaylistSceneNotInPlaylist = &ValidationError{
 // ErrPlaylistInvalidKind is returned when the playlist kind is not "scenes" or "markers".
 var ErrPlaylistInvalidKind = &ValidationError{
 	baseError: baseError{
-		message:    "kind must be 'scenes' or 'markers'",
+		message:    "kind must be 'scenes', 'markers' or 'smart'",
 		code:       "PLAYLIST_INVALID_KIND",
 		httpStatus: http.StatusBadRequest,
 	},
@@ -146,6 +146,16 @@ var ErrPlaylistShareForbidden = &ForbiddenError{
 	baseError: baseError{
 		message:    "you are not allowed to share playlists",
 		code:       "PLAYLIST_SHARE_FORBIDDEN",
+		httpStatus: http.StatusForbidden,
+	},
+}
+
+// ErrPlaylistSmartForbidden is returned when a user without playlists:smart_create creates,
+// edits or duplicates a smart playlist.
+var ErrPlaylistSmartForbidden = &ForbiddenError{
+	baseError: baseError{
+		message:    "you are not allowed to create smart playlists",
+		code:       "PLAYLIST_SMART_FORBIDDEN",
 		httpStatus: http.StatusForbidden,
 	},
 }

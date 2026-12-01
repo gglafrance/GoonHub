@@ -12,8 +12,11 @@ import (
 
 // ProfilePlaylistItem is a playlist of the playlists block.
 type ProfilePlaylistItem struct {
-	UUID       string    `json:"uuid"`
-	Name       string    `json:"name"`
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+	// Kind: scenes, markers or smart (a smart playlist shows no count nor cover here: its scenes
+	// are resolved for each viewer on the playlist page)
+	Kind       string    `json:"kind"`
 	SceneCount int64     `json:"scene_count"`
 	CoverScene *uint     `json:"cover_scene_id,omitempty"`
 	UpdatedAt  time.Time `json:"updated_at"`
@@ -48,7 +51,7 @@ func fetchPlaylistsBlock(ctx context.Context, deps *ProfileBlockDeps, req Profil
 	covers := req.Viewer.Has(PermScenesView)
 	payload := ProfilePlaylistsPayload{OwnerID: req.OwnerID, Items: make([]ProfilePlaylistItem, len(rows))}
 	for i, p := range rows {
-		item := ProfilePlaylistItem{UUID: p.UUID, Name: p.Name, SceneCount: p.SceneCount, UpdatedAt: p.UpdatedAt}
+		item := ProfilePlaylistItem{UUID: p.UUID, Name: p.Name, Kind: p.Kind, SceneCount: p.SceneCount, UpdatedAt: p.UpdatedAt}
 		if covers {
 			item.CoverScene = p.CoverSceneID
 		}

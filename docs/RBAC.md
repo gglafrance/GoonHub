@@ -107,6 +107,7 @@ grant (superuser roles never get a grant row).
 | `playlists:publish` | Playlists | make one's own playlists public to every user of the instance (Public tab). Without it a playlist cannot be made public (a playlist already public stays so until changed) | moderator |
 | `playlists:duplicate` | Playlists | duplicate a playlist one sees into a private playlist of one's own (also needs `playlists:create`) | from `playlists:create` |
 | `playlists:moderate` | Playlists | unpublish other users' public playlists (they become private) | moderator |
+| `playlists:smart_create` | Playlists | create smart playlists (scenes picked by search rules, `docs/SMART_PLAYLISTS.md`), edit their rules, preview rules, duplicate a smart playlist | from `playlists:create` |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
 | `goon2gether:use` | Goon2gether | Join watch lobbies, chat, react, suggest (every `/together` route; see `docs/GOON2GETHER.md`) | from `scenes:view` |
@@ -175,6 +176,9 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   adding to a queue needs `scenes:view`.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Smart playlists (`docs/SMART_PLAYLISTS.md`) are resolved for the viewer: rules on file sizes
+  give nothing without `files:view_size` (and are not shown), the text query skips paths without
+  `files:view_paths`, trashed scenes never appear, the scenes are redacted as in any playlist.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added

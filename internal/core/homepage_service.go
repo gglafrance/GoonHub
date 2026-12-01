@@ -617,13 +617,15 @@ func (s *HomepageService) fetchPlaylistSection(userID uint, section data.Homepag
 		Limit:      section.Limit,
 	}
 
-	// The section lists what the user can see (their permissions decide whether other users'
-	// playlists are included)
-	viewer := NewUserAccess(userID, "", false)
-	if s.userHas(userID, PermPlaylistsPublic) {
-		viewer = NewUserAccess(userID, "", false, PermPlaylistsPublic)
+	// The section lists what the user can see: their permissions decide whether other users'
+	// playlists are included, and how the smart playlist cards are resolved
+	var granted []string
+	for _, perm := range []string{PermPlaylistsPublic, PermScenesView, PermFilesViewSize, PermFilesViewPaths} {
+		if s.userHas(userID, perm) {
+			granted = append(granted, perm)
+		}
 	}
-	items, total, err := s.playlistService.List(viewer, params)
+	items, total, err := s.playlistService.List(NewUserAccess(userID, "", false, granted...), params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list playlists: %w", err)
 	}

@@ -25,6 +25,7 @@ export type PermissionName =
     | 'playlists:publish'
     | 'playlists:duplicate'
     | 'playlists:moderate'
+    | 'playlists:smart_create'
     | 'files:view_size'
     | 'files:view_paths'
     | 'files:view_technical'

@@ -393,7 +393,7 @@ func (r *ProfileRepositoryImpl) VisiblePlaylists(ctx context.Context, userID, vi
 	}
 	var rows []ProfilePlaylist
 	err := r.DB.WithContext(ctx).Raw(`
-		SELECT p.uuid::text AS uuid, p.name, p.updated_at,
+		SELECT p.uuid::text AS uuid, p.name, p.kind, p.updated_at,
 			(SELECT COUNT(*) FROM playlist_scenes ps JOIN scenes s ON s.id = ps.scene_id AND `+liveSceneSQL("s")+`
 			  WHERE ps.playlist_id = p.id) AS scene_count,
 			(SELECT ps.scene_id FROM playlist_scenes ps JOIN scenes s ON s.id = ps.scene_id AND `+liveSceneSQL("s")+`

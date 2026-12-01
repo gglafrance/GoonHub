@@ -11,6 +11,8 @@ import type {
     AddPlaylistMarkersResult,
     DuplicatePlaylistResult,
     PlaylistShareUser,
+    SmartPlaylistRules,
+    SmartPlaylistPreview,
 } from '~/types/playlist';
 
 /**
@@ -261,7 +263,38 @@ export const useApiPlaylists = () => {
         return handleResponse(response);
     };
 
+    // Smart playlists (docs/SMART_PLAYLISTS.md)
+    const updateSmartRules = async (
+        uuid: string,
+        rules: SmartPlaylistRules,
+        reshuffle = false,
+    ): Promise<void> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/smart`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ ...rules, reshuffle }),
+        });
+        await handleResponse(response);
+    };
+
+    const previewSmart = async (
+        rules: SmartPlaylistRules,
+        seed = 0,
+        count = 12,
+        signal?: AbortSignal,
+    ): Promise<SmartPlaylistPreview> => {
+        const response = await fetch('/api/v1/playlists/smart/preview', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ ...rules, seed, count }),
+            signal,
+        });
+        return handleResponse(response);
+    };
+
     return {
+        updateSmartRules,
+        previewSmart,
         duplicatePlaylist,
         fetchShares,
         setShares,

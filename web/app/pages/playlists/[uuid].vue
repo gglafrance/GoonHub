@@ -26,8 +26,10 @@ const actionBusy = ref(false);
 
 const pageTitle = computed(() => store.currentPlaylist?.name || 'Playlist');
 
-// A playlist holds scenes or markers (docs/MARKER_PLAYLISTS.md); playback works on its items
+// A playlist holds scenes or markers (docs/MARKER_PLAYLISTS.md), or rules resolved to scenes
+// for the viewer (smart, docs/SMART_PLAYLISTS.md); playback works on its items
 const isMarkers = computed(() => store.currentPlaylist?.kind === 'markers');
+const isSmart = computed(() => store.currentPlaylist?.kind === 'smart');
 const items = computed(() =>
     store.currentPlaylist ? playlistQueueItems(store.currentPlaylist) : [],
 );
@@ -230,6 +232,12 @@ const handleShuffle = () => {
                 @unpublish="handleUnpublish"
             />
             <ErrorAlert v-if="actionError" :message="actionError" class="mb-4" />
+            <PlaylistSmartRulesSummary
+                v-if="isSmart"
+                :playlist="store.currentPlaylist"
+                :is-owner="isOwner"
+                @reshuffled="store.loadPlaylist(uuid)"
+            />
 
             <!-- Action bar -->
             <div class="mb-6 flex flex-wrap gap-2">
@@ -307,7 +315,7 @@ const handleShuffle = () => {
             <PlaylistSceneList
                 v-else
                 :scenes="store.currentPlaylist.scenes"
-                :is-owner="isOwner"
+                :is-owner="isOwner && !isSmart"
                 :playlist-uuid="uuid"
                 @remove="handleRemoveScene"
                 @remove-many="handleRemoveScenes"

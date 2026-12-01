@@ -1,6 +1,7 @@
 # Marker playlists
 
-A playlist holds either **scenes** or **markers** (moments of scenes: `user_scene_markers`). The
+A playlist holds either **scenes** or **markers** (moments of scenes: `user_scene_markers`), or
+rules resolved to scenes (smart playlists, `docs/SMART_PLAYLISTS.md`). The
 kind is chosen at creation and never changes; mixed playlists do not exist. Everything else is
 shared with the scene playlists: name, description, visibility, tags, likes, resume progress,
 list pages, filters, the playlist page and the playlist mode of the watch page.
