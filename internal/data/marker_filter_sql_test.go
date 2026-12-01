@@ -23,7 +23,7 @@ func TestMarkerFilterSQL(t *testing.T) {
 		{"marker tags need all", MarkerListOptions{MarkerTags: []string{"Cum", "Suck"}}, true, []string{"marker_tags", "m.id IN"}, 2},
 		{"query on label or scene title", MarkerListOptions{Query: " 50%_off "}, true, []string{"m.label ILIKE ?", "qs.title ILIKE ?"}, 2},
 		{"blank query ignored", MarkerListOptions{Query: "  "}, true, nil, 0},
-		{"live scenes only", MarkerListOptions{LiveScenesOnly: true}, true, []string{"ls.deleted_at IS NULL AND ls.trashed_at IS NULL"}, 0},
+		{"live scenes only", MarkerListOptions{LiveScenesOnly: true}, true, []string{"dead.trashed_at IS NOT NULL OR dead.deleted_at IS NOT NULL"}, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

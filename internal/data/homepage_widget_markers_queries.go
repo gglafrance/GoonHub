@@ -78,6 +78,15 @@ type WidgetTile struct {
 	CoverSceneID       *uint  `json:"cover_scene_id,omitempty"`
 }
 
+// markerOnLiveSceneSQL keeps the markers (of the table aliased as alias) whose scene is neither
+// trashed nor deleted. user_scene_markers.scene_id is a NOT NULL foreign key to scenes, so this
+// equals joining scenes with "trashed_at IS NULL AND deleted_at IS NULL", but only the few
+// trashed or deleted scenes are read (from their partial indexes), not every scene row.
+func markerOnLiveSceneSQL(alias string) string {
+	return "NOT EXISTS (SELECT 1 FROM scenes dead WHERE dead.id = " + alias +
+		".scene_id AND (dead.trashed_at IS NOT NULL OR dead.deleted_at IS NOT NULL))"
+}
+
 // ListMarkerLabelTiles returns the label tiles of the markers a user sees (own and shared, most
 // used first), each with a random
 // marker thumbnail as cover. With labels, only those labels are returned (in that order).
@@ -90,13 +99,12 @@ func ListMarkerLabelTiles(db *gorm.DB, userID uint, labels []string, limit int) 
 	}
 	query := db.Table("user_scene_markers AS m").
 		Select(`m.label, MIN(ml.color) AS color, COUNT(*) AS count,
-			(SELECT m2.id FROM user_scene_markers m2 JOIN scenes s2 ON s2.id = m2.scene_id
+			(SELECT m2.id FROM user_scene_markers m2
 			 WHERE `+VisibleMarkersSQL("m2")+` AND m2.label = m.label AND m2.thumbnail_path <> ''
-			   AND s2.trashed_at IS NULL AND s2.deleted_at IS NULL
+			   AND `+markerOnLiveSceneSQL("m2")+`
 			 ORDER BY RANDOM() LIMIT 1) AS cover_marker_id`, userID).
-		Joins("JOIN scenes s ON s.id = m.scene_id").
 		Joins("JOIN marker_labels ml ON ml.id = m.label_id").
-		Where(VisibleMarkersSQL("m")+" AND s.trashed_at IS NULL AND s.deleted_at IS NULL", userID).
+		Where(VisibleMarkersSQL("m")+" AND "+markerOnLiveSceneSQL("m"), userID).
 		Group("m.label")
 	if len(labels) > 0 {
 		query = query.Where(markerLabelInSQL("m"), markerLabelKeys(labels))

@@ -404,12 +404,18 @@ func (r *SceneRepositoryImpl) GetDistinctStudios() ([]string, error) {
 
 func (r *SceneRepositoryImpl) GetDistinctActors() ([]string, error) {
 	var actors []string
-	// Get actor names from the actors table (those with at least one scene)
+	// Get actor names from the actors table (those with at least one scene that is not deleted).
+	// scene_actors.scene_id is a foreign key to scenes, so "the scene exists and is not deleted"
+	// is "no deleted scene has this id": the few deleted scenes are read from their index
+	// instead of joining every scene row.
 	err := r.DB.Raw(`
 		SELECT DISTINCT a.name
 		FROM actors a
-		INNER JOIN scene_actors sa ON sa.actor_id = a.id
-		INNER JOIN scenes s ON s.id = sa.scene_id AND s.deleted_at IS NULL
+		INNER JOIN (
+			SELECT DISTINCT sa.actor_id
+			FROM scene_actors sa
+			WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.id = sa.scene_id AND s.deleted_at IS NOT NULL)
+		) live ON live.actor_id = a.id
 		ORDER BY a.name ASC
 	`).Scan(&actors).Error
 	if err != nil {

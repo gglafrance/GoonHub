@@ -55,10 +55,13 @@ func (r *TagRepositoryImpl) ListWithCounts() ([]TagWithCount, error) {
 	var tags []TagWithCount
 	err := r.DB.
 		Table("tags").
-		Select("tags.*, COALESCE(COUNT(scenes.id), 0) as scene_count").
-		Joins("LEFT JOIN scene_tags ON scene_tags.tag_id = tags.id").
-		Joins("LEFT JOIN scenes ON scenes.id = scene_tags.scene_id AND scenes.deleted_at IS NULL").
-		Group("tags.id").
+		Select("tags.*, COALESCE(live.n, 0) as scene_count").
+		// scene_tags.scene_id is a foreign key to scenes, so "the scene exists and is not
+		// deleted" is "no deleted scene has this id": the few deleted scenes are read from
+		// their index instead of joining every scene row.
+		Joins(`LEFT JOIN (SELECT st.tag_id, COUNT(*) AS n FROM scene_tags st
+			WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.id = st.scene_id AND s.deleted_at IS NOT NULL)
+			GROUP BY st.tag_id) live ON live.tag_id = tags.id`).
 		Order("tags.name asc").
 		Find(&tags).Error
 	if err != nil {

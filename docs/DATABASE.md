@@ -84,6 +84,9 @@ Main content table storing video/scene metadata and processing state. Originally
 - `idx_scenes_type` on `type` WHERE type IS NOT NULL
 - `idx_scenes_stored_path` on `stored_path` WHERE deleted_at IS NULL
 - `idx_scenes_size_filename` on `(size, original_filename)`
+- `idx_scenes_live_studio` on `studio` WHERE deleted_at IS NULL AND studio <> '' (studio names of the search filters, migration 112)
+- `idx_scenes_live_storage_path` on `storage_path_id` WHERE deleted_at IS NULL AND trashed_at IS NULL (scene counts per storage path, migration 112)
+- `idx_scenes_explorer_path` on `(storage_path_id, stored_path text_pattern_ops)` INCLUDE `(id, duration, size)` WHERE deleted_at IS NULL AND trashed_at IS NULL (explorer folder views: `stored_path LIKE 'prefix%'`, the collation is not C; migration 112)
 - `idx_scenes_studio_id` on `studio_id`
 
 ---
