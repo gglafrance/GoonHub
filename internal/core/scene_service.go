@@ -558,6 +558,7 @@ func (s *SceneService) MoveSceneToTrash(id uint) (*time.Time, error) {
 		if err != nil {
 			return nil, apperrors.NewInternalError("failed to move scene to trash", err)
 		}
+		s.mediaGuard.NotifySceneTrashed(id)
 	}
 
 	// Remove from search index

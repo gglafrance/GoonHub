@@ -108,12 +108,17 @@ type TorrentAddPlan struct {
 	// user's selection
 	Priorities map[int]int
 	// Start: start the torrent once the priorities are applied
-	Start         bool
-	Mode          string
+	Start bool
+	Mode  string
+	// SavePath (qBittorrent side) and StoragePathID: a mode's Apply may change them (the
+	// "Seed what I already have" mode points the torrent at existing files)
 	SavePath      string
 	StoragePathID uint
-	Category      string
-	Tags          []string
+	// UseDownloadPath nil = qBittorrent default; a mode may force it off (data written in
+	// place, never moved on completion)
+	UseDownloadPath *bool
+	Category        string
+	Tags            []string
 }
 
 // SelectedIndexes returns the indexes with a priority above 0, sorted.

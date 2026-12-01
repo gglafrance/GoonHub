@@ -567,13 +567,15 @@ func (s *TorrentAddService) addFile(ctx context.Context, client qbittorrent.Clie
 			}
 		}
 	}
+	// a start mode may choose another save path (adoption of files already in the library)
+	savePath, spID = plan.SavePath, plan.StoragePathID
 
 	if err := s.integration.Hooks().runPreAddChecks(ctx, plan); err != nil {
 		return err
 	}
 	if err := client.Add(ctx, qbittorrent.AddRequest{
 		Files:    []qbittorrent.AddTorrentFile{{Filename: safeUploadName(meta.Name), Data: entry.data}},
-		SavePath: savePath, Category: category, Tags: tags, Stopped: true, ContentLayout: "Original",
+		SavePath: savePath, UseDownloadPath: plan.UseDownloadPath, Category: category, Tags: tags, Stopped: true, ContentLayout: "Original",
 		SequentialDownload: item.SequentialDownload, FirstLastPiecePrio: item.FirstLastPiecePrio,
 	}); err != nil {
 		return mapClientError(err)

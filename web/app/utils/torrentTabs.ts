@@ -40,6 +40,14 @@ export const TORRENT_TABS: TorrentTabDef[] = [
         order: 30,
         component: () => import('~/components/torrents/tabs/Trackers.vue'),
     },
+    {
+        // files linked to library scenes, verification, adoption (link feature)
+        id: 'library',
+        label: 'Library',
+        icon: 'heroicons:film',
+        order: 40,
+        component: () => import('~/components/torrents/tabs/Library.vue'),
+    },
 ];
 
 /** Tabs the user can open, by order. */

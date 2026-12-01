@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // One inspected torrent of the Add dialog: what it is, its badges, and its file selection.
+import type { TorrentAnnotation } from '~/types/torrents';
 import type { TorrentAddEntry } from '~/utils/torrentAdd';
 
 const entry = defineModel<TorrentAddEntry>('entry', { required: true });
@@ -18,6 +19,13 @@ const include = computed({
     set: (v: boolean) => (entry.value = { ...entry.value, include: v }),
 });
 const usable = computed(() => !item.value.error && !item.value.already_in_client);
+
+// A torrent annotation listing file indexes (library_summary: files already in the library)
+// skips them, or selects them again once none is selected
+function toggleSummary(a: TorrentAnnotation) {
+    const indexes = annotationIndexes(a);
+    selected.value = toggleIndexes(selected.value, indexes, noneSelected(selected.value, indexes));
+}
 </script>
 
 <template>
@@ -61,16 +69,31 @@ const usable = computed(() => !item.value.error && !item.value.already_in_client
                         open it
                     </NuxtLink>
                 </p>
-                <div v-if="item.annotations?.torrent?.length" class="mt-1 flex flex-wrap gap-1">
-                    <span
-                        v-for="(a, i) in item.annotations.torrent"
-                        :key="i"
-                        class="rounded-full border px-1.5 py-px text-[10px]"
-                        :class="annotationToneClasses(a.tone)"
-                        :title="a.detail || a.label"
-                    >
-                        {{ a.label }}
-                    </span>
+                <div
+                    v-if="item.annotations?.torrent?.length"
+                    class="mt-1 flex flex-wrap items-center gap-1"
+                >
+                    <template v-for="(a, i) in item.annotations.torrent" :key="i">
+                        <span
+                            class="rounded-full border px-1.5 py-px text-[10px]"
+                            :class="annotationToneClasses(a.tone)"
+                            :title="a.detail || a.label"
+                        >
+                            {{ a.label }}
+                        </span>
+                        <button
+                            v-if="usable && item.source === 'file' && isSkippableSummary(a)"
+                            type="button"
+                            class="text-lava text-[10px] hover:underline"
+                            @click="toggleSummary(a)"
+                        >
+                            {{
+                                noneSelected(entry.selected, annotationIndexes(a))
+                                    ? 'Select them again'
+                                    : 'Skip files I already have'
+                            }}
+                        </button>
+                    </template>
                 </div>
             </div>
             <button

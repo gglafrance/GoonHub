@@ -24,7 +24,9 @@ runs and the Torrents entry of the header is hidden.
    path (`save_path`, `temp_path`, `temp_path_enabled`, `use_subcategories`) while a
    relocation option is on and such torrents exist.
 3. `RenameFile` / `RenameFolder` rename on disk: only for torrents GoonHub adds itself, before
-   any data exists, never on existing media. The foundation never calls them.
+   any data exists, never on existing media. The foundation never calls them; the only caller
+   is the adoption of the link feature, on entries without data (checked right before each
+   call), see "Adoption".
 4. Secrets stay server side: the WebUI password is write-only (`has_password`), and can be
    given by `GOONHUB_QBITTORRENT_PASSWORD` instead; tracker URLs (passkeys) and the archived
    `.torrent` files need `torrents:trackers`; preferences holding secrets (`*password*`,
@@ -45,6 +47,7 @@ runs and the Torrents entry of the header is hidden.
 | Runtime | `core/torrent_integration.go` (client, mapper, worker lifecycle, status, guard), `torrent_sync_worker.go`, `torrent_snapshot.go`, `torrent_paths.go`, `torrent_guard.go`, `torrent_hooks.go`, `torrent_extensions.go` |
 | Services | `core/torrent_service.go` (list, details, files, trackers, pieces, archive, actions, delete), `torrent_add_service.go` (inspect, add, magnets), `torrent_settings_service.go`, `torrent_client_settings_service.go` (preferences, categories, tags) |
 | API | `api/v1/handler/torrent.go`, `torrent_add.go`, `torrent_settings.go`, `torrent_routes.go` |
+| Link feature | `core/torrent_link_*.go`, `core/scan_import.go`, `data/torrent_link_*.go`, `handler/torrent_link.go`, migration 126 (see "Linking, adoption and import") |
 | Frontend | `pages/torrents/*`, `components/torrents/*`, `components/settings/torrents/*`, `stores/torrents.ts`, `composables/api/useApiTorrents.ts`, `types/torrents.ts`, `utils/torrent*.ts` |
 
 ### pkg/torrentmeta
@@ -348,6 +351,173 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
 - `useApiTorrents()` errors carry `status` and `body.code` (`TORRENT_UNSAFE`,
   `TORRENTS_DISABLED`, `CONFIRM_REQUIRED`).
 
+## Linking, adoption and import
+
+The link feature (`core/torrent_link_*.go`, `core/scan_import.go`, `data/torrent_link_*.go`,
+`handler/torrent_link.go`, migration 126) ties torrent files to scenes, keeps qBittorrent and
+the library consistent, and never writes a media file: library files are only opened for
+reading.
+
+### Linking
+
+A torrent file is linked to a scene (`torrent_files.scene_id`), with the method that found it
+and the piece verification reached (`link_level`: `sampled`, `full`, or none):
+
+| Method | How | Cost |
+|---|---|---|
+| `path` | the torrent file's GoonHub path (save path + name through the path mapper) is a scene's file or one of its copies (`scene_copies`), same size | queries only |
+| `oshash` | the torrent's own local file is complete: its oshash (64 KiB head + tail + size) matches `scenes.file_hash` / `scene_copies.oshash` | 128 KiB read |
+| `pieces` | library files of the same size (scenes and copies, trashed excluded, 8 candidates at most): SHA-1 of the pieces lying entirely inside the file (v1, hybrid) or the v2 piece layer, read from the candidate. Sampled = the first, the last and evenly spaced pieces (4); full = every such piece, plus the boundary pieces when the neighbouring files are available | 4 pieces, or the whole file |
+| `pieces_root` | v2 and hybrid: BEP 52 merkle root of the whole file (full verification) | whole file |
+| `manual` | linked by hand in the Library tab | none |
+
+- **On sync** (`auto_link`, default on): the torrents whose files changed get a path pass (at
+  most every 2 minutes per downloading torrent), on the link worker (one goroutine, queue of
+  4096).
+- **Find matches** (`POST /torrents/:id/link/run`, `deep` adds oshash and sampled pieces) and
+  **verify** (`POST /torrents/:id/files/verify`, sampled or full; a mismatch clears the level and
+  is reported, the link is kept) run on the link worker; the Library tab polls their state.
+- **Backfill** (`POST /torrents/link/backfill`, Settings > Torrents > Library): every torrent
+  still in qBittorrent with unlinked files, path first; `deep` adds oshash and sampled pieces.
+  Resumable: linked files are skipped, and so are the files a deep pass found nothing for
+  (`link_checked_at`) unless `recheck`. Disk reads are bounded to two files at a time (the
+  library is on NFS). Progress by polling `GET /torrents/link/backfill`.
+- The links are kept when the sync rewrites the file structure; a scene deleted for good sets
+  `scene_id` to NULL but keeps `linked_path` (deletion sync).
+
+### Add dialog
+
+The `library` inspect annotator marks every file of a `.torrent`:
+
+- `in_library` (success, `deselect: true`): a scene or copy at the exact place the file would
+  be downloaded to (default storage path), or a library file of the same size whose sampled
+  pieces match (20 s budget per torrent). `scene_id` and the title only with `scenes:view`, the
+  path (`data.path`) only with `files:view_paths`; `data.method`, `data.level`, `data.is_copy`.
+- `in_other_torrent` (info): a file of another known torrent with the same size and the same
+  merkle root (or the same name when one is missing); `data.torrent_db_id`.
+- `new` (info).
+
+A torrent-level `library_summary` (`data.indexes`, `data.count`, `data.bytes` with
+`files:view_size`) drives the "Skip files I already have" button of the dialog.
+
+### Adoption ("Seed what I already have")
+
+qBittorrent seeds files that already exist in the library instead of downloading them again,
+without moving, renaming or rewriting any media file. Two entry points (`torrents:link`):
+
+- the start mode `seed_existing` of the Add dialog (`.torrent` only): the selection becomes
+  exactly the files found in the library (piece-verified or at their exact place);
+- `POST /torrents/:id/adopt` on a torrent already in qBittorrent whose files are missing at
+  their location (deleted duplicates...): `{dry_run, start, deselect_failed, deselect_missing}`
+  (defaults false, true, true, true) -> the plan (`ok`, `applied`, `refusals`, `warnings`,
+  `save_path` with `files:view_paths`, `files` with `rename` and `target`, `skipped`). The
+  Library tab shows it first as a dry run.
+
+How (`core/torrent_link_adopt.go`, `planTorrentAdoption`):
+
+1. Each adopted file needs a library file verified by its pieces (sampled at least) or at its
+   exact place, existing on disk, under a path mapped to qBittorrent.
+2. Save path: a new torrent gets the root where every file already is with the torrent's own
+   names (no rename), else the deepest directory holding every library file; an existing torrent
+   keeps its save path (never moved): library files outside it are skipped.
+3. The entries whose name differs are renamed **inside qBittorrent** (`renameFile`) to the
+   library file's path relative to the save path (no `..`, no absolute path).
+4. The torrent is (added) stopped, with only the adopted files wanted, then rechecked.
+5. When the check ends, the adopted files that are not complete are deselected
+   (`deselect_failed`), and the torrent is started only when every wanted file is complete. The
+   adopted links get level `full` (qBittorrent hashed every piece of them). The outcome is in the
+   Library tab (`adoption`: `checking`, `seeding`, `stopped`, `failed`; kept in memory).
+
+Refused, with the reason: files under different storage paths or roots no single save path
+covers, not under a mapped path, outside the save path of an existing torrent, not verified,
+two entries pointing at the same file, an unrelated file at a renamed entry's location, a
+running torrent (stop it first), automatic management, a separate download path, qBittorrent
+appending `.!qB` to incomplete files.
+
+**Why it is safe:**
+
+- `renameFile` only renames on disk when the source file exists. GoonHub calls it only on the
+  torrent's own entries while they have no data (a torrent it just added stopped, or an entry of
+  a stopped torrent whose file is missing), and checks right before each call that nothing
+  exists at the entry's current location (else it stops: a rename onto the library file would
+  replace it). The library file is never the source of a rename.
+- No download path (`useDownloadPath=false` on add, existing torrents using one are refused):
+  qBittorrent would move the data on completion. No automatic management. Adoption is refused
+  while `incomplete_files_ext` is on (qBittorrent would rename the library file to `.!qB`).
+- A recheck only reads. GoonHub starts the torrent only when every wanted byte is there:
+  libtorrent then has nothing to download and only reads (seeds).
+- **Boundary pieces**: a v1 piece can span two files. When the neighbour of an adopted file is
+  not available, that piece fails the check, so the adopted file is not 100%: it is deselected
+  (or the torrent stays stopped without `deselect_failed`). Starting such a torrent by hand would
+  download the piece and write its bytes into the existing file: GoonHub never does it. Pure v2
+  and hybrid torrents align files on pieces (no shared piece).
+- Checked against a real qBittorrent 5.2.3 (`core/torrent_link_qbittorrent_integration_test.go`):
+  the files keep their size, mtime and content, nothing is downloaded, no file is created at
+  the torrent's own paths; a file with a boundary piece ends deselected and the torrent stopped.
+
+### Auto-import on completion
+
+`OnFileCompleted` / `OnTorrentCompleted` (`auto_import`, default on; `import_extensions`, default
+the scanner's video extensions) queue the completed wanted files; the import worker maps them
+to GoonHub paths and calls `ScanService.ImportFiles`: a targeted import doing for these files
+exactly what a scan does (known path left alone, same size and oshash as a live scene recorded as
+its copy, else a new scene indexed and submitted with the `on_import` triggers; incomplete
+downloads and files outside the storage paths skipped). It holds the scan lock (a scan cannot
+start in the middle) and is retried every minute while a scan runs (30 attempts). The file is
+then linked (`path`). Moved-file detection of the scan (a missing scene found again) is not
+done by the targeted import.
+
+### Metadata inheritance
+
+Only for scenes the import **created** (never on existing scenes, never over user edits), from
+`torrent_link_settings.inheritance`: the qBittorrent category and tags as tags (with an optional
+prefix), tracker host rules (the host or a subdomain) giving tags and/or a studio (created when
+missing), the comment as source URL when it is a plain `http(s)` URL, and the torrent name as
+title (one video: the name without extension; several: `name - file title`) or as description
+(`Torrent: name`, only when empty). Applied through the scene, tag and studio services (search
+index kept up to date).
+
+### Deletion sync
+
+`MediaFileGuard` tells its listeners when a media file is removed (permanent delete, trash purge
+worker, explorer delete, copy deleted by the copies triage or the duplicate resolution) and
+`SceneService` / `ExplorerService` when a scene is trashed. The link service queues the linked
+torrent files (by `linked_path`, and by scene for a trashed scene) in `torrent_deselect_queue`
+according to `deletion_sync`: `off`, `deselect` (default: priority 0, so qBittorrent neither
+re-downloads it nor errors) or `deselect_stop` (also stops the torrent when no wanted file is
+left). Processed every 30 s and at once when something is queued, retried with a backoff while
+qBittorrent is unreachable, dropped when the torrent left qBittorrent. Nothing is ever deleted
+in qBittorrent. Restoring a scene from the trash does not select the file again.
+
+### Scene Source tab
+
+`GET /torrents/scenes/:id/source` (`torrents:view`): the torrents holding the scene's file and
+copies (through `TorrentHooks.SceneLinks`), with the live state, ratio, seeding time, tracker
+host, category, `in_client`, and per file the link method and level, priority and progress;
+`uploaded` and sizes with `files:view_size`, `local_path` with `files:view_paths`. The watch page
+shows the tab when the scene has torrents; start / stop through `POST /torrents/start|stop`
+(`torrents:manage`).
+
+### API (link)
+
+| Route | Permission | |
+|---|---|---|
+| `GET /torrents/:id/library` | view | `{files: [{index, path, size?, progress, priority, scene_id, scene_title?, scene_trashed, link_method, link_level, linked_at, linked_path?, is_copy, checked_at}], summary: {file_count, linked, unlinked, verified_full}, task, adoption, has_metainfo}` |
+| `POST /torrents/:id/link/run` | link | `{deep, recheck}` -> `{task}` |
+| `POST /torrents/:id/files/verify` | link | `{indexes, level: sampled or full}` -> `{task}` |
+| `POST /torrents/:id/files/link` | link | `{index, scene_id}` -> `{file}` |
+| `POST /torrents/:id/files/unlink` | link | `{indexes}` -> `{unlinked}` |
+| `POST /torrents/:id/adopt` | link | see Adoption |
+| `GET/POST /torrents/link/backfill`, `POST /torrents/link/backfill/cancel` | link | `{running, deep, cancelled, started_at, finished_at, total_torrents, done_torrents, files_checked, linked: {path, pieces, pieces_root, oshash}, errors, last_error}`; POST `{deep, recheck}` |
+| `GET /torrents/scenes/:id/source` | view | `{torrents: [...]}` |
+| `GET/PUT /admin/torrents/link-settings` | link | `{auto_link, auto_import, import_extensions, deletion_sync, inheritance}` (+ `default_extensions`, `trackers` in the answer) |
+
+Extension points used: `OnSync`, `OnStateChanged`, `OnFileCompleted`, `OnTorrentCompleted`,
+`AddInspectAnnotator`, `RegisterAddMode` (a mode's `Apply` may now change `plan.SavePath`,
+`plan.StoragePathID` and `plan.UseDownloadPath`), `AddSceneLinkLookup`, `AddBackgroundTask`
+(`torrent_link`, `torrent_import`, `torrent_deselect`), `MediaFileGuard.AddListener`. Frontend:
+`TORRENT_TABS` (Library, order 40), the Files tab badges, the Add dialog skip button,
+`components/watch/Source.vue`, Settings > Torrents > Library (`components/settings/torrents/Library.vue`).
 ## Health, bulk actions, disk guard, throttling, notifications
 
 The ops feature (migration 128, table `torrent_ops_settings`). Code:

@@ -339,9 +339,9 @@ const goBack = () =>
     );
 
 // Tab state for DetailTabs (allows switching tabs from keyboard shortcuts)
-const activeTab = ref<'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar'>(
-    'details',
-);
+const activeTab = ref<
+    'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar' | 'source'
+>('details');
 
 provide('getPlayerTime', () => playerRef.value?.getCurrentTime() ?? 0);
 provide('thumbnailVersion', thumbnailVersion);

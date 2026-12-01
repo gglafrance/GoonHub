@@ -234,15 +234,19 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentAddService := provideTorrentAddService(torrentIntegration, torrentRepository, storagePathRepository, logger)
 	torrentSettingsService := provideTorrentSettingsService(qBittorrentSettingsRepository, storagePathRepository, torrentIntegration, logger)
 	torrentClientSettingsService := provideTorrentClientSettingsService(torrentIntegration, logger)
+	torrentLinkRepository := provideTorrentLinkRepository(db)
+	torrentSceneEditor := provideTorrentSceneEditor(sceneService, tagService, studioService)
+	torrentLinkService := provideTorrentLinkService(torrentIntegration, torrentRepository, torrentLinkRepository, scanService, torrentSceneEditor, mediaFileGuard, logger)
+	torrentLinkHandler := provideTorrentLinkHandler(torrentLinkService)
 	torrentOpsRepository := provideTorrentOpsRepository(db)
 	torrentOpsSettingsService := provideTorrentOpsSettingsService(torrentOpsRepository, logger)
 	torrentDiskService := provideTorrentDiskService(torrentIntegration, storagePathRepository, torrentOpsSettingsService, eventBus, logger)
-	torrentHealthService := provideTorrentHealthService(torrentIntegration, torrentOpsSettingsService, torrentOpsRepository, torrentDiskService, scanService, eventBus, logger)
+	torrentHealthService := provideTorrentHealthService(torrentIntegration, torrentOpsSettingsService, torrentOpsRepository, torrentDiskService, scanService, torrentLinkService, eventBus, logger)
 	torrentBulkService := provideTorrentBulkService(torrentService, logger)
 	torrentThrottleService := provideTorrentThrottleService(torrentIntegration, torrentOpsSettingsService, torrentOpsRepository, manager, eventBus, logger)
 	torrentNotifyService := provideTorrentNotifyService(torrentIntegration, torrentOpsSettingsService, eventBus, logger)
 	torrentOpsHandler := provideTorrentOpsHandler(torrentHealthService, torrentBulkService, torrentDiskService, torrentThrottleService, torrentNotifyService, torrentOpsSettingsService)
-	v := provideTorrentRouteModules(torrentOpsHandler)
+	v := provideTorrentRouteModules(torrentLinkHandler, torrentOpsHandler)
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
 	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
@@ -1441,8 +1445,8 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules(ops *handler.TorrentOpsHandler) []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{ops}
+func provideTorrentRouteModules(link *handler.TorrentLinkHandler, ops *handler.TorrentOpsHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{link, ops}
 }
 
 func provideTorrentOpsRepository(db *gorm.DB) data.TorrentOpsRepository {
@@ -1467,10 +1471,12 @@ func provideTorrentNotifyService(integration *core.TorrentIntegration, settings 
 	return core.NewTorrentNotifyService(integration, settings, eventBus, logger.Logger)
 }
 
-// provideTorrentHealthService: the "Import" repair starts a library scan (the link feature
-// may replace it with a targeted import through SetImporter).
-func provideTorrentHealthService(integration *core.TorrentIntegration, settings *core.TorrentOpsSettingsService, repo data.TorrentOpsRepository, disk *core.TorrentDiskService, scan *core.ScanService, eventBus *core.EventBus, logger *logging.Logger) *core.TorrentHealthService {
-	return core.NewTorrentHealthService(integration, settings, repo, disk, scan, eventBus, logger.Logger)
+// provideTorrentHealthService: the "Import" repair uses the link feature's targeted import.
+func provideTorrentHealthService(integration *core.TorrentIntegration, settings *core.TorrentOpsSettingsService, repo data.TorrentOpsRepository, disk *core.TorrentDiskService, scan *core.ScanService, link *core.TorrentLinkService, eventBus *core.EventBus, logger *logging.Logger) *core.TorrentHealthService {
+	health := core.NewTorrentHealthService(integration, settings, repo, disk, scan, eventBus, logger.Logger)
+
+	health.SetImporter(link.ImportPaths)
+	return health
 }
 
 func provideTorrentBulkService(torrents *core.TorrentService, logger *logging.Logger) *core.TorrentBulkService {
@@ -1479,6 +1485,23 @@ func provideTorrentBulkService(torrents *core.TorrentService, logger *logging.Lo
 
 func provideTorrentOpsHandler(health *core.TorrentHealthService, bulk *core.TorrentBulkService, disk *core.TorrentDiskService, throttle *core.TorrentThrottleService, notify *core.TorrentNotifyService, settings *core.TorrentOpsSettingsService) *handler.TorrentOpsHandler {
 	return handler.NewTorrentOpsHandler(health, bulk, disk, throttle, notify, settings)
+}
+
+// Link feature (docs/TORRENTS.md, "Linking, adoption and import")
+func provideTorrentLinkRepository(db *gorm.DB) data.TorrentLinkRepository {
+	return data.NewTorrentLinkRepository(db)
+}
+
+func provideTorrentSceneEditor(scenes *core.SceneService, tags *core.TagService, studios *core.StudioService) core.TorrentSceneEditor {
+	return core.NewTorrentSceneEditor(scenes, tags, studios)
+}
+
+func provideTorrentLinkService(integration *core.TorrentIntegration, torrents data.TorrentRepository, repo data.TorrentLinkRepository, scan *core.ScanService, editor core.TorrentSceneEditor, guard *core.MediaFileGuard, logger *logging.Logger) *core.TorrentLinkService {
+	return core.NewTorrentLinkService(integration, torrents, repo, scan, editor, guard, logger.Logger)
+}
+
+func provideTorrentLinkHandler(service *core.TorrentLinkService) *handler.TorrentLinkHandler {
+	return handler.NewTorrentLinkHandler(service)
 }
 
 func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {
