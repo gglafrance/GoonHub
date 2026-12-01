@@ -436,7 +436,8 @@ func provideSearchConfigRepository(db *gorm.DB) data.SearchConfigRepository {
 }
 
 func provideAppSettingsRepository(db *gorm.DB) data.AppSettingsRepository {
-	return data.NewAppSettingsRepository(db)
+	// Cached: read on hot paths, written only through this repository (Upsert clears it)
+	return data.NewCachedAppSettingsRepository(data.NewAppSettingsRepository(db))
 }
 
 func provideSavedSearchRepository(db *gorm.DB) data.SavedSearchRepository {
