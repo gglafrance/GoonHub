@@ -178,8 +178,10 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 }
 
 // handleRandomSort deterministically selects a random page of IDs and returns the matching scenes.
-// Uses a virtual Fisher-Yates shuffle that only performs offset+limit iterations instead of
-// shuffling the entire array, achieving O(offset+limit) time complexity instead of O(n).
+// Each scene is ranked by a hash of the seed and its own ID (randomRank), not by its place in
+// the result set: with the same seed, removing or adding a scene (a video deleted, a filter
+// that matches one more) only moves the scenes after it by one, the order of the others stays
+// the same. Only the first offset+limit ranks are kept (bounded heap, O(n log(offset+limit))).
 func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
 	seed := params.Seed
 	if seed == 0 {
@@ -201,28 +203,10 @@ func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchP
 		end = n
 	}
 
-	// Virtual forward Fisher-Yates: simulate swaps in a map instead of mutating the array.
-	// After k iterations, virtual positions 0..k-1 hold k uniformly random elements.
-	// We only need to iterate to `end` (offset+limit), not the full array length.
-	rng := rand.New(rand.NewSource(seed))
-	swapped := make(map[int]uint, end)
-
-	getVal := func(i int) uint {
-		if v, ok := swapped[i]; ok {
-			return v
-		}
-		return allIDs[i]
-	}
-
+	ranked := firstRandomRanks(allIDs, seed, end)
 	pageIDs := make([]uint, 0, end-offset)
-	for i := 0; i < end; i++ {
-		j := i + rng.Intn(n-i)
-		vi, vj := getVal(i), getVal(j)
-		swapped[i] = vj
-		swapped[j] = vi
-		if i >= offset {
-			pageIDs = append(pageIDs, vj)
-		}
+	for _, r := range ranked[offset:] {
+		pageIDs = append(pageIDs, r.id)
 	}
 
 	if len(pageIDs) == 0 {
@@ -865,4 +849,80 @@ func intersect(a, b []uint) []uint {
 	}
 
 	return result
+}
+
+// rankedID is a scene ID with its rank in a random order.
+type rankedID struct {
+	rank uint64
+	id   uint
+}
+
+func (a rankedID) before(b rankedID) bool {
+	if a.rank != b.rank {
+		return a.rank < b.rank
+	}
+	return a.id < b.id
+}
+
+// randomRank is the key of a scene in the random order of a seed: it depends only on the seed
+// and the scene ID (splitmix64 mixing), so a scene keeps its place relative to the others
+// whatever the result set.
+func randomRank(seed int64, id uint) uint64 {
+	return splitmix64(uint64(seed) ^ splitmix64(uint64(id)))
+}
+
+func splitmix64(x uint64) uint64 {
+	x += 0x9e3779b97f4a7c15
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	return x ^ (x >> 31)
+}
+
+// firstRandomRanks returns the k IDs with the lowest random rank, in rank order. A max-heap of
+// the k best seen so far keeps it O(n log k) instead of sorting every ID.
+func firstRandomRanks(ids []uint, seed int64, k int) []rankedID {
+	if k <= 0 {
+		return nil
+	}
+	h := make([]rankedID, 0, k)
+	// worse reports whether a ranks after b (max-heap on the rank order)
+	worse := func(a, b rankedID) bool { return b.before(a) }
+	up := func(i int) {
+		for i > 0 {
+			p := (i - 1) / 2
+			if !worse(h[i], h[p]) {
+				return
+			}
+			h[i], h[p] = h[p], h[i]
+			i = p
+		}
+	}
+	down := func(i int) {
+		for {
+			l, m := 2*i+1, i
+			if l < len(h) && worse(h[l], h[m]) {
+				m = l
+			}
+			if r := l + 1; r < len(h) && worse(h[r], h[m]) {
+				m = r
+			}
+			if m == i {
+				return
+			}
+			h[i], h[m] = h[m], h[i]
+			i = m
+		}
+	}
+	for _, id := range ids {
+		r := rankedID{rank: randomRank(seed, id), id: id}
+		if len(h) < k {
+			h = append(h, r)
+			up(len(h) - 1)
+		} else if r.before(h[0]) {
+			h[0] = r
+			down(0)
+		}
+	}
+	sort.Slice(h, func(i, j int) bool { return h[i].before(h[j]) })
+	return h
 }
