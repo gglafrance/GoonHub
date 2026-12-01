@@ -149,6 +149,31 @@ type Goon2getherConfig struct {
 	// History of the played items (docs/GOON2GETHER.md "History"): entries kept per lobby (0: off)
 	HistoryMax     int           `mapstructure:"history_max"`
 	HistoryMinPlay time.Duration `mapstructure:"history_min_play"` // a skipped item played less than this is not recorded
+
+	// Roulette: a random scene drawn from the shared tastes of the members (docs/GOON2GETHER.md "Roulette")
+	Roulette Goon2getherRouletteConfig `mapstructure:"roulette"`
+}
+
+// Goon2getherRouletteConfig bounds the Goon2gether roulette (docs/GOON2GETHER.md "Roulette").
+type Goon2getherRouletteConfig struct {
+	Enabled        bool          `mapstructure:"enabled"`
+	RevealDuration time.Duration `mapstructure:"reveal_duration"` // reveal animation, before the veto window
+	VetoWindow     time.Duration `mapstructure:"veto_window"`     // default veto window of a lobby
+	VetoWindowMin  time.Duration `mapstructure:"veto_window_min"` // shortest window a host may set
+	VetoWindowMax  time.Duration `mapstructure:"veto_window_max"` // longest window a host may set
+	MaxVetoes      int           `mapstructure:"max_vetoes"`      // most vetoes per member a host may set
+	DefaultVetoes  int           `mapstructure:"default_vetoes"`  // vetoes per member of a new lobby
+	CandidatePool  int           `mapstructure:"candidate_pool"`  // best scored candidates a draw picks from
+	CandidateLimit int           `mapstructure:"candidate_limit"` // candidates read and scored per spin
+	TasteScenes    int           `mapstructure:"taste_scenes"`    // liked or highly rated scenes read per member
+	TasteTags      int           `mapstructure:"taste_tags"`      // tags kept per member taste
+	TasteActors    int           `mapstructure:"taste_actors"`    // actors kept per member taste
+	SharedMin      int           `mapstructure:"shared_min"`      // shared tags and actors under which the union of the tastes is used
+	LikedRating    float64       `mapstructure:"liked_rating"`    // a rating at least this counts as liked
+	ExcludeRecent  int           `mapstructure:"exclude_recent"`  // newest history entries whose scenes are not drawn
+	MaxDraws       int           `mapstructure:"max_draws"`       // most draws (first draw and redraws) per round
+	SpinCooldown   time.Duration `mapstructure:"spin_cooldown"`   // shortest time between two spins of a lobby
+	ReelSize       int           `mapstructure:"reel_size"`       // thumbnails of the reveal reel
 }
 
 type WorkersConfig struct {
@@ -580,6 +605,24 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("goon2gether.chat_max_reactions_per_user", 10)
 	v.SetDefault("goon2gether.history_max", 100)
 	v.SetDefault("goon2gether.history_min_play", 3*time.Second)
+	v.SetDefault("goon2gether.roulette.enabled", true)
+	v.SetDefault("goon2gether.roulette.reveal_duration", 4*time.Second)
+	v.SetDefault("goon2gether.roulette.veto_window", 10*time.Second)
+	v.SetDefault("goon2gether.roulette.veto_window_min", 3*time.Second)
+	v.SetDefault("goon2gether.roulette.veto_window_max", 30*time.Second)
+	v.SetDefault("goon2gether.roulette.max_vetoes", 3)
+	v.SetDefault("goon2gether.roulette.default_vetoes", 1)
+	v.SetDefault("goon2gether.roulette.candidate_pool", 40)
+	v.SetDefault("goon2gether.roulette.candidate_limit", 300)
+	v.SetDefault("goon2gether.roulette.taste_scenes", 200)
+	v.SetDefault("goon2gether.roulette.taste_tags", 30)
+	v.SetDefault("goon2gether.roulette.taste_actors", 30)
+	v.SetDefault("goon2gether.roulette.shared_min", 3)
+	v.SetDefault("goon2gether.roulette.liked_rating", 4.0)
+	v.SetDefault("goon2gether.roulette.exclude_recent", 50)
+	v.SetDefault("goon2gether.roulette.max_draws", 20)
+	v.SetDefault("goon2gether.roulette.spin_cooldown", 3*time.Second)
+	v.SetDefault("goon2gether.roulette.reel_size", 12)
 	v.SetDefault("goon2gether.rate_window", 10*time.Second)
 	v.SetDefault("goon2gether.drift_threshold", 0.75)
 	v.SetDefault("goon2gether.drift_nudge", true)

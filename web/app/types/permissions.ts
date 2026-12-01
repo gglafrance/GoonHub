@@ -42,6 +42,8 @@ export type PermissionName =
     | 'goon2gether:use'
     | 'goon2gether:host'
     | 'goon2gether:moderate'
+    | 'goon2gether:roulette_spin'
+    | 'goon2gether:roulette_veto'
     | 'emotes:manage'
     | 'appearance:customize'
     | 'appearance:custom_accent'

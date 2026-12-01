@@ -52,6 +52,15 @@ func (l *lobby) handle(c *Client, in *inbound, now time.Time) error {
 		return l.cmdSuggestionReject(c, in)
 	case cmdKick:
 		return l.cmdKick(c, in)
+	case cmdRouletteVeto:
+		return l.cmdRouletteVeto(c, in, now)
+	case cmdRouletteCancel:
+		return l.cmdRouletteCancel(c, now)
+	case cmdRouletteSettings:
+		if !l.isHost(c.userID) {
+			return refuse(ErrCodeNotAllowed, "only the host can do this")
+		}
+		return l.cmdRouletteSettings(in)
 	case cmdSettings, cmdGrantControl, cmdRevokeControl, cmdTransferHost:
 		if !l.isHost(c.userID) {
 			return refuse(ErrCodeNotAllowed, "only the host can do this")
