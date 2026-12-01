@@ -22,6 +22,8 @@ type AuthHandler struct {
 	UserService   *core.UserService
 	TokenDuration time.Duration
 	SecureCookies bool // Set to true in production (HTTPS only)
+	// Sessions serves the active sessions routes (docs/SESSIONS.md); nil = not tracked
+	Sessions *SessionHandler
 }
 
 func NewAuthHandler(authService *core.AuthService, userService *core.UserService) *AuthHandler {
@@ -50,7 +52,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	token, user, err := h.AuthService.Login(req.Username, req.Password)
+	token, user, err := h.AuthService.LoginFrom(req.Username, req.Password, h.AuthService.Client(c.ClientIP(), c.Request.Header))
 	if err != nil {
 		// SECURITY: Return generic error to prevent user enumeration and timing attacks
 		// Do not expose internal error details (lockout status, user existence, etc.)
@@ -58,17 +60,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// Set HTTP-only secure cookie
-	// SECURITY: Token is ONLY transmitted via cookie, never in response body
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     AuthCookieName,
-		Value:    token,
-		Path:     AuthCookiePath,
-		MaxAge:   int(h.TokenDuration.Seconds()),
-		HttpOnly: true,                    // Prevent JavaScript access (XSS protection)
-		Secure:   h.SecureCookies,         // Only send over HTTPS in production
-		SameSite: http.SameSiteStrictMode, // CSRF protection
-	})
+	h.SetSessionCookie(c, token)
 
 	resp := response.AuthResponse{
 		User: response.UserSummary{
@@ -79,6 +71,21 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// SetSessionCookie sets the session cookie of a token (login, account created through an
+// invite).
+func (h *AuthHandler) SetSessionCookie(c *gin.Context, token string) {
+	// SECURITY: Token is ONLY transmitted via cookie, never in response body
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     AuthCookieName,
+		Value:    token,
+		Path:     AuthCookiePath,
+		MaxAge:   int(h.TokenDuration.Seconds()),
+		HttpOnly: true,                    // Prevent JavaScript access (XSS protection)
+		Secure:   h.SecureCookies,         // Only send over HTTPS in production
+		SameSite: http.SameSiteStrictMode, // CSRF protection
+	})
 }
 
 func (h *AuthHandler) Me(c *gin.Context) {

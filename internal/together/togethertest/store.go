@@ -567,3 +567,129 @@ var (
 	_ data.LobbyRepository = (*Store)(nil)
 	_ data.EmoteRepository = (*Emotes)(nil)
 )
+
+// Roulette is an in-memory data.RouletteRepository: canned tastes and candidates. Candidates
+// and RandomCandidates give their lists without the excluded scenes, filtered on the tags and
+// durations (the rating and watch filters are left to the repository integration test), and
+// record the queries.
+type Roulette struct {
+	mu       sync.Mutex
+	Profiles map[uint]data.TasteProfile
+	Live     int
+	Pool     []data.RouletteCandidate
+	Random   []data.RouletteCandidate
+	Tags     map[uint]string
+	Queries  []data.RouletteQuery
+	// Err makes every call fail
+	Err error
+	// Gate, when set before a spin, holds TasteProfiles until it is closed (a slow database)
+	Gate chan struct{}
+}
+
+// NewRoulette creates an empty fake.
+func NewRoulette() *Roulette {
+	return &Roulette{Profiles: map[uint]data.TasteProfile{}, Tags: map[uint]string{}, Live: 1000}
+}
+
+func (r *Roulette) TasteProfiles(userIDs []uint, _ data.TasteLimits) ([]data.TasteProfile, int, error) {
+	if r.Gate != nil {
+		<-r.Gate
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Err != nil {
+		return nil, 0, r.Err
+	}
+	out := make([]data.TasteProfile, 0, len(userIDs))
+	for _, id := range userIDs {
+		p := r.Profiles[id]
+		p.UserID = id
+		out = append(out, p)
+	}
+	return out, r.Live, nil
+}
+
+func hasAny(ids []uint, want []uint) (all, anyOf bool) {
+	set := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	all = true
+	for _, w := range want {
+		if set[w] {
+			anyOf = true
+		} else {
+			all = false
+		}
+	}
+	return all, anyOf
+}
+
+func (r *Roulette) filter(list []data.RouletteCandidate, q data.RouletteQuery, n int) []data.RouletteCandidate {
+	excluded := make(map[uint]bool, len(q.Exclude))
+	for _, id := range q.Exclude {
+		excluded[id] = true
+	}
+	var out []data.RouletteCandidate
+	for _, c := range list {
+		if excluded[c.SceneID] || (n > 0 && len(out) >= n) {
+			continue
+		}
+		f := q.Filters
+		if f.MinDuration > 0 && c.Duration < f.MinDuration || f.MaxDuration > 0 && c.Duration > f.MaxDuration {
+			continue
+		}
+		if all, _ := hasAny(c.TagIDs, f.IncludeTags); !all {
+			continue
+		}
+		if _, anyOf := hasAny(c.TagIDs, f.ExcludeTags); anyOf {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func (r *Roulette) Candidates(q data.RouletteQuery) ([]data.RouletteCandidate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Err != nil {
+		return nil, r.Err
+	}
+	r.Queries = append(r.Queries, q)
+	return r.filter(r.Pool, q, q.Limit), nil
+}
+
+func (r *Roulette) RandomCandidates(q data.RouletteQuery, n int, _ []float64) ([]data.RouletteCandidate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.Err != nil {
+		return nil, r.Err
+	}
+	return r.filter(r.Random, q, n), nil
+}
+
+func (r *Roulette) TagRefs(ids []uint) ([]data.TagRef, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []data.TagRef{}
+	for _, id := range ids {
+		if name, ok := r.Tags[id]; ok {
+			out = append(out, data.TagRef{ID: id, Name: name})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// LastQuery gives the last candidate query (zero value when none).
+func (r *Roulette) LastQuery() data.RouletteQuery {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.Queries) == 0 {
+		return data.RouletteQuery{}
+	}
+	return r.Queries[len(r.Queries)-1]
+}
+
+var _ data.RouletteRepository = (*Roulette)(nil)

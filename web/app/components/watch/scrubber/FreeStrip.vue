@@ -310,8 +310,8 @@ defineExpose({ followPaused, resumeFollow });
     left: -1px;
     bottom: 0;
     width: 2px;
-    background: #ff4d4d;
-    box-shadow: 0 0 6px rgba(255, 77, 77, 0.8);
+    background: var(--color-lava);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--color-lava) 80%, transparent);
     pointer-events: none;
     will-change: transform;
     z-index: 2;
@@ -330,18 +330,26 @@ defineExpose({ followPaused, resumeFollow });
 }
 
 .scrubber-page:hover {
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 
 .scrubber-page--left {
     left: 0;
     border-bottom-left-radius: 12px;
-    background: linear-gradient(to right, rgba(5, 5, 5, 0.9), rgba(5, 5, 5, 0));
+    background: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--color-void) 90%, transparent),
+        transparent
+    );
 }
 
 .scrubber-page--right {
     right: 0;
     border-bottom-right-radius: 12px;
-    background: linear-gradient(to left, rgba(5, 5, 5, 0.9), rgba(5, 5, 5, 0));
+    background: linear-gradient(
+        to left,
+        color-mix(in srgb, var(--color-void) 90%, transparent),
+        transparent
+    );
 }
 </style>

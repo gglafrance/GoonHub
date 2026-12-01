@@ -261,13 +261,13 @@ onBeforeUnmount(() => {
     max-height: 100%;
     overflow-y: auto;
     padding: 12px;
-    border: 1px solid rgba(255, 77, 77, 0.25);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 25%, transparent);
     border-radius: 12px;
-    background: rgba(10, 10, 10, 0.88);
+    background: color-mix(in srgb, var(--color-surface) 88%, transparent);
     backdrop-filter: blur(20px) saturate(160%);
     box-shadow:
         0 12px 40px rgba(0, 0, 0, 0.6),
-        0 0 24px rgba(255, 77, 77, 0.08);
+        0 0 24px color-mix(in srgb, var(--color-lava) 8%, transparent);
 }
 
 .qm-kbd {
@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
 }
 
 .qm-toast-error {
-    border-color: rgba(255, 77, 77, 0.35);
+    border-color: color-mix(in srgb, var(--color-lava) 35%, transparent);
 }
 
 .qm-toast-enter-active,

@@ -110,6 +110,9 @@ playlists:
   max_markers: 1000           # most markers in a marker playlist (0 = no limit)
   marker_default_duration: 30 # seconds a marker without an end plays in a marker playlist
 
+watch_later:
+  max_items: 1000 # most scenes and markers in a user's Watch later queue (0 = no limit)
+
 streaming:
   max_global_streams: 100             # total concurrent streams allowed
   max_streams_per_ip: 10              # per-IP limit

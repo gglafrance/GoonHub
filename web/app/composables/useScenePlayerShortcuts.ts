@@ -8,12 +8,15 @@ interface Options {
     scene: Ref<Scene | null | undefined>;
     onTheaterModeToggle: () => void;
     onABLoopToggle?: () => void;
+    // W: add the scene to Watch later or take it out (docs/WATCH_LATER.md)
+    onWatchLaterToggle?: () => void;
     // No shortcut while true (e.g. a dialog over the player is being typed in)
     suspended?: Ref<boolean>;
 }
 
 export const useScenePlayerShortcuts = (options: Options) => {
-    const { player, scene, onTheaterModeToggle, onABLoopToggle, suspended } = options;
+    const { player, scene, onTheaterModeToggle, onABLoopToggle, onWatchLaterToggle, suspended } =
+        options;
     const { keys } = useKeyboardLayout();
 
     const SEEK_SHORT = 5;
@@ -161,6 +164,12 @@ export const useScenePlayerShortcuts = (options: Options) => {
         else if (key === 'o') {
             e.preventDefault();
             if (onABLoopToggle) onABLoopToggle();
+        }
+
+        // Watch later toggle
+        else if (key === 'w' && !e.shiftKey && onWatchLaterToggle) {
+            e.preventDefault();
+            onWatchLaterToggle();
         }
 
         // Picture-in-Picture toggle

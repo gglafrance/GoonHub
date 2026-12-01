@@ -533,6 +533,36 @@ func (s *SocialService) RemoveFriend(ctx context.Context, userID, friendID uint)
 	return s.Relationship(ctx, userID, friendID)
 }
 
+// BefriendOnInvite makes the inviter and the account created through their invite friends
+// (docs/INVITES.md): the invite chose it, so neither the policy nor the rate limits apply.
+// It is a no-op when they already are friends. The inviter is notified like for an accepted
+// request.
+func (s *SocialService) BefriendOnInvite(ctx context.Context, inviterID, inviteeID uint) error {
+	if inviterID == inviteeID || inviterID == 0 || inviteeID == 0 {
+		return nil
+	}
+	outcome, err := s.repo.SendFriendRequest(ctx, inviteeID, inviterID)
+	if err != nil {
+		return fmt.Errorf("failed to befriend the inviter: %w", err)
+	}
+	switch outcome {
+	case data.FriendRequestAlreadyFriends:
+		return nil
+	case data.FriendRequestAccepted:
+	default:
+		ok, err := s.repo.AcceptFriendRequest(ctx, inviterID, inviteeID)
+		if err != nil {
+			return fmt.Errorf("failed to befriend the inviter: %w", err)
+		}
+		if !ok {
+			return nil
+		}
+	}
+	s.relationChanged(inviterID, inviteeID)
+	s.notify(ctx, inviterID, EventSocialFriendRequestAccepted, inviteeID, nil)
+	return nil
+}
+
 func (s *SocialService) incomingCount(ctx context.Context, userID uint) *int64 {
 	n, err := s.repo.CountIncomingRequests(ctx, userID)
 	if err != nil {

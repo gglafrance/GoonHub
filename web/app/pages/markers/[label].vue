@@ -257,6 +257,7 @@ definePageMeta({
                                     transition-opacity group-hover:opacity-100
                                     focus-within:opacity-100"
                             >
+                                <WatchLaterToggle variant="icon" :marker-id="marker.id" />
                                 <MarkersPlaylistAddButton
                                     variant="icon"
                                     :marker-ids="[marker.id]"
