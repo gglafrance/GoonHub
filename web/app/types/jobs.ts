@@ -199,7 +199,6 @@ export interface DLQEntry {
     scene_id: number;
     scene_title: string;
     phase: 'metadata' | 'thumbnail' | 'sprites' | 'animated_thumbnails' | 'fingerprint';
-    original_error: string;
     failure_count: number;
     last_error: string;
     status: 'pending_review' | 'retrying' | 'abandoned';

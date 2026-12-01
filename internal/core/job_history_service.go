@@ -8,6 +8,7 @@ import (
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/config"
+	"goonhub/internal/core/processing"
 	"goonhub/internal/data"
 
 	"go.uber.org/zap"
@@ -31,6 +32,12 @@ type JobHistoryService struct {
 	// shuttingDown is set when the server shutdown starts: the jobs that fail or are cancelled
 	// from then on are interrupted by the shutdown, not failures of the job.
 	shuttingDown atomic.Bool
+
+	// lastBulkCreatedAt is the creation time of the last job created by CreatePendingJobs: bulk
+	// jobs get strictly increasing creation times (microseconds, the database precision), so
+	// they keep their creation order in the queue as when they were created one by one.
+	bulkMu            sync.Mutex
+	lastBulkCreatedAt time.Time
 }
 
 // PhaseFailureTracker counts the consecutive failures of each (scene, phase) (implemented by
@@ -393,6 +400,41 @@ func (s *JobHistoryService) CreatePendingJobWithRetry(jobID string, sceneID uint
 		zap.Int("retry_count", retryCount),
 		zap.Int("max_retries", maxRetries),
 	)
+	return nil
+}
+
+// CreatePendingJobs creates pending jobs (priority 0, retryable) in one statement, skipping the
+// jobs whose (scene, phase) already has a pending or running job: the batched form of
+// ExistsPendingOrRunning then CreatePendingJob for each job.
+func (s *JobHistoryService) CreatePendingJobs(jobs []processing.PendingJobSpec) error {
+	if len(jobs) == 0 {
+		return nil
+	}
+	s.bulkMu.Lock()
+	defer s.bulkMu.Unlock()
+	records := make([]*data.JobHistory, len(jobs))
+	for i, j := range jobs {
+		at := time.Now().Truncate(time.Microsecond)
+		if !at.After(s.lastBulkCreatedAt) {
+			at = s.lastBulkCreatedAt.Add(time.Microsecond)
+		}
+		s.lastBulkCreatedAt = at
+		records[i] = &data.JobHistory{
+			JobID:       j.JobID,
+			SceneID:     j.SceneID,
+			SceneTitle:  j.SceneTitle,
+			Phase:       j.Phase,
+			Status:      data.JobStatusPending,
+			CreatedAt:   at,
+			IsRetryable: true,
+			ForceTarget: j.ForceTarget,
+		}
+	}
+	if err := s.repo.CreatePendingIfNoActive(records); err != nil {
+		s.logger.Error("Failed to create pending jobs", zap.Int("count", len(jobs)), zap.Error(err))
+		return err
+	}
+	s.logger.Debug("Created pending jobs", zap.Int("count", len(jobs)))
 	return nil
 }
 
