@@ -338,6 +338,12 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideTorrentAddService,
 		provideTorrentSettingsService,
 		provideTorrentClientSettingsService,
+		provideTorrentSeedRepository,
+		provideTorrentRSSFollowRepository,
+		provideTorrentSeedService,
+		provideTorrentRSSService,
+		provideTorrentSeedHandler,
+		provideTorrentRSSHandler,
 		provideTorrentRouteModules,
 		provideTorrentHandler,
 		// Audit Log Handler and router extras
@@ -1639,8 +1645,34 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules() []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{}
+func provideTorrentRouteModules(seed *handler.TorrentSeedHandler, rss *handler.TorrentRSSHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{seed, rss}
+}
+
+// Seeding policies, tracker dashboard and RSS (docs/TORRENTS.md, "Seeding policies, trackers
+// and RSS").
+func provideTorrentSeedRepository(db *gorm.DB) data.TorrentSeedRepository {
+	return data.NewTorrentSeedRepository(db)
+}
+
+func provideTorrentRSSFollowRepository(db *gorm.DB) data.TorrentRSSFollowRepository {
+	return data.NewTorrentRSSFollowRepository(db)
+}
+
+func provideTorrentSeedService(integration *core.TorrentIntegration, torrentRepo data.TorrentRepository, repo data.TorrentSeedRepository, logger *logging.Logger) *core.TorrentSeedService {
+	return core.NewTorrentSeedService(integration, torrentRepo, repo, logger.Logger)
+}
+
+func provideTorrentRSSService(integration *core.TorrentIntegration, add *core.TorrentAddService, follows data.TorrentRSSFollowRepository, actors data.ActorRepository, storagePathRepo data.StoragePathRepository, logger *logging.Logger) *core.TorrentRSSService {
+	return core.NewTorrentRSSService(integration, add, follows, actors, storagePathRepo, logger.Logger)
+}
+
+func provideTorrentSeedHandler(service *core.TorrentSeedService) *handler.TorrentSeedHandler {
+	return handler.NewTorrentSeedHandler(service)
+}
+
+func provideTorrentRSSHandler(service *core.TorrentRSSService) *handler.TorrentRSSHandler {
+	return handler.NewTorrentRSSHandler(service)
 }
 
 func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {

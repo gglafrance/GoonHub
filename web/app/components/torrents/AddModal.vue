@@ -17,6 +17,8 @@ const props = defineProps<{
     visible: boolean;
     /** Files dropped on the list page before opening */
     initialFiles?: File[];
+    /** Torrents already inspected server side (e.g. an RSS article), shown at once */
+    initialItems?: TorrentInspectItem[];
 }>();
 
 const emit = defineEmits<{ close: []; added: [] }>();
@@ -52,6 +54,7 @@ watch(
         results.value = [];
         error.value = '';
         loadOptions();
+        if (props.initialItems?.length) entries.value = props.initialItems.map(newAddEntry);
         if (props.initialFiles?.length) inspect(props.initialFiles, []);
     },
     { immediate: true },

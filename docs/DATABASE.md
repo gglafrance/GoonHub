@@ -2524,6 +2524,115 @@ pieces, pieces root) from the archived `.torrent`, path, priority and progress f
 **Constraints:** UNIQUE `uq_torrent_files_torrent_index` (`torrent_id`, `file_index`); CHECK
 `chk_torrent_files_link_method`, `chk_torrent_files_progress` (0 to 1).
 
+### Seeding, tracker history and RSS follows (migration 129)
+
+Seed feature (`docs/TORRENTS.md`, "Seeding policies, trackers and RSS"):
+`internal/data/torrent_seed_models.go`, `torrent_seed_repository.go`.
+
+#### `torrent_seeding_settings`
+
+Rotation settings, one row (`id = 1`, created by the migration, rotation off).
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `enabled` | BOOLEAN | FALSE | Rotation switch |
+| `interval_seconds` | INTEGER | 300 | Run interval (30 s to 1 day) |
+| `max_active` | INTEGER | 180 | Global cap of seeding torrents (every running complete torrent counts) |
+| `min_active_minutes` | INTEGER | 60 | A torrent the rotation started is not rotated out before |
+| `max_changes_per_run` | INTEGER | 50 | Starts and stops per run (1 to 5000) |
+| `managed_tag` | TEXT | `goonhub:seeding` | qBittorrent tag of the managed torrents (no comma) |
+| `tracker_check_minutes` | INTEGER | 15 | Interval of the tracker message reads |
+| `snapshot_retention_days`, `log_retention_days` | INTEGER | 365, 30 | Retention (1 to 3650) |
+| `updated_by` | BIGINT | NULL | FK `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NOW() | |
+
+#### `torrent_seeding_policies`
+
+One policy per tracker host; `tracker_host = ''` is the default policy (created by the
+migration, cannot be deleted). UNIQUE `uq_torrent_seeding_policies_host`; CHECK
+`chk_torrent_seeding_policies_values` (no negative value, `max_seeding_minutes >=
+min_seeding_minutes`).
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `id` | BIGSERIAL | auto | Primary key |
+| `tracker_host` | TEXT | - | Lower-case host, `''` for the default |
+| `enabled` | BOOLEAN | TRUE | FALSE: the rotation never touches the tracker's torrents |
+| `min_seeding_minutes` | INTEGER | 4320 | Hit-and-run minimum seeding time |
+| `target_ratio` | DOUBLE PRECISION | 1 | 0: none |
+| `max_seeding_minutes` | INTEGER | NULL | Stop once the targets are met and this is reached (NULL: never) |
+| `max_active` | INTEGER | 0 | Per-tracker cap (0: global cap only) |
+| `seed_satisfied` | BOOLEAN | TRUE | Keep seeding the torrents that met their targets on free slots |
+| `idle_minutes` | INTEGER | 360 | Rotate out managed torrents without upload for this long (0: never) |
+| `cooldown_minutes` | INTEGER | 1440 | Delay before a rotated-out torrent is started again |
+| `priority_order` | TEXT[] | `{hnr,ratio,leechers,oldest}` | Criteria inside a priority group (`core.SeedCriteria`) |
+| `exclude_categories`, `exclude_tags` | TEXT[] | `{}` | Never managed |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NOW() | |
+
+#### `torrent_seeding_states`
+
+Rotation state of a torrent (row created on the first action or toggle).
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `torrent_id` | BIGINT | - | Primary key, FK `torrents.id` (CASCADE) |
+| `pinned` | BOOLEAN | FALSE | Always seeded (above the caps) |
+| `excluded` | BOOLEAN | FALSE | Never started nor stopped by the rotation |
+| `override` | VARCHAR(16) | `''` | `stopped` / `started`: the user stopped or started the managed torrent by hand; left alone until re-enabled |
+| `override_at` | TIMESTAMPTZ | NULL | |
+| `last_action`, `last_action_at` | VARCHAR(16), TIMESTAMPTZ | `''`, NULL | Last `start` / `stop` of the rotation (override detection, minimum active time) |
+| `rotated_out_at` | TIMESTAMPTZ | NULL | Last stop by the rotation (cooldown) |
+| `updated_at` | TIMESTAMPTZ | NOW() | |
+
+CHECK `chk_torrent_seeding_states_override`, `chk_torrent_seeding_states_action`.
+
+#### `torrent_seeding_log`
+
+Actions of the rotation and of the users on the seeding toggles. Bounded: older than
+`log_retention_days` deleted daily, and at most 20000 rows.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `torrent_id` | BIGINT | FK `torrents.id` (SET NULL) |
+| `torrent_name`, `tracker_host` | TEXT | Copied at the time of the action |
+| `action` | VARCHAR(16) | `start`, `stop`, `override`, `error` |
+| `reason` | TEXT | Planner reason code (`selected_hnr`, `global_cap`, `idle`...) or `user: pinned`... |
+| `user_id` | BIGINT | FK `users.id` (SET NULL); NULL for the scheduled rotation |
+| `created_at` | TIMESTAMPTZ | |
+
+**Indexes:** `idx_torrent_seeding_log_created` (`created_at DESC`),
+`idx_torrent_seeding_log_torrent` (partial, `torrent_id, created_at DESC`).
+
+#### `torrent_tracker_snapshots`
+
+Daily statistics per tracker host (the row of the day is rewritten every hour). PRIMARY KEY
+(`day`, `tracker_host`). Retention `snapshot_retention_days`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `tracker_host` | TEXT | `''` for torrents without tracker |
+| `torrents`, `seeding`, `hnr_risk` | INTEGER | Counts (seeding now, below the minimum and not seeding) |
+| `total_size`, `uploaded`, `downloaded`, `seeding_time` | BIGINT | Sums (bytes, seconds) |
+| `updated_at` | TIMESTAMPTZ | |
+
+#### `torrent_rss_follows`
+
+"Follow a performer": the qBittorrent RSS rule kept in sync with an actor's name and aliases.
+UNIQUE `uq_torrent_rss_follows_actor` (one follow per actor), `uq_torrent_rss_follows_rule`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `actor_id` | BIGINT | FK `actors.id` (CASCADE) |
+| `rule_name` | TEXT | Name of the qBittorrent rule (stable when the actor is renamed) |
+| `synced_names` | TEXT[] | Names the rule was last built from |
+| `synced_at` | TIMESTAMPTZ | |
+| `sync_error` | TEXT | Last sync problem (`''` when fine), e.g. the rule was removed in qBittorrent |
+| `created_by` | BIGINT | FK `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | |
+
 ---
 
 ## Entity Relationship Diagram
