@@ -7,6 +7,7 @@ entries:
   - id: whats-new-window
     category: new
     title: What's new
+    icon: heroicons:sparkles
     description: >-
       This window lists what changed after an update, only once. Find every change again on
       the What's new page, from the header, the menu or the command palette. You can stop it
@@ -17,6 +18,7 @@ entries:
   - id: playlist-sharing
     category: new
     title: Share, like and duplicate playlists
+    icon: heroicons:share
     description: >-
       Choose who sees each playlist: only you, your friends, your mutuals, your followers, or
       chosen friends by name. Like the playlists of other users to find them under **Liked**,
@@ -29,6 +31,7 @@ entries:
   - id: public-playlists
     category: new
     title: Public playlists
+    icon: heroicons:globe-alt
     description: >-
       Make a playlist public to everyone on the server: it shows up in the **Public** tab of
       the Playlists page.
@@ -39,6 +42,7 @@ entries:
   - id: smart-playlists
     category: new
     title: Smart playlists
+    icon: heroicons:funnel
     description: >-
       A smart playlist fills itself from search filters and a sort, and stays up to date as
       the library changes. Build one from the Playlists page or straight from a search. Rules
@@ -50,6 +54,7 @@ entries:
   - id: watch-later
     category: new
     title: Watch later
+    icon: heroicons:clock
     description: >-
       Save scenes and markers for later in one click, from their card, the watch page (key
       **W**) or a selection. Play your queue in order or shuffled; a scene leaves it once
@@ -61,6 +66,7 @@ entries:
   - id: together-roulette
     category: new
     title: Goon2gether roulette
+    icon: heroicons:arrow-path
     description: >-
       Spin the roulette in a lobby: it draws a scene matching the shared tastes of everyone
       present. Each member can veto the draw before it plays.
@@ -71,6 +77,7 @@ entries:
   - id: user-themes
     category: new
     title: Themes and accent color
+    icon: heroicons:swatch
     description: >-
       Pick a theme (Deep Space, OLED Black, Graphite, Ember, High Contrast) and an accent
       color for your account. They follow you on every device.
@@ -81,6 +88,7 @@ entries:
   - id: profile-editor
     category: improved
     title: Drag and drop profile editor
+    icon: heroicons:squares-plus
     description: >-
       Edit your profile right on the page: drag tabs, sections and blocks around, see each
       block update as you change it, undo and redo, and preview the page as the public, your
@@ -90,6 +98,7 @@ entries:
   - id: active-sessions
     category: new
     title: Active sessions
+    icon: heroicons:computer-desktop
     description: >-
       See every device signed in to your account and sign out the ones you do not use
       anymore.
@@ -100,6 +109,7 @@ entries:
   - id: invite-links
     category: new
     title: Invite links
+    icon: heroicons:link
     description: >-
       Create invite links that let someone create their own account, with the role you
       choose, a number of uses and an expiry.
@@ -110,6 +120,7 @@ entries:
   - id: announcements
     category: new
     title: Announcements
+    icon: heroicons:megaphone
     description: >-
       Publish announcements to every user. They show up in this window, with a short text
       that supports **bold**, *italic*, links and lists.
@@ -120,6 +131,7 @@ entries:
   - id: audit-log
     category: new
     title: Audit log
+    icon: heroicons:clipboard-document-list
     description: >-
       Every change made through GoonHub is recorded: who did what, and when, including the
       automatic deletions.
@@ -130,6 +142,7 @@ entries:
   - id: discord-webhooks
     category: new
     title: Discord webhooks
+    icon: heroicons:bell-alert
     description: >-
       Send GoonHub events to Discord channels: new scenes, scans, failed jobs, sign-in
       failures and any action of the audit log.

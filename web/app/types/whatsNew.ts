@@ -7,6 +7,8 @@ export interface WhatsNewEntry {
     id: string;
     category: WhatsNewCategory;
     title: string;
+    /** Heroicons name of the entry (the category icon without it) */
+    icon?: string;
     /** Short text with the small markdown subset of utils/miniMarkdown.ts */
     description: string;
     /** App path opened by the entry's button */

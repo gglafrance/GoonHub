@@ -1,6 +1,11 @@
 // Helpers of the What's new window and page (docs/WHATS_NEW.md). Pure functions, tested in
 // web/tests/whatsNew.test.ts.
-import type { WhatsNewCategory, WhatsNewView } from '~/types/whatsNew';
+import type {
+    WhatsNewCategory,
+    WhatsNewEntry,
+    WhatsNewRelease,
+    WhatsNewView,
+} from '~/types/whatsNew';
 
 /** Personal SSE event: the unread count of the user changed (data {unread}). */
 export const WHATS_NEW_READ_SSE_EVENT = 'settings:whats_new';
@@ -19,26 +24,39 @@ export const MAX_ANNOUNCEMENT_BODY_LENGTH = 5000;
 
 export interface CategoryMeta {
     label: string;
+    /** Heading of the group of entries of this category */
+    heading: string;
     icon: string;
-    /** Classes of the category pill */
+    /** Classes of the small category pill (counts of a release) */
     pill: string;
+    /** Classes of the icon tile of an entry */
+    tile: string;
 }
+
+/** Display order of the categories inside a release. */
+export const WHATS_NEW_CATEGORY_ORDER: readonly WhatsNewCategory[] = ['new', 'improved', 'fixed'];
 
 export const WHATS_NEW_CATEGORIES: Record<WhatsNewCategory, CategoryMeta> = {
     new: {
         label: 'New',
+        heading: 'New features',
         icon: 'heroicons:sparkles',
         pill: 'border-lava/30 bg-lava/10 text-lava',
+        tile: 'border-lava/25 bg-lava/10 text-lava',
     },
     improved: {
         label: 'Improved',
+        heading: 'Improvements',
         icon: 'heroicons:arrow-trending-up',
         pill: 'border-emerald/30 bg-emerald/10 text-emerald',
+        tile: 'border-emerald/25 bg-emerald/10 text-emerald',
     },
     fixed: {
         label: 'Fixed',
-        icon: 'heroicons:wrench',
+        heading: 'Fixes',
+        icon: 'heroicons:wrench-screwdriver',
         pill: 'border-white/15 bg-white/5 text-white/70',
+        tile: 'border-white/10 bg-white/5 text-white/60',
     },
 };
 
@@ -88,4 +106,65 @@ export function wasEdited(createdAt: string, updatedAt: string): boolean {
     const created = Date.parse(createdAt);
     const updated = Date.parse(updatedAt);
     return Number.isFinite(created) && Number.isFinite(updated) && updated - created > 60_000;
+}
+
+/** Icon of an entry: its own, or the icon of its category. */
+export function entryIcon(entry: Pick<WhatsNewEntry, 'icon' | 'category'>): string {
+    return entry.icon || categoryMeta(entry.category).icon;
+}
+
+export interface CategoryGroup {
+    category: WhatsNewCategory;
+    entries: WhatsNewEntry[];
+}
+
+/**
+ * Entries of a release grouped by category, in display order (new, improved, fixed; an
+ * unknown category counts as new), keeping the order of the release inside a group. Empty
+ * groups are left out. `only` keeps a single category.
+ */
+export function groupByCategory(
+    entries: WhatsNewEntry[],
+    only?: WhatsNewCategory | null,
+): CategoryGroup[] {
+    const byCategory = new Map<WhatsNewCategory, WhatsNewEntry[]>();
+    for (const e of entries) {
+        const category = WHATS_NEW_CATEGORY_ORDER.includes(e.category) ? e.category : 'new';
+        if (only && category !== only) continue;
+        const list = byCategory.get(category) ?? [];
+        list.push(e);
+        byCategory.set(category, list);
+    }
+    return WHATS_NEW_CATEGORY_ORDER.filter((c) => byCategory.has(c)).map((category) => ({
+        category,
+        entries: byCategory.get(category)!,
+    }));
+}
+
+/** Number of entries of each category of a release (unknown categories count as new). */
+export function categoryCounts(release: WhatsNewRelease): Record<WhatsNewCategory, number> {
+    const counts: Record<WhatsNewCategory, number> = { new: 0, improved: 0, fixed: 0 };
+    for (const g of groupByCategory(release.entries)) counts[g.category] = g.entries.length;
+    return counts;
+}
+
+/** Releases keeping only the entries of a category (releases left empty are dropped). */
+export function filterReleases(
+    releases: WhatsNewRelease[],
+    only: WhatsNewCategory | null,
+): WhatsNewRelease[] {
+    if (!only) return releases;
+    return releases
+        .map((r) => ({ ...r, entries: groupByCategory(r.entries, only).flatMap((g) => g.entries) }))
+        .filter((r) => r.entries.length > 0);
+}
+
+/** Anchor id of a release section on the What's new page. */
+export function releaseAnchor(id: string): string {
+    return `release-${id}`;
+}
+
+/** Whether every entry of a release is unread (it is then marked once, as a whole). */
+export function releaseAllUnread(release: WhatsNewRelease): boolean {
+    return release.entries.length > 0 && release.entries.every((e) => e.unread);
 }

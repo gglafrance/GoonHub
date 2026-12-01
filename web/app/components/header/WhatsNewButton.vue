@@ -20,8 +20,8 @@ const title = computed(() =>
         <Icon name="heroicons:sparkles" size="16" />
         <span
             v-if="store.unread > 0"
-            class="bg-lava absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2
-                border-[#0a0a0a] shadow-[0_0_8px_rgba(255,77,77,0.7)]"
+            class="bg-lava border-void absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2
+                shadow-[0_0_8px_color-mix(in_srgb,var(--color-lava)_70%,transparent)]"
             aria-hidden="true"
         />
     </NuxtLink>

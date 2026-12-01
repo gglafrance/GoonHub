@@ -41,6 +41,7 @@ type WhatsNewEntryView struct {
 	ID          string `json:"id"`
 	Category    string `json:"category"`
 	Title       string `json:"title"`
+	Icon        string `json:"icon,omitempty"`
 	Description string `json:"description"`
 	Link        string `json:"link,omitempty"`
 	LinkLabel   string `json:"link_label,omitempty"`
@@ -147,7 +148,7 @@ func (s *WhatsNewService) Get(ctx context.Context, access *UserAccess) (*WhatsNe
 				continue
 			}
 			ev := WhatsNewEntryView{
-				ID: e.ID, Category: e.Category, Title: e.Title, Description: e.Description,
+				ID: e.ID, Category: e.Category, Title: e.Title, Icon: e.Icon, Description: e.Description,
 				Link: e.Link, LinkLabel: e.LinkLabel,
 				Unread: fresh && !read[e.ID],
 			}

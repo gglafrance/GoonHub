@@ -38,6 +38,7 @@ const (
 	MaxDescriptionLength = 600
 	MaxLinkLength        = 200
 	MaxLinkLabelLength   = 40
+	MaxIconLength        = 64
 )
 
 // DateLayout is the layout of a release date (YYYY-MM-DD).
@@ -46,6 +47,7 @@ const DateLayout = "2006-01-02"
 var (
 	idPattern         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	permissionPattern = regexp.MustCompile(`^[a-z0-9_]+:[a-z0-9_]+$`)
+	iconPattern       = regexp.MustCompile(`^heroicons:[a-z0-9]+(-[a-z0-9]+)*$`)
 )
 
 // Entry is one change of a release.
@@ -55,6 +57,9 @@ type Entry struct {
 	ID       string `yaml:"id" json:"id"`
 	Category string `yaml:"category" json:"category"`
 	Title    string `yaml:"title" json:"title"`
+	// Icon is an optional Heroicons name ("heroicons:play-circle") shown next to the entry;
+	// the category icon is used without it
+	Icon string `yaml:"icon" json:"icon,omitempty"`
 	// Description is short text with the small markdown subset of the UI (bold, italic,
 	// code, links, lists)
 	Description string `yaml:"description" json:"description"`
@@ -152,6 +157,7 @@ func parseRelease(raw []byte) (*Release, error) {
 		e.Description = strings.TrimSpace(e.Description)
 		e.Link = strings.TrimSpace(e.Link)
 		e.LinkLabel = strings.TrimSpace(e.LinkLabel)
+		e.Icon = strings.TrimSpace(e.Icon)
 		if e.Category == "" {
 			e.Category = CategoryNew
 		}
@@ -203,6 +209,9 @@ func checkEntry(e Entry) error {
 	}
 	if err := checkText(e.Description, MaxDescriptionLength, true); err != nil {
 		return fmt.Errorf("description: %w", err)
+	}
+	if e.Icon != "" && (len(e.Icon) > MaxIconLength || !iconPattern.MatchString(e.Icon)) {
+		return fmt.Errorf("icon %q is not a heroicons name like heroicons:play-circle", e.Icon)
 	}
 	if e.Link != "" {
 		if !IsAppPath(e.Link) || utf8.RuneCountInString(e.Link) > MaxLinkLength {

@@ -52,6 +52,7 @@ entries:
   - id: b
     category: fixed
     title: Entry B
+    icon: " heroicons:play-circle "
     description: |
       Line one
       Line two
@@ -73,6 +74,9 @@ entries:
 	old := cl.Releases[1]
 	if !old.History || old.Title != "Older" || old.Date != "2026-11-02" {
 		t.Fatalf("release fields: %+v", old)
+	}
+	if old.Entries[0].Icon != "heroicons:play-circle" || a.Icon != "" {
+		t.Fatalf("icons: %q, %q", old.Entries[0].Icon, a.Icon)
 	}
 	if old.Entries[0].Description != "Line one\nLine two" {
 		t.Fatalf("description: %q", old.Entries[0].Description)
@@ -103,6 +107,8 @@ func TestParse_Invalid(t *testing.T) {
 		{"link without label", entry("    link: /playlists\n"), "link_label: required"},
 		{"label without link", entry("    link_label: Go\n"), "without a link"},
 		{"bad permission", entry("    permissions: [admin]\n"), "not a permission name"},
+		{"bad icon", entry("    icon: play-circle\n"), "heroicons name"},
+		{"icon of another set", entry("    icon: mdi:play\n"), "heroicons name"},
 		{"too long title", strings.Replace(entry(""), "title: T\n    description", "title: "+strings.Repeat("x", MaxTitleLength+1)+"\n    description", 1), "at most"},
 		{"two documents", entry("---\nid: other\n"), "one release per file"},
 	}

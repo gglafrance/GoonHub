@@ -21,6 +21,7 @@ entries:
   - id: search-synonyms            # unique across ALL releases, never renamed
     category: new                  # new (default), improved or fixed
     title: Search understands synonyms
+    icon: heroicons:magnifying-glass  # optional: a Heroicons name, the category icon otherwise
     description: >-
       Searching for **car** also finds scenes tagged *vehicle*. Short text: bold, italic,
       `code`, [links](/search) and "- " lists are rendered, HTML is shown as text.
@@ -37,6 +38,9 @@ changelog):
   id** (a renamed entry shows up as unread again).
 - `title` at most 100 characters, `description` at most 600, `link_label` at most 40. No
   control characters (line breaks allowed in the description).
+- `icon` (optional) is a Heroicons name (`heroicons:play-circle`, see https://heroicons.com),
+  shown in the entry's tile; without it the entry gets the icon of its category. Pick one that
+  says what the feature is about: every entry of a release with the same icon reads as a list.
 - `link` is an app path (`/playlists`, `/settings?tab=app`): no external URL.
 - `permissions`: catalog names (`internal/core/rbac_catalog.go`; a test checks that each one
   exists). Use them for the features a user cannot use (admin tools, features behind a
