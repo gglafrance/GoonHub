@@ -41,6 +41,17 @@ describe('visibleSettingsTabs', () => {
         ]);
     });
 
+    test('the audit log needs audit:view or audit:view_own (not an admin tab)', () => {
+        for (const perm of ['audit:view', 'audit:view_own'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view', perm));
+            expect(ids(tabs)).toContain('audit');
+            expect(tabs.find((t) => t.id === 'audit')?.admin).toBeUndefined();
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('audit:export'))),
+        ).not.toContain('audit');
+    });
+
     test('marker labels need marker_labels:manage (not an admin tab)', () => {
         const tabs = visibleSettingsTabs(
             SETTINGS_TABS,

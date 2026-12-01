@@ -156,6 +156,15 @@ messages:                       # docs/MESSAGES.md
   retention_days: 0             # delete messages older than this (0 = keep forever)
   purge_interval: 1h            # retention cleanup period
 
+audit:                          # docs/AUDIT_LOG.md
+  enabled: true                 # record who did what (API changes, sign-ins, background deletions)
+  retention_days: 365           # delete entries older than this (0 = keep forever)
+  purge_interval: 6h            # retention cleanup period
+  record_login_success: true    # failures and lockouts are always recorded
+  export_max_rows: 100000       # most rows of one CSV export
+  exclude_routes: []            # more routes never recorded, e.g. ["POST /api/v1/scenes/:id/markers"]
+  include_routes: []            # default exclusions recorded anyway, e.g. ["POST /api/v1/scenes/:id/like"]
+
 streaming:
   max_global_streams: 100     # total concurrent streams allowed
   max_streams_per_ip: 10      # per-IP limit

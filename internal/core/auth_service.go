@@ -231,6 +231,12 @@ func (s *AuthService) Login(username, password string) (string, *data.User, erro
 	return token, user, nil
 }
 
+// IsLockedOut reports whether sign-ins of the username are refused by the lockout (the
+// audit log tells a lockout from a plain failed sign-in with it).
+func (s *AuthService) IsLockedOut(username string) bool {
+	return s.lockout.IsLocked(username)
+}
+
 // StartLockoutCleanup starts a background goroutine to clean up old lockout entries
 func (s *AuthService) StartLockoutCleanup(interval time.Duration, done <-chan struct{}) {
 	go func() {

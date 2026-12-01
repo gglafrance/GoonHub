@@ -34,6 +34,22 @@ type Config struct {
 	Presence      PresenceConfig      `mapstructure:"presence"`
 	Profiles      ProfilesConfig      `mapstructure:"profiles"`
 	Messages      MessagesConfig      `mapstructure:"messages"`
+	Audit         AuditConfig         `mapstructure:"audit"`
+}
+
+// AuditConfig configures the audit log (docs/AUDIT_LOG.md).
+type AuditConfig struct {
+	Enabled            bool          `mapstructure:"enabled"`              // false: nothing is recorded (the log stays readable)
+	RetentionDays      int           `mapstructure:"retention_days"`       // entries older than this are deleted (0 = kept forever)
+	PurgeInterval      time.Duration `mapstructure:"purge_interval"`       // how often the retention purge runs
+	PurgeBatchSize     int           `mapstructure:"purge_batch_size"`     // rows deleted per statement by the purge
+	QueueSize          int           `mapstructure:"queue_size"`           // entries waiting for the writer; when full new entries are dropped (and counted in the log)
+	BatchSize          int           `mapstructure:"batch_size"`           // entries written per insert
+	FlushInterval      time.Duration `mapstructure:"flush_interval"`       // longest wait before a partial batch is written
+	ExcludeRoutes      []string      `mapstructure:"exclude_routes"`       // more routes not recorded, "METHOD /api/v1/pattern" (e.g. "POST /api/v1/saved-searches")
+	IncludeRoutes      []string      `mapstructure:"include_routes"`       // routes excluded by default but recorded anyway (same form)
+	RecordLoginSuccess bool          `mapstructure:"record_login_success"` // record successful sign-ins (failures and lockouts are always recorded)
+	ExportMaxRows      int           `mapstructure:"export_max_rows"`      // most rows of one CSV export
 }
 
 // MessagesConfig configures the messages between users and the shares (docs/MESSAGES.md).
@@ -509,6 +525,17 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("messages.max_reactions_per_user", 10)
 	v.SetDefault("messages.reaction_rate_per_minute", 60)
 	v.SetDefault("messages.reaction_rate_burst", 20)
+	v.SetDefault("audit.enabled", true)
+	v.SetDefault("audit.retention_days", 365)
+	v.SetDefault("audit.purge_interval", 6*time.Hour)
+	v.SetDefault("audit.purge_batch_size", 5000)
+	v.SetDefault("audit.queue_size", 4096)
+	v.SetDefault("audit.batch_size", 200)
+	v.SetDefault("audit.flush_interval", time.Second)
+	v.SetDefault("audit.exclude_routes", []string{})
+	v.SetDefault("audit.include_routes", []string{})
+	v.SetDefault("audit.record_login_success", true)
+	v.SetDefault("audit.export_max_rows", 100000)
 	v.SetDefault("presence.disconnect_grace", 30*time.Second)
 	v.SetDefault("presence.idle_after", 5*time.Minute)
 	v.SetDefault("presence.heartbeat_interval", 60*time.Second)

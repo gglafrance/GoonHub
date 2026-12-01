@@ -124,6 +124,9 @@ grant (superuser roles never get a grant row).
 | `porndb:use` | Admin | PornDB search and applying scene metadata | none |
 | `import:use` | Admin | Import API | none |
 | `stats:view_streams` | Admin | Stream statistics | none |
+| `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
+| `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |
+| `audit:export` | Audit | CSV export of the audit entries one can see | none |
 | `users:create`, `users:delete` | (deprecated) | folded into `users:manage`, kept in the table, not shown | |
 
 Migration 094 also sets the `user` role to the "regular viewer" profile: `scenes:upload` is
@@ -186,6 +189,12 @@ recipient even if its owner does not share their markers.
 Presence (`docs/PRESENCE.md`): reporting a `watching_scene` activity needs `scenes:view`, and the
 scene of an activity (title, thumbnail, position) is only shown to viewers with `scenes:view`
 (the others see "watching something"); a presence never carries file information.
+
+Audit log (`docs/AUDIT_LOG.md`): `audit:view` reads every entry, `audit:view_own` only the
+entries the user is the actor of (the server forces the actor filter, another user's entry
+answers `404`, no user list in the facets). The entries are not redacted with the `files:*`
+rules (titles, sizes and storage paths may appear in their details): `audit:view` is an
+administrator permission. Social relations, presence and messages are never recorded.
 
 ### Live events (`/events`)
 
@@ -263,6 +272,8 @@ in the editor and never shown, wherever the user put it.
 
 The rest of `/admin` needs the permission of its area (see the catalog). There is no
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.
+
+The `/audit` routes need `audit:view` or `audit:view_own`, the export `audit:export` too.
 
 The `/social` routes need a signed-in user; those creating a relation need `social:use`
 (`docs/SOCIAL.md`).

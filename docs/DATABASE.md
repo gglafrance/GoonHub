@@ -23,8 +23,9 @@ This document provides a comprehensive reference of the GoonHub database schema.
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
 13. [Application Settings](#application-settings)
-14. [Entity Relationship Diagram](#entity-relationship-diagram)
-15. [Key Patterns & Conventions](#key-patterns--conventions)
+14. [Audit Log](#audit-log)
+15. [Entity Relationship Diagram](#entity-relationship-diagram)
+16. [Key Patterns & Conventions](#key-patterns--conventions)
 
 ---
 
@@ -2079,6 +2080,46 @@ Meilisearch configuration (singleton table).
 
 ---
 
+## Audit Log
+
+### `audit_log`
+
+Who did what (migration 122, `docs/AUDIT_LOG.md`): API changes, sign-ins and what the
+background workers did. Written in batches by the audit service, deleted after
+`audit.retention_days` (default 365) by `id` batches. `details` never holds secrets.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When it happened |
+| `actor_user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL: the entries outlive the account); NULL for the system and failed sign-ins |
+| `actor_username` | VARCHAR(100) | NO | '' | Username snapshot (the attempted name for a sign-in) |
+| `actor_kind` | VARCHAR(16) | NO | 'user' | `user`, `system` or `anonymous` (CHECK) |
+| `action` | VARCHAR(100) | NO | - | Action key (`trash.delete_permanent`, `auth.login`...) |
+| `category` | VARCHAR(50) | NO | - | Category (`trash`, `auth`...) |
+| `severity` | VARCHAR(16) | NO | 'info' | `info`, `notice`, `warning`, `critical` (CHECK) |
+| `status` | VARCHAR(16) | NO | 'success' | `success` or `failure` (CHECK) |
+| `resource_type` | VARCHAR(50) | NO | '' | `scene`, `user`, `tag`... ('' = none) |
+| `resource_id` | VARCHAR(100) | NO | '' | ID or UUID of the resource |
+| `resource_label` | VARCHAR(255) | NO | '' | Name of the resource before the action (snapshot) |
+| `summary` | VARCHAR(500) | NO | '' | Human summary |
+| `details` | JSONB | NO | '{}' | Small facts (IDs, counts, fields), object (CHECK), sanitized |
+| `http_method`, `http_route` | VARCHAR | NO | '' | Request method and route pattern ('' for service entries) |
+| `http_status` | SMALLINT | YES | NULL | Response status |
+| `ip` | VARCHAR(64) | NO | '' | Client IP (trusted proxies honored) |
+| `user_agent` | VARCHAR(512) | NO | '' | Client user agent |
+| `request_id` | VARCHAR(64) | NO | '' | `X-Request-ID` of the request |
+
+**Indexes:** `idx_audit_log_created_at` (`created_at DESC, id DESC`: listing, export keyset,
+purge, date range), `idx_audit_log_actor_created` (`actor_user_id, created_at DESC`, partial
+`actor_user_id IS NOT NULL`), `idx_audit_log_action_created`, `idx_audit_log_category_created`,
+`idx_audit_log_resource` (`resource_type, resource_id, created_at DESC`, partial
+`resource_type <> ''`), `idx_audit_log_failures` (`created_at DESC`, partial
+`status = 'failure'`). **Constraints:** CHECK `chk_audit_log_actor_kind`,
+`chk_audit_log_severity`, `chk_audit_log_status`, `chk_audit_log_details`.
+
+---
+
 ## Entity Relationship Diagram
 
 ```
@@ -2260,6 +2301,7 @@ Performance optimization for common query patterns:
 - `idx_job_history_pending_poll` WHERE status = 'pending'
 - `idx_job_history_scene_phase_active` WHERE status IN ('pending', 'running')
 - `idx_job_history_failed_completed` WHERE status = 'failed'
+- `idx_audit_log_failures` WHERE status = 'failure'
 
 ### Job Queue Pattern
 
