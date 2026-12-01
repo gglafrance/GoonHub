@@ -25,10 +25,9 @@ func gormLogLevel(cfg *config.Config) gormlogger.LogLevel {
 	}
 }
 
-func NewDB(cfg *config.Config, logger *logging.Logger) (*gorm.DB, error) {
-	dsn := cfg.Database.DSN()
-
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+// openPool opens the app's connection pool (DSN runtime parameters such as jit, pool limits).
+func openPool(cfg *config.Config) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(cfg.Database.DSN()), &gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormLogLevel(cfg)),
 	})
 	if err != nil {
@@ -46,8 +45,17 @@ func NewDB(cfg *config.Config, logger *logging.Logger) (*gorm.DB, error) {
 
 	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
 	sqlDB.SetMaxIdleConns(cfg.Database.MaxIdleConns)
+	sqlDB.SetConnMaxIdleTime(cfg.Database.ConnMaxIdleTime)
+	return db, nil
+}
 
-	// Run migrations
+func NewDB(cfg *config.Config, logger *logging.Logger) (*gorm.DB, error) {
+	db, err := openPool(cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	// Run migrations (own connection, lib/pq URL: the app's runtime parameters don't apply)
 	migrationDSN := fmt.Sprintf(
 		"postgres://%s:%s@%s:%d/%s?sslmode=%s",
 		cfg.Database.User, cfg.Database.Password,
