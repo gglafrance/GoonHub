@@ -29,6 +29,11 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 				shares.HEAD("/:token/transcode", shareHandler.TranscodeShareLink)
 			}
 
+			// Instance default theme and accent (docs/THEMES.md), public: the login page uses it
+			if settingsHandler.Appearance != nil {
+				v1.GET("/appearance", settingsHandler.GetInstanceAppearance)
+			}
+
 			auth := v1.Group("/auth")
 			{
 				auth.POST("/login", middleware.RateLimitMiddleware(rateLimiter, logger.Logger), authHandler.Login)
@@ -222,6 +227,10 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					settings.GET("/navigation", settingsHandler.GetNavLayout)
 					settings.PUT("/navigation", settingsHandler.UpdateNavLayout)
 					settings.DELETE("/navigation", settingsHandler.ResetNavLayout)
+					// Resolved theme and accent (docs/THEMES.md); they are saved with PATCH /settings
+					if settingsHandler.Appearance != nil {
+						settings.GET("/appearance", settingsHandler.GetMyAppearance)
+					}
 				}
 
 				homepage := protected.Group("/homepage")
@@ -484,6 +493,11 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					settingsAdmin.PUT("/search/config", searchHandler.UpdateSearchConfig)
 					settingsAdmin.GET("/app-settings", adminHandler.GetAppSettings)
 					settingsAdmin.PUT("/app-settings", adminHandler.UpdateAppSettings)
+
+					// Instance default theme and accent (docs/THEMES.md)
+					if settingsHandler.Appearance != nil {
+						admin.PUT("/appearance", perm(core.PermAppearanceManageDefault), settingsHandler.UpdateInstanceAppearance)
+					}
 
 					// Storage paths and library scans
 					storage := admin.Group("", perm(core.PermStorageManage))

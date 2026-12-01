@@ -82,8 +82,27 @@ export interface UserSettings {
     ambient_glow: boolean;
     content_width: ContentWidth;
     max_items_per_page: number;
+    // color theme (utils/themes.ts) and accent "#rrggbb"; '' follows the instance default
+    theme: string;
+    accent_color: string;
+    // theme and accent applied, and the instance default (computed by the server, read-only)
+    appearance?: AppearanceView;
     created_at: string;
     updated_at: string;
+}
+
+/** Appearance of the user (docs/THEMES.md): what is applied, and the instance default. */
+export interface AppearanceView {
+    theme: string;
+    accent_color: string;
+    default_theme: string;
+    default_accent_color: string;
+}
+
+/** Instance default theme and accent (GET /appearance, PUT /admin/appearance). */
+export interface AppearanceDefault {
+    theme: string;
+    accent_color: string;
 }
 
 export interface PlayerSettings {

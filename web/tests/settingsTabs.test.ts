@@ -41,6 +41,17 @@ describe('visibleSettingsTabs', () => {
         ]);
     });
 
+    test('appearance needs appearance:customize or appearance:manage_default', () => {
+        for (const perm of ['appearance:customize', 'appearance:manage_default'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view', perm));
+            expect(ids(tabs)).toContain('appearance');
+            expect(tabs.find((t) => t.id === 'appearance')?.admin).toBeUndefined();
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('appearance:custom_accent'))),
+        ).not.toContain('appearance');
+    });
+
     test('marker labels need marker_labels:manage (not an admin tab)', () => {
         const tabs = visibleSettingsTabs(
             SETTINGS_TABS,

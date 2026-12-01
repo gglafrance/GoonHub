@@ -64,6 +64,13 @@ const (
 	PermTogetherRouletteVeto = "goon2gether:roulette_veto"
 )
 
+// Appearance permissions (docs/THEMES.md).
+const (
+	PermAppearanceCustomize     = "appearance:customize"
+	PermAppearanceCustomAccent  = "appearance:custom_accent"
+	PermAppearanceManageDefault = "appearance:manage_default"
+)
+
 // Permission groups (shown by the UI).
 const (
 	PermGroupScenes     = "Scenes"
@@ -75,6 +82,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
 )
@@ -123,6 +131,9 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceCustomize, Group: PermGroupAppearance, Description: "Choose one's own theme and a preset accent color", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceCustomAccent, Group: PermGroupAppearance, Description: "Pick any accent color with the color picker (with appearance:customize)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceManageDefault, Group: PermGroupAppearance, Description: "Set the instance default theme and accent color (accounts without their own, login page)", GrantFrom: PermSettingsManage},
 	{Name: PermSessionsViewOwn, Group: PermGroupSessions, Description: "See one's own signed-in devices (Settings > Account > Sessions)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
 	{Name: PermSessionsRevokeOwn, Group: PermGroupSessions, Description: "Sign out one's own other devices", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
 	{Name: PermSessionsViewAll, Group: PermGroupSessions, Description: "See the signed-in devices of every user, with their IP address"},
