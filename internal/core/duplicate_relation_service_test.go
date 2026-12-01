@@ -112,7 +112,7 @@ func TestEnrichGroup_ExposesRelationAndKind(t *testing.T) {
 	}, nil)
 	group := containmentGroup()
 	group.Members[0].Relation = "" // never classified: reported as unknown
-	enriched, err := svc.enrichGroup(group)
+	enriched, err := enrichOneGroup(svc, group)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

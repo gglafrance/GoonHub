@@ -77,9 +77,8 @@ func TestAuthMiddleware_NoBearerPrefix(t *testing.T) {
 }
 
 func TestAuthMiddleware_InvalidToken(t *testing.T) {
-	authSvc, _, revokedRepo := newTestAuthService(t)
-
-	revokedRepo.EXPECT().IsRevoked(gomock.Any()).Return(false, nil)
+	// A token that doesn't decrypt is refused without a revocation lookup (no IsRevoked call expected)
+	authSvc, _, _ := newTestAuthService(t)
 
 	router := gin.New()
 	router.Use(AuthMiddleware(authSvc, fakeResolver{}))

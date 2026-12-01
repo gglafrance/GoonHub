@@ -39,6 +39,23 @@ type JobQueueRecorder interface {
 	ExistsPendingOrRunning(sceneID uint, phase string) (bool, error)
 }
 
+// PendingJobSpec is one pending job of a bulk creation (priority 0).
+type PendingJobSpec struct {
+	JobID       string
+	SceneID     uint
+	SceneTitle  string
+	Phase       string
+	ForceTarget string
+}
+
+// BulkJobQueueRecorder creates pending jobs in batches (implemented by JobHistoryService). The
+// bulk runs use it when the JobQueueRecorder implements it.
+type BulkJobQueueRecorder interface {
+	// CreatePendingJobs creates the jobs in one statement, skipping those whose (scene, phase)
+	// already has a pending or running job, like CreatePendingJob after ExistsPendingOrRunning.
+	CreatePendingJobs(jobs []PendingJobSpec) error
+}
+
 // FailingChecker tells which scenes are failing for a phase (consecutive failures on an
 // unchanged file): the "missing" bulk runs skip them.
 type FailingChecker interface {

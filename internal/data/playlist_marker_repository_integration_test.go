@@ -161,15 +161,17 @@ func TestPlaylistMarkerRepository(t *testing.T) {
 	})
 
 	t.Run("stats and thumbnails", func(t *testing.T) {
-		stats, err := repo.GetMarkerStats(playlist.ID, 30)
+		allStats, err := repo.GetMarkerStatsMultiple([]uint{playlist.ID}, 30)
 		if err != nil {
-			t.Fatalf("GetMarkerStats: %v", err)
+			t.Fatalf("GetMarkerStatsMultiple: %v", err)
 		}
+		stats := allStats[playlist.ID]
 		// own1 10-40 (30), shared 100-130 (30), own2 90-100 (cut at the end of B: 10)
 		if stats.MarkerCount != 3 || stats.SceneCount != 2 || stats.TotalDuration != 70 {
 			t.Fatalf("stats = %+v", stats)
 		}
-		refs, err := repo.GetThumbnailMarkers(playlist.ID, 4)
+		allRefs, err := repo.GetThumbnailMarkersMultiple([]uint{playlist.ID}, 4)
+		refs := allRefs[playlist.ID]
 		if err != nil || len(refs) != 2 || refs[0].ID != own1.ID || refs[1].ID != shared.ID {
 			t.Fatalf("thumbnails = %+v, %v", refs, err)
 		}

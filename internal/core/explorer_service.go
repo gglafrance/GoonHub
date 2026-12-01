@@ -280,13 +280,10 @@ func (s *ExplorerService) BulkUpdateTags(req BulkUpdateTagsRequest) (int, error)
 		}
 	}
 
-	// Batch update search index
+	// Batch update search index. The scene rows are unchanged (only their associations, which
+	// the indexer reads itself): the scenes verified above are indexed.
 	if s.indexer != nil {
-		// Refresh scenes with updated associations
-		updatedScenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
-		if err != nil {
-			s.logger.Warn("Failed to fetch scenes for index update", zap.Error(err))
-		} else if err := s.indexer.BulkUpdateSceneIndex(updatedScenes); err != nil {
+		if err := s.indexer.BulkUpdateSceneIndex(scenes); err != nil {
 			s.logger.Warn("Failed to bulk update search index", zap.Error(err))
 		}
 	}
@@ -361,13 +358,10 @@ func (s *ExplorerService) BulkUpdateActors(req BulkUpdateActorsRequest) (int, er
 		}
 	}
 
-	// Batch update search index
+	// Batch update search index. The scene rows are unchanged (only their associations, which
+	// the indexer reads itself): the scenes verified above are indexed.
 	if s.indexer != nil {
-		// Refresh scenes with updated associations
-		updatedScenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
-		if err != nil {
-			s.logger.Warn("Failed to fetch scenes for index update", zap.Error(err))
-		} else if err := s.indexer.BulkUpdateSceneIndex(updatedScenes); err != nil {
+		if err := s.indexer.BulkUpdateSceneIndex(scenes); err != nil {
 			s.logger.Warn("Failed to bulk update search index", zap.Error(err))
 		}
 	}
@@ -401,12 +395,12 @@ func (s *ExplorerService) BulkUpdateStudio(req BulkUpdateStudioRequest) (int, er
 		return 0, apperrors.NewValidationError("at least one scene ID is required")
 	}
 
-	// Verify all scenes exist
-	scenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
+	// Verify all scenes exist (their rows are read after the update, for the index)
+	allExist, err := s.sceneRepo.AllExist(req.SceneIDs)
 	if err != nil {
 		return 0, apperrors.NewInternalError("failed to verify scenes", err)
 	}
-	if len(scenes) != len(req.SceneIDs) {
+	if !allExist {
 		return 0, apperrors.NewValidationError("one or more scenes not found")
 	}
 

@@ -264,6 +264,81 @@ func (mr *MockInteractionRepositoryMockRecorder) GetRatingsBySceneIDs(userID, sc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRatingsBySceneIDs", reflect.TypeOf((*MockInteractionRepository)(nil).GetRatingsBySceneIDs), userID, sceneIDs)
 }
 
+// GetUserJizzCounts mocks base method.
+func (m *MockInteractionRepository) GetUserJizzCounts(userID uint) (map[uint]int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetUserJizzCounts", userID)
+	ret0, _ := ret[0].(map[uint]int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetUserJizzCounts indicates an expected call of GetUserJizzCounts.
+func (mr *MockInteractionRepositoryMockRecorder) GetUserJizzCounts(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserJizzCounts", reflect.TypeOf((*MockInteractionRepository)(nil).GetUserJizzCounts), userID)
+}
+
+// GetUserLastJizzTimes mocks base method.
+func (m *MockInteractionRepository) GetUserLastJizzTimes(userID uint) (map[uint]time.Time, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetUserLastJizzTimes", userID)
+	ret0, _ := ret[0].(map[uint]time.Time)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetUserLastJizzTimes indicates an expected call of GetUserLastJizzTimes.
+func (mr *MockInteractionRepositoryMockRecorder) GetUserLastJizzTimes(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserLastJizzTimes", reflect.TypeOf((*MockInteractionRepository)(nil).GetUserLastJizzTimes), userID)
+}
+
+// GetUserLikeTimes mocks base method.
+func (m *MockInteractionRepository) GetUserLikeTimes(userID uint) (map[uint]time.Time, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetUserLikeTimes", userID)
+	ret0, _ := ret[0].(map[uint]time.Time)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetUserLikeTimes indicates an expected call of GetUserLikeTimes.
+func (mr *MockInteractionRepositoryMockRecorder) GetUserLikeTimes(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserLikeTimes", reflect.TypeOf((*MockInteractionRepository)(nil).GetUserLikeTimes), userID)
+}
+
+// GetUserRatings mocks base method.
+func (m *MockInteractionRepository) GetUserRatings(userID uint) (map[uint]float64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetUserRatings", userID)
+	ret0, _ := ret[0].(map[uint]float64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetUserRatings indicates an expected call of GetUserRatings.
+func (mr *MockInteractionRepositoryMockRecorder) GetUserRatings(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserRatings", reflect.TypeOf((*MockInteractionRepository)(nil).GetUserRatings), userID)
+}
+
+// GetUserWatchStats mocks base method.
+func (m *MockInteractionRepository) GetUserWatchStats(userID uint) (map[uint]data.SceneWatchStat, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetUserWatchStats", userID)
+	ret0, _ := ret[0].(map[uint]data.SceneWatchStat)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetUserWatchStats indicates an expected call of GetUserWatchStats.
+func (mr *MockInteractionRepositoryMockRecorder) GetUserWatchStats(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserWatchStats", reflect.TypeOf((*MockInteractionRepository)(nil).GetUserWatchStats), userID)
+}
+
 // GetWatchStats mocks base method.
 func (m *MockInteractionRepository) GetWatchStats(userID uint, sceneIDs []uint) (map[uint]data.SceneWatchStat, error) {
 	m.ctrl.T.Helper()

@@ -196,28 +196,59 @@ func (r *PlaylistRepositoryImpl) HasMarker(playlistID uint, markerID uint) (bool
 	return true, sceneIDs[0], nil
 }
 
-func (r *PlaylistRepositoryImpl) GetMarkerStats(playlistID uint, defaultDuration int) (PlaylistMarkerStats, error) {
-	var stats PlaylistMarkerStats
+func (r *PlaylistRepositoryImpl) GetMarkerStatsMultiple(playlistIDs []uint, defaultDuration int) (map[uint]PlaylistMarkerStats, error) {
+	stats := make(map[uint]PlaylistMarkerStats, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return stats, nil
+	}
+	var rows []struct {
+		PlaylistID uint
+		PlaylistMarkerStats
+	}
 	err := r.DB.Raw(`
-		SELECT COUNT(*) AS marker_count, COUNT(DISTINCT m.scene_id) AS scene_count,
+		SELECT pm.playlist_id, COUNT(*) AS marker_count, COUNT(DISTINCT m.scene_id) AS scene_count,
 			COALESCE(SUM(`+markerPlayLengthSQL+`), 0) AS total_duration
 		FROM playlist_markers pm
 		JOIN user_scene_markers m ON m.id = pm.marker_id`+playableMarkerJoinSQL+`
-		WHERE pm.playlist_id = ?`, defaultDuration, defaultDuration, playlistID).Scan(&stats).Error
-	return stats, err
-}
-
-func (r *PlaylistRepositoryImpl) GetThumbnailMarkers(playlistID uint, limit int) ([]MarkerThumbnailRef, error) {
-	var refs []MarkerThumbnailRef
-	err := r.DB.Raw(`
-		SELECT m.id, m.updated_at
-		FROM playlist_markers pm
-		JOIN user_scene_markers m ON m.id = pm.marker_id`+playableMarkerJoinSQL+`
-		WHERE pm.playlist_id = ? AND m.thumbnail_path IS NOT NULL AND m.thumbnail_path <> ''
-		ORDER BY pm.position ASC, pm.id ASC
-		LIMIT ?`, playlistID, limit).Scan(&refs).Error
+		WHERE pm.playlist_id IN ?
+		GROUP BY pm.playlist_id`, defaultDuration, defaultDuration, playlistIDs).Scan(&rows).Error
 	if err != nil {
 		return nil, err
+	}
+	for _, row := range rows {
+		stats[row.PlaylistID] = row.PlaylistMarkerStats
+	}
+	return stats, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetThumbnailMarkersMultiple(playlistIDs []uint, limit int) (map[uint][]MarkerThumbnailRef, error) {
+	refs := make(map[uint][]MarkerThumbnailRef, len(playlistIDs))
+	if len(playlistIDs) == 0 || limit <= 0 {
+		return refs, nil
+	}
+	var rows []struct {
+		PlaylistID uint
+		MarkerThumbnailRef
+	}
+	// A LIMIT per playlist (LATERAL) walks only the first rows of each by position
+	err := r.DB.Raw(`
+		SELECT p.id AS playlist_id, t.id, t.updated_at
+		FROM playlists p
+		CROSS JOIN LATERAL (
+			SELECT m.id, m.updated_at, pm.position, pm.id AS item_id
+			FROM playlist_markers pm
+			JOIN user_scene_markers m ON m.id = pm.marker_id`+playableMarkerJoinSQL+`
+			WHERE pm.playlist_id = p.id AND m.thumbnail_path IS NOT NULL AND m.thumbnail_path <> ''
+			ORDER BY pm.position ASC, pm.id ASC
+			LIMIT ?
+		) t
+		WHERE p.id IN ?
+		ORDER BY p.id, t.position, t.item_id`, limit, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		refs[row.PlaylistID] = append(refs[row.PlaylistID], row.MarkerThumbnailRef)
 	}
 	return refs, nil
 }

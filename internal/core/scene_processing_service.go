@@ -75,6 +75,13 @@ func (a *jobHistoryAdapter) ExistsPendingOrRunning(sceneID uint, phase string) (
 	return a.service.ExistsPendingOrRunning(sceneID, phase)
 }
 
+// the bulk runs create their jobs in batches through the adapter
+var _ processing.BulkJobQueueRecorder = (*jobHistoryAdapter)(nil)
+
+func (a *jobHistoryAdapter) CreatePendingJobs(jobs []processing.PendingJobSpec) error {
+	return a.service.CreatePendingJobs(jobs)
+}
+
 // matchingServiceAdapter adapts *MatchingService to the processing.MatchingService interface
 type matchingServiceAdapter struct {
 	ms *MatchingService
@@ -250,6 +257,12 @@ func (s *SceneProcessingService) SubmitScene(sceneID uint, scenePath string) err
 // SubmitPhase submits a specific phase for a scene
 func (s *SceneProcessingService) SubmitPhase(sceneID uint, phase string) error {
 	return s.jobSubmitter.SubmitPhase(sceneID, phase)
+}
+
+// SubmitPhaseForScenes queues the phase for scenes listed by GetScenesNeedingPhase, in batches
+// (scheduled triggers). Returns the number of scenes in error.
+func (s *SceneProcessingService) SubmitPhaseForScenes(phase string, scenes []data.Scene) int {
+	return s.jobSubmitter.SubmitPhaseForScenes(phase, scenes)
 }
 
 // SubmitPhaseWithPriority submits a phase with a specific priority (higher = processed first).

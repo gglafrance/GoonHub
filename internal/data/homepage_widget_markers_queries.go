@@ -40,23 +40,27 @@ type WidgetMarker struct {
 
 // ListWidgetMarkers returns the markers a user sees (own and shared) for a widget.
 func ListWidgetMarkers(db *gorm.DB, userID uint, q WidgetMarkerQuery) ([]WidgetMarker, error) {
-	order := "m.created_at DESC, m.id DESC"
+	// The markers are picked first (live scenes checked on idx_scenes_gone), then only the
+	// picked ones are joined to their scene for the title, in the same order
+	columns, order, outerOrder := "m.*", "m.created_at DESC, m.id DESC", "m.created_at DESC, m.id DESC"
 	if q.Order == "random" {
-		order = "RANDOM()"
+		columns, order, outerOrder = "m.*, RANDOM() AS rnd", "rnd", "m.rnd"
 	}
-	query := db.Table("user_scene_markers AS m").
-		Select("m.id, m.scene_id, s.title AS scene_title, m.label, m.color, m.timestamp, m.end_timestamp, "+
-			"m.thumbnail_path, m.animated_thumbnail_path, m.updated_at").
-		Joins("JOIN scenes s ON s.id = m.scene_id").
-		Where(VisibleMarkersSQL("m")+" AND s.trashed_at IS NULL AND s.deleted_at IS NULL", userID)
+	picked := db.Table("user_scene_markers AS m").Select(columns).
+		Where(VisibleMarkersSQL("m")+" AND "+liveSceneRefSQL("m.scene_id"), userID)
 	if len(q.Labels) > 0 {
-		query = query.Where(markerLabelInSQL("m"), markerLabelKeys(q.Labels))
+		picked = picked.Where(markerLabelInSQL("m"), markerLabelKeys(q.Labels))
 	}
 	if q.RangesOnly {
-		query = query.Where("m.end_timestamp IS NOT NULL")
+		picked = picked.Where("m.end_timestamp IS NOT NULL")
 	}
+	picked = picked.Order(order).Limit(q.Limit)
 	var markers []WidgetMarker
-	if err := query.Order(order).Limit(q.Limit).Scan(&markers).Error; err != nil {
+	if err := db.Table("(?) AS m", picked).
+		Select("m.id, m.scene_id, s.title AS scene_title, m.label, m.color, m.timestamp, m.end_timestamp, " +
+			"m.thumbnail_path, m.animated_thumbnail_path, m.updated_at").
+		Joins("JOIN scenes s ON s.id = m.scene_id").
+		Order(outerOrder).Scan(&markers).Error; err != nil {
 		return nil, err
 	}
 	for i := range markers {
@@ -78,6 +82,14 @@ type WidgetTile struct {
 	CoverSceneID       *uint  `json:"cover_scene_id,omitempty"`
 }
 
+// markerOnLiveSceneSQL keeps the markers (of the table aliased as alias) whose scene is neither
+// trashed nor deleted. user_scene_markers.scene_id is a NOT NULL foreign key to scenes, so this
+// equals joining scenes with "trashed_at IS NULL AND deleted_at IS NULL", but only the few
+// trashed or deleted scenes are read (from their partial indexes), not every scene row.
+func markerOnLiveSceneSQL(alias string) string {
+	return liveSceneRefSQL(alias + ".scene_id")
+}
+
 // ListMarkerLabelTiles returns the label tiles of the markers a user sees (own and shared, most
 // used first), each with a random
 // marker thumbnail as cover. With labels, only those labels are returned (in that order).
@@ -90,13 +102,12 @@ func ListMarkerLabelTiles(db *gorm.DB, userID uint, labels []string, limit int) 
 	}
 	query := db.Table("user_scene_markers AS m").
 		Select(`m.label, MIN(ml.color) AS color, COUNT(*) AS count,
-			(SELECT m2.id FROM user_scene_markers m2 JOIN scenes s2 ON s2.id = m2.scene_id
+			(SELECT m2.id FROM user_scene_markers m2
 			 WHERE `+VisibleMarkersSQL("m2")+` AND m2.label = m.label AND m2.thumbnail_path <> ''
-			   AND s2.trashed_at IS NULL AND s2.deleted_at IS NULL
+			   AND `+liveSceneRefSQL("m2.scene_id")+`
 			 ORDER BY RANDOM() LIMIT 1) AS cover_marker_id`, userID).
-		Joins("JOIN scenes s ON s.id = m.scene_id").
 		Joins("JOIN marker_labels ml ON ml.id = m.label_id").
-		Where(VisibleMarkersSQL("m")+" AND s.trashed_at IS NULL AND s.deleted_at IS NULL", userID).
+		Where(VisibleMarkersSQL("m")+" AND "+liveSceneRefSQL("m.scene_id"), userID).
 		Group("m.label")
 	if len(labels) > 0 {
 		query = query.Where(markerLabelInSQL("m"), markerLabelKeys(labels))
@@ -156,13 +167,13 @@ func ListSceneTagTiles(db *gorm.DB, names []string, limit int) ([]WidgetTile, er
 		CoverSceneID *uint
 	}
 	query := db.Table("tags AS t").
-		Select(`t.name, t.color, COUNT(s.id) AS count,
+		Select(`t.name, t.color, COUNT(*) AS count,
 			(SELECT s2.id FROM scene_tags st2 JOIN scenes s2 ON s2.id = st2.scene_id
 			 WHERE st2.tag_id = t.id AND s2.thumbnail_path <> ''
 			   AND s2.trashed_at IS NULL AND s2.deleted_at IS NULL
 			 ORDER BY RANDOM() LIMIT 1) AS cover_scene_id`).
 		Joins("JOIN scene_tags st ON st.tag_id = t.id").
-		Joins("JOIN scenes s ON s.id = st.scene_id AND s.trashed_at IS NULL AND s.deleted_at IS NULL").
+		Where(liveSceneRefSQL("st.scene_id")).
 		Group("t.id, t.name, t.color")
 	if len(names) > 0 {
 		query = query.Where("t.name IN ?", names)

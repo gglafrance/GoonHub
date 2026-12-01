@@ -366,33 +366,110 @@ func (r *PlaylistRepositoryImpl) UpsertProgress(userID uint, playlistID uint, sc
 	}).Create(&progress).Error
 }
 
-func (r *PlaylistRepositoryImpl) GetSceneCount(playlistID uint) (int64, error) {
-	var count int64
-	err := r.DB.Model(&PlaylistScene{}).Where("playlist_id = ?", playlistID).Count(&count).Error
-	return count, err
-}
-
-func (r *PlaylistRepositoryImpl) GetTotalDuration(playlistID uint) (int64, error) {
-	var total int64
-	err := r.DB.
-		Table("playlist_scenes").
-		Select("COALESCE(SUM(scenes.duration), 0)").
-		Joins("JOIN scenes ON scenes.id = playlist_scenes.scene_id").
-		Where("playlist_scenes.playlist_id = ? AND scenes.deleted_at IS NULL", playlistID).
-		Scan(&total).Error
-	return total, err
-}
-
-func (r *PlaylistRepositoryImpl) GetThumbnailScenes(playlistID uint, limit int) ([]Scene, error) {
-	var scenes []Scene
-	err := r.DB.
-		Joins("JOIN playlist_scenes ON playlist_scenes.scene_id = scenes.id").
-		Where("playlist_scenes.playlist_id = ? AND scenes.deleted_at IS NULL AND scenes.thumbnail_path IS NOT NULL AND scenes.thumbnail_path != ''", playlistID).
-		Order("playlist_scenes.position ASC").
-		Limit(limit).
-		Find(&scenes).Error
+func (r *PlaylistRepositoryImpl) GetSceneStatsMultiple(playlistIDs []uint) (map[uint]PlaylistSceneStats, error) {
+	stats := make(map[uint]PlaylistSceneStats, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return stats, nil
+	}
+	var rows []struct {
+		PlaylistID    uint
+		SceneCount    int64
+		TotalDuration int64
+	}
+	err := r.DB.Raw(`
+		SELECT ps.playlist_id, COUNT(*) AS scene_count,
+			COALESCE(SUM(s.duration) FILTER (WHERE s.deleted_at IS NULL), 0) AS total_duration
+		FROM playlist_scenes ps
+		LEFT JOIN scenes s ON s.id = ps.scene_id
+		WHERE ps.playlist_id IN ?
+		GROUP BY ps.playlist_id`, playlistIDs).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	return scenes, nil
+	for _, row := range rows {
+		stats[row.PlaylistID] = PlaylistSceneStats{SceneCount: row.SceneCount, TotalDuration: row.TotalDuration}
+	}
+	return stats, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetThumbnailScenesMultiple(playlistIDs []uint, limit int) (map[uint][]PlaylistThumbnailRef, error) {
+	refs := make(map[uint][]PlaylistThumbnailRef, len(playlistIDs))
+	if len(playlistIDs) == 0 || limit <= 0 {
+		return refs, nil
+	}
+	var rows []struct {
+		PlaylistID    uint
+		ID            uint
+		ThumbnailPath string
+	}
+	// A LIMIT per playlist (LATERAL) walks only the first rows of each by position
+	err := r.DB.Raw(`
+		SELECT p.id AS playlist_id, t.id, t.thumbnail_path
+		FROM playlists p
+		CROSS JOIN LATERAL (
+			SELECT s.id, s.thumbnail_path, ps.position
+			FROM playlist_scenes ps
+			JOIN scenes s ON s.id = ps.scene_id
+			WHERE ps.playlist_id = p.id AND s.deleted_at IS NULL
+				AND s.thumbnail_path IS NOT NULL AND s.thumbnail_path != ''
+			ORDER BY ps.position ASC
+			LIMIT ?
+		) t
+		WHERE p.id IN ?
+		ORDER BY p.id, t.position`, limit, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		refs[row.PlaylistID] = append(refs[row.PlaylistID], PlaylistThumbnailRef{ID: row.ID, ThumbnailPath: row.ThumbnailPath})
+	}
+	return refs, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetPlaylistTagsMultiple(playlistIDs []uint) (map[uint][]Tag, error) {
+	tags := make(map[uint][]Tag, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return tags, nil
+	}
+	var rows []struct {
+		PlaylistID uint
+		Tag
+	}
+	err := r.DB.Raw(`
+		SELECT playlist_tags.playlist_id, tags.id, tags.created_at, tags.name, tags.color
+		FROM tags
+		JOIN playlist_tags ON playlist_tags.tag_id = tags.id
+		WHERE playlist_tags.playlist_id IN ?
+		ORDER BY tags.name ASC`, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		tags[row.PlaylistID] = append(tags[row.PlaylistID], row.Tag)
+	}
+	return tags, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetLikeInfoMultiple(userID uint, playlistIDs []uint) (map[uint]PlaylistLikeInfo, error) {
+	likes := make(map[uint]PlaylistLikeInfo, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return likes, nil
+	}
+	var rows []struct {
+		PlaylistID uint
+		LikeCount  int64
+		IsLiked    bool
+	}
+	err := r.DB.Raw(`
+		SELECT playlist_id, COUNT(*) AS like_count, BOOL_OR(user_id = ?) AS is_liked
+		FROM playlist_likes
+		WHERE playlist_id IN ?
+		GROUP BY playlist_id`, userID, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		likes[row.PlaylistID] = PlaylistLikeInfo{LikeCount: row.LikeCount, IsLiked: row.IsLiked}
+	}
+	return likes, nil
 }

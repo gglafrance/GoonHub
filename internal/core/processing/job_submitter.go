@@ -278,6 +278,102 @@ func (js *JobSubmitter) createPendingJobWithPriority(sceneID uint, phase string,
 	return nil
 }
 
+// bulkJobChunk is the number of jobs inserted per statement by the bulk runs.
+const bulkJobChunk = 1000
+
+// createPendingJobs creates a pending job of the phase (priority 0) for each scene, skipping the
+// scenes that already have a pending or running job of the phase, and returns the number of
+// scenes handled (job created or already active) and of scenes in error. With a
+// BulkJobQueueRecorder the jobs are inserted by chunks of bulkJobChunk in one statement each
+// (the scene titles come from the scenes given); otherwise one scene at a time.
+func (js *JobSubmitter) createPendingJobs(phase, forceTarget string, scenes []data.Scene) (submitted, errors int) {
+	bulk, ok := js.jobQueue.(BulkJobQueueRecorder)
+	if !ok {
+		for _, scene := range scenes {
+			var submitErr error
+			if forceTarget != "" {
+				submitErr = js.createPendingJobWithPriority(scene.ID, phase, 0, forceTarget)
+			} else {
+				submitErr = js.createPendingJob(scene.ID, phase)
+			}
+			if submitErr != nil {
+				js.logger.Warn("Failed to submit bulk phase job",
+					zap.Uint("scene_id", scene.ID),
+					zap.String("phase", phase),
+					zap.Error(submitErr),
+				)
+				errors++
+			} else {
+				submitted++
+			}
+		}
+		return submitted, errors
+	}
+
+	for start := 0; start < len(scenes); start += bulkJobChunk {
+		chunk := scenes[start:min(start+bulkJobChunk, len(scenes))]
+		specs := make([]PendingJobSpec, len(chunk))
+		for i, scene := range chunk {
+			specs[i] = PendingJobSpec{
+				JobID:       uuid.New().String(),
+				SceneID:     scene.ID,
+				SceneTitle:  scene.Title,
+				Phase:       phase,
+				ForceTarget: forceTarget,
+			}
+		}
+		if err := bulk.CreatePendingJobs(specs); err != nil {
+			js.logger.Warn("Failed to submit bulk phase jobs",
+				zap.String("phase", phase),
+				zap.Int("count", len(chunk)),
+				zap.Uint("first_scene_id", chunk[0].ID),
+				zap.Error(err),
+			)
+			errors += len(chunk)
+			continue
+		}
+		submitted += len(chunk)
+	}
+	js.logger.Info("Pending jobs created",
+		zap.String("phase", phase),
+		zap.Int("scenes", submitted),
+	)
+	return submitted, errors
+}
+
+// SubmitPhaseForScenes queues the phase for scenes listed by GetScenesNeedingPhase (scheduled
+// triggers): like SubmitPhase on each scene, in batches. A scene without metadata is not queued
+// for a phase that needs it. Returns the number of scenes in error.
+func (js *JobSubmitter) SubmitPhaseForScenes(phase string, scenes []data.Scene) int {
+	switch phase {
+	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
+	default:
+		js.logger.Error("Failed to submit phase jobs", zap.String("phase", phase), zap.Error(fmt.Errorf("unknown phase: %s", phase)))
+		return len(scenes)
+	}
+	if phase == "fingerprint" && !js.poolManager.IsDuplicationEnabled() {
+		js.logger.Error("Failed to submit phase jobs", zap.String("phase", phase),
+			zap.Error(fmt.Errorf("fingerprint processing requires duplication detection to be enabled")))
+		return len(scenes)
+	}
+	targets := make([]data.Scene, 0, len(scenes))
+	failed := 0
+	for _, scene := range scenes {
+		if phase != "metadata" && scene.Duration == 0 {
+			js.logger.Error("Failed to submit phase job",
+				zap.Uint("scene_id", scene.ID),
+				zap.String("phase", phase),
+				zap.Error(fmt.Errorf("metadata must be extracted before %s generation", phase)),
+			)
+			failed++
+			continue
+		}
+		targets = append(targets, scene)
+	}
+	_, errors := js.createPendingJobs(phase, "", targets)
+	return failed + errors
+}
+
 // SubmitBulkPhase submits a processing phase for multiple scenes
 // mode can be "missing" (only scenes needing the phase) or "all" (all scenes)
 // forceTarget is only used for animated_thumbnails phase to control what gets regenerated
@@ -299,7 +395,7 @@ func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget s
 			return nil, fmt.Errorf("failed to get scenes by IDs: %w", err)
 		}
 	} else if mode == "all" {
-		scenes, err = js.repo.GetAll()
+		scenes, err = js.repo.GetAllJobTargets()
 		if err != nil {
 			return nil, fmt.Errorf("failed to get scenes: %w", err)
 		}
@@ -323,6 +419,7 @@ func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget s
 		}
 	}
 
+	targets := make([]data.Scene, 0, len(scenes))
 	for _, scene := range scenes {
 		if failing[scene.ID] {
 			result.SkippedFailing++
@@ -333,25 +430,10 @@ func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget s
 			result.Skipped++
 			continue
 		}
-
-		var submitErr error
-		if forceTarget != "" {
-			submitErr = js.createPendingJobWithPriority(scene.ID, phase, 0, forceTarget)
-		} else {
-			submitErr = js.createPendingJob(scene.ID, phase)
-		}
-		if submitErr != nil {
-			js.logger.Warn("Failed to submit bulk phase job",
-				zap.Uint("scene_id", scene.ID),
-				zap.String("phase", phase),
-				zap.Error(submitErr),
-			)
-			result.Errors++
-		} else {
-			result.Submitted++
-		}
+		targets = append(targets, scene)
 	}
 
+	result.Submitted, result.Errors = js.createPendingJobs(phase, forceTarget, targets)
 	js.logger.Info("Bulk phase submission completed",
 		zap.String("phase", phase),
 		zap.String("mode", mode),
