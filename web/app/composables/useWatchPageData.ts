@@ -1,7 +1,7 @@
 /**
  * Centralized data loading composable for the watch page.
  *
- * Orchestrates all API requests with explicit priority tiers:
+ * Loads the data of the page in tiers (each needs only the scene id), P0 to P2 at once:
  * - P0: Scene (critical - blocks rendering)
  * - P1: Markers + Resume position (player experience)
  * - P2: Interactions + Studio + Tags + Actors (details tab)
@@ -136,11 +136,21 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         }
     }
 
-    // P1: Player experience - markers + resume position
-    async function loadP1(): Promise<void> {
+    // A request sent before its answer is awaited: a failure is handled where it is awaited
+    function sent<T>(request: Promise<T>): Promise<T> {
+        request.catch(() => {});
+        return request;
+    }
+
+    // P1: Player experience - markers + resume position. Requested together with the scene,
+    // applied once it is loaded (nothing when it fails, as when they were requested after it).
+    async function loadP1(sceneLoaded: Promise<boolean>): Promise<void> {
+        const markersRequest = sent(fetchMarkers(sceneId.value));
+        const resumeRequest = sent(getResumePosition(sceneId.value));
+        if (!(await sceneLoaded)) return;
         loading.player = true;
 
-        const markersPromise = fetchMarkers(sceneId.value)
+        const markersPromise = markersRequest
             .then((data) => {
                 markers.value = data.markers || [];
             })
@@ -148,7 +158,7 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
                 // Silent fail - markers are optional
             });
 
-        const resumePromise = getResumePosition(sceneId.value)
+        const resumePromise = resumeRequest
             .then((res) => {
                 resumePosition.value = res.position > 0 ? res.position : 0;
             })
@@ -160,11 +170,17 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         loading.player = false;
     }
 
-    // P2: Details tab - interactions, studio, tags, actors
-    async function loadP2(): Promise<void> {
+    // P2: Details tab - interactions, studio, tags, actors. Requested together with the scene,
+    // applied once it is loaded (nothing when it fails).
+    async function loadP2(sceneLoaded: Promise<boolean>): Promise<void> {
+        const interactionsRequest = sent(fetchSceneInteractions(sceneId.value));
+        const studioRequest = sent(fetchSceneStudio(sceneId.value));
+        const tagsRequest = sent(fetchSceneTags(sceneId.value));
+        const actorsRequest = sent(fetchSceneActors(sceneId.value));
+        if (!(await sceneLoaded)) return;
         loading.details = true;
 
-        const interactionsPromise = fetchSceneInteractions(sceneId.value)
+        const interactionsPromise = interactionsRequest
             .then((res) => {
                 interactions.value = {
                     rating: res.rating || 0,
@@ -176,7 +192,7 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
                 // Silent fail
             });
 
-        const studioPromise = fetchSceneStudio(sceneId.value)
+        const studioPromise = studioRequest
             .then((res) => {
                 studio.value = res.data || null;
             })
@@ -188,7 +204,7 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
                 // Other errors silently fail
             });
 
-        const tagsPromise = fetchSceneTags(sceneId.value)
+        const tagsPromise = tagsRequest
             .then((res) => {
                 tags.value = res.data || [];
             })
@@ -196,7 +212,7 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
                 // Silent fail
             });
 
-        const actorsPromise = fetchSceneActors(sceneId.value)
+        const actorsPromise = actorsRequest
             .then((res) => {
                 actors.value = res.data || [];
             })
@@ -263,15 +279,16 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         similar.value = null;
         pornDBConfigured.value = false;
 
-        // P0: Scene (critical)
-        const sceneLoaded = await loadP0();
-        if (!sceneLoaded) return;
+        // The tiers only need the scene id: the scene, the player data and the details are
+        // requested at once, the scene first (one round trip instead of three in a row). P1 and
+        // P2 are applied once the scene is loaded, not at all when it fails (the page shows the
+        // error). The heavier below-the-fold tier still waits for them, as before.
+        const sceneLoaded = loadP0();
+        const playerLoaded = loadP1(sceneLoaded);
+        const detailsLoaded = loadP2(sceneLoaded);
 
-        // P1: Player data (after scene loads)
-        await loadP1();
-
-        // P2: Details data (after player data)
-        await loadP2();
+        if (!(await sceneLoaded)) return;
+        await Promise.all([playerLoaded, detailsLoaded]);
 
         // P3: Below fold (deferred via queueMicrotask for better UX)
         queueMicrotask(() => {
