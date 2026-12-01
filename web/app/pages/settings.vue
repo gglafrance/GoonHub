@@ -2,6 +2,8 @@
 import type { SettingsTabId, SettingsTabConfig, SettingsSubTabConfig } from '~/utils/settingsTabs';
 
 const settingsStore = useSettingsStore();
+// settings loaded this long ago are taken as fresh when the page opens
+const SETTINGS_FRESH_MS = 2000;
 const perms = useMyPermissions();
 const route = useRoute();
 const router = useRouter();
@@ -160,7 +162,8 @@ function applyTabFromUrl() {
 }
 
 onMounted(() => {
-    settingsStore.loadSettings();
+    // Fresh settings, unless just loaded (a full page load: the auth middleware loaded them)
+    if (Date.now() - settingsStore.loadedAt > SETTINGS_FRESH_MS) settingsStore.loadSettings();
     applyTabFromUrl();
     updateUrl();
 });
