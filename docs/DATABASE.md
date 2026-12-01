@@ -11,7 +11,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 ## Table of Contents
 
 1. [Core Tables](#core-tables)
-2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control)
+2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing)
 5. [Playlists](#playlists)
@@ -356,6 +356,50 @@ Tracks revoked authentication tokens for logout/invalidation.
 
 **Constraints:**
 - `uni_revoked_tokens_token_hash` UNIQUE on `token_hash`
+
+Since migration 121 a logout revokes the token's session (`user_sessions`); this table only
+gets the logouts of the tokens issued before (no session ID) and is read on the first request
+of such a token. Its expired rows are deleted by the session cleanup.
+
+---
+
+## Sessions
+
+### `user_sessions`
+
+One row per issued session token (migration 121, `docs/SESSIONS.md`). The token carries
+`public_id` in its `sid` claim. The tokens issued before the migration are adopted on their
+first request: a row is created from the token hash (`token_hash`, `legacy = true`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `public_id` | UUID | NO | - | Public ID: the token's `sid` claim and the API's session ID |
+| `user_id` | BIGINT | NO | - | FK to `users.id` (`ON DELETE CASCADE`) |
+| `token_hash` | VARCHAR(64) | YES | NULL | SHA-256 (hex) of the token, adopted legacy tokens only |
+| `legacy` | BOOLEAN | NO | false | Adopted token: `created_at` is its issue time, the client was first seen after the update |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | Sign in time |
+| `last_seen_at` | TIMESTAMPTZ | NO | NOW() | Last saved activity (at most every `auth.sessions.touch_interval`, never moves back) |
+| `expires_at` | TIMESTAMPTZ | NO | - | Expiry of the token |
+| `ip_address` | VARCHAR(64) | NO | '' | IP of the last saved request |
+| `user_agent` | VARCHAR(512) | NO | '' | User agent of the last saved request (device label computed when listing) |
+| `country` | VARCHAR(8) | NO | '' | Country code from the trusted proxy header (`auth.sessions.country_header`), '' = unknown |
+| `revoked_at` | TIMESTAMPTZ | YES | NULL | Revocation time (NULL = active until `expires_at`) |
+| `revoked_reason` | VARCHAR(32) | NO | '' | `logout`, `revoked`, `signed_out_others`, `revoked_by_admin`, `password_changed`, `password_reset`, `sign_out_everyone` |
+| `revoked_by` | BIGINT | YES | NULL | FK to `users.id` (`ON DELETE SET NULL`): who revoked it |
+
+**Indexes:**
+- `idx_user_sessions_user_active` on `(user_id, last_seen_at DESC)` WHERE revoked_at IS NULL (a user's active sessions)
+- `idx_user_sessions_expires_at` on `expires_at` (admin list, cleanup of the expired sessions)
+- `idx_user_sessions_revoked_at` on `revoked_at` WHERE revoked_at IS NOT NULL (cleanup of the revoked sessions)
+
+**Constraints:**
+- `uq_user_sessions_public_id` UNIQUE on `public_id`
+- `uq_user_sessions_token_hash` UNIQUE on `token_hash` (NULLs allowed: the sessions of new tokens have none)
+
+**Cleanup:** rows expired or revoked more than `auth.sessions.retention` (default 30 days) ago
+are deleted every `auth.sessions.cleanup_interval`, except the revoked legacy rows, kept until
+their token expires (deleting them would let the token be adopted again).
 
 ---
 
@@ -2239,7 +2283,7 @@ Internal references still use BIGSERIAL `id` for performance.
 
 ### Foreign Key Cascade Rules
 
-- User-owned data: `ON DELETE CASCADE` (settings, header layouts, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
+- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)

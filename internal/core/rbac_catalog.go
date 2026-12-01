@@ -43,8 +43,14 @@ const (
 	PermTogetherHost       = "goon2gether:host"
 	PermTogetherModerate   = "goon2gether:moderate"
 	PermEmotesManage       = "emotes:manage"
-	permUsersCreateLegacy  = "users:create"
-	permUsersDeleteLegacy  = "users:delete"
+	// Sessions (docs/SESSIONS.md)
+	PermSessionsViewOwn        = "sessions:view_own"
+	PermSessionsRevokeOwn      = "sessions:revoke_own"
+	PermSessionsViewAll        = "sessions:view_all"
+	PermSessionsRevokeAll      = "sessions:revoke_all"
+	PermSessionsRevokeEveryone = "sessions:revoke_everyone"
+	permUsersCreateLegacy      = "users:create"
+	permUsersDeleteLegacy      = "users:delete"
 )
 
 // Permission groups (shown by the UI).
@@ -58,6 +64,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupSessions   = "Sessions"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -102,6 +109,11 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsViewOwn, Group: PermGroupSessions, Description: "See one's own signed-in devices (Settings > Account > Sessions)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsRevokeOwn, Group: PermGroupSessions, Description: "Sign out one's own other devices", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsViewAll, Group: PermGroupSessions, Description: "See the signed-in devices of every user, with their IP address"},
+	{Name: PermSessionsRevokeAll, Group: PermGroupSessions, Description: "Sign out the devices of other users (not superuser accounts unless superuser)"},
+	{Name: PermSessionsRevokeEveryone, Group: PermGroupSessions, Description: "Sign out every user at once (keeps one's own session)"},
 	{Name: PermFilesViewSize, Group: PermGroupFileInfo, Description: "File sizes, size filters and sorts, selection and library totals, biggest file", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewPaths, Group: PermGroupFileInfo, Description: "Stored paths, original file names, storage paths, copies of a scene", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},

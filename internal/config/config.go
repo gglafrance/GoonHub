@@ -379,15 +379,26 @@ type ProcessingConfig struct {
 }
 
 type AuthConfig struct {
-	PasetoSecret       string        `mapstructure:"paseto_secret"`
-	AdminUsername      string        `mapstructure:"admin_username"`
-	AdminPassword      string        `mapstructure:"admin_password"`
-	TokenDuration      time.Duration `mapstructure:"token_duration"`       // session lifetime (token + cookie), e.g. "24h", "30d", "1y"
-	LoginRateLimit     int           `mapstructure:"login_rate_limit"`     // requests per minute
-	LoginRateBurst     int           `mapstructure:"login_rate_burst"`     // burst size
-	LockoutThreshold   int           `mapstructure:"lockout_threshold"`    // failed attempts before lockout
-	LockoutDuration    time.Duration `mapstructure:"lockout_duration"`     // how long account is locked
-	LockoutCleanupFreq time.Duration `mapstructure:"lockout_cleanup_freq"` // how often to cleanup old entries
+	PasetoSecret       string         `mapstructure:"paseto_secret"`
+	AdminUsername      string         `mapstructure:"admin_username"`
+	AdminPassword      string         `mapstructure:"admin_password"`
+	TokenDuration      time.Duration  `mapstructure:"token_duration"`       // session lifetime (token + cookie), e.g. "24h", "30d", "1y"
+	LoginRateLimit     int            `mapstructure:"login_rate_limit"`     // requests per minute
+	LoginRateBurst     int            `mapstructure:"login_rate_burst"`     // burst size
+	LockoutThreshold   int            `mapstructure:"lockout_threshold"`    // failed attempts before lockout
+	LockoutDuration    time.Duration  `mapstructure:"lockout_duration"`     // how long account is locked
+	LockoutCleanupFreq time.Duration  `mapstructure:"lockout_cleanup_freq"` // how often to cleanup old entries
+	Sessions           SessionsConfig `mapstructure:"sessions"`             // active sessions (docs/SESSIONS.md)
+}
+
+// SessionsConfig tunes the session tracking (docs/SESSIONS.md).
+type SessionsConfig struct {
+	TouchInterval   time.Duration `mapstructure:"touch_interval"`   // a session's last activity is saved at most this often
+	CacheTTL        time.Duration `mapstructure:"cache_ttl"`        // a cached session state is read again from the database after this long
+	Retention       time.Duration `mapstructure:"retention"`        // revoked and expired sessions are kept this long ("30d", "0" = deleted at the next cleanup)
+	CleanupInterval time.Duration `mapstructure:"cleanup_interval"` // period of the deletion of the stale sessions
+	FlushInterval   time.Duration `mapstructure:"flush_interval"`   // period of the batched saves of the last activities
+	CountryHeader   string        `mapstructure:"country_header"`   // request header with the client's country set by a trusted proxy (e.g. CF-IPCountry); "" = none
 }
 
 // Load reads configuration from file or environment variables.
@@ -466,6 +477,12 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("auth.lockout_threshold", 5)             // Lock after 5 failed attempts
 	v.SetDefault("auth.lockout_duration", 15*time.Minute) // Lock for 15 minutes
 	v.SetDefault("auth.lockout_cleanup_freq", 5*time.Minute)
+	v.SetDefault("auth.sessions.touch_interval", 5*time.Minute)
+	v.SetDefault("auth.sessions.cache_ttl", time.Minute)
+	v.SetDefault("auth.sessions.retention", 30*24*time.Hour)
+	v.SetDefault("auth.sessions.cleanup_interval", time.Hour)
+	v.SetDefault("auth.sessions.flush_interval", 30*time.Second)
+	v.SetDefault("auth.sessions.country_header", "")
 	v.SetDefault("meilisearch.host", "http://localhost:7700")
 	v.SetDefault("meilisearch.api_key", "goonhub_dev_master_key")
 	v.SetDefault("meilisearch.index_name", "videos")
@@ -634,6 +651,13 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("auth.token_duration: %w", err)
 		}
 		v.Set("auth.token_duration", d)
+	}
+	if raw := strings.TrimSpace(v.GetString("auth.sessions.retention")); raw != "" {
+		d, err := ParseSessionDuration(raw)
+		if err != nil {
+			return nil, fmt.Errorf("auth.sessions.retention: %w", err)
+		}
+		v.Set("auth.sessions.retention", d)
 	}
 
 	var cfg Config

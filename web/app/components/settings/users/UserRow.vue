@@ -14,8 +14,11 @@ defineEmits<{
     editRole: [];
     permissions: [];
     resetPassword: [];
+    sessions: [];
     delete: [];
 }>();
+
+const perms = useMyPermissions();
 
 const { formatDateTime } = useDateFormatter();
 
@@ -68,6 +71,14 @@ const formatDate = (dateStr: string | null): string =>
                     @click="$emit('resetPassword')"
                 >
                     Password
+                </button>
+                <button
+                    v-if="perms.has('sessions:view_all')"
+                    class="text-dim text-[11px] transition-colors hover:text-white"
+                    title="Signed-in devices"
+                    @click="$emit('sessions')"
+                >
+                    Sessions
                 </button>
                 <button
                     class="text-lava/70 hover:text-lava text-[11px] transition-colors"

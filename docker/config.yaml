@@ -61,6 +61,14 @@ auth:
   lockout_threshold: 5        # failed attempts before lockout
   lockout_duration: 15m       # how long account is locked
   lockout_cleanup_freq: 5m    # cleanup interval for old lockout entries
+  # Active sessions (docs/SESSIONS.md)
+  sessions:
+    touch_interval: 5m        # a session's last activity is saved at most this often
+    cache_ttl: 1m             # session state re-read from the database after this long
+    retention: 30d            # revoked and expired sessions kept this long
+    cleanup_interval: 1h      # deletion of the stale sessions
+    flush_interval: 30s       # batched saves of the last activities
+    # country_header: CF-IPCountry   # only behind a proxy that sets it (Cloudflare)
 
 meilisearch:
   host: "http://meilisearch:7700"

@@ -69,7 +69,12 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'Users',
         icon: 'heroicons:users',
         admin: true,
-        permissions: ['users:manage', 'roles:manage'],
+        permissions: [
+            'users:manage',
+            'roles:manage',
+            'sessions:view_all',
+            'sessions:revoke_everyone',
+        ],
     },
     {
         id: 'jobs',

@@ -107,6 +107,11 @@ grant (superuser roles never get a grant row).
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
+| `sessions:view_own` | Sessions | Settings > Account > Sessions: one's own signed-in devices (`docs/SESSIONS.md`) | `user`, `moderator`, from `scenes:view` |
+| `sessions:revoke_own` | Sessions | Sign out one of one's devices, "Sign out all other sessions" | `user`, `moderator`, from `scenes:view` |
+| `sessions:view_all` | Sessions | Every user's sessions, with their IP addresses (Settings > Users) | none |
+| `sessions:revoke_all` | Sessions | Sign out a session of any user, or all of a user's sessions (not a superuser account's, unless superuser) | none |
+| `sessions:revoke_everyone` | Sessions | "Sign out everyone" (confirmed; keeps one's own session and, for a non-superuser, the superuser accounts) | none |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -266,6 +271,16 @@ role-name check anymore: `RequireRole("admin")` is gone, a superuser passes ever
 
 The `/social` routes need a signed-in user; those creating a relation need `social:use`
 (`docs/SOCIAL.md`).
+
+Sessions (`docs/SESSIONS.md`): `/auth/sessions` needs `sessions:view_own` (list) and
+`sessions:revoke_own` (revocations); `/admin/sessions` needs `sessions:view_all` (list),
+`sessions:revoke_all` (one session, `DELETE /admin/users/:id/sessions`) and
+`sessions:revoke_everyone` (`POST /admin/sessions/revoke-everyone`). Revoking another user's
+sessions follows the "acting on a user" delegation rule. Logout and the revocations of a
+password change or an admin password reset need no session permission. The Users settings tab
+opens with `users:manage`, `roles:manage`, `sessions:view_all` or `sessions:revoke_everyone`.
+A revoked session is refused at its next request (`401`, `/events` and the Goon2gether sockets
+included, their open connections are closed).
 
 Routes listing scenes need `scenes:view`: `/scenes...`, `/actors/:uuid/scenes`,
 `/studios/:uuid/scenes`, `/history...`, `/homepage...`, `GET /playlists/:uuid`, the profile lists

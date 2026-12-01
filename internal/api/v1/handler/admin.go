@@ -151,7 +151,12 @@ func (h *AdminHandler) ResetUserPassword(c *gin.Context) {
 		return
 	}
 
-	if err := h.AdminService.ResetUserPassword(middleware.GetAccess(c), uint(id), req.NewPassword); err != nil {
+	// every session of the user is signed out (the actor's own current one is kept)
+	actorSession := ""
+	if payload, perr := middleware.GetUserFromContext(c); perr == nil {
+		actorSession = payload.SessionID
+	}
+	if err := h.AdminService.ResetUserPasswordKeeping(middleware.GetAccess(c), uint(id), req.NewPassword, actorSession); err != nil {
 		var appErr apperrors.AppError
 		if errors.As(err, &appErr) {
 			response.Error(c, err)

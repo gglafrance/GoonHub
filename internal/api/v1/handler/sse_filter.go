@@ -57,8 +57,9 @@ var sseEventRules = map[string]sseEventRule{
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one
 // user): a broadcast of such an event is dropped. Presence and other per-user features add
-// their prefix here.
-var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:"}
+// their prefix here. session:* (docs/SESSIONS.md) are broadcast for the server-side
+// consumers only: they carry IP addresses and never reach a browser.
+var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:", "session:"}
 
 // sseRuleFor returns the rule of an event type. jobs:* need jobs:view_status, scan:* (absolute
 // paths of the library files) need storage:manage, with their data as is; social:*,
