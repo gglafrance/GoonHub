@@ -37,7 +37,13 @@ database:
   dbname: goonhub
   sslmode: disable
   max_open_conns: 25
-  max_idle_conns: 5
+  # Keep as many idle connections as open ones: bursts of parallel API calls (a page load)
+  # reuse warm connections instead of opening new ones. Idle ones close after conn_max_idle_time.
+  max_idle_conns: 25
+  conn_max_idle_time: 5m
+  # PostgreSQL JIT compilation for the app's queries (false = jit=off on each connection;
+  # true = keep the server setting). The JIT cost more than it saved on the app's queries.
+  jit: false
 
 log:
   level: info       # debug, info, warn, error

@@ -303,13 +303,26 @@ type DatabaseConfig struct {
 	SSLMode      string `mapstructure:"sslmode"`
 	MaxOpenConns int    `mapstructure:"max_open_conns"`
 	MaxIdleConns int    `mapstructure:"max_idle_conns"`
+	// ConnMaxIdleTime closes a pooled connection unused for this long (0 = never), so the
+	// pool can keep max_idle_conns warm during activity and still shrink when the app is idle.
+	ConnMaxIdleTime time.Duration `mapstructure:"conn_max_idle_time"`
+	// JIT lets PostgreSQL JIT-compile the queries of the app's connections (server setting
+	// jit). Off by default: the app's queries are short, and compiling them cost more than it
+	// saved (e.g. 122 ms of a 315 ms homepage query). true keeps the server's own setting.
+	JIT bool `mapstructure:"jit"`
 }
 
+// DSN returns the connection string of the app's pool. Unknown keys are sent by pgx as
+// runtime parameters of each new connection (jit=off applies to every pooled connection).
 func (d DatabaseConfig) DSN() string {
-	return fmt.Sprintf(
+	dsn := fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
 		d.Host, d.Port, d.User, d.Password, d.DBName, d.SSLMode,
 	)
+	if !d.JIT {
+		dsn += " jit=off"
+	}
+	return dsn
 }
 
 type LogConfig struct {
@@ -395,7 +408,9 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("database.dbname", "goonhub")
 	v.SetDefault("database.sslmode", "disable")
 	v.SetDefault("database.max_open_conns", 25)
-	v.SetDefault("database.max_idle_conns", 5)
+	v.SetDefault("database.max_idle_conns", 25)
+	v.SetDefault("database.conn_max_idle_time", 5*time.Minute)
+	v.SetDefault("database.jit", false)
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.format", "console")
 	v.SetDefault("processing.frame_interval", 5)

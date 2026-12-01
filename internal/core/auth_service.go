@@ -247,22 +247,14 @@ func (s *AuthService) StartLockoutCleanup(interval time.Duration, done <-chan st
 	}()
 }
 
+// ValidateToken decrypts the token and checks its expiry before looking it up in the revoked
+// tokens: a garbled, forged or expired token is refused without a database query. The outcome
+// is the same as checking the revocation first: only a token that decrypts can be revoked
+// (RevokeToken), and a revocation is only kept until the token expires.
 func (s *AuthService) ValidateToken(token string) (*UserPayload, error) {
-	tokenHash := s.hashToken(token)
-
-	isRevoked, err := s.revokedRepo.IsRevoked(tokenHash)
-	if err != nil {
-		s.logger.Error("Failed to check token revocation", zap.Error(err))
-		return nil, fmt.Errorf("failed to validate token")
-	}
-	if isRevoked {
-		s.logger.Warn("Token is revoked", zap.String("token_hash", tokenHash))
-		return nil, fmt.Errorf("token is revoked")
-	}
-
 	var payload UserPayload
 
-	err = s.v2.Decrypt(token, s.pasetoKey, &payload, nil)
+	err := s.v2.Decrypt(token, s.pasetoKey, &payload, nil)
 	if err != nil {
 		s.logger.Error("Invalid token", zap.Error(err))
 		return nil, fmt.Errorf("invalid token")
@@ -272,6 +264,17 @@ func (s *AuthService) ValidateToken(token string) (*UserPayload, error) {
 	if now.Unix() > payload.ExpiresAt {
 		s.logger.Warn("Token expired", zap.Int64("expired_at", payload.ExpiresAt), zap.Int64("current", now.Unix()))
 		return nil, fmt.Errorf("token expired")
+	}
+
+	tokenHash := s.hashToken(token)
+	isRevoked, err := s.revokedRepo.IsRevoked(tokenHash)
+	if err != nil {
+		s.logger.Error("Failed to check token revocation", zap.Error(err))
+		return nil, fmt.Errorf("failed to validate token")
+	}
+	if isRevoked {
+		s.logger.Warn("Token is revoked", zap.String("token_hash", tokenHash))
+		return nil, fmt.Errorf("token is revoked")
 	}
 
 	return &payload, nil
