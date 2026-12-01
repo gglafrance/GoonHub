@@ -21,9 +21,10 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	extras := RouterExtras{
-		Audit:        core.NewAuditService(nil, config.AuditConfig{Enabled: true}, nil, zap.NewNop()),
-		AuditConfig:  config.AuditConfig{Enabled: true},
-		AuditHandler: &handler.AuditHandler{},
+		Audit:          core.NewAuditService(nil, config.AuditConfig{Enabled: true}, nil, zap.NewNop()),
+		AuditConfig:    config.AuditConfig{Enabled: true},
+		AuditHandler:   &handler.AuditHandler{},
+		WebhookHandler: &handler.WebhookHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)

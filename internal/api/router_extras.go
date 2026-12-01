@@ -20,6 +20,8 @@ type RouterExtras struct {
 	AuditHandler *handler.AuditHandler
 	// Users finds the account of a sign-in username (login entries)
 	Users middleware.UserLookup
+	// WebhookHandler serves /admin/webhooks (docs/WEBHOOKS.md); nil: no routes
+	WebhookHandler *handler.WebhookHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

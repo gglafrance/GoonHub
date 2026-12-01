@@ -52,6 +52,16 @@ describe('visibleSettingsTabs', () => {
         ).not.toContain('audit');
     });
 
+    test('the webhooks tab is an admin tab for webhooks:view or webhooks:manage', () => {
+        for (const perm of ['webhooks:view', 'webhooks:manage'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions(perm));
+            expect(tabs.find((t) => t.id === 'webhooks')?.admin).toBe(true);
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('webhooks');
+    });
+
     test('appearance needs appearance:customize or appearance:manage_default', () => {
         for (const perm of ['appearance:customize', 'appearance:manage_default'] as const) {
             const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view', perm));

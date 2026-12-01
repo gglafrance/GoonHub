@@ -187,6 +187,19 @@ audit:                          # docs/AUDIT_LOG.md
   exclude_routes: []            # more routes never recorded, e.g. ["POST /api/v1/scenes/:id/markers"]
   include_routes: []            # default exclusions recorded anyway, e.g. ["POST /api/v1/scenes/:id/like"]
 
+webhooks:                       # docs/WEBHOOKS.md (the webhooks themselves are set in Settings > Webhooks)
+  enabled: true                 # false: nothing is sent to Discord
+  public_base_url: ""           # e.g. "https://goonhub.example.com": links and thumbnails in the messages
+  max_webhooks: 20
+  max_attempts: 5               # tries on Discord server or network errors (backoff doubled from initial_backoff)
+  initial_backoff: 2s
+  max_backoff: 5m               # longest wait between tries and for a rate limit
+  disable_after: 3              # consecutive failures ending with 404/401 (webhook deleted) before turning it off
+  delivery_log_size: 50         # deliveries kept per webhook
+  default_digest_minutes: 10    # digest window of a new webhook (new scenes, failed jobs...)
+  monitor_interval: 1m          # remote workers and free disk space checks
+  low_disk_percent: 5           # report a storage path with less free space (percent)
+
 streaming:
   max_global_streams: 100     # total concurrent streams allowed
   max_streams_per_ip: 10      # per-IP limit

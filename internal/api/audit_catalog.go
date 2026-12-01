@@ -191,6 +191,12 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/admin/sessions/revoke-everyone": {Action: "session.revoke_everyone"},
 	"PUT " + v1 + "/admin/appearance":                {Action: "settings.appearance_default", Fields: []string{"theme", "accent_color"}},
 
+	// Discord webhooks (the URL is never recorded)
+	"POST " + v1 + "/admin/webhooks":          {Action: "webhook.create", Fields: []string{"name", "enabled", "events"}},
+	"PUT " + v1 + "/admin/webhooks/:id":       {Action: "webhook.update", Resource: "webhook", IDParam: "id", Fields: []string{"name", "enabled", "events"}},
+	"DELETE " + v1 + "/admin/webhooks/:id":    {Action: "webhook.delete", Resource: "webhook", IDParam: "id"},
+	"POST " + v1 + "/admin/webhooks/:id/test": {Action: "webhook.test", Resource: "webhook", IDParam: "id"},
+
 	// Audit log export (a read, recorded on purpose)
 	"GET " + v1 + "/audit/export": {Action: "audit.export"},
 }
@@ -234,6 +240,7 @@ var auditExcludedRoutes = []string{
 	"PUT " + v1 + "/marker-filters/:uuid",
 	"DELETE " + v1 + "/marker-filters/:uuid",
 	// Read-only POSTs
+	"POST " + v1 + "/admin/webhooks/preview",
 	"POST " + v1 + "/playlists/smart/preview",
 	"POST " + v1 + "/profiles/me/preview",
 	"POST " + v1 + "/profiles/me/blocks/preview",

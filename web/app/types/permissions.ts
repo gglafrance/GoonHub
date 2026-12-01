@@ -51,6 +51,8 @@ export type PermissionName =
     | 'audit:view'
     | 'audit:view_own'
     | 'audit:export'
+    | 'webhooks:view'
+    | 'webhooks:manage'
     | 'profiles:edit'
     | 'profiles:customize_layout'
     | 'profiles:custom_tabs'

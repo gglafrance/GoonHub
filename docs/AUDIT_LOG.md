@@ -106,8 +106,10 @@ entries in batches (`audit.batch_size`, default 200) at least every `audit.flush
 (default 1 s). The server starts it first and stops it after the HTTP shutdown, so the last
 requests and worker runs are written (the lifecycle manager waits up to 10 s).
 
-Each stored entry (with its ID) is given to the subscribers (`AuditService.Subscribe`), e.g.
-the Discord webhooks. Subscribers are called from the writer and must not block.
+Each stored entry (with its ID) is given to the subscribers (`AuditService.Subscribe`): the
+Discord webhooks (`docs/WEBHOOKS.md`) turn them into `audit.action` messages and into typed
+events (lockouts, failed sign-ins, automatic deletions, new users...). Subscribers are called
+from the writer and must not block.
 
 ## Retention
 

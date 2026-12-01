@@ -52,6 +52,7 @@ type Server struct {
 	messageService    *core.MessageService
 	trashCleanup      *core.TrashCleanupWorker
 	audit             *core.AuditService
+	webhooks          *core.WebhookService
 	sessions          *core.SessionService
 	srv               *http.Server
 }
@@ -72,6 +73,12 @@ func (s *Server) SetTrashCleanup(w *core.TrashCleanupWorker) {
 // flushed after the HTTP shutdown, so the last requests are recorded).
 func (s *Server) SetAudit(a *core.AuditService) {
 	s.audit = a
+}
+
+// SetWebhooks gives the server the Discord webhooks (started after the services, stopped
+// after the audit log so its last entries can still be handed over).
+func (s *Server) SetWebhooks(w *core.WebhookService) {
+	s.webhooks = w
 }
 
 // SetSessions gives the server the session service (its activity saves and cleanup run with
@@ -252,6 +259,11 @@ func (s *Server) Start() error {
 
 	if s.messageService != nil {
 		s.messageService.Start()
+	}
+
+	// Discord webhooks: listeners, dispatcher, monitors (docs/WEBHOOKS.md)
+	if s.webhooks != nil {
+		s.webhooks.Start()
 	}
 
 	// Permanently delete the scenes kept in the trash longer than the retention
@@ -494,6 +506,9 @@ func (s *Server) Start() error {
 	// Write the audit entries still queued (the last requests and worker runs)
 	if s.audit != nil {
 		s.audit.Stop(10 * time.Second)
+	}
+	if s.webhooks != nil {
+		s.webhooks.Stop(5 * time.Second)
 	}
 
 	if err != nil {

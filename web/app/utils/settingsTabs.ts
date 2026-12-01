@@ -22,7 +22,8 @@ export type SettingsTabId =
     | 'duplicates'
     | 'health'
     | 'trash'
-    | 'emotes';
+    | 'emotes'
+    | 'webhooks';
 
 export interface SettingsSubTabConfig {
     id: string;
@@ -154,6 +155,14 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:face-smile',
         admin: true,
         permissions: ['emotes:manage'],
+    },
+    {
+        // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
+        id: 'webhooks',
+        label: 'Webhooks',
+        icon: 'heroicons:bell-alert',
+        admin: true,
+        permissions: ['webhooks:view', 'webhooks:manage'],
     },
 ];
 

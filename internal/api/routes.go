@@ -638,6 +638,19 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					health.POST("/library-health/tasks", libraryHealthHandler.StartTask)
 					health.POST("/library-health/tasks/cancel", libraryHealthHandler.CancelTask)
 					health.GET("/library-health/tasks/status", libraryHealthHandler.GetTaskStatus)
+
+					// Discord webhooks (docs/WEBHOOKS.md): view reads (URLs masked) and previews,
+					// manage edits and tests
+					if wh := extras.WebhookHandler; wh != nil {
+						webhooks := admin.Group("/webhooks", anyPerm(core.PermWebhooksView, core.PermWebhooksManage))
+						webhooks.GET("", wh.List)
+						webhooks.POST("/preview", wh.Preview)
+						webhooks.GET("/:id/deliveries", wh.Deliveries)
+						webhooks.POST("", perm(core.PermWebhooksManage), wh.Create)
+						webhooks.PUT("/:id", perm(core.PermWebhooksManage), wh.Update)
+						webhooks.DELETE("/:id", perm(core.PermWebhooksManage), wh.Delete)
+						webhooks.POST("/:id/test", perm(core.PermWebhooksManage), wh.Test)
+					}
 				}
 			}
 		}

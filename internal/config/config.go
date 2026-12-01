@@ -36,7 +36,27 @@ type Config struct {
 	Profiles      ProfilesConfig      `mapstructure:"profiles"`
 	Messages      MessagesConfig      `mapstructure:"messages"`
 	Audit         AuditConfig         `mapstructure:"audit"`
+	Webhooks      WebhooksConfig      `mapstructure:"webhooks"`
 	Invites       InvitesConfig       `mapstructure:"invites"`
+}
+
+// WebhooksConfig configures the Discord webhooks (docs/WEBHOOKS.md).
+type WebhooksConfig struct {
+	Enabled              bool          `mapstructure:"enabled"`                // false: nothing is sent (the webhooks stay editable)
+	PublicBaseURL        string        `mapstructure:"public_base_url"`        // e.g. "https://goonhub.example.com": links and thumbnails in the messages ("" = none)
+	AllowedHosts         []string      `mapstructure:"allowed_hosts"`          // hosts a webhook URL may point to (Discord's)
+	MaxWebhooks          int           `mapstructure:"max_webhooks"`           // webhooks that can be created
+	QueueSize            int           `mapstructure:"queue_size"`             // messages waiting per webhook; when full new ones are dropped
+	MaxAttempts          int           `mapstructure:"max_attempts"`           // tries of a message on a server or network error
+	InitialBackoff       time.Duration `mapstructure:"initial_backoff"`        // wait before the first retry (doubled each time)
+	MaxBackoff           time.Duration `mapstructure:"max_backoff"`            // longest wait between tries (and longest rate limit wait)
+	RequestTimeout       time.Duration `mapstructure:"request_timeout"`        // one HTTP call to Discord
+	DisableAfter         int           `mapstructure:"disable_after"`          // consecutive 404/401 answers (webhook deleted) before it is turned off
+	DeliveryLogSize      int           `mapstructure:"delivery_log_size"`      // deliveries kept per webhook
+	DefaultDigestMinutes int           `mapstructure:"default_digest_minutes"` // digest window of a new webhook
+	MonitorInterval      time.Duration `mapstructure:"monitor_interval"`       // how often the remote workers and the free disk space are checked
+	LowDiskPercent       float64       `mapstructure:"low_disk_percent"`       // a storage path with less free space than this (percent) is reported
+	IncludeThumbnails    bool          `mapstructure:"include_thumbnails"`     // thumbnails in the new scenes digest (needs public_base_url)
 }
 
 // AuditConfig configures the audit log (docs/AUDIT_LOG.md).
@@ -611,6 +631,21 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("audit.include_routes", []string{})
 	v.SetDefault("audit.record_login_success", true)
 	v.SetDefault("audit.export_max_rows", 100000)
+	v.SetDefault("webhooks.enabled", true)
+	v.SetDefault("webhooks.public_base_url", "")
+	v.SetDefault("webhooks.allowed_hosts", []string{"discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com"})
+	v.SetDefault("webhooks.max_webhooks", 20)
+	v.SetDefault("webhooks.queue_size", 200)
+	v.SetDefault("webhooks.max_attempts", 5)
+	v.SetDefault("webhooks.initial_backoff", 2*time.Second)
+	v.SetDefault("webhooks.max_backoff", 5*time.Minute)
+	v.SetDefault("webhooks.request_timeout", 10*time.Second)
+	v.SetDefault("webhooks.disable_after", 3)
+	v.SetDefault("webhooks.delivery_log_size", 50)
+	v.SetDefault("webhooks.default_digest_minutes", 10)
+	v.SetDefault("webhooks.monitor_interval", time.Minute)
+	v.SetDefault("webhooks.low_disk_percent", 5.0)
+	v.SetDefault("webhooks.include_thumbnails", true)
 	v.SetDefault("presence.disconnect_grace", 30*time.Second)
 	v.SetDefault("presence.idle_after", 5*time.Minute)
 	v.SetDefault("presence.heartbeat_interval", 60*time.Second)

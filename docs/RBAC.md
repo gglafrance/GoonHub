@@ -155,6 +155,8 @@ grant (superuser roles never get a grant row).
 | `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
 | `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |
 | `audit:export` | Audit | CSV export of the audit entries one can see | none |
+| `webhooks:view` | Webhooks | Settings > Webhooks: the Discord webhooks (URLs masked), delivery logs, message preview (`docs/WEBHOOKS.md`) | none |
+| `webhooks:manage` | Webhooks | Create, edit, enable, delete and test the Discord webhooks | none |
 | `users:create`, `users:delete` | (deprecated) | folded into `users:manage`, kept in the table, not shown | |
 
 Since the playlist sharing (migration 114, `docs/PLAYLISTS.md`), the `user` role cannot make a
@@ -333,6 +335,8 @@ The rest of `/admin` needs the permission of its area (see the catalog). There i
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.
 
 The `/audit` routes need `audit:view` or `audit:view_own`, the export `audit:export` too.
+`/admin/webhooks` needs `webhooks:view` or `webhooks:manage`; creating, editing, deleting and
+testing need `webhooks:manage`. A webhook URL is never returned (masked).
 The `/invites` routes need `invites:create` or `invites:manage_all` (creating one needs
 `invites:create`; revoking and deleting someone else's invite needs `invites:manage_all`, else
 `404`). The public `/invite-links/:code` routes need no session (`docs/INVITES.md`). An invite
