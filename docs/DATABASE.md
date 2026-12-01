@@ -85,6 +85,18 @@ Main content table storing video/scene metadata and processing state. Originally
 - `idx_scenes_stored_path` on `stored_path` WHERE deleted_at IS NULL
 - `idx_scenes_size_filename` on `(size, original_filename)`
 - `idx_scenes_studio_id` on `studio_id`
+- Partial indexes of the homepage widgets and profile blocks (migration 110), read with index-only
+  scans instead of the scenes heap. The queries repeat each predicate word for word
+  (`internal/data/scene_live_sql.go`, `visibleScenesSQL`):
+  - `idx_scenes_live` on `id` INCLUDE `(duration, height, size, storage_path_id, studio_id, studio, created_at)`
+    WHERE deleted_at IS NULL AND trashed_at IS NULL (library counts and totals, widget filters)
+  - `idx_scenes_gone` on `id` WHERE deleted_at IS NOT NULL OR trashed_at IS NOT NULL (the "scene of
+    this row is live" check becomes an anti join on this small index)
+  - `idx_scenes_visible` on `id` INCLUDE `(duration, created_at)` and `idx_scenes_visible_preview` on `id`
+    INCLUDE `(created_at)`: live, not corrupted, with a thumbnail (and a preview video); random picks
+    of the display widgets
+  - `idx_scenes_incomplete` on `id`: live scenes missing a thumbnail, sprites, a preview or a
+    fingerprint (curation and coverage counts)
 
 ---
 

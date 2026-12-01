@@ -40,8 +40,7 @@ func QueryLibraryStats(db *gorm.DB, userID uint, prevStart, periodStart time.Tim
 		SELECT lib.scene_count, lib.total_duration, lib.total_size,
 		       (SELECT COUNT(DISTINCT w.scene_id)
 		          FROM user_scene_watches w
-		          JOIN scenes s ON s.id = w.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-		         WHERE w.user_id = ?) AS watched_scenes,
+		         WHERE w.user_id = ? AND `+liveSceneRefSQL("w.scene_id")+`) AS watched_scenes,
 		       (SELECT COUNT(*) FROM user_scene_watches
 		         WHERE user_id = ? AND watched_at >= ?) AS views_period,
 		       (SELECT COUNT(*) FROM user_scene_watches
@@ -69,17 +68,25 @@ type DailyViewCount struct {
 // QueryDailyViews returns the user's views per local day since `since` (zero time: all
 // history), ordered by day.
 func QueryDailyViews(db *gorm.DB, userID uint, tz string, since time.Time) ([]DailyViewCount, error) {
+	return queryDailyCounts(db, "user_scene_watches", "watched_at", userID, tz, since)
+}
+
+// queryDailyCounts counts the user's rows of table per local day of the timestamp column col,
+// since `since` (zero time: all), ordered by day. The rows are grouped by date and only the
+// groups are formatted (YYYY-MM-DD sorts like the dates).
+func queryDailyCounts(db *gorm.DB, table, col string, userID uint, tz string, since time.Time) ([]DailyViewCount, error) {
 	var rows []DailyViewCount
 	query := `
-		SELECT to_char((watched_at AT TIME ZONE ?)::date, 'YYYY-MM-DD') AS day, COUNT(*) AS count
-		FROM user_scene_watches
-		WHERE user_id = ?`
+		SELECT to_char(d, 'YYYY-MM-DD') AS day, count FROM (
+			SELECT (` + col + ` AT TIME ZONE ?)::date AS d, COUNT(*) AS count
+			FROM ` + table + `
+			WHERE user_id = ?`
 	args := []any{tz, userID}
 	if !since.IsZero() {
-		query += ` AND watched_at >= ?`
+		query += ` AND ` + col + ` >= ?`
 		args = append(args, since)
 	}
-	query += ` GROUP BY 1 ORDER BY 1`
+	query += ` GROUP BY 1) x ORDER BY d`
 	if err := db.Raw(query, args...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -95,21 +102,50 @@ type BucketCount struct {
 // QueryViewsByHourAndWeekday returns the user's views by local hour of day (0-23) and by
 // ISO day of week (1 = Monday ... 7 = Sunday), since `since` (zero time: all history).
 func QueryViewsByHourAndWeekday(db *gorm.DB, userID uint, tz string, since time.Time) (hours, weekdays []BucketCount, err error) {
-	where := `WHERE user_id = ?`
+	return queryHourAndWeekdayCounts(db, "user_scene_watches", "watched_at", userID, tz, since)
+}
+
+// queryHourAndWeekdayCounts counts the user's rows of table by local hour (0-23) and by ISO
+// weekday (1-7) of the timestamp column col, since `since` (zero time: all), in one pass over
+// the rows (grouped by both), each list ordered by bucket and holding only non-empty buckets.
+func queryHourAndWeekdayCounts(db *gorm.DB, table, col string, userID uint, tz string, since time.Time) (hours, weekdays []BucketCount, err error) {
+	query := `
+		SELECT EXTRACT(HOUR FROM t)::int AS hour, EXTRACT(ISODOW FROM t)::int AS weekday, COUNT(*) AS count
+		FROM (SELECT ` + col + ` AT TIME ZONE ? AS t FROM ` + table + ` WHERE user_id = ?`
 	args := []any{tz, userID}
 	if !since.IsZero() {
-		where += ` AND watched_at >= ?`
+		query += ` AND ` + col + ` >= ?`
 		args = append(args, since)
 	}
-	if err = db.Raw(`
-		SELECT EXTRACT(HOUR FROM watched_at AT TIME ZONE ?)::int AS bucket, COUNT(*) AS count
-		FROM user_scene_watches `+where+` GROUP BY 1 ORDER BY 1`, args...).Scan(&hours).Error; err != nil {
+	query += `) x GROUP BY 1, 2`
+	var rows []struct {
+		Hour    int
+		Weekday int
+		Count   int64
+	}
+	if err = db.Raw(query, args...).Scan(&rows).Error; err != nil {
 		return nil, nil, err
 	}
-	if err = db.Raw(`
-		SELECT EXTRACT(ISODOW FROM watched_at AT TIME ZONE ?)::int AS bucket, COUNT(*) AS count
-		FROM user_scene_watches `+where+` GROUP BY 1 ORDER BY 1`, args...).Scan(&weekdays).Error; err != nil {
-		return nil, nil, err
+	var byHour [24]int64
+	var byWeekday [8]int64
+	for _, r := range rows {
+		if r.Hour >= 0 && r.Hour < 24 {
+			byHour[r.Hour] += r.Count
+		}
+		if r.Weekday >= 1 && r.Weekday <= 7 {
+			byWeekday[r.Weekday] += r.Count
+		}
+	}
+	hours, weekdays = []BucketCount{}, []BucketCount{}
+	for h, c := range byHour {
+		if c > 0 {
+			hours = append(hours, BucketCount{Bucket: h, Count: c})
+		}
+	}
+	for d := 1; d <= 7; d++ {
+		if byWeekday[d] > 0 {
+			weekdays = append(weekdays, BucketCount{Bucket: d, Count: byWeekday[d]})
+		}
 	}
 	return hours, weekdays, nil
 }
@@ -166,16 +202,18 @@ func QueryWatchRecords(db *gorm.DB, userID uint) (*WatchRecords, error) {
 		ORDER BY j.count DESC, s.id ASC LIMIT 1`, userID); err != nil {
 		return nil, err
 	}
+	// The longest and biggest scenes are found in idx_scenes_live (duration and size included),
+	// then only that scene row is read
 	if records.LongestScene, err = firstRecordScene(db, `
 		SELECT id, COALESCE(title, '') AS title, COALESCE(thumbnail_path, '') AS thumbnail_path, COALESCE(duration, 0) AS value
-		FROM scenes WHERE deleted_at IS NULL AND trashed_at IS NULL
-		ORDER BY duration DESC NULLS LAST, id ASC LIMIT 1`); err != nil {
+		FROM scenes WHERE id = (SELECT id FROM scenes WHERE deleted_at IS NULL AND trashed_at IS NULL
+			ORDER BY duration DESC NULLS LAST, id ASC LIMIT 1)`); err != nil {
 		return nil, err
 	}
 	if records.BiggestFile, err = firstRecordScene(db, `
 		SELECT id, COALESCE(title, '') AS title, COALESCE(thumbnail_path, '') AS thumbnail_path, COALESCE(size, 0) AS value
-		FROM scenes WHERE deleted_at IS NULL AND trashed_at IS NULL
-		ORDER BY size DESC NULLS LAST, id ASC LIMIT 1`); err != nil {
+		FROM scenes WHERE id = (SELECT id FROM scenes WHERE deleted_at IS NULL AND trashed_at IS NULL
+			ORDER BY size DESC NULLS LAST, id ASC LIMIT 1)`); err != nil {
 		return nil, err
 	}
 

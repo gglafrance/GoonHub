@@ -268,8 +268,7 @@ func (r *ProfileRepositoryImpl) RecentWatches(ctx context.Context, userID uint, 
 	err := r.DB.WithContext(ctx).Raw(`
 		SELECT w.scene_id, MAX(w.watched_at) AS at, COUNT(*) AS count
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND `+liveSceneSQL("s")+`
-		WHERE w.user_id = ?
+		WHERE w.user_id = ? AND `+liveSceneRefSQL("w.scene_id")+`
 		GROUP BY w.scene_id
 		ORDER BY at DESC, w.scene_id DESC
 		LIMIT ?`, userID, limit).Scan(&rows).Error
@@ -281,8 +280,7 @@ func (r *ProfileRepositoryImpl) MostWatched(ctx context.Context, userID uint, si
 	err := r.DB.WithContext(ctx).Raw(`
 		SELECT w.scene_id, MAX(w.watched_at) AS at, COUNT(*) AS count
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND `+liveSceneSQL("s")+`
-		WHERE w.user_id = ? AND w.watched_at >= ?
+		WHERE w.user_id = ? AND w.watched_at >= ? AND `+liveSceneRefSQL("w.scene_id")+`
 		GROUP BY w.scene_id
 		ORDER BY count DESC, at DESC, w.scene_id DESC
 		LIMIT ?`, userID, since, limit).Scan(&rows).Error
@@ -290,7 +288,7 @@ func (r *ProfileRepositoryImpl) MostWatched(ctx context.Context, userID uint, si
 }
 
 func (r *ProfileRepositoryImpl) LikedScenes(ctx context.Context, userID uint, limit int) ([]ProfileSceneRef, int64, error) {
-	from := `FROM user_scene_likes l JOIN scenes s ON s.id = l.scene_id AND ` + liveSceneSQL("s") + ` WHERE l.user_id = ?`
+	from := `FROM user_scene_likes l WHERE l.user_id = ? AND ` + liveSceneRefSQL("l.scene_id")
 	var total int64
 	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) `+from, userID).Scan(&total).Error; err != nil {
 		return nil, 0, err
@@ -321,14 +319,13 @@ func (r *ProfileRepositoryImpl) Stats(ctx context.Context, userID uint, since ti
 			(SELECT COUNT(*) FROM user_scene_watches w
 			  WHERE w.user_id = ? AND w.watched_at >= ?) AS views,
 			(SELECT COUNT(DISTINCT w.scene_id) FROM user_scene_watches w
-			  JOIN scenes s ON s.id = w.scene_id AND `+liveSceneSQL("s")+`
-			  WHERE w.user_id = ? AND w.watched_at >= ?) AS scenes_watched,
+			  WHERE w.user_id = ? AND w.watched_at >= ? AND `+liveSceneRefSQL("w.scene_id")+`) AS scenes_watched,
 			(SELECT COUNT(*) FROM user_scene_jizz_events j
 			  WHERE j.user_id = ? AND j.jizzed_at >= ?) AS jizz,
 			(SELECT COUNT(*) FROM user_scene_likes l
-			  JOIN scenes s ON s.id = l.scene_id AND `+liveSceneSQL("s")+` WHERE l.user_id = ?) AS liked,
+			  WHERE l.user_id = ? AND `+liveSceneRefSQL("l.scene_id")+`) AS liked,
 			(SELECT COUNT(*) FROM user_scene_markers m
-			  JOIN scenes s ON s.id = m.scene_id AND `+liveSceneSQL("s")+` WHERE m.user_id = ?) AS markers,
+			  WHERE m.user_id = ? AND `+liveSceneRefSQL("m.scene_id")+`) AS markers,
 			(SELECT COUNT(*) FROM user_scene_ratings r WHERE r.user_id = ?) AS rated,
 			(SELECT AVG(r.rating)::float8 FROM user_scene_ratings r WHERE r.user_id = ?) AS avg_rating`,
 		userID, since, userID, since, userID, since, userID, since, userID, userID, userID, userID).Scan(&st).Error
@@ -349,9 +346,8 @@ func (r *ProfileRepositoryImpl) Stats(ctx context.Context, userID uint, since ti
 }
 
 // viewsSinceSQL is the user's views per live scene since a date (bound: user, since).
-const viewsSinceSQL = `(SELECT w.scene_id, COUNT(*) AS views FROM user_scene_watches w
-	JOIN scenes s ON s.id = w.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-	WHERE w.user_id = ? AND w.watched_at >= ? GROUP BY w.scene_id) v`
+var viewsSinceSQL = `(SELECT w.scene_id, COUNT(*) AS views FROM user_scene_watches w
+	WHERE w.user_id = ? AND w.watched_at >= ? AND ` + liveSceneRefSQL("w.scene_id") + ` GROUP BY w.scene_id) v`
 
 func (r *ProfileRepositoryImpl) top(ctx context.Context, query string, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error) {
 	var rows []ProfileTopEntry
@@ -380,7 +376,7 @@ func (r *ProfileRepositoryImpl) TopActors(ctx context.Context, userID uint, sinc
 
 func (r *ProfileRepositoryImpl) TopStudios(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error) {
 	return r.top(ctx, `SELECT st.id, st.uuid::text AS uuid, st.name, SUM(v.views) AS views FROM `+viewsSinceSQL+`
-		JOIN scenes s ON s.id = v.scene_id
+		JOIN scenes s ON s.id = v.scene_id AND `+liveSceneSQL("s")+`
 		JOIN studios st ON st.id = s.studio_id AND st.deleted_at IS NULL
 		GROUP BY st.id, st.uuid, st.name ORDER BY views DESC, st.name LIMIT ?`, userID, since, limit)
 }
