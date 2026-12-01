@@ -7,6 +7,7 @@ import (
 	"goonhub/internal/mocks"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
@@ -113,12 +114,10 @@ func TestGetByUUID_OwnerAccess(t *testing.T) {
 	}
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
-	playlistRepo.EXPECT().GetSceneCount(uint(1)).Return(int64(5), nil)
-	playlistRepo.EXPECT().GetTotalDuration(uint(1)).Return(int64(3600), nil)
-	playlistRepo.EXPECT().GetPlaylistTags(uint(1)).Return([]data.Tag{}, nil)
-	playlistRepo.EXPECT().GetThumbnailScenes(uint(1), 4).Return([]data.Scene{}, nil)
-	playlistRepo.EXPECT().GetLikeStatus(uint(1), uint(1)).Return(false, nil)
-	playlistRepo.EXPECT().GetLikeCount(uint(1)).Return(int64(0), nil)
+	playlistRepo.EXPECT().GetSceneStatsMultiple([]uint{1}).Return(map[uint]data.PlaylistSceneStats{1: {SceneCount: 5, TotalDuration: 3600}}, nil)
+	playlistRepo.EXPECT().GetThumbnailScenesMultiple([]uint{1}, 4).Return(nil, nil)
+	playlistRepo.EXPECT().GetPlaylistTagsMultiple([]uint{1}).Return(nil, nil)
+	playlistRepo.EXPECT().GetLikeInfoMultiple(uint(1), []uint{1}).Return(nil, nil)
 	playlistRepo.EXPECT().GetPlaylistScenes(uint(1)).Return([]data.PlaylistScene{}, nil)
 	playlistRepo.EXPECT().GetProgress(uint(1), uint(1)).Return(nil, nil)
 
@@ -145,12 +144,10 @@ func TestGetByUUID_PublicAccessByNonOwner(t *testing.T) {
 	}
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
-	playlistRepo.EXPECT().GetSceneCount(uint(1)).Return(int64(3), nil)
-	playlistRepo.EXPECT().GetTotalDuration(uint(1)).Return(int64(1800), nil)
-	playlistRepo.EXPECT().GetPlaylistTags(uint(1)).Return([]data.Tag{}, nil)
-	playlistRepo.EXPECT().GetThumbnailScenes(uint(1), 4).Return([]data.Scene{}, nil)
-	playlistRepo.EXPECT().GetLikeStatus(uint(2), uint(1)).Return(false, nil)
-	playlistRepo.EXPECT().GetLikeCount(uint(1)).Return(int64(1), nil)
+	playlistRepo.EXPECT().GetSceneStatsMultiple([]uint{1}).Return(map[uint]data.PlaylistSceneStats{1: {SceneCount: 3, TotalDuration: 1800}}, nil)
+	playlistRepo.EXPECT().GetThumbnailScenesMultiple([]uint{1}, 4).Return(nil, nil)
+	playlistRepo.EXPECT().GetPlaylistTagsMultiple([]uint{1}).Return(nil, nil)
+	playlistRepo.EXPECT().GetLikeInfoMultiple(uint(2), []uint{1}).Return(map[uint]data.PlaylistLikeInfo{1: {LikeCount: 1}}, nil)
 	playlistRepo.EXPECT().GetPlaylistScenes(uint(1)).Return([]data.PlaylistScene{}, nil)
 	playlistRepo.EXPECT().GetProgress(uint(2), uint(1)).Return(nil, nil)
 
@@ -474,5 +471,55 @@ func TestProgress_UpsertAndGet(t *testing.T) {
 	}
 	if resume.PositionS != 125.5 {
 		t.Fatalf("expected position 125.5, got %f", resume.PositionS)
+	}
+}
+
+func TestListPlaylists_BatchesCardData(t *testing.T) {
+	svc, repo, _, _ := newTestPlaylistService(t)
+	updated := time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
+	playlists := []data.Playlist{
+		{ID: 3, UUID: uuid.New(), UserID: 2, Name: "c", Visibility: "public", User: data.User{ID: 2, Username: "bob"}},
+		{ID: 1, UUID: uuid.New(), UserID: 1, Name: "a", Kind: data.PlaylistKindMarkers},
+		{ID: 2, UUID: uuid.New(), UserID: 1, Name: "b"},
+	}
+	repo.EXPECT().List(gomock.Any()).Return(playlists, int64(7), nil)
+	// One query per kind of data for the whole page, scene and marker playlists apart
+	repo.EXPECT().GetSceneStatsMultiple([]uint{3, 2}).Return(map[uint]data.PlaylistSceneStats{3: {SceneCount: 4, TotalDuration: 90}}, nil)
+	repo.EXPECT().GetThumbnailScenesMultiple([]uint{3, 2}, 4).Return(map[uint][]data.PlaylistThumbnailRef{
+		3: {{ID: 8, ThumbnailPath: "8.webp"}, {ID: 9, ThumbnailPath: "9.webp"}},
+	}, nil)
+	repo.EXPECT().GetMarkerStatsMultiple([]uint{1}, 30).Return(map[uint]data.PlaylistMarkerStats{1: {MarkerCount: 2, SceneCount: 1, TotalDuration: 60}}, nil)
+	repo.EXPECT().GetThumbnailMarkersMultiple([]uint{1}, 4).Return(map[uint][]data.MarkerThumbnailRef{1: {{ID: 5, UpdatedAt: updated}}}, nil)
+	repo.EXPECT().GetPlaylistTagsMultiple([]uint{3, 1, 2}).Return(map[uint][]data.Tag{3: {{ID: 6, Name: "x", Color: "#FFFFFF"}}}, nil)
+	repo.EXPECT().GetLikeInfoMultiple(uint(1), []uint{3, 1, 2}).Return(map[uint]data.PlaylistLikeInfo{3: {LikeCount: 2, IsLiked: true}}, nil)
+
+	items, total, err := svc.List(1, data.PlaylistListParams{})
+	if err != nil || total != 7 || len(items) != 3 {
+		t.Fatalf("List: %d items, total %d, %v", len(items), total, err)
+	}
+	c, a, b := items[0], items[1], items[2]
+	if c.Name != "c" || c.SceneCount != 4 || c.TotalDuration != 90 || len(c.ThumbnailScenes) != 2 || c.ThumbnailScenes[1].ThumbnailPath != "9.webp" ||
+		len(c.ThumbnailMarkers) != 0 || len(c.Tags) != 1 || c.Tags[0].Name != "x" || !c.IsLiked || c.LikeCount != 2 || c.Owner.Username != "bob" {
+		t.Fatalf("scene playlist item = %+v", c)
+	}
+	if a.Kind != data.PlaylistKindMarkers || a.MarkerCount != 2 || a.SceneCount != 1 || a.TotalDuration != 60 ||
+		len(a.ThumbnailMarkers) != 1 || a.ThumbnailMarkers[0].Version != updated.UnixMilli() || len(a.ThumbnailScenes) != 0 {
+		t.Fatalf("marker playlist item = %+v", a)
+	}
+	// Nothing found for b: zero values and empty lists (never null in JSON)
+	if b.SceneCount != 0 || b.ThumbnailScenes == nil || b.ThumbnailMarkers == nil || b.Tags == nil || b.IsLiked || b.LikeCount != 0 {
+		t.Fatalf("empty playlist item = %+v", b)
+	}
+}
+
+func TestListPlaylists_EnrichFailureKeepsCards(t *testing.T) {
+	svc, repo, _, _ := newTestPlaylistService(t)
+	playlists := []data.Playlist{{ID: 1, UUID: uuid.New(), Name: "a", Visibility: "private", Description: strPtr("d")}}
+	repo.EXPECT().List(gomock.Any()).Return(playlists, int64(1), nil)
+	repo.EXPECT().GetSceneStatsMultiple([]uint{1}).Return(nil, gorm.ErrInvalidDB)
+
+	items, _, err := svc.List(1, data.PlaylistListParams{})
+	if err != nil || len(items) != 1 || items[0].Name != "a" || items[0].Kind != data.PlaylistKindScenes || items[0].Description != nil {
+		t.Fatalf("items = %+v, %v", items, err)
 	}
 }

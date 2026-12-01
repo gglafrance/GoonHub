@@ -301,13 +301,13 @@ func (s *PlaylistService) GetByUUID(userID uint, uuid string) (*PlaylistDetail, 
 	}
 
 	// Build detail
-	item, err := s.enrichPlaylistItem(userID, playlist)
+	items, err := s.enrichPlaylistItems(userID, []data.Playlist{*playlist})
 	if err != nil {
 		return nil, err
 	}
 
 	detail := &PlaylistDetail{
-		PlaylistListItem:      *item,
+		PlaylistListItem:      items[0],
 		Scenes:                []PlaylistSceneEntry{},
 		Markers:               []PlaylistMarkerEntry{},
 		MarkerDefaultDuration: s.markerDefaultDuration,
@@ -364,22 +364,22 @@ func (s *PlaylistService) List(userID uint, params data.PlaylistListParams) ([]P
 		return nil, 0, apperrors.NewInternalError("failed to list playlists", err)
 	}
 
-	items := make([]PlaylistListItem, len(playlists))
-	for i, p := range playlists {
-		item, err := s.enrichPlaylistItem(userID, &p)
-		if err != nil {
-			s.logger.Warn("failed to enrich playlist item", zap.Uint("playlist_id", p.ID), zap.Error(err))
+	items, err := s.enrichPlaylistItems(userID, playlists)
+	if err != nil {
+		// The cards are still listed, without their stats
+		s.logger.Warn("failed to enrich playlist items", zap.Int("count", len(playlists)), zap.Error(err))
+		items = make([]PlaylistListItem, len(playlists))
+		for i := range playlists {
+			p := &playlists[i]
 			items[i] = PlaylistListItem{
 				UUID:       p.UUID.String(),
 				Name:       p.Name,
 				Visibility: p.Visibility,
-				Kind:       playlistKind(&p),
+				Kind:       playlistKind(p),
 				CreatedAt:  p.CreatedAt,
 				UpdatedAt:  p.UpdatedAt,
 			}
-			continue
 		}
-		items[i] = *item
 	}
 
 	return items, total, nil
@@ -689,93 +689,120 @@ func (s *PlaylistService) UpdateProgress(userID uint, uuid string, sceneID uint,
 	return nil
 }
 
-// enrichPlaylistItem enriches a playlist with stats, tags, thumbnails, and like info
-func (s *PlaylistService) enrichPlaylistItem(userID uint, p *data.Playlist) (*PlaylistListItem, error) {
-	kind := playlistKind(p)
-	var sceneCount, markerCount, totalDuration int64
-	thumbnails := []PlaylistThumbnailScene{}
-	thumbnailMarkers := []PlaylistThumbnailMarker{}
-	if kind == data.PlaylistKindMarkers {
-		stats, err := s.repo.GetMarkerStats(p.ID, s.markerDefaultDuration)
-		if err != nil {
-			return nil, apperrors.NewInternalError("failed to get marker stats", err)
-		}
-		sceneCount, markerCount, totalDuration = stats.SceneCount, stats.MarkerCount, stats.TotalDuration
-		refs, err := s.repo.GetThumbnailMarkers(p.ID, 4)
-		if err != nil {
-			return nil, apperrors.NewInternalError("failed to get thumbnail markers", err)
-		}
-		for _, ref := range refs {
-			thumbnailMarkers = append(thumbnailMarkers, PlaylistThumbnailMarker{
-				ID:      ref.ID,
-				Version: data.MarkerThumbnailVersion(ref.UpdatedAt),
-			})
-		}
-	} else {
-		var err error
-		if sceneCount, err = s.repo.GetSceneCount(p.ID); err != nil {
-			return nil, apperrors.NewInternalError("failed to get scene count", err)
-		}
-		if totalDuration, err = s.repo.GetTotalDuration(p.ID); err != nil {
-			return nil, apperrors.NewInternalError("failed to get total duration", err)
-		}
-		thumbScenes, err := s.repo.GetThumbnailScenes(p.ID, 4)
-		if err != nil {
-			return nil, apperrors.NewInternalError("failed to get thumbnail scenes", err)
-		}
-		for _, sc := range thumbScenes {
-			thumbnails = append(thumbnails, PlaylistThumbnailScene{
-				ID:            sc.ID,
-				ThumbnailPath: sc.ThumbnailPath,
-			})
+// playlistThumbnailCount is the number of thumbnails of a playlist card.
+const playlistThumbnailCount = 4
+
+// enrichPlaylistItems enriches playlists with their stats, tags, thumbnails, and like info, in
+// a few queries for all of them (whatever their number and kind).
+func (s *PlaylistService) enrichPlaylistItems(userID uint, playlists []data.Playlist) ([]PlaylistListItem, error) {
+	allIDs := make([]uint, 0, len(playlists))
+	var sceneIDs, markerIDs []uint
+	for i := range playlists {
+		p := &playlists[i]
+		allIDs = append(allIDs, p.ID)
+		if playlistKind(p) == data.PlaylistKindMarkers {
+			markerIDs = append(markerIDs, p.ID)
+		} else {
+			sceneIDs = append(sceneIDs, p.ID)
 		}
 	}
 
-	tags, err := s.repo.GetPlaylistTags(p.ID)
+	if len(playlists) == 0 {
+		return []PlaylistListItem{}, nil
+	}
+	var (
+		sceneStats   map[uint]data.PlaylistSceneStats
+		thumbScenes  map[uint][]data.PlaylistThumbnailRef
+		markerStats  map[uint]data.PlaylistMarkerStats
+		thumbMarkers map[uint][]data.MarkerThumbnailRef
+		err          error
+	)
+	if len(sceneIDs) > 0 {
+		if sceneStats, err = s.repo.GetSceneStatsMultiple(sceneIDs); err != nil {
+			return nil, apperrors.NewInternalError("failed to get playlist scene stats", err)
+		}
+		if thumbScenes, err = s.repo.GetThumbnailScenesMultiple(sceneIDs, playlistThumbnailCount); err != nil {
+			return nil, apperrors.NewInternalError("failed to get thumbnail scenes", err)
+		}
+	}
+	if len(markerIDs) > 0 {
+		if markerStats, err = s.repo.GetMarkerStatsMultiple(markerIDs, s.markerDefaultDuration); err != nil {
+			return nil, apperrors.NewInternalError("failed to get marker stats", err)
+		}
+		if thumbMarkers, err = s.repo.GetThumbnailMarkersMultiple(markerIDs, playlistThumbnailCount); err != nil {
+			return nil, apperrors.NewInternalError("failed to get thumbnail markers", err)
+		}
+	}
+	tags, err := s.repo.GetPlaylistTagsMultiple(allIDs)
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to get playlist tags", err)
 	}
+	likes, err := s.repo.GetLikeInfoMultiple(userID, allIDs)
+	if err != nil {
+		// Like info is optional: shown as not liked, no likes
+		s.logger.Warn("failed to get like info", zap.Error(err))
+		likes = nil
+	}
 
-	tagInfos := make([]PlaylistTagInfo, len(tags))
-	for i, t := range tags {
-		tagInfos[i] = PlaylistTagInfo{
-			ID:    t.ID,
-			Name:  t.Name,
-			Color: t.Color,
+	items := make([]PlaylistListItem, len(playlists))
+	for i := range playlists {
+		p := &playlists[i]
+		kind := playlistKind(p)
+		var sceneCount, markerCount, totalDuration int64
+		thumbnails := []PlaylistThumbnailScene{}
+		thumbnailMarkers := []PlaylistThumbnailMarker{}
+		if kind == data.PlaylistKindMarkers {
+			st := markerStats[p.ID]
+			sceneCount, markerCount, totalDuration = st.SceneCount, st.MarkerCount, st.TotalDuration
+			for _, ref := range thumbMarkers[p.ID] {
+				thumbnailMarkers = append(thumbnailMarkers, PlaylistThumbnailMarker{
+					ID:      ref.ID,
+					Version: data.MarkerThumbnailVersion(ref.UpdatedAt),
+				})
+			}
+		} else {
+			st := sceneStats[p.ID]
+			sceneCount, totalDuration = st.SceneCount, st.TotalDuration
+			for _, sc := range thumbScenes[p.ID] {
+				thumbnails = append(thumbnails, PlaylistThumbnailScene{
+					ID:            sc.ID,
+					ThumbnailPath: sc.ThumbnailPath,
+				})
+			}
+		}
+
+		playlistTags := tags[p.ID]
+		tagInfos := make([]PlaylistTagInfo, len(playlistTags))
+		for j, t := range playlistTags {
+			tagInfos[j] = PlaylistTagInfo{
+				ID:    t.ID,
+				Name:  t.Name,
+				Color: t.Color,
+			}
+		}
+
+		like := likes[p.ID]
+		items[i] = PlaylistListItem{
+			UUID:          p.UUID.String(),
+			Name:          p.Name,
+			Description:   p.Description,
+			Visibility:    p.Visibility,
+			Kind:          kind,
+			SceneCount:    sceneCount,
+			MarkerCount:   markerCount,
+			TotalDuration: totalDuration,
+			Owner: PlaylistOwner{
+				ID:       p.UserID,
+				Username: p.User.Username,
+			},
+			Tags:             tagInfos,
+			ThumbnailScenes:  thumbnails,
+			ThumbnailMarkers: thumbnailMarkers,
+			IsLiked:          like.IsLiked,
+			LikeCount:        like.LikeCount,
+			CreatedAt:        p.CreatedAt,
+			UpdatedAt:        p.UpdatedAt,
 		}
 	}
-
-	isLiked, err := s.repo.GetLikeStatus(userID, p.ID)
-	if err != nil {
-		s.logger.Warn("failed to get like status", zap.Error(err))
-	}
-
-	likeCount, err := s.repo.GetLikeCount(p.ID)
-	if err != nil {
-		s.logger.Warn("failed to get like count", zap.Error(err))
-	}
-
-	owner := PlaylistOwner{
-		ID:       p.UserID,
-		Username: p.User.Username,
-	}
-
-	return &PlaylistListItem{
-		UUID:             p.UUID.String(),
-		Name:             p.Name,
-		Description:      p.Description,
-		Visibility:       p.Visibility,
-		Kind:             kind,
-		SceneCount:       sceneCount,
-		MarkerCount:      markerCount,
-		TotalDuration:    totalDuration,
-		Owner:            owner,
-		Tags:             tagInfos,
-		ThumbnailScenes:  thumbnails,
-		ThumbnailMarkers: thumbnailMarkers,
-		IsLiked:          isLiked,
-		LikeCount:        likeCount,
-		CreatedAt:        p.CreatedAt,
-		UpdatedAt:        p.UpdatedAt,
-	}, nil
+	return items, nil
 }

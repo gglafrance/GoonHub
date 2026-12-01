@@ -34,10 +34,19 @@ type PlaylistRepository interface {
 	// marker playlist) with its scene.
 	UpsertProgress(userID uint, playlistID uint, sceneID uint, markerID *uint, positionS float64) error
 
-	// Stats
-	GetSceneCount(playlistID uint) (int64, error)
-	GetTotalDuration(playlistID uint) (int64, error)
-	GetThumbnailScenes(playlistID uint, limit int) ([]Scene, error)
+	// Card data of several playlists at once (list and detail views). Each map holds an entry
+	// only for the playlists that have something: a missing one is zero (or empty).
+	//
+	// GetSceneStatsMultiple counts the rows of scene playlists and sums the durations of their
+	// scenes that are not deleted.
+	GetSceneStatsMultiple(playlistIDs []uint) (map[uint]PlaylistSceneStats, error)
+	// GetThumbnailScenesMultiple returns, per scene playlist, its first scenes by position that
+	// are not deleted and have a thumbnail, at most limit of them.
+	GetThumbnailScenesMultiple(playlistIDs []uint, limit int) (map[uint][]PlaylistThumbnailRef, error)
+	// GetPlaylistTagsMultiple returns the tags of each playlist, by name.
+	GetPlaylistTagsMultiple(playlistIDs []uint) (map[uint][]Tag, error)
+	// GetLikeInfoMultiple returns the like count of each playlist and whether userID likes it.
+	GetLikeInfoMultiple(userID uint, playlistIDs []uint) (map[uint]PlaylistLikeInfo, error)
 
 	// Markers (marker playlists, see playlist_marker_repository.go)
 	// AddMarkers appends the markers not already in the playlist, in the given order, and
@@ -54,11 +63,13 @@ type PlaylistRepository interface {
 	GetPlaylistMarkers(playlistID uint) ([]PlaylistMarkerRow, error)
 	// HasMarker reports whether the marker is in the playlist and returns its scene.
 	HasMarker(playlistID uint, markerID uint) (bool, uint, error)
-	// GetMarkerStats counts the playable markers, their scenes, and sums their play length
-	// (defaultDuration seconds for a marker without an end, see docs/MARKER_PLAYLISTS.md).
-	GetMarkerStats(playlistID uint, defaultDuration int) (PlaylistMarkerStats, error)
-	// GetThumbnailMarkers returns the first playable markers having a thumbnail, by position.
-	GetThumbnailMarkers(playlistID uint, limit int) ([]MarkerThumbnailRef, error)
+	// GetMarkerStatsMultiple counts, per marker playlist, the playable markers, their scenes,
+	// and sums their play length (defaultDuration seconds for a marker without an end, see
+	// docs/MARKER_PLAYLISTS.md). A playlist without playable markers has no entry.
+	GetMarkerStatsMultiple(playlistIDs []uint, defaultDuration int) (map[uint]PlaylistMarkerStats, error)
+	// GetThumbnailMarkersMultiple returns, per marker playlist, its first playable markers
+	// having a thumbnail, by position, at most limit of them.
+	GetThumbnailMarkersMultiple(playlistIDs []uint, limit int) (map[uint][]MarkerThumbnailRef, error)
 	// FilterVisibleMarkerIDs keeps, in order and without duplicates, the markers the user sees
 	// (VisibleMarkersSQL) whose scene is neither trashed nor deleted.
 	FilterVisibleMarkerIDs(userID uint, markerIDs []uint) ([]uint, error)
