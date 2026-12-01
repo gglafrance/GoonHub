@@ -6,10 +6,12 @@ import WatchJobs from './Jobs.vue';
 import WatchHistory from './History.vue';
 import WatchMarkers from './Markers.vue';
 import WatchSimilar from './Similar.vue';
+import WatchSource from './Source.vue';
 import type { WatchPageData } from '~/composables/useWatchPageData';
 import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
+import { SCENE_TORRENT_SOURCE_KEY } from '~/composables/useSceneTorrentSource';
 
-type TabType = 'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar';
+type TabType = 'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar' | 'source';
 
 // Inject activeTab from parent (watch page) or use local state
 const injectedActiveTab = inject<Ref<TabType> | undefined>('activeTab', undefined);
@@ -24,6 +26,7 @@ const tabComponentMap: Record<TabType, Component> = {
     history: WatchHistory,
     markers: WatchMarkers,
     similar: WatchSimilar,
+    source: WatchSource,
 };
 
 // Thumbnail edits need scenes:edit; the Jobs tab uses the job admin routes (jobs:manage)
@@ -57,6 +60,19 @@ watch(
     },
 );
 
+// The Source tab (torrents of the scene's files) only shows when there are some
+const torrentSource = useSceneTorrentSource(computed(() => watchPageData?.scene.value?.id ?? 0));
+provide(SCENE_TORRENT_SOURCE_KEY, torrentSource);
+const sourceCount = computed(() => torrentSource.torrents.value.length);
+watch(
+    () => [sourceCount.value, torrentSource.loading.value] as const,
+    ([count, loadingSource]) => {
+        if (activeTab.value === 'source' && count === 0 && !loadingSource) {
+            activeTab.value = 'details';
+        }
+    },
+);
+
 // Markers tab label with the scene's marker count, live as markers are added or removed
 const markersTabLabel = computed(() => markerTabLabel(watchPageData?.markers.value.length ?? 0));
 </script>
@@ -64,7 +80,7 @@ const markersTabLabel = computed(() => markerTabLabel(watchPageData?.markers.val
 <template>
     <div class="glass-panel overflow-hidden">
         <!-- Tab navigation -->
-        <div class="border-border flex items-center gap-1 border-b px-4 pt-3 pb-0">
+        <div class="border-border flex items-center gap-1 overflow-x-auto border-b px-4 pt-3 pb-0">
             <button
                 :class="[
                     'border-b-2 px-3 pb-2.5 text-[11px] font-medium transition-colors',
@@ -134,6 +150,19 @@ const markersTabLabel = computed(() => markerTabLabel(watchPageData?.markers.val
                 @click="activeTab = 'similar'"
             >
                 Similar ({{ similarCount }})
+            </button>
+            <button
+                v-if="sourceCount > 0"
+                :class="[
+                    'border-b-2 px-3 pb-2.5 text-[11px] font-medium transition-colors',
+                    activeTab === 'source'
+                        ? 'border-lava text-white'
+                        : 'text-dim border-transparent hover:text-white',
+                ]"
+                title="Torrents the files of this scene come from"
+                @click="activeTab = 'source'"
+            >
+                Source
             </button>
         </div>
 

@@ -49,11 +49,12 @@ describe('torrent pages registry', () => {
 });
 
 describe('torrent tabs registry', () => {
-    test('foundation tabs: Files, Info, Trackers in order, unique ids', () => {
+    test('tabs: Files, Info, Trackers, Library in order, unique ids', () => {
         expect(visibleTorrentTabs(withPermissions()).map((t) => t.id)).toEqual([
             'files',
             'info',
             'trackers',
+            'library',
         ]);
         expect(new Set(TORRENT_TABS.map((t) => t.id)).size).toBe(TORRENT_TABS.length);
     });

@@ -21,6 +21,8 @@ const emit = defineEmits<{
 }>();
 
 const { formatSize } = useFormatter();
+// annotations with a scene (e.g. "In library") link to it
+const canViewScenes = computed(() => hasMyPermission('scenes:view'));
 
 const state = computed(() =>
     props.row.node.kind === 'folder'
@@ -108,15 +110,26 @@ function onCheck() {
         </span>
         <span class="hidden shrink-0 items-center gap-1 sm:flex">
             <slot name="badges">
-                <span
-                    v-for="(a, i) in annotations ?? []"
-                    :key="i"
-                    class="rounded-full border px-1.5 py-px text-[10px]"
-                    :class="annotationToneClasses(a.tone)"
-                    :title="a.detail || a.label"
-                >
-                    {{ a.label }}
-                </span>
+                <template v-for="(a, i) in annotations ?? []" :key="i">
+                    <NuxtLink
+                        v-if="a.scene_id && canViewScenes"
+                        :to="`/watch/${a.scene_id}`"
+                        target="_blank"
+                        class="rounded-full border px-1.5 py-px text-[10px] hover:underline"
+                        :class="annotationToneClasses(a.tone)"
+                        :title="`${a.detail || a.label} (open the scene)`"
+                    >
+                        {{ a.label }}
+                    </NuxtLink>
+                    <span
+                        v-else
+                        class="rounded-full border px-1.5 py-px text-[10px]"
+                        :class="annotationToneClasses(a.tone)"
+                        :title="a.detail || a.label"
+                    >
+                        {{ a.label }}
+                    </span>
+                </template>
             </slot>
         </span>
         <span

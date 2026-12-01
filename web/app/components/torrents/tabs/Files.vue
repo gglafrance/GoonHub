@@ -91,11 +91,16 @@ onMounted(load);
                     <NuxtLink
                         v-if="byIndex.get(file.index)?.scene_id"
                         :to="`/watch/${byIndex.get(file.index)?.scene_id}`"
-                        class="text-emerald flex items-center gap-0.5 text-[10px] hover:underline"
-                        title="Linked scene"
+                        class="border-emerald/30 bg-emerald/10 text-emerald flex items-center
+                            gap-0.5 rounded-full border px-1.5 py-px text-[10px] whitespace-nowrap
+                            hover:underline"
+                        :title="`${linkBadgeTitle(byIndex.get(file.index)?.link_method)} (open the scene)`"
                     >
-                        <Icon name="heroicons:film" size="11" />
-                        Scene
+                        <Icon name="heroicons:link" size="10" />
+                        Linked<template v-if="byIndex.get(file.index)?.link_method">
+                            &middot;
+                            {{ linkMethodLabel(byIndex.get(file.index)?.link_method) }}</template
+                        >
                     </NuxtLink>
                 </template>
             </TorrentsFileTree>
