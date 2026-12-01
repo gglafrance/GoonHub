@@ -17,7 +17,8 @@ export const useExplorerStore = defineStore('explorer', () => {
     const currentStoragePathID = ref<number | null>(null);
     const currentPath = ref('');
     const subfolders = ref<FolderInfo[]>([]);
-    const scenes = ref<SceneListItem[]>([]);
+    // Shallow: the API payloads are never mutated in place, the list is replaced on each load
+    const scenes = shallowRef<SceneListItem[]>([]);
     const totalScenes = ref(0);
     // The user's ratings, likes, jizz counts and watched scenes, for the card badges
     const cardSidecars = ref(emptyCardSidecars());

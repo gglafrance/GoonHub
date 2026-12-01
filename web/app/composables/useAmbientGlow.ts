@@ -239,19 +239,15 @@ export function useAmbientGlow(
     }
 
     // Watch for VTT cues to become available
-    watch(
-        vttCues,
-        async (newCues) => {
-            if (enabled.value && newCues.length > 0 && keyframes.value.length === 0) {
-                await precomputeKeyframes();
-                // Start animation if playing and keyframes just became available
-                if (isPlaying.value && keyframes.value.length > 0) {
-                    startAnimation();
-                }
+    watch(vttCues, async (newCues) => {
+        if (enabled.value && newCues.length > 0 && keyframes.value.length === 0) {
+            await precomputeKeyframes();
+            // Start animation if playing and keyframes just became available
+            if (isPlaying.value && keyframes.value.length > 0) {
+                startAnimation();
             }
-        },
-        { deep: true },
-    );
+        }
+    });
 
     // Watch for thumbnail URL changes (update thumbnail glow when not playing)
     watch(thumbnailUrl, async () => {

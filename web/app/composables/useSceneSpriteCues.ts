@@ -26,7 +26,7 @@ export function loadSceneSpriteCues(sceneId: number, version?: string): Promise<
 /** Finds the cue covering a time, falling back to the closest one. */
 export function findSpriteCue(cues: VttCue[], time: number): VttCue | null {
     if (cues.length === 0) return null;
-    const cue = cues.find((c) => time >= c.start && time < c.end);
+    const cue = findCoveringCue(cues, time);
     if (cue) return cue;
     return time < cues[0]!.start ? cues[0]! : cues[cues.length - 1]!;
 }

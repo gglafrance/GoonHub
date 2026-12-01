@@ -87,7 +87,8 @@ function searchStoreSetup() {
     const selectedMarkerLabels = ref<string[]>([]);
 
     // Results state
-    const scenes = ref<SceneListItem[]>([]);
+    // Shallow: the API payloads are never mutated in place, the list is replaced on each load
+    const scenes = shallowRef<SceneListItem[]>([]);
     const total = ref(0);
     const isLoading = ref(false);
     const error = ref('');

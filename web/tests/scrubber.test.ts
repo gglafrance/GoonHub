@@ -6,6 +6,7 @@ import {
     adjacentCueIndex,
     clampScroll,
     decayVelocity,
+    findCoveringCue,
     findCueIndex,
     followScrollTarget,
     formatScrubberTime,
@@ -35,6 +36,67 @@ describe('scrubberTileWidth', () => {
     });
     test('falls back to 16:9 without a size', () => {
         expect(scrubberTileWidth(0, 0, 90)).toBe(160);
+    });
+});
+
+describe('findCoveringCue', () => {
+    const linear = <T extends { start: number; end: number }>(list: T[], t: number) =>
+        list.find((c) => t >= c.start && t < c.end);
+    const times = [
+        -5,
+        0,
+        0.5,
+        9.99,
+        10,
+        10.01,
+        25,
+        39.999,
+        40,
+        47,
+        49.99,
+        50,
+        55,
+        500,
+        Number.NaN,
+        Infinity,
+    ];
+
+    test('same cue as a linear search on server-style contiguous cues', () => {
+        const list = Array.from({ length: 50 }, (_, i) => ({ start: i * 10, end: i * 10 + 10 }));
+        for (const t of [...times, 123.4, 499.99])
+            expect(findCoveringCue(list, t)).toBe(linear(list, t));
+    });
+
+    test('gaps and a last cue ending before the video: undefined like the linear search', () => {
+        const list = [
+            { start: 0, end: 10 },
+            { start: 20, end: 30 },
+            { start: 30, end: 45 },
+        ];
+        for (const t of times) expect(findCoveringCue(list, t)).toBe(linear(list, t));
+        expect(findCoveringCue(list, 15)).toBeUndefined();
+        expect(findCoveringCue(list, 45)).toBeUndefined();
+    });
+
+    test('overlapping or unsorted cues fall back to the linear search (first match)', () => {
+        const overlapping = [
+            { start: 0, end: 30 },
+            { start: 10, end: 20 },
+            { start: 20, end: 40 },
+        ];
+        const unsorted = [
+            { start: 20, end: 30 },
+            { start: 0, end: 10 },
+            { start: 10, end: 20 },
+        ];
+        for (const list of [overlapping, unsorted]) {
+            for (const t of [...times, 15, 25, 35])
+                expect(findCoveringCue(list, t)).toBe(linear(list, t));
+        }
+    });
+
+    test('empty list', () => {
+        expect(findCoveringCue([], 3)).toBeUndefined();
     });
 });
 

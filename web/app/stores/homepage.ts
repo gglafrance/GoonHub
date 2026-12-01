@@ -51,7 +51,8 @@ export const useHomepageStore = defineStore('homepage', () => {
         config.value = data.config;
         activeTabId.value = data.active_tab_id;
         for (const section of data.sections) {
-            sectionsData.value.set(section.section.id, section);
+            // Raw: the section payloads are never mutated in place (the Map stays reactive)
+            sectionsData.value.set(section.section.id, markRaw(section));
         }
         loadedTabs.value.add(data.active_tab_id);
         if (import.meta.client) {
@@ -133,7 +134,7 @@ export const useHomepageStore = defineStore('homepage', () => {
     const refreshSection = async (sectionId: string) => {
         try {
             const data = await fetchSectionData(sectionId);
-            sectionsData.value.set(sectionId, data);
+            sectionsData.value.set(sectionId, markRaw(data));
         } catch (e: unknown) {
             console.error('Failed to refresh section:', e);
         }
