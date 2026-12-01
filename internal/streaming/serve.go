@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -53,7 +54,7 @@ func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime tim
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
-			io.CopyBuffer(w, content, buf) //nolint:errcheck
+			copyBody(w, content, size, buf)
 		}
 		return
 	}
@@ -84,7 +85,46 @@ func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime tim
 	w.WriteHeader(http.StatusPartialContent)
 
 	if r.Method != http.MethodHead {
-		io.CopyBuffer(w, io.LimitReader(content, length), buf) //nolint:errcheck
+		copyBody(w, content, length, buf)
+	}
+}
+
+// copyBody writes n bytes of content (already positioned) to w. When content is a file and
+// the connection-level writer can take it (net/http's response implements io.ReaderFrom and
+// hands a file to sendfile on a plain TCP connection), the bytes go from the page cache to the
+// socket without being copied through buf. Gin's writer does not implement io.ReaderFrom, so
+// it is unwrapped after its pending status and headers are written; the router's middlewares
+// do not count or rewrite stream bodies (gzip is excluded for these paths).
+func copyBody(w http.ResponseWriter, content io.Reader, n int64, buf []byte) {
+	if f, ok := content.(*os.File); ok {
+		if rf := connWriter(w); rf != nil {
+			rf.ReadFrom(io.LimitReader(f, n)) //nolint:errcheck
+			return
+		}
+	}
+	io.CopyBuffer(w, io.LimitReader(content, n), buf) //nolint:errcheck
+}
+
+// connWriter flushes the status line and headers of w, then returns the innermost writer
+// implementing io.ReaderFrom, or nil when there is none.
+func connWriter(w http.ResponseWriter) io.ReaderFrom {
+	cur := w
+	for {
+		if rf, ok := cur.(io.ReaderFrom); ok {
+			if cur != w {
+				if hw, ok := w.(interface{ WriteHeaderNow() }); ok {
+					hw.WriteHeaderNow()
+				} else {
+					return nil
+				}
+			}
+			return rf
+		}
+		u, ok := cur.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return nil
+		}
+		cur = u.Unwrap()
 	}
 }
 

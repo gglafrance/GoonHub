@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -266,5 +267,66 @@ func TestInteractionSortKeysIntegration(t *testing.T) {
 	stats, err := repo.GetWatchStats(u.ID, []uint{s.ID})
 	if err != nil || stats[s.ID].Count != 2 || !stats[s.ID].Last.Equal(at.Add(time.Hour)) {
 		t.Fatalf("watch stats: %v %v", stats, err)
+	}
+
+	// The keys of all the user's scenes are the same values as the keys read by scene
+	s2 := &Scene{Title: "s2-" + suffix, StoredPath: "/psort/" + suffix + "-2.mp4", Tags: pq.StringArray{}, Actors: pq.StringArray{}}
+	if err := db.Create(s2).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec("DELETE FROM scenes WHERE id = ?", s2.ID) })
+	for _, stmt := range []struct {
+		sql  string
+		args []interface{}
+	}{
+		{`INSERT INTO user_scene_ratings (user_id, scene_id, rating) VALUES (?, ?, 4.5), (?, ?, 2)`, []interface{}{u.ID, s.ID, u.ID, s2.ID}},
+		{`INSERT INTO user_scene_jizzed (user_id, scene_id, count) VALUES (?, ?, 3), (?, ?, 1)`, []interface{}{u.ID, s.ID, u.ID, s2.ID}},
+		{`INSERT INTO user_scene_jizz_events (user_id, scene_id, jizzed_at) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)`,
+			[]interface{}{u.ID, s.ID, at, u.ID, s.ID, at.Add(2 * time.Hour), u.ID, s2.ID, at.Add(time.Minute)}},
+		{`INSERT INTO user_scene_watches (user_id, scene_id, watched_at) VALUES (?, ?, ?)`, []interface{}{u.ID, s2.ID, at}},
+	} {
+		if err := db.Exec(stmt.sql, stmt.args...).Error; err != nil {
+			t.Fatalf("%s: %v", stmt.sql, err)
+		}
+	}
+	both := []uint{s.ID, s2.ID}
+	check := func(name string, byScene, ofUser interface{}, errs ...error) {
+		t.Helper()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		if !reflect.DeepEqual(byScene, ofUser) {
+			t.Fatalf("%s: by scene %v, of user %v", name, byScene, ofUser)
+		}
+	}
+	r1, e1 := repo.GetRatingsBySceneIDs(u.ID, both)
+	r2, e2 := repo.GetUserRatings(u.ID)
+	check("ratings", r1, r2, e1, e2)
+	if r2[s.ID] != 4.5 || r2[s2.ID] != 2 {
+		t.Fatalf("ratings: %v", r2)
+	}
+	c1, e1 := repo.GetJizzCountsBySceneIDs(u.ID, both)
+	c2, e2 := repo.GetUserJizzCounts(u.ID)
+	check("o counts", c1, c2, e1, e2)
+	if c2[s.ID] != 3 || c2[s2.ID] != 1 {
+		t.Fatalf("o counts: %v", c2)
+	}
+	j1, e1 := repo.GetLastJizzTimes(u.ID, both)
+	j2, e2 := repo.GetUserLastJizzTimes(u.ID)
+	if e1 != nil || e2 != nil || len(j1) != 2 || len(j2) != 2 || !j1[s.ID].Equal(j2[s.ID]) || !j2[s.ID].Equal(at.Add(2*time.Hour)) || !j1[s2.ID].Equal(j2[s2.ID]) {
+		t.Fatalf("last o: %v %v %v %v", j1, j2, e1, e2)
+	}
+	l1, e1 := repo.GetLikeTimes(u.ID, both)
+	l2, e2 := repo.GetUserLikeTimes(u.ID)
+	if e1 != nil || e2 != nil || len(l1) != 1 || len(l2) != 1 || !l1[s.ID].Equal(l2[s.ID]) {
+		t.Fatalf("like times: %v %v %v %v", l1, l2, e1, e2)
+	}
+	w1, e1 := repo.GetWatchStats(u.ID, both)
+	w2, e2 := repo.GetUserWatchStats(u.ID)
+	if e1 != nil || e2 != nil || len(w1) != 2 || len(w2) != 2 || w2[s.ID].Count != 2 || w2[s2.ID].Count != 1 ||
+		!w1[s.ID].Last.Equal(w2[s.ID].Last) || !w1[s2.ID].Last.Equal(w2[s2.ID].Last) {
+		t.Fatalf("watch stats: %v %v %v %v", w1, w2, e1, e2)
 	}
 }

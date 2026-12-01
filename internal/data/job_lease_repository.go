@@ -139,24 +139,29 @@ func (r *JobLeaseRepositoryImpl) ClaimForWorker(f LeaseClaimFilter, now time.Tim
 		if f.NoAudioOnly {
 			where.WriteString(" AND (s.id IS NULL OR COALESCE(s.audio_codec, '') = '')")
 		}
-		prefer := make(pq.Int64Array, 0, len(f.PreferScenes))
-		for _, id := range f.PreferScenes {
-			prefer = append(prefer, int64(id))
+		// Order: priority DESC, (preferred scene) DESC, (recent scene) DESC, created_at ASC.
+		var flags []claimFlag
+		if len(f.PreferScenes) > 0 {
+			// with no preferred scene the key is false for every job: no ordering effect
+			prefer := make(pq.Int64Array, 0, len(f.PreferScenes))
+			for _, id := range f.PreferScenes {
+				prefer = append(prefer, int64(id))
+			}
+			flags = append(flags, claimFlag{sql: "jh.scene_id = ANY(?::bigint[])", args: []any{prefer}})
 		}
-		order := "jh.priority DESC, (jh.scene_id = ANY(?::bigint[])) DESC"
-		orderArgs := []any{prefer}
 		if !f.NewSceneSince.IsZero() {
-			order += ", (s.created_at IS NOT NULL AND s.created_at >= ?) DESC"
-			orderArgs = append(orderArgs, f.NewSceneSince)
+			flags = append(flags, claimFlag{
+				sql:  "s.created_at IS NOT NULL AND s.created_at >= ?",
+				args: []any{f.NewSceneSince},
+			})
 		}
-		order += ", jh.created_at ASC"
-		query := "SELECT jh.id FROM job_history jh LEFT JOIN scenes s ON s.id = jh.scene_id WHERE " +
-			where.String() + " ORDER BY " + order + " LIMIT ? FOR UPDATE OF jh SKIP LOCKED"
-		args = append(args, orderArgs...)
-		args = append(args, f.Limit)
-
-		var ids []uint
-		if err := tx.Raw(query, args...).Scan(&ids).Error; err != nil {
+		ids, err := lockOrderedPending(tx, claimQuery{
+			from:      "job_history jh LEFT JOIN scenes s ON s.id = jh.scene_id",
+			where:     where.String(),
+			whereArgs: args,
+			flags:     flags,
+		}, f.Limit)
+		if err != nil {
 			return err
 		}
 		if len(ids) == 0 {

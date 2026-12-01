@@ -12,6 +12,9 @@ type WatchHistoryRepository interface {
 	RecordWatch(userID, sceneID uint, duration, position int, completed bool) error
 	GetLastWatch(userID, sceneID uint) (*UserSceneWatch, error)
 	ListUserHistory(userID uint, page, limit int) ([]UserSceneWatch, int64, error)
+	// ListUserLatestWatches returns the latest watch of each scene the user watched, most
+	// recent first: the first page of ListUserHistory, without counting the scenes.
+	ListUserLatestWatches(userID uint, limit int) ([]UserSceneWatch, error)
 	ListUserHistoryByDateRange(userID uint, since time.Time, limit int) ([]UserSceneWatch, error)
 	ListUserHistoryByTimeRange(userID uint, since, until time.Time, limit int) ([]UserSceneWatch, error)
 	GetDailyActivityCounts(userID uint, since time.Time) ([]DailyActivityCount, error)
@@ -91,7 +94,6 @@ func (r *WatchHistoryRepositoryImpl) GetLastWatch(userID, sceneID uint) (*UserSc
 }
 
 func (r *WatchHistoryRepositoryImpl) ListUserHistory(userID uint, page, limit int) ([]UserSceneWatch, int64, error) {
-	var watches []UserSceneWatch
 	var total int64
 
 	offset := (page - 1) * limit
@@ -105,6 +107,22 @@ func (r *WatchHistoryRepositoryImpl) ListUserHistory(userID uint, page, limit in
 		return nil, 0, err
 	}
 
+	watches, err := r.latestWatches(userID, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return watches, total, nil
+}
+
+func (r *WatchHistoryRepositoryImpl) ListUserLatestWatches(userID uint, limit int) ([]UserSceneWatch, error) {
+	return r.latestWatches(userID, limit, 0)
+}
+
+// latestWatches returns the most recent watch of each scene of the user, most recent first,
+// paginated.
+func (r *WatchHistoryRepositoryImpl) latestWatches(userID uint, limit, offset int) ([]UserSceneWatch, error) {
+	var watches []UserSceneWatch
 	// Get most recent watch for each scene using window function with proper ordering and pagination
 	err := r.DB.Raw(`
 		WITH ranked AS (
@@ -119,10 +137,9 @@ func (r *WatchHistoryRepositoryImpl) ListUserHistory(userID uint, page, limit in
 		LIMIT ? OFFSET ?
 	`, userID, limit, offset).Scan(&watches).Error
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-
-	return watches, total, nil
+	return watches, nil
 }
 
 func (r *WatchHistoryRepositoryImpl) ListSceneWatches(userID, sceneID uint, limit int) ([]UserSceneWatch, error) {

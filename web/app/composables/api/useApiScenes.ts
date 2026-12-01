@@ -1,5 +1,9 @@
 import type { ReplayHeatmap, ReplayHeatmapRecordResult } from '~/types/watch';
-import type { SceneCopiesResponse, SourceSiteOption } from '~/types/scene';
+import type {
+    SceneAlternativeTitlesResponse,
+    SceneCopiesResponse,
+    SourceSiteOption,
+} from '~/types/scene';
 import type { SimilarScenesResponse } from '~/types/duplicates';
 
 /**
@@ -400,6 +404,17 @@ export const useApiScenes = () => {
         return handleResponse(response);
     };
 
+    // Names of the deleted copies of the scene (files:view_paths)
+    const fetchSceneAlternativeTitles = async (
+        sceneId: number,
+    ): Promise<SceneAlternativeTitlesResponse> => {
+        const response = await fetch(`/api/v1/scenes/${sceneId}/alternative-titles`, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
     const deleteScene = async (sceneId: number, permanent = false) => {
         const response = await fetch(`/api/v1/scenes/${sceneId}`, {
             method: 'DELETE',
@@ -445,6 +460,7 @@ export const useApiScenes = () => {
         fetchRelatedScenes,
         fetchSimilarScenes,
         fetchSceneCopies,
+        fetchSceneAlternativeTitles,
         deleteScene,
     };
 };

@@ -128,7 +128,7 @@ func TestHomepageService_ContinueWatching_EmptyHistory(t *testing.T) {
 	}
 
 	// Return empty watch history
-	watchHistoryRepo.EXPECT().ListUserHistory(uint(1), 1, 15).Return([]data.UserSceneWatch{}, int64(0), nil)
+	watchHistoryRepo.EXPECT().ListUserLatestWatches(uint(1), 15).Return([]data.UserSceneWatch{}, nil)
 
 	result, err := svc.fetchContinueWatchingSection(1, section)
 	if err != nil {
@@ -165,13 +165,13 @@ func TestHomepageService_ContinueWatching_FiltersCompletedVideos(t *testing.T) {
 	}
 
 	// Return mix of completed and incomplete watches
-	watchHistoryRepo.EXPECT().ListUserHistory(uint(1), 1, 15).Return([]data.UserSceneWatch{
+	watchHistoryRepo.EXPECT().ListUserLatestWatches(uint(1), 15).Return([]data.UserSceneWatch{
 		{SceneID: 1, Completed: true, LastPosition: 100}, // Completed - should be skipped
 		{SceneID: 2, Completed: false, LastPosition: 50}, // Incomplete with position
 		{SceneID: 3, Completed: false, LastPosition: 0},  // Incomplete but no position - skipped
 		{SceneID: 4, Completed: false, LastPosition: 75}, // Incomplete with position
 		{SceneID: 5, Completed: true, LastPosition: 200}, // Completed - should be skipped
-	}, int64(5), nil)
+	}, nil)
 
 	// Only videos 2 and 4 should be fetched
 	sceneRepo.EXPECT().GetByIDs([]uint{2, 4}).Return([]data.Scene{
@@ -215,12 +215,12 @@ func TestHomepageService_ContinueWatching_RespectsLimit(t *testing.T) {
 	}
 
 	// Return more incomplete watches than the limit
-	watchHistoryRepo.EXPECT().ListUserHistory(uint(1), 1, 6).Return([]data.UserSceneWatch{
+	watchHistoryRepo.EXPECT().ListUserLatestWatches(uint(1), 6).Return([]data.UserSceneWatch{
 		{SceneID: 1, Completed: false, LastPosition: 50},
 		{SceneID: 2, Completed: false, LastPosition: 60},
 		{SceneID: 3, Completed: false, LastPosition: 70},
 		{SceneID: 4, Completed: false, LastPosition: 80},
-	}, int64(4), nil)
+	}, nil)
 
 	// Only first 2 should be fetched
 	sceneRepo.EXPECT().GetByIDs([]uint{1, 2}).Return([]data.Scene{

@@ -91,7 +91,7 @@ func TestSubmitBulkPhase_IncludeFailingAndAllModeRunEverything(t *testing.T) {
 		t.Fatalf("include_failing: %+v, %v", result, err)
 	}
 
-	repo.EXPECT().GetAll().Return(bulkScenes(1, 2, 3), nil)
+	repo.EXPECT().GetAllJobTargets().Return(bulkScenes(1, 2, 3), nil)
 	result, err = js.SubmitBulkPhase("sprites", "all", "", nil, false)
 	if err != nil || result.Submitted != 3 || result.SkippedFailing != 0 {
 		t.Fatalf("all mode: %+v, %v", result, err)

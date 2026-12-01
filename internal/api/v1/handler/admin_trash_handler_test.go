@@ -16,7 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 func newTrashTestRouter(t *testing.T) (*gin.Engine, *mocks.MockSceneRepository) {
@@ -200,9 +199,8 @@ func TestDeleteTrashBulk_PerItemResults(t *testing.T) {
 	r, repo := newTrashTestRouter(t)
 	now := time.Now()
 	scene := &data.Scene{ID: 1, Size: 500, TrashedAt: &now}
-	repo.EXPECT().GetByIDIncludingTrashed(uint(1)).Return(scene, nil)
+	repo.EXPECT().GetByIDsIncludingTrashed([]uint{1, 2}).Return([]data.Scene{*scene}, nil)
 	repo.EXPECT().HardDelete(uint(1)).Return(scene, nil)
-	repo.EXPECT().GetByIDIncludingTrashed(uint(2)).Return(nil, gorm.ErrRecordNotFound)
 
 	w := serve(r, "POST", "/admin/trash/delete-bulk", `{"scene_ids":[1,2]}`)
 	if w.Code != http.StatusOK {
@@ -216,7 +214,7 @@ func TestDeleteTrashBulk_PerItemResults(t *testing.T) {
 
 func TestRestoreTrashBulk_PerItemResults(t *testing.T) {
 	r, repo := newTrashTestRouter(t)
-	repo.EXPECT().GetByIDIncludingTrashed(uint(3)).Return(&data.Scene{ID: 3, Size: 10}, nil).Times(2)
+	repo.EXPECT().GetByIDsIncludingTrashed([]uint{3}).Return([]data.Scene{{ID: 3, Size: 10}}, nil)
 
 	w := serve(r, "POST", "/admin/trash/restore-bulk", `{"scene_ids":[3]}`)
 	if w.Code != http.StatusOK {

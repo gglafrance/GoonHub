@@ -108,11 +108,18 @@ func (s *HomepageService) GetHomepageData(userID uint, tabID string) (*HomepageR
 		Sections:    make([]HomepageSectionData, 0, len(sections)),
 	}
 
+	enabled := make([]data.HomepageSection, 0, len(sections))
 	for _, section := range sections {
-		if !section.Enabled {
-			continue
+		if section.Enabled {
+			enabled = append(enabled, section)
 		}
+	}
 
+	// The sections are independent: they are fetched a few at a time, each result kept at its
+	// position
+	results := make([]HomepageSectionData, len(enabled))
+	runBounded(len(enabled), pageFetchConcurrency, func(i int) {
+		section := enabled[i]
 		sectionData, err := s.fetchSectionData(userID, section)
 		if err != nil {
 			s.logger.Warn("failed to fetch section data",
@@ -127,8 +134,9 @@ func (s *HomepageService) GetHomepageData(userID uint, tabID string) (*HomepageR
 				Total:   0,
 			}
 		}
-		response.Sections = append(response.Sections, *sectionData)
-	}
+		results[i] = *sectionData
+	})
+	response.Sections = append(response.Sections, results...)
 
 	return response, nil
 }
@@ -473,7 +481,7 @@ func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.Home
 func (s *HomepageService) fetchContinueWatchingSection(userID uint, section data.HomepageSection) (*HomepageSectionData, error) {
 	// Get scenes with resume positions (not completed)
 	// Fetch more than needed to filter for incomplete watches
-	watches, _, err := s.watchHistoryRepo.ListUserHistory(userID, 1, section.Limit*3)
+	watches, err := s.watchHistoryRepo.ListUserLatestWatches(userID, section.Limit*3)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get watch history: %w", err)
 	}

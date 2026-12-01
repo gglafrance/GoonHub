@@ -185,14 +185,11 @@ func (ds *DuplicateService) ListGroups(page, limit int, status, kind, sortBy str
 		return nil, 0, fmt.Errorf("failed to list groups: %w", err)
 	}
 
-	result := make([]DuplicateGroupWithScenes, 0, len(groups))
-	for _, g := range groups {
-		enriched, err := ds.enrichGroup(&g)
-		if err != nil {
-			ds.logger.Error("Failed to enrich group", zap.Uint("group_id", g.ID), zap.Error(err))
-			continue
-		}
-		result = append(result, *enriched)
+	result, err := ds.enrichGroups(groups)
+	if err != nil {
+		// The page is listed without its groups
+		ds.logger.Error("Failed to enrich groups", zap.Int("count", len(groups)), zap.Error(err))
+		return []DuplicateGroupWithScenes{}, total, nil
 	}
 
 	return result, total, nil
@@ -204,7 +201,11 @@ func (ds *DuplicateService) GetGroup(groupID uint) (*DuplicateGroupWithScenes, e
 	if err != nil {
 		return nil, fmt.Errorf("failed to get group: %w", err)
 	}
-	return ds.enrichGroup(group)
+	enriched, err := ds.enrichGroups([]data.DuplicateGroup{*group})
+	if err != nil {
+		return nil, err
+	}
+	return &enriched[0], nil
 }
 
 // GetStats returns counts by status
@@ -861,11 +862,39 @@ func (ds *DuplicateService) StopDeletionCleanupTicker() {
 	}
 }
 
-// enrichGroup converts a DuplicateGroup to DuplicateGroupWithScenes by fetching scene details.
-// Uses batch fetch including trashed scenes so resolved groups still show all members.
-func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup) (*DuplicateGroupWithScenes, error) {
+// enrichGroups converts DuplicateGroups to DuplicateGroupWithScenes, fetching the scenes of
+// all their members in one batch, including trashed scenes so resolved groups still show all
+// members.
+func (ds *DuplicateService) enrichGroups(groups []data.DuplicateGroup) ([]DuplicateGroupWithScenes, error) {
+	var sceneIDs []uint
+	for i := range groups {
+		for _, m := range groups[i].Members {
+			sceneIDs = append(sceneIDs, m.SceneID)
+		}
+	}
+	sceneMap := make(map[uint]data.Scene, len(sceneIDs))
+	if len(sceneIDs) > 0 {
+		scenes, err := ds.sceneRepo.GetByIDsIncludingTrashed(sceneIDs)
+		if err != nil {
+			return nil, fmt.Errorf("failed to batch fetch scenes: %w", err)
+		}
+		for _, s := range scenes {
+			sceneMap[s.ID] = s
+		}
+	}
+
+	result := make([]DuplicateGroupWithScenes, len(groups))
+	for i := range groups {
+		result[i] = ds.enrichGroup(&groups[i], sceneMap)
+	}
+	return result, nil
+}
+
+// enrichGroup converts a DuplicateGroup to DuplicateGroupWithScenes from the scenes of its
+// members (a member whose scene is missing is left out).
+func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup, sceneMap map[uint]data.Scene) DuplicateGroupWithScenes {
 	if len(group.Members) == 0 {
-		return &DuplicateGroupWithScenes{
+		return DuplicateGroupWithScenes{
 			ID:          group.ID,
 			Status:      group.Status,
 			SceneCount:  group.SceneCount,
@@ -875,23 +904,7 @@ func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup) (*DuplicateG
 			CreatedAt:   group.CreatedAt,
 			UpdatedAt:   group.UpdatedAt,
 			ResolvedAt:  group.ResolvedAt,
-		}, nil
-	}
-
-	// Collect all scene IDs and fetch in one batch (including trashed)
-	sceneIDs := make([]uint, len(group.Members))
-	for i, m := range group.Members {
-		sceneIDs[i] = m.SceneID
-	}
-
-	scenes, err := ds.sceneRepo.GetByIDsIncludingTrashed(sceneIDs)
-	if err != nil {
-		return nil, fmt.Errorf("failed to batch fetch scenes: %w", err)
-	}
-
-	sceneMap := make(map[uint]data.Scene, len(scenes))
-	for _, s := range scenes {
-		sceneMap[s.ID] = s
+		}
 	}
 
 	members := make([]DuplicateGroupMemberDetail, 0, len(group.Members))
@@ -934,7 +947,7 @@ func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup) (*DuplicateG
 		})
 	}
 
-	return &DuplicateGroupWithScenes{
+	return DuplicateGroupWithScenes{
 		ID:          group.ID,
 		Status:      group.Status,
 		SceneCount:  group.SceneCount,
@@ -944,30 +957,27 @@ func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup) (*DuplicateG
 		CreatedAt:   group.CreatedAt,
 		UpdatedAt:   group.UpdatedAt,
 		ResolvedAt:  group.ResolvedAt,
-	}, nil
+	}
 }
 
 // mergeMetadata merges tags, actors, studio, source URL, markers and interactions from other
 // scenes into the best scene. group gives the matching segments the markers are shifted with.
 func (ds *DuplicateService) mergeMetadata(group *data.DuplicateGroup, bestSceneID uint, otherSceneIDs []uint) (MarkerMergeSummary, error) {
 	var markers MarkerMergeSummary
-	// Merge tags.
+	allIDs := append([]uint{bestSceneID}, otherSceneIDs...)
+	// Merge tags. Only the best scene changes: the tags of all are read at once.
 	if ds.tagRepo != nil {
-		bestTags, err := ds.tagRepo.GetSceneTags(bestSceneID)
+		tagsByScene, err := ds.tagRepo.GetSceneTagsMultiple(allIDs)
 		if err != nil {
-			return markers, fmt.Errorf("failed to get tags for scene %d: %w", bestSceneID, err)
+			return markers, fmt.Errorf("failed to get tags for scenes %v: %w", allIDs, err)
 		}
 		bestTagIDs := make(map[uint]bool)
-		for _, tag := range bestTags {
+		for _, tag := range tagsByScene[bestSceneID] {
 			bestTagIDs[tag.ID] = true
 		}
 		for _, sid := range otherSceneIDs {
-			tags, err := ds.tagRepo.GetSceneTags(sid)
-			if err != nil {
-				return markers, fmt.Errorf("failed to get tags for scene %d: %w", sid, err)
-			}
 			var newTagIDs []uint
-			for _, tag := range tags {
+			for _, tag := range tagsByScene[sid] {
 				if !bestTagIDs[tag.ID] {
 					newTagIDs = append(newTagIDs, tag.ID)
 					bestTagIDs[tag.ID] = true
@@ -981,23 +991,19 @@ func (ds *DuplicateService) mergeMetadata(group *data.DuplicateGroup, bestSceneI
 		}
 	}
 
-	// Merge actors.
+	// Merge actors, read at once too.
 	if ds.actorRepo != nil {
-		bestActors, err := ds.actorRepo.GetSceneActors(bestSceneID)
+		actorsByScene, err := ds.actorRepo.GetSceneActorsMultiple(allIDs)
 		if err != nil {
-			return markers, fmt.Errorf("failed to get actors for scene %d: %w", bestSceneID, err)
+			return markers, fmt.Errorf("failed to get actors for scenes %v: %w", allIDs, err)
 		}
 		bestActorIDs := make(map[uint]bool)
-		for _, actor := range bestActors {
+		for _, actor := range actorsByScene[bestSceneID] {
 			bestActorIDs[actor.ID] = true
 		}
 		for _, sid := range otherSceneIDs {
-			actors, err := ds.actorRepo.GetSceneActors(sid)
-			if err != nil {
-				return markers, fmt.Errorf("failed to get actors for scene %d: %w", sid, err)
-			}
 			var newActorIDs []uint
-			for _, actor := range actors {
+			for _, actor := range actorsByScene[sid] {
 				if !bestActorIDs[actor.ID] {
 					newActorIDs = append(newActorIDs, actor.ID)
 					bestActorIDs[actor.ID] = true
@@ -1012,7 +1018,6 @@ func (ds *DuplicateService) mergeMetadata(group *data.DuplicateGroup, bestSceneI
 	}
 
 	// Copy a studio only when the best scene has none.
-	allIDs := append([]uint{bestSceneID}, otherSceneIDs...)
 	scenes, err := ds.sceneRepo.GetByIDsIncludingTrashed(allIDs)
 	if err != nil {
 		return markers, fmt.Errorf("failed to fetch scenes for metadata merge: %w", err)

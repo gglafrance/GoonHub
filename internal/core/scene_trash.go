@@ -201,21 +201,71 @@ func (s *SceneService) TrashFacets() (data.TrashFacets, error) {
 	return facets, nil
 }
 
-// RestoreScenesFromTrash restores each scene (RestoreSceneFromTrash), reporting each failure.
+// lookupScenesIncludingTrashed loads the scenes (trashed ones too) in one query, keyed by ID.
+// On failure every ID is reported failed in result and nil is returned.
+func (s *SceneService) lookupScenesIncludingTrashed(ids []uint, result *TrashBulkResult) map[uint]*data.Scene {
+	scenes, err := s.Repo.GetByIDsIncludingTrashed(ids)
+	if err != nil {
+		for _, id := range ids {
+			result.Failed = append(result.Failed, TrashBulkFailure{SceneID: id, Error: sceneLookupError(err)})
+		}
+		return nil
+	}
+	byID := make(map[uint]*data.Scene, len(scenes))
+	for i := range scenes {
+		byID[scenes[i].ID] = &scenes[i]
+	}
+	return byID
+}
+
+// RestoreScenesFromTrash restores each scene as RestoreSceneFromTrash does, reporting each
+// failure: the scenes are read in one query and re-indexed in one batch.
 func (s *SceneService) RestoreScenesFromTrash(ids []uint) TrashBulkResult {
 	result := TrashBulkResult{Succeeded: []uint{}, Failed: []TrashBulkFailure{}}
-	for _, id := range uniqueIDs(ids) {
-		scene, err := s.Repo.GetByIDIncludingTrashed(id)
-		if err != nil {
-			result.Failed = append(result.Failed, TrashBulkFailure{SceneID: id, Error: sceneLookupError(err)})
+	ids = uniqueIDs(ids)
+	if len(ids) == 0 {
+		return result
+	}
+	byID := s.lookupScenesIncludingTrashed(ids, &result)
+	if byID == nil {
+		return result
+	}
+	var restored []*data.Scene
+	for _, id := range ids {
+		scene, ok := byID[id]
+		if !ok {
+			result.Failed = append(result.Failed, TrashBulkFailure{SceneID: id, Error: sceneLookupError(gorm.ErrRecordNotFound)})
 			continue
 		}
-		if err := s.RestoreSceneFromTrash(id); err != nil {
+		if err := s.restoreTrashedScene(scene); err != nil {
 			result.Failed = append(result.Failed, TrashBulkFailure{SceneID: id, Error: err.Error()})
 			continue
 		}
+		restored = append(restored, scene)
 		result.Succeeded = append(result.Succeeded, id)
 		result.Size += scene.Size
+	}
+	if len(restored) == 0 {
+		return result
+	}
+
+	// Re-index in search engine (the restored scenes still visible: not deleted meanwhile)
+	if s.indexer != nil {
+		restoredScenes, err := s.Repo.GetByIDs(result.Succeeded)
+		if err != nil {
+			s.logger.Warn("Failed to get restored scenes for re-index",
+				zap.Int("count", len(result.Succeeded)),
+				zap.Error(err),
+			)
+		} else if err := s.indexer.BulkUpdateSceneIndex(restoredScenes); err != nil {
+			s.logger.Warn("Failed to re-index restored scenes",
+				zap.Int("count", len(restoredScenes)),
+				zap.Error(err),
+			)
+		}
+	}
+	for _, scene := range restored {
+		s.publishSceneRestored(scene)
 	}
 	return result
 }
@@ -225,10 +275,18 @@ func (s *SceneService) RestoreScenesFromTrash(ids []uint) TrashBulkResult {
 // failure. Only scenes in the trash are deleted: any other scene is reported as failed.
 func (s *SceneService) DeleteTrashedScenes(ids []uint) TrashBulkResult {
 	result := TrashBulkResult{Succeeded: []uint{}, Failed: []TrashBulkFailure{}}
-	for _, id := range uniqueIDs(ids) {
-		scene, err := s.Repo.GetByIDIncludingTrashed(id)
-		if err != nil {
-			result.Failed = append(result.Failed, TrashBulkFailure{SceneID: id, Error: sceneLookupError(err)})
+	ids = uniqueIDs(ids)
+	if len(ids) == 0 {
+		return result
+	}
+	byID := s.lookupScenesIncludingTrashed(ids, &result)
+	if byID == nil {
+		return result
+	}
+	for _, id := range ids {
+		scene, ok := byID[id]
+		if !ok {
+			result.Failed = append(result.Failed, TrashBulkFailure{SceneID: id, Error: sceneLookupError(gorm.ErrRecordNotFound)})
 			continue
 		}
 		if scene.TrashedAt == nil {
