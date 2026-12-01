@@ -25,7 +25,20 @@ const formatDate = (dateStr: string | null): string =>
 
 <template>
     <tr class="border-border/50 border-b last:border-0">
-        <td class="py-2.5 pr-4 text-white">{{ user.username }}</td>
+        <td class="py-2.5 pr-4 text-white">
+            {{ user.username }}
+            <div
+                v-if="user.invited_by"
+                class="text-dim text-[10px]"
+                :title="
+                    user.invited_by.invite_id
+                        ? `Invite #${user.invited_by.invite_id}`
+                        : 'Invite deleted'
+                "
+            >
+                invited by {{ user.invited_by.inviter_username || 'a deleted user' }}
+            </div>
+        </td>
         <td class="py-2.5 pr-4">
             <span
                 class="inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium"

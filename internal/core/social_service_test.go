@@ -313,3 +313,33 @@ func TestProfileCountsFollowPrivacy(t *testing.T) {
 		t.Fatalf("counts = %v %v %v", p.Friends, p.Followers, p.Following)
 	}
 }
+
+// TestBefriendOnInvite: the inviter and the new account become friends without a pending
+// request nor the policy, the inviter is notified; already friends is a no-op.
+func TestBefriendOnInvite(t *testing.T) {
+	ctx := context.Background()
+	e := newTestSocialService(t, config.SocialConfig{FriendRequestsPerHour: 1})
+	e.expectUsers(1, 2)
+	e.repo.EXPECT().SendFriendRequest(gomock.Any(), uint(2), uint(1)).Return(data.FriendRequestSent, nil)
+	e.repo.EXPECT().AcceptFriendRequest(gomock.Any(), uint(1), uint(2)).Return(true, nil)
+	_, inviter := e.bus.SubscribeUser(1)
+	if err := e.svc.BefriendOnInvite(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	ev, ok := receive(inviter)
+	if !ok || ev.Type != EventSocialFriendRequestAccepted || ev.Data.(map[string]any)["user"].(map[string]any)["id"] != uint(2) {
+		t.Fatalf("inviter got %+v, %v", ev, ok)
+	}
+
+	e.repo.EXPECT().SendFriendRequest(gomock.Any(), uint(2), uint(1)).Return(data.FriendRequestAlreadyFriends, nil)
+	if err := e.svc.BefriendOnInvite(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if ev, ok := receive(inviter); ok {
+		t.Fatalf("no-op notified %+v", ev)
+	}
+	// self or no user: nothing
+	if err := e.svc.BefriendOnInvite(ctx, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+}

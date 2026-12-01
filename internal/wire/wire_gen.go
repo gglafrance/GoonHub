@@ -107,7 +107,13 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	permissionRepository := providePermissionRepository(db)
 	rbacService := provideRBACService(roleRepository, permissionRepository, userRepository, logger)
 	adminService := provideAdminService(userRepository, roleRepository, rbacService, logger)
-	adminHandler := provideAdminHandler(adminService, rbacService, sceneService, appSettingsRepository)
+	inviteRepository := provideInviteRepository(db)
+	socialRepository := provideSocialRepository(db)
+	privacyRepository := providePrivacyRepository(db)
+	privacyService := providePrivacyService(privacyRepository, socialRepository, logger)
+	socialService := provideSocialService(socialRepository, privacyService, eventBus, configConfig, logger)
+	inviteService := provideInviteService(inviteRepository, rbacService, socialService, eventBus, configConfig, logger)
+	adminHandler := provideAdminHandler(adminService, rbacService, sceneService, appSettingsRepository, inviteService)
 	jobScheduleRepository := provideJobScheduleRepository(db)
 	jobSchedulingService := provideJobSchedulingService(jobScheduleRepository, sceneProcessingService, jobHistoryRepository, logger)
 	jobQueueFeeder := provideJobQueueFeeder(jobHistoryRepository, sceneRepository, markerService, sceneProcessingService, duplicationConfigRepository, jobSchedulingService, eventBus, configConfig, logger)
@@ -123,10 +129,6 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	retryConfigHandler := provideRetryConfigHandler(retryConfigRepository, retryScheduler)
 	jobStatusService := provideJobStatusService(jobHistoryService, sceneProcessingService, logger)
 	presenceRepository := providePresenceRepository(db)
-	privacyRepository := providePrivacyRepository(db)
-	socialRepository := provideSocialRepository(db)
-	privacyService := providePrivacyService(privacyRepository, socialRepository, logger)
-	socialService := provideSocialService(socialRepository, privacyService, eventBus, configConfig, logger)
 	presenceService := providePresenceService(presenceRepository, privacyService, socialService, sceneRepository, rbacService, eventBus, configConfig, logger)
 	sseHandler := provideSSEHandler(eventBus, authService, jobStatusService, rbacService, presenceService, logger)
 	tagHandler := provideTagHandler(tagService)
@@ -198,9 +200,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	lobbyInvites := provideLobbyInvites(configConfig, hub)
 	messageService := provideMessageService(messageRepository, socialRepository, socialService, rbacService, lobbyInvites, emoteService, eventBus, configConfig, logger)
 	messageHandler := provideMessageHandler(messageService, configConfig)
+	inviteHandler := provideInviteHandler(inviteService, authHandler, configConfig, logger)
 	ipRateLimiter := provideRateLimiter(configConfig)
 	ogMiddleware := provideOGMiddleware(sceneRepository, actorRepository, studioRepository, playlistRepository, shareLinkRepository, appSettingsRepository, logger)
-	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
+	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, logger)
@@ -319,7 +322,7 @@ func provideSearchConfigRepository(db *gorm.DB) data.SearchConfigRepository {
 }
 
 func provideAppSettingsRepository(db *gorm.DB) data.AppSettingsRepository {
-	// Cached: read on hot paths, written only through this repository (Upsert clears it)
+
 	return data.NewCachedAppSettingsRepository(data.NewAppSettingsRepository(db))
 }
 
@@ -694,8 +697,10 @@ func provideAuthHandler(authService *core.AuthService, userService *core.UserSer
 	return handler.NewAuthHandlerWithConfig(authService, userService, cfg.Auth.TokenDuration, secureCookies)
 }
 
-func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository) *handler.AdminHandler {
-	return handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
+func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository, invites *core.InviteService) *handler.AdminHandler {
+	h := handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
+	h.Invites = invites
+	return h
 }
 
 func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, cfg *config.Config) *handler.SettingsHandler {
@@ -898,6 +903,27 @@ func provideMessageHandler(messages *core.MessageService, cfg *config.Config) *h
 	return handler.NewMessageHandler(messages, cfg.Pagination.MaxItemsPerPage)
 }
 
+func provideInviteRepository(db *gorm.DB) data.InviteRepository {
+	return data.NewInviteRepository(db)
+}
+
+func provideInviteService(repo data.InviteRepository, rbacService *core.RBACService, social *core.SocialService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.InviteService {
+	return core.NewInviteService(repo, rbacService, social, eventBus, cfg.Invites, logger.Logger)
+}
+
+func provideInviteHandler(invites *core.InviteService, authHandler *handler.AuthHandler, cfg *config.Config, logger *logging.Logger) *handler.InviteHandler {
+	perMinute := cfg.Invites.RatePerMinute
+	if perMinute <= 0 {
+		perMinute = 10
+	}
+	burst := cfg.Invites.RateBurst
+	if burst <= 0 {
+		burst = 5
+	}
+	limiter := middleware.NewIPRateLimiter(rate.Every(time.Minute/time.Duration(perMinute)), burst)
+	return handler.NewInviteHandler(invites, authHandler, limiter, logger.Logger, cfg.Pagination.MaxItemsPerPage)
+}
+
 func provideLibraryHealthRepository(db *gorm.DB) data.LibraryHealthRepository {
 	return data.NewLibraryHealthRepository(db)
 }
@@ -961,6 +987,7 @@ func provideRouter(
 	profileHandler *handler.ProfileHandler,
 	presenceHandler *handler.PresenceHandler,
 	messageHandler *handler.MessageHandler,
+	inviteHandler *handler.InviteHandler,
 	authService *core.AuthService,
 	rbacService *core.RBACService,
 	rateLimiter *middleware.IPRateLimiter,
@@ -973,7 +1000,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware,
 	)
 }
 

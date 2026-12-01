@@ -58,17 +58,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// Set HTTP-only secure cookie
-	// SECURITY: Token is ONLY transmitted via cookie, never in response body
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     AuthCookieName,
-		Value:    token,
-		Path:     AuthCookiePath,
-		MaxAge:   int(h.TokenDuration.Seconds()),
-		HttpOnly: true,                    // Prevent JavaScript access (XSS protection)
-		Secure:   h.SecureCookies,         // Only send over HTTPS in production
-		SameSite: http.SameSiteStrictMode, // CSRF protection
-	})
+	h.SetSessionCookie(c, token)
 
 	resp := response.AuthResponse{
 		User: response.UserSummary{
@@ -79,6 +69,21 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+// SetSessionCookie sets the session cookie of a token (login, account created through an
+// invite).
+func (h *AuthHandler) SetSessionCookie(c *gin.Context, token string) {
+	// SECURITY: Token is ONLY transmitted via cookie, never in response body
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     AuthCookieName,
+		Value:    token,
+		Path:     AuthCookiePath,
+		MaxAge:   int(h.TokenDuration.Seconds()),
+		HttpOnly: true,                    // Prevent JavaScript access (XSS protection)
+		Secure:   h.SecureCookies,         // Only send over HTTPS in production
+		SameSite: http.SameSiteStrictMode, // CSRF protection
+	})
 }
 
 func (h *AuthHandler) Me(c *gin.Context) {
