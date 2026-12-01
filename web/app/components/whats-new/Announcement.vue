@@ -15,15 +15,15 @@ const edited = computed(() =>
 
 <template>
     <article
-        class="border-lava/20 from-lava/8 relative overflow-hidden rounded-lg border bg-linear-to-br
-            to-transparent p-3"
+        class="border-lava/20 from-lava/8 relative overflow-hidden rounded-xl border bg-linear-to-br
+            to-transparent p-4"
     >
-        <div class="flex items-start gap-2.5">
+        <div class="flex items-start gap-3">
             <div
-                class="bg-lava/15 text-lava flex h-7 w-7 shrink-0 items-center justify-center
-                    rounded-full"
+                class="border-lava/25 bg-lava/10 text-lava flex h-9 w-9 shrink-0 items-center
+                    justify-center rounded-lg border"
             >
-                <Icon name="heroicons:megaphone" size="15" />
+                <Icon name="heroicons:megaphone" size="18" />
             </div>
             <div class="min-w-0 flex-1">
                 <h4 class="flex items-center gap-1.5 text-[13px] font-semibold text-white">
@@ -31,7 +31,7 @@ const edited = computed(() =>
                     <span
                         v-if="showUnread && announcement.unread"
                         class="bg-lava h-1.5 w-1.5 shrink-0 rounded-full
-                            shadow-[0_0_6px_rgba(255,77,77,0.7)]"
+                            shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_70%,transparent)]"
                         title="New for you"
                         aria-label="New for you"
                     />

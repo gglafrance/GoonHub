@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import type { WhatsNewView } from '../app/types/whatsNew';
+import type { WhatsNewEntry, WhatsNewRelease, WhatsNewView } from '../app/types/whatsNew';
 import {
+    categoryCounts,
     categoryMeta,
+    entryIcon,
+    filterReleases,
+    groupByCategory,
+    releaseAllUnread,
+    releaseAnchor,
     isAppPath,
     isEmptyView,
     unreadKeys,
@@ -122,5 +128,82 @@ describe("What's new helpers", () => {
         expect(html).toContain('&lt;img');
         expect(html).toContain('<strong');
         expect(html).not.toContain('javascript:');
+    });
+});
+
+function entry(id: string, category: string, icon?: string): WhatsNewEntry {
+    return {
+        id,
+        category: category as WhatsNewEntry['category'],
+        title: id,
+        description: '',
+        icon,
+        unread: false,
+    };
+}
+
+function release(id: string, entries: WhatsNewEntry[]): WhatsNewRelease {
+    return { id, date: '2026-12-01', title: id, history: false, entries };
+}
+
+describe('grouping by category', () => {
+    const entries = [
+        entry('f1', 'fixed'),
+        entry('n1', 'new'),
+        entry('i1', 'improved'),
+        entry('n2', 'new'),
+        entry('x', 'breaking'),
+    ];
+
+    test('groups in display order, keeps the release order, unknown counts as new', () => {
+        const groups = groupByCategory(entries);
+        expect(groups.map((g) => g.category)).toEqual(['new', 'improved', 'fixed']);
+        expect(groups[0]!.entries.map((e) => e.id)).toEqual(['n1', 'n2', 'x']);
+    });
+
+    test('only keeps one category and drops empty groups', () => {
+        expect(groupByCategory(entries, 'improved').map((g) => g.category)).toEqual(['improved']);
+        expect(groupByCategory([entry('n', 'new')], 'fixed')).toEqual([]);
+    });
+
+    test('counts per category', () => {
+        expect(categoryCounts(release('r', entries))).toEqual({ new: 3, improved: 1, fixed: 1 });
+    });
+
+    test('filters releases and drops the empty ones', () => {
+        const releases = [release('a', entries), release('b', [entry('n3', 'new')])];
+        expect(filterReleases(releases, null)).toBe(releases);
+        const fixes = filterReleases(releases, 'fixed');
+        expect(fixes.map((r) => r.id)).toEqual(['a']);
+        expect(fixes[0]!.entries.map((e) => e.id)).toEqual(['f1']);
+    });
+});
+
+describe('entry icons and anchors', () => {
+    test('an entry icon wins over the category icon', () => {
+        expect(entryIcon(entry('a', 'fixed', 'heroicons:film'))).toBe('heroicons:film');
+        expect(entryIcon(entry('b', 'fixed'))).toBe(categoryMeta('fixed').icon);
+        expect(entryIcon(entry('c', 'weird'))).toBe(categoryMeta('new').icon);
+    });
+
+    test('release anchors are stable', () => {
+        expect(releaseAnchor('2026-12-x')).toBe('release-2026-12-x');
+    });
+});
+
+describe('release read state', () => {
+    test('a release is all unread only when every entry is', () => {
+        const a = entry('a', 'new');
+        const b = entry('b', 'fixed');
+        expect(releaseAllUnread(release('r', []))).toBe(false);
+        expect(releaseAllUnread(release('r', [{ ...a, unread: true }, b]))).toBe(false);
+        expect(
+            releaseAllUnread(
+                release('r', [
+                    { ...a, unread: true },
+                    { ...b, unread: true },
+                ]),
+            ),
+        ).toBe(true);
     });
 });
