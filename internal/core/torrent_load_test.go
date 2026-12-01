@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -477,4 +478,55 @@ func TestTorrentSyncNeverExportsV2Torrents(t *testing.T) {
 	if !exportIsExpensive(qbittorrent.TorrentInfo{InfohashV2: "x"}) || exportIsExpensive(qbittorrent.TorrentInfo{}) {
 		t.Fatal("exportIsExpensive")
 	}
+}
+
+// More stale seeded torrents than one poll's refresh budget: none is forgotten (an unchanged
+// torrent does not come back by itself, the request is kept until read).
+func TestTorrentSyncRestartRereadsEveryStaleTorrent(t *testing.T) {
+	const n = torrentFilesPerPoll + 8
+	metas := make([]*torrentmeta.Torrent, n)
+	env := newTorrentTestEnv(t, func(env *torrentTestEnv) {
+		for i := range metas {
+			raw, meta := buildTestTorrent(t, fmt.Sprintf("Stale%02d", i), torrentmeta.BuildFile{Path: "a.mp4", Data: make([]byte, 20000+i)})
+			metas[i] = meta
+			files := liveFilesOf(meta, 1)
+			files[0].Progress = 0.4
+			env.fake.AddTorrent(qbittorrent.TorrentInfo{Hash: meta.ID(), Name: meta.Name, SavePath: "/downloads", ContentPath: "/downloads/" + meta.Name,
+				Progress: 0.4, State: qbittorrent.StateDownloading, Size: meta.TotalSize, TotalSize: meta.TotalSize, HasMetadata: true}, files, nil)
+			env.fake.SetMetainfo(meta.ID(), raw)
+		}
+	})
+	waitFor(t, "rows stored while downloading", func() bool {
+		for _, m := range metas {
+			row, err := env.repo.GetByTorrentID(m.ID())
+			if err != nil {
+				return false
+			}
+			fs, _ := env.repo.ListFiles(row.ID)
+			if raw, _ := env.repo.GetMetainfo(row.ID); raw == nil || len(fs) != 1 || fs[0].Progress != 0.4 {
+				return false
+			}
+		}
+		return true
+	})
+	env.ti.Stop()
+	calls := map[string]int{}
+	for _, m := range metas {
+		env.fake.UpdateTorrent(m.ID(), func(i *qbittorrent.TorrentInfo) { i.Progress, i.State = 1, qbittorrent.StateStoppedUP })
+		env.fake.UpdateFiles(m.ID(), func(fs []qbittorrent.TorrentFile) { fs[0].Progress = 1 })
+		env.repo.mu.Lock()
+		r := env.repo.byTorrentID(m.ID())
+		r.Progress, r.State = 1, qbittorrent.StateStoppedUP
+		env.repo.mu.Unlock()
+		calls[m.ID()] = filesCallsFor(env.fake, m.ID())
+	}
+	env.ti.Start()
+	waitFor(t, "every stale torrent read again", func() bool {
+		for _, m := range metas {
+			if filesCallsFor(env.fake, m.ID()) <= calls[m.ID()] {
+				return false
+			}
+		}
+		return true
+	})
 }

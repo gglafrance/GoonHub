@@ -386,7 +386,12 @@ func (w *TorrentSyncWorker) syncOnce(ctx context.Context) error {
 		w.dirty[hash] = true
 		refresh := stale[hash]
 		if seeded {
-			refresh = refresh || !seededUnchanged(info, lt.Files, w.storedProgress[hash])
+			if !seededUnchanged(info, lt.Files, w.storedProgress[hash]) {
+				// kept as an explicit request until read: an unchanged torrent does not come
+				// back by itself when this poll's refresh budget is spent
+				stale[hash] = true
+				refresh = true
+			}
 		} else {
 			refresh = refresh || needsFileRefresh(old, had, info, keys, now)
 		}
