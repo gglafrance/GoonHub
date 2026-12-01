@@ -137,6 +137,19 @@ grant (superuser roles never get a grant row).
 | `porndb:use` | Admin | PornDB search and applying scene metadata | none |
 | `import:use` | Admin | Import API | none |
 | `stats:view_streams` | Admin | Stream statistics | none |
+| `torrents:view` | Torrents | Torrents pages (list, details, files, trackers as hosts, pieces, status), the scene Source tab, the `torrent:*` live events; the header entry. See `docs/TORRENTS.md` | moderator |
+| `torrents:add` | Torrents | Add dialog: add options, inspect, add `.torrent` files and magnet links | none |
+| `torrents:manage` | Torrents | Start/stop, recheck, reannounce, toggles, file priorities, category, tags, share limits, bulk actions, categories and tags management | none |
+| `torrents:delete` | Torrents | Remove torrents from qBittorrent, files kept | none |
+| `torrents:delete_files` | Torrents | Remove torrents WITH their files (needs `confirm: true` too, refused outside mapped writable storage paths) | none |
+| `torrents:link` | Torrents | Link and unlink scenes, linking and import jobs, adopt existing files | none |
+| `torrents:preview` | Torrents | Images-first mode, image gallery, video peek, discard preview data | none |
+| `torrents:trackers` | Torrents | Full tracker URLs and magnet links, download of the archived `.torrent` (passkeys) | none |
+| `torrents:client_settings` | Torrents | Read and change the qBittorrent preferences (secrets write-only, WebUI connection keys locked) | none |
+| `torrents:integration` | Torrents | Settings > Torrents: toggle, connection, password (write-only), path mappings, defaults | none |
+| `torrents:policies` | Torrents | Seeding policies, disk space guard, stream-aware throttling | none |
+| `torrents:rss` | Torrents | RSS feeds and auto-download rules (feed URLs carry passkeys) | none |
+| `torrents:health` | Torrents | Torrent health dashboard and repair actions | none |
 | `users:create`, `users:delete` | (deprecated) | folded into `users:manage`, kept in the table, not shown | |
 
 Migration 094 also sets the `user` role to the "regular viewer" profile: `scenes:upload` is
@@ -178,6 +191,12 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   adding to a queue needs `scenes:view`.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Torrents (`docs/TORRENTS.md`): the torrent payloads follow the same rules: sizes (torrent
+  and file sizes, downloaded/uploaded/left, transfer totals, the `sizes` of `torrent:updated`)
+  need `files:view_size`; paths (`save_path`, `storage_path_id`, local paths, storage path
+  paths of the add options, the paths of the qBittorrent properties) need `files:view_paths`.
+  Tracker URLs, magnet links and archived `.torrent` files need `torrents:trackers` (others
+  see the tracker host only). Secret qBittorrent preferences are never returned.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -240,7 +259,8 @@ value is not a change: a client sending back the settings it read is not refused
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
 `goon2gether:use` for Together, `explorer:access` for Explorer, `duplicates:manage` for
-Duplicates) is left out of `GET /settings/navigation`, stripped from a saved layout, never offered
+Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is
+left out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
 
 ### Known limitations
@@ -282,6 +302,8 @@ in the editor and never shown, wherever the user put it.
   effect}]}` replaces the user's overrides (required, `[]` clears them; same validation as the
   role settings). Answers the updated `GET` view.
 - Existing user routes (`/admin/users...`) need `users:manage`.
+- `/torrents...` and `/admin/torrents...` (qBittorrent integration): the `torrents:*`
+  permission of each route, listed in `docs/TORRENTS.md` ("API").
 
 The rest of `/admin` needs the permission of its area (see the catalog). There is no
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.

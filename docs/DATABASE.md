@@ -23,8 +23,9 @@ This document provides a comprehensive reference of the GoonHub database schema.
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
 13. [Application Settings](#application-settings) (and [Appearance](#appearance))
-14. [Entity Relationship Diagram](#entity-relationship-diagram)
-15. [Key Patterns & Conventions](#key-patterns--conventions)
+14. [Torrents](#torrents)
+15. [Entity Relationship Diagram](#entity-relationship-diagram)
+16. [Key Patterns & Conventions](#key-patterns--conventions)
 
 ---
 
@@ -2207,6 +2208,108 @@ get, and the login page. Created with Deep Space and Lava (today's look).
 The server keeps the row in memory (`core.AppearanceService`): it is read on every settings load
 and only changes through `PUT /api/v1/admin/appearance`.
 
+## Torrents
+
+qBittorrent integration (migration 125, `docs/TORRENTS.md`): its settings, the torrents known
+to GoonHub and their files. Migrations 126 to 129 are reserved for the torrent features (link,
+preview, ops, seed).
+
+### `qbittorrent_settings`
+
+The integration settings (singleton, created disabled by the migration). Written by
+`PUT /api/v1/admin/torrents/settings` (`core.TorrentSettingsService`), applied at once
+(`TorrentIntegration.Reload`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `enabled` | BOOLEAN | NO | FALSE | Integration on |
+| `base_url` | TEXT | NO | '' | WebUI URL (`http(s)://host:port`, no trailing slash) |
+| `username` | TEXT | NO | '' | WebUI user |
+| `password` | TEXT | NO | '' | WebUI password: write-only through the API, never returned nor logged; `GOONHUB_QBITTORRENT_PASSWORD` overrides it |
+| `poll_interval_ms` | INTEGER | NO | 2000 | `sync/maindata` poll interval (500 to 60000) |
+| `default_category` | TEXT | NO | 'goonhub' | Category of the torrents added through GoonHub ('' = none) |
+| `default_storage_path_id` | INTEGER | YES | NULL | FK to `storage_paths.id` (SET NULL): default target of new torrents (must be mapped) |
+| `path_mappings` | JSONB | NO | '[]' | `[{"qbit_path": "/downloads2", "storage_path_id": 3}]`: qBittorrent path roots to storage paths, longest prefix wins |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_qbittorrent_settings_singleton` (`id = 1`),
+`chk_qbittorrent_settings_poll` (500 to 60000), `chk_qbittorrent_settings_mappings`
+(`path_mappings` is an array).
+
+### `torrents`
+
+The torrents known to GoonHub. Rows are written by the sync worker (new torrents at once, the
+live columns of the changed ones every 10 s in batched upserts) and by the add flow; they are
+**never deleted** by the integration: a torrent that leaves qBittorrent keeps its row and its
+archive (`removed_from_client_at`, cleared if it comes back).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key (the id of the API) |
+| `torrent_id` | VARCHAR(40) | NO | - | qBittorrent id: the v1 info hash, or the v2 info hash truncated to 40 hex digits for torrents with a v2 part (pure v2 and hybrid) |
+| `info_hash_v1` | VARCHAR(40) | NO | '' | SHA-1 info hash (v1 and hybrid) |
+| `info_hash_v2` | VARCHAR(64) | NO | '' | SHA-256 info hash (v2 and hybrid) |
+| `name` | TEXT | NO | '' | Torrent name |
+| `metainfo` | BYTEA | YES | NULL | Archived `.torrent` (exported from qBittorrent; NULL until known for a magnet). Carries the passkeys: `torrents:trackers` only, never selected by the lists |
+| `comment` | TEXT | NO | '' | Comment of the `.torrent` |
+| `created_by` | TEXT | NO | '' | Creator program |
+| `creation_date` | TIMESTAMPTZ | YES | NULL | Creation date of the `.torrent` |
+| `is_private` | BOOLEAN | NO | FALSE | Private flag |
+| `piece_length` | BIGINT | NO | 0 | Piece length (bytes) |
+| `total_size` | BIGINT | NO | 0 | Size of the content (padding excluded) |
+| `file_count` | INTEGER | NO | 0 | Files (padding excluded) |
+| `tracker_host` | TEXT | NO | '' | Host of the main tracker, without scheme, port nor passkey |
+| `category` | TEXT | NO | '' | qBittorrent category |
+| `tags` | TEXT[] | NO | '{}' | qBittorrent tags |
+| `save_path` | TEXT | NO | '' | qBittorrent save path (container side) |
+| `storage_path_id` | INTEGER | YES | NULL | FK to `storage_paths.id` (SET NULL): the storage path the save path maps to |
+| `state` | VARCHAR(32) | NO | '' | qBittorrent state (`stoppedUP`, `downloading`...) |
+| `progress` | DOUBLE PRECISION | NO | 0 | 0 to 1 (wanted files) |
+| `ratio` | DOUBLE PRECISION | NO | 0 | Share ratio |
+| `uploaded`, `downloaded` | BIGINT | NO | 0 | Bytes (all time) |
+| `seeding_time` | BIGINT | NO | 0 | Seconds |
+| `completed_at` | TIMESTAMPTZ | YES | NULL | Completion (qBittorrent) |
+| `added_at` | TIMESTAMPTZ | YES | NULL | Added to qBittorrent |
+| `added_by_user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): who added it through GoonHub |
+| `last_synced_at` | TIMESTAMPTZ | YES | NULL | Last write of the live state |
+| `removed_from_client_at` | TIMESTAMPTZ | YES | NULL | When it left qBittorrent |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrents_info_hash_v1`, `idx_torrents_info_hash_v2` (partial, non-empty),
+`idx_torrents_storage_path_id`, `idx_torrents_present` (partial, `removed_from_client_at IS NULL`).
+
+**Constraints:** UNIQUE `uq_torrents_torrent_id`; CHECK `chk_torrents_progress` (0 to 1).
+
+### `torrent_files`
+
+The files of a torrent, by qBittorrent index (padding files excluded). Structure (offset,
+pieces, pieces root) from the archived `.torrent`, path, priority and progress from qBittorrent
+(the sync updates only what changed). The link columns are written by the link feature only.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `torrent_id` | BIGINT | NO | - | FK to `torrents.id` (CASCADE) |
+| `file_index` | INTEGER | NO | - | qBittorrent file index |
+| `path` | TEXT | NO | - | Path relative to the save path, `/` separated, as qBittorrent names it (includes the root folder of a multi-file torrent) |
+| `size` | BIGINT | NO | 0 | Bytes |
+| `offset` | BIGINT | NO | 0 | Offset in the v1 piece space (padding accounted for) |
+| `first_piece`, `last_piece` | INTEGER | NO | 0 | Pieces touched by the file |
+| `pieces_root` | VARCHAR(64) | YES | NULL | BEP 52 pieces root (hex), v2 and hybrid torrents |
+| `priority` | SMALLINT | NO | 1 | 0 (skip), 1, 6, 7 |
+| `progress` | DOUBLE PRECISION | NO | 0 | 0 to 1 |
+| `scene_id` | BIGINT | YES | NULL | FK to `scenes.id` (SET NULL): the scene of the file |
+| `link_method` | VARCHAR(16) | YES | NULL | `path`, `pieces`, `pieces_root`, `oshash`, `manual` |
+| `linked_at` | TIMESTAMPTZ | YES | NULL | When it was linked |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrent_files_scene_id` (partial, linked files), `idx_torrent_files_size`.
+
+**Constraints:** UNIQUE `uq_torrent_files_torrent_index` (`torrent_id`, `file_index`); CHECK
+`chk_torrent_files_link_method`, `chk_torrent_files_progress` (0 to 1).
+
 ---
 
 ## Entity Relationship Diagram
@@ -2355,6 +2458,7 @@ Configuration tables use `id = 1` with CHECK constraint:
 - `app_settings`
 - `search_config`
 - `worker_settings`
+- `qbittorrent_settings`
 
 Use `INSERT ... ON CONFLICT DO UPDATE` or `UPDATE WHERE id = 1`.
 

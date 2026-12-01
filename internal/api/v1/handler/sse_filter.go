@@ -24,6 +24,7 @@ type sseEventRule struct {
 var (
 	sseTechnical      = []string{core.PermFilesViewTech}
 	sseTechnicalPaths = []string{core.PermFilesViewTech, core.PermFilesViewPaths}
+	sseSize           = []string{core.PermFilesViewSize}
 )
 
 // sseEventRules lists every event type the server publishes (core.EventBus).
@@ -58,6 +59,15 @@ var sseEventRules = map[string]sseEventRule{
 	// Account created through an invite (docs/INVITES.md): the invite managers get it; the
 	// inviter gets their own copy targeted at them
 	core.EventInviteRedeemed: {require: core.PermInvitesManageAll, fields: map[string][]string{"invite_id": nil, "user_id": nil, "username": nil, "role": nil, "inviter_id": nil, "inviter_username": nil}},
+	// qBittorrent integration (docs/TORRENTS.md): torrents:view; the byte counts need
+	// files:view_size. No path is ever sent.
+	core.TorrentStatusEvent:    {require: core.PermTorrentsView, fields: map[string][]string{"enabled": nil, "connected": nil, "error": nil}},
+	core.TorrentUpdatedEvent:   {require: core.PermTorrentsView, fields: map[string][]string{"torrents": nil, "sizes": sseSize}},
+	core.TorrentAddedEvent:     {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil, "name": nil}},
+	core.TorrentRemovedEvent:   {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil}},
+	core.TorrentCompletedEvent: {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil, "name": nil}},
+	core.TorrentResyncEvent:    {require: core.PermTorrentsView},
+	core.TorrentTransferEvent:  {require: core.PermTorrentsView, fields: map[string][]string{"dl_speed": nil, "up_speed": nil, "dl_limit": nil, "up_limit": nil, "alt_speed": nil, "free_space": nil, "connection_status": nil}},
 }
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one
@@ -84,6 +94,10 @@ func sseRuleFor(eventType string) sseEventRule {
 		return sseEventRule{require: core.PermStorageManage, passAll: true}
 	case strings.HasPrefix(eventType, "jobs:"):
 		return sseEventRule{require: core.PermJobsViewStatus}
+	case strings.HasPrefix(eventType, "torrent:"):
+		// torrent events of the features not listed above: torrents:view, data not sent
+		// until listed here
+		return sseEventRule{require: core.PermTorrentsView}
 	}
 	return sseEventRule{}
 }

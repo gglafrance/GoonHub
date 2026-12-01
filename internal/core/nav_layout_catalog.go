@@ -73,6 +73,7 @@ var navItemCatalog = []NavItemSpec{
 	{ID: "triage", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: DefaultNavFolderID},
 	{ID: "explorer", Permission: PermExplorerAccess, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: DefaultNavFolderID},
 	{ID: "duplicates", Permission: PermDuplicatesManage, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: DefaultNavFolderID},
+	{ID: "torrents", Permission: PermTorrentsView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: DefaultNavFolderID},
 }
 
 // defaultNavFolders are the folders of the default layout, placed in the zone of their first

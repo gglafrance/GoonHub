@@ -17,6 +17,7 @@ import (
 	"goonhub/internal/infrastructure/logging"
 	"goonhub/internal/infrastructure/meilisearch"
 	"goonhub/internal/infrastructure/persistence/postgres"
+	"goonhub/internal/infrastructure/qbittorrent"
 	"goonhub/internal/infrastructure/server"
 	"goonhub/internal/jobs"
 	"goonhub/internal/streaming"
@@ -310,6 +311,19 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
+
+		// qBittorrent integration (docs/TORRENTS.md)
+		provideQBittorrentSettingsRepository,
+		provideTorrentRepository,
+		provideQBittorrentFactory,
+		provideTorrentHooks,
+		provideTorrentIntegration,
+		provideTorrentService,
+		provideTorrentAddService,
+		provideTorrentSettingsService,
+		provideTorrentClientSettingsService,
+		provideTorrentRouteModules,
+		provideTorrentHandler,
 
 		// ============================================================
 		// ROUTER & SERVER
@@ -722,8 +736,11 @@ func provideSceneCopyService(copyRepo data.SceneCopyRepository, sceneRepo data.S
 	return svc
 }
 
-func provideScanService(storagePathService *core.StoragePathService, sceneRepo data.SceneRepository, sceneCopyRepo data.SceneCopyRepository, scanHistoryRepo data.ScanHistoryRepository, processingService *core.SceneProcessingService, eventBus *core.EventBus, logger *logging.Logger) *core.ScanService {
-	return core.NewScanService(storagePathService, sceneRepo, sceneCopyRepo, scanHistoryRepo, processingService, eventBus, logger.Logger)
+func provideScanService(storagePathService *core.StoragePathService, sceneRepo data.SceneRepository, sceneCopyRepo data.SceneCopyRepository, scanHistoryRepo data.ScanHistoryRepository, processingService *core.SceneProcessingService, eventBus *core.EventBus, torrents *core.TorrentIntegration, logger *logging.Logger) *core.ScanService {
+	svc := core.NewScanService(storagePathService, sceneRepo, sceneCopyRepo, scanHistoryRepo, processingService, eventBus, logger.Logger)
+	// files of incomplete torrent downloads never become scenes (docs/TORRENTS.md)
+	svc.SetTorrentFileGuard(torrents)
+	return svc
 }
 
 func provideExplorerService(explorerRepo data.ExplorerRepository, storagePathRepo data.StoragePathRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, jobHistoryRepo data.JobHistoryRepository, eventBus *core.EventBus, logger *logging.Logger, cfg *config.Config, fingerprintIndex core.SceneFingerprintIndex, mediaGuard *core.MediaFileGuard) *core.ExplorerService {
@@ -1210,6 +1227,7 @@ func provideRouter(
 	presenceHandler *handler.PresenceHandler,
 	messageHandler *handler.MessageHandler,
 	inviteHandler *handler.InviteHandler,
+	torrentHandler *handler.TorrentHandler,
 	authService *core.AuthService,
 	rbacService *core.RBACService,
 	rateLimiter *middleware.IPRateLimiter,
@@ -1222,7 +1240,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, inviteHandler, torrentHandler, authService, rbacService, rateLimiter, ogMiddleware,
 	)
 }
 
@@ -1270,6 +1288,7 @@ func provideServer(
 	messageService *core.MessageService,
 	trashCleanup *core.TrashCleanupWorker,
 	sessions *core.SessionService,
+	torrents *core.TorrentIntegration,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1281,6 +1300,7 @@ func provideServer(
 	srv.SetPresence(presenceService)
 	srv.SetMessages(messageService)
 	srv.SetTrashCleanup(trashCleanup)
+	srv.SetTorrents(torrents)
 	srv.SetSessions(sessions)
 	return srv
 }
@@ -1421,4 +1441,58 @@ func provideTogetherHandler(cfg *config.Config, hub *together.Hub, emotes *toget
 	h := handler.NewTogetherHandler(hub, emotes, handler.OriginPatterns(cfg.Server.AllowedOrigins), logger.Logger)
 	h.SetSessions(sessions)
 	return h
+}
+
+// ============================================================================
+// QBITTORRENT INTEGRATION (docs/TORRENTS.md)
+// ============================================================================
+
+func provideQBittorrentSettingsRepository(db *gorm.DB) data.QBittorrentSettingsRepository {
+	return data.NewQBittorrentSettingsRepository(db)
+}
+
+func provideTorrentRepository(db *gorm.DB) data.TorrentRepository {
+	return data.NewTorrentRepository(db)
+}
+
+func provideQBittorrentFactory() qbittorrent.Factory {
+	return qbittorrent.NewFactory()
+}
+
+// provideTorrentHooks creates the extension registry: features register their hooks in
+// their constructors (they get *core.TorrentHooks), before the integration starts.
+func provideTorrentHooks(logger *logging.Logger) *core.TorrentHooks {
+	return core.NewTorrentHooks(logger.Logger)
+}
+
+func provideTorrentIntegration(settingsRepo data.QBittorrentSettingsRepository, storagePathRepo data.StoragePathRepository, torrentRepo data.TorrentRepository, factory qbittorrent.Factory, hooks *core.TorrentHooks, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.TorrentIntegration {
+	return core.NewTorrentIntegration(settingsRepo, storagePathRepo, torrentRepo, factory, hooks, eventBus, cfg.QBittorrent.Password, logger.Logger)
+}
+
+func provideTorrentService(integration *core.TorrentIntegration, repo data.TorrentRepository, storagePathRepo data.StoragePathRepository, logger *logging.Logger) *core.TorrentService {
+	return core.NewTorrentService(integration, repo, storagePathRepo, logger.Logger)
+}
+
+func provideTorrentAddService(integration *core.TorrentIntegration, repo data.TorrentRepository, storagePathRepo data.StoragePathRepository, logger *logging.Logger) *core.TorrentAddService {
+	return core.NewTorrentAddService(integration, repo, storagePathRepo, logger.Logger)
+}
+
+func provideTorrentSettingsService(repo data.QBittorrentSettingsRepository, storagePathRepo data.StoragePathRepository, integration *core.TorrentIntegration, logger *logging.Logger) *core.TorrentSettingsService {
+	return core.NewTorrentSettingsService(repo, storagePathRepo, integration, logger.Logger)
+}
+
+func provideTorrentClientSettingsService(integration *core.TorrentIntegration, logger *logging.Logger) *core.TorrentClientSettingsService {
+	return core.NewTorrentClientSettingsService(integration, logger.Logger)
+}
+
+// provideTorrentRouteModules lists the handlers of the torrent features (each adds its
+// routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
+// list. A feature service with no route (hooks only) is added as a parameter too, so that
+// wire builds it (and it registers its hooks).
+func provideTorrentRouteModules() []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{}
+}
+
+func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {
+	return handler.NewTorrentHandler(service, add, settings, clientSettings, integration, modules)
 }

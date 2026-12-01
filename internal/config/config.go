@@ -35,6 +35,15 @@ type Config struct {
 	Profiles      ProfilesConfig      `mapstructure:"profiles"`
 	Messages      MessagesConfig      `mapstructure:"messages"`
 	Invites       InvitesConfig       `mapstructure:"invites"`
+	QBittorrent   QBittorrentConfig   `mapstructure:"qbittorrent"`
+}
+
+// QBittorrentConfig configures the qBittorrent integration (docs/TORRENTS.md). Everything
+// else lives in the database (Settings > Torrents).
+type QBittorrentConfig struct {
+	// Password of the WebUI user, overriding the one stored in the settings
+	// (GOONHUB_QBITTORRENT_PASSWORD). Never logged nor returned.
+	Password string `mapstructure:"password"`
 }
 
 // InvitesConfig configures the invitation links to create accounts (docs/INVITES.md).
@@ -522,6 +531,8 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("invites.max_active_per_user", 20)
 	v.SetDefault("invites.rate_per_minute", 10)
 	v.SetDefault("invites.rate_burst", 5)
+
+	v.SetDefault("qbittorrent.password", "")
 	v.SetDefault("profiles.image_dir", "./data/metadata/profiles")
 	v.SetDefault("profiles.max_upload_bytes", 8*1024*1024)
 	v.SetDefault("profiles.max_image_pixels", 25_000_000)
