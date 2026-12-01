@@ -5,12 +5,15 @@
  */
 export const useTogetherLobbiesStore = defineStore('togetherLobbies', () => {
     const publicCount = ref(0);
+    // the count was loaded or received (its first value is not a lobby opening or closing)
+    const known = ref(false);
 
     let unsubscribe: (() => void) | null = null;
 
     function setCount(n: unknown) {
         if (typeof n === 'number' && Number.isFinite(n)) {
             publicCount.value = Math.max(0, Math.floor(n));
+            known.value = true;
         }
     }
 
@@ -34,7 +37,8 @@ export const useTogetherLobbiesStore = defineStore('togetherLobbies', () => {
         unsubscribe?.();
         unsubscribe = null;
         publicCount.value = 0;
+        known.value = false;
     }
 
-    return { publicCount, refresh, start, stop };
+    return { publicCount, known, refresh, start, stop };
 });
