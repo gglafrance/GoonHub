@@ -43,6 +43,14 @@ var SSE_EVENT_TYPES = [
     'settings:appearance',
     // account created through an invite (managers and the inviter, see app/utils/invites.ts)
     'invite:redeemed',
+    // qBittorrent integration (torrents:view, see app/utils/torrentList.ts TORRENT_SSE_EVENTS)
+    'torrent:status',
+    'torrent:updated',
+    'torrent:added',
+    'torrent:removed',
+    'torrent:completed',
+    'torrent:resync',
+    'torrent:transfer',
 ];
 
 function broadcast(type, payload) {

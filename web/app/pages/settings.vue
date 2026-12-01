@@ -539,6 +539,7 @@ definePageMeta({
                 <SettingsHealth v-if="activeTab === 'health'" />
                 <SettingsTrash v-if="activeTab === 'trash'" />
                 <SettingsEmotes v-if="activeTab === 'emotes'" />
+                <SettingsTorrents v-if="activeTab === 'torrents'" :active-sub-tab="activeSubTab" />
             </div>
         </main>
 

@@ -13,7 +13,12 @@ const setShortcutsVisible = (value: boolean) => {
     shortcutsVisible.value = value;
 };
 
-const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, perms.has));
+// Items of a feature turned off server side are hidden (Torrents while the integration is off)
+const torrentsStore = useTorrentsStore();
+const navHas = navPermissionCheck(perms.has, (feature) =>
+    feature === 'torrents' ? torrentsStore.enabled : true,
+);
+const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, navHas));
 const showNavRow = computed(() => !isNavBarEmpty(resolved.value.nav));
 const mobileNav = computed(() => buildMobileNav(resolved.value));
 const mobile = computed(() => authStore.isAuthenticated && isMobile.value);

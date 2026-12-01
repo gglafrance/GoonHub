@@ -36,9 +36,9 @@ func TestTorrentPathMapperToLocal(t *testing.T) {
 		{"/downloads/A Movie/file.mkv", "/media/stash/data/A Movie/file.mkv", 2, true},
 		{"/downloads2/x.mp4", "/media/stash/data2/x.mp4", 3, true},
 		{"/downloads2/special/y.mp4", "/mnt/special/y.mp4", 4, true}, // longest prefix
-		{"/downloads2special/y.mp4", "", 0, false},                  // component boundary
-		{"/downloads/../etc/passwd", "", 0, false},                  // cleaned before matching
-		{"/unknown/a", "", 0, false},                                // unknown storage path ignored
+		{"/downloads2special/y.mp4", "", 0, false},                   // component boundary
+		{"/downloads/../etc/passwd", "", 0, false},                   // cleaned before matching
+		{"/unknown/a", "", 0, false},                                 // unknown storage path ignored
 		{"", "", 0, false},
 		{`\downloads\win\file.mkv`, "/media/stash/data/win/file.mkv", 2, true},
 	}

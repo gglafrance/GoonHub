@@ -55,7 +55,21 @@ export type PermissionName =
     | 'invites:manage_all'
     | 'invites:grant_roles'
     | 'invites:grant_permissions'
-    | 'invites:bypass_limits';
+    | 'invites:bypass_limits'
+    // qBittorrent integration (docs/TORRENTS.md)
+    | 'torrents:view'
+    | 'torrents:add'
+    | 'torrents:manage'
+    | 'torrents:delete'
+    | 'torrents:delete_files'
+    | 'torrents:link'
+    | 'torrents:preview'
+    | 'torrents:trackers'
+    | 'torrents:client_settings'
+    | 'torrents:integration'
+    | 'torrents:policies'
+    | 'torrents:rss'
+    | 'torrents:health';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */
 export interface MyPermissionsResponse {

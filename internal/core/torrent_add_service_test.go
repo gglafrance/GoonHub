@@ -138,6 +138,9 @@ func TestTorrentInspectAndAddWithSelection(t *testing.T) {
 		f.Get("category") != "goonhub" || f.Get("tags") != "new" || f.Get("contentLayout") != "Original" {
 		t.Fatalf("add form %v", f)
 	}
+	if len(env.fake.CallsTo("torrents/createCategory")) != 1 {
+		t.Fatal("the missing default category must be created before the add")
+	}
 	files := env.fake.Files(meta.ID())
 	if files[0].Priority != 1 || files[1].Priority != 0 || files[2].Priority != 0 {
 		t.Fatalf("priorities %+v", files)
@@ -182,12 +185,12 @@ func TestTorrentAddStoppedModeAndValidation(t *testing.T) {
 
 	ro := uint(3)
 	bad := []TorrentAddItem{
-		{Token: items[0].Token, StoragePathID: &ro},           // read-only storage path
-		{Token: items[0].Token, Selected: []int{5}},           // unknown index
-		{Token: items[0].Token, Selected: []int{}},            // nothing selected
-		{Token: items[0].Token, Mode: "images_first"},         // unknown mode
-		{Token: items[0].Token, Tags: []string{"a,b"}},        // invalid tag
-		{Magnet: "magnet:?xt=urn:btih:zz", Mode: "stopped"},   // invalid magnet
+		{Token: items[0].Token, StoragePathID: &ro},         // read-only storage path
+		{Token: items[0].Token, Selected: []int{5}},         // unknown index
+		{Token: items[0].Token, Selected: []int{}},          // nothing selected
+		{Token: items[0].Token, Mode: "images_first"},       // unknown mode
+		{Token: items[0].Token, Tags: []string{"a,b"}},      // invalid tag
+		{Magnet: "magnet:?xt=urn:btih:zz", Mode: "stopped"}, // invalid magnet
 		{Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("cd", 20), Mode: "custom"},
 	}
 	for i, item := range bad {

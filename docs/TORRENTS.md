@@ -31,7 +31,9 @@ runs and the Torrents entry of the header is hidden.
    `*api_key*`, `*secret*`, `*_token`) are never returned; nothing of this is logged. The
    client never puts the password, the cookies or URLs in its errors.
 5. WebUI connection preferences (`web_ui_*`, `use_https`, `bypass_*`...) cannot be changed
-   from GoonHub (they would cut its own connection).
+   from GoonHub (they would cut its own connection), and a share limit action that deletes
+   the files (`max_ratio_act` 3, "Remove torrent and its files", or `RemoveWithContent`) is
+   refused (`409 TORRENT_UNSAFE`): qBittorrent would delete media on its own.
 
 ## Architecture
 
@@ -202,7 +204,7 @@ size?, first_piece, last_piece}]`, `already_in_client` + `existing_id`, `annotat
 
 **Add flow** (`.torrent`): the torrent is uploaded **stopped** with the save path of the chosen
 storage path (`QbitRoot`), the category, the tags, the Original content layout and
-`autoTMM=false`; GoonHub waits until qBittorrent lists it (20 s max), sets priority 0 on the
+`autoTMM=false` (a missing category is created first, without a save path); GoonHub waits until qBittorrent lists it (20 s max), sets priority 0 on the
 unselected files (other priorities from the start mode), then starts it unless the mode is
 `stopped`, records its row (archive, who added it), runs the mode's `AfterAdd` and the
 `OnUserAdd` hooks. A read-only storage path, an unmapped one, an unknown file index, an empty
@@ -321,13 +323,30 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
 
 ### Frontend
 
-- `utils/torrentPages.ts`: sub-navigation of the torrent pages (`TORRENT_PAGES`, add one entry
-  per feature page).
-- `utils/torrentTabs.ts`: tabs of `/torrents/[id]` (`TORRENT_TABS`, a lazy component under
-  `components/torrents/tabs/` receiving `torrent`).
-- `components/torrents/FileTree.vue`: scoped slot `#badges="{ file }"` per file row (link
-  status...); annotations from the inspect show without any frontend change.
-- Settings: features add their own sections/components to the Torrents settings tab.
+- `utils/torrentPages.ts`: sub-navigation of the torrent pages. Add one entry to
+  `TORRENT_PAGES` (`{id, label, icon, to, permission?, order}`, e.g. `{id: 'health', label:
+  'Health', icon: 'heroicons:heart', to: '/torrents/health', permission: 'torrents:health',
+  order: 20}`), create `pages/torrents/<page>.vue` with `<TorrentsPageNav />` at its top (the
+  nav shows once 2 pages are visible).
+- `utils/torrentTabs.ts`: tabs of `/torrents/[id]` (`?tab=`). Add one entry to `TORRENT_TABS`
+  (`{id, label, icon, permission?, order, component: () => import('~/components/torrents/tabs/X.vue')}`;
+  Files 10, Info 20, Trackers 30); the component gets the prop `torrent: TorrentDetail` and
+  emits `changed` to reload the page.
+- `components/torrents/FileTree.vue`: scoped slot `#badges="{ file }"` per file row (`file` =
+  `{index, path, size?, progress?, priority?}`; link status...); without the slot it shows the
+  inspect annotations of the index. Badge colors: `annotationToneClasses(tone)`
+  (`utils/torrentAnnotations.ts`). The Add dialog needs no frontend registry: annotations and
+  start modes come from the server (`deselect: true` unticks a file).
+- Settings: features add their own sections to `components/settings/Torrents.vue`, or a
+  sub-tab to the `torrents` entry of `utils/settingsTabs.ts`.
+- Live events: a feature `torrent:*` event must be added to `TORRENT_SSE_EVENTS`
+  (`utils/torrentList.ts`) and to the list of `public/workers/sse-worker.js` to reach the
+  page, then `onSSEEvent`.
+- Nav: the Torrents entry is hidden while the integration is disabled through
+  `NAV_FEATURE_PERMISSIONS` / `navPermissionCheck` (`utils/navRegistry.ts`) and the status of
+  `stores/torrents.ts` (started in `header/LiveSources.vue`).
+- `useApiTorrents()` errors carry `status` and `body.code` (`TORRENT_UNSAFE`,
+  `TORRENTS_DISABLED`, `CONFIRM_REQUIRED`).
 
 ## Testing
 

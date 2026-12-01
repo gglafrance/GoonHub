@@ -11,8 +11,20 @@ const messagesStore = useMessagesStore();
 const presenceStore = usePresenceStore();
 const togetherLobbies = useTogetherLobbiesStore();
 const navLayoutStore = useNavLayoutStore();
+const torrentsStore = useTorrentsStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
+// qBittorrent integration state: the Torrents entry is hidden while it is disabled
+const canTorrents = computed(() => perms.has('torrents:view'));
+
+watch(
+    canTorrents,
+    (can) => {
+        if (can) torrentsStore.startStatus();
+        else torrentsStore.stopStatus();
+    },
+    { immediate: true },
+);
 
 onMounted(() => {
     socialStore.start();
@@ -36,6 +48,7 @@ onBeforeUnmount(() => {
     presenceStore.stop();
     togetherLobbies.stop();
     navLayoutStore.stop();
+    torrentsStore.stopStatus();
 });
 
 // Events may have been missed while the stream was down
@@ -47,6 +60,7 @@ watch(
         presenceStore.refresh();
         navLayoutStore.refresh();
         if (canTogether.value) togetherLobbies.refresh();
+        torrentsStore.reconnected();
     },
 );
 </script>

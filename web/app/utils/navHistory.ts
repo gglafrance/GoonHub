@@ -65,6 +65,8 @@ export function navOriginLabel(fullPath: string): string {
         [/^\/markers/, 'Markers'],
         [/^\/history/, 'History'],
         [/^\/duplicates/, 'Duplicates'],
+        [/^\/torrents\/\d+/, 'Torrent'],
+        [/^\/torrents/, 'Torrents'],
         [/^\/triage/, 'Triage'],
         [/^\/settings/, 'Settings'],
     ];

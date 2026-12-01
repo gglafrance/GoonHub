@@ -209,6 +209,7 @@ func TestTorrentClientSettingsSafety(t *testing.T) {
 	env.fake.SetPreference("save_path", "/downloads")
 	env.fake.SetPreference("save_path_changed_tmm_enabled", true)
 	env.fake.SetPreference("torrent_changed_tmm_enabled", false)
+	env.fake.SetPreference("max_ratio_act", 0)
 
 	prefs, err := svc.Preferences(ctx)
 	if err != nil {
@@ -235,6 +236,12 @@ func TestTorrentClientSettingsSafety(t *testing.T) {
 	}
 	if err := set("no_such_key", 1); !apperrors.IsValidation(err) {
 		t.Fatalf("unknown key: %v", err)
+	}
+	if err := set("max_ratio_act", 3); !apperrors.IsTorrentError(err, apperrors.CodeTorrentUnsafe) {
+		t.Fatalf("remove with files on share limit: %v", err)
+	}
+	if err := set("max_ratio_act", 0); err != nil {
+		t.Fatalf("stop on share limit: %v", err)
 	}
 	if err := set("torrent_changed_tmm_enabled", true); !apperrors.IsTorrentError(err, apperrors.CodeTorrentUnsafe) {
 		t.Fatalf("relocation option: %v", err)
@@ -305,7 +312,9 @@ func TestTorrentSettingsService(t *testing.T) {
 			sp := uint(9)
 			u.DefaultStoragePathID = &sp
 		},
-		func(u *TorrentSettingsUpdate) { u.PathMappings = []data.QBittorrentPathMapping{{QbitPath: "x", StoragePathID: 2}} },
+		func(u *TorrentSettingsUpdate) {
+			u.PathMappings = []data.QBittorrentPathMapping{{QbitPath: "x", StoragePathID: 2}}
+		},
 	}
 	for i, mutate := range bad {
 		u := base

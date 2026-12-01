@@ -41,6 +41,22 @@ func isSecretPreference(key string) bool {
 	return strings.Contains(k, "password") || strings.Contains(k, "api_key") || strings.Contains(k, "secret") || strings.HasSuffix(k, "_token")
 }
 
+// deletesContent reports a share limit action that deletes the files ("Remove torrent and its
+// files": max_ratio_act 3, or RemoveWithContent in the string forms of newer versions).
+func deletesContent(key string, value any) bool {
+	k := strings.ToLower(key)
+	if !strings.Contains(k, "ratio_act") && !strings.Contains(k, "limit_action") {
+		return false
+	}
+	switch v := value.(type) {
+	case float64:
+		return v == 3
+	case string:
+		return strings.EqualFold(v, "RemoveWithContent") || v == "3"
+	}
+	return false
+}
+
 // TorrentPreferences is GET /admin/torrents/preferences.
 type TorrentPreferences struct {
 	Preferences map[string]json.RawMessage `json:"preferences"`
@@ -122,6 +138,11 @@ func (s *TorrentClientSettingsService) SetPreferences(ctx context.Context, userI
 			return apperrors.NewValidationErrorWithField(k, "invalid value")
 		}
 		values[k] = v
+	}
+	for k, v := range values {
+		if deletesContent(k, v) {
+			return apperrors.ErrTorrentUnsafe(fmt.Sprintf("%s: qBittorrent would delete the files of torrents reaching their share limit; GoonHub never sets it", k))
+		}
 	}
 	for _, k := range torrentRelocationPreferences {
 		if b, ok := values[k].(bool); ok && b {

@@ -28,7 +28,12 @@ describe('buildMobileNav', () => {
         expect(nav.sections.map((s) => s.key)).toEqual(['pages', 'folder:manage']);
         expect(ids(nav.sections[0]!.items)).toEqual(['together', 'history', 'actors', 'studios']);
         expect(nav.sections[1]!.title).toBe('Manage');
-        expect(ids(nav.sections[1]!.items)).toEqual(['triage', 'explorer', 'duplicates']);
+        expect(ids(nav.sections[1]!.items)).toEqual([
+            'triage',
+            'explorer',
+            'duplicates',
+            'torrents',
+        ]);
         // messages is a quick icon, not a row; shortcuts are keyboard only
         expect(ids(nav.social)).toEqual(['friends', 'presence']);
         expect(ids(nav.toggles)).toEqual(['safe_mode', 'preview_sound']);

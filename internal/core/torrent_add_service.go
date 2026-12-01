@@ -450,7 +450,7 @@ func (s *TorrentAddService) Add(ctx context.Context, access *UserAccess, items [
 }
 
 // target resolves the storage path, save path, category and tags of an item.
-func (s *TorrentAddService) target(item TorrentAddItem) (spID uint, savePath, category string, tags []string, err error) {
+func (s *TorrentAddService) target(ctx context.Context, client qbittorrent.Client, item TorrentAddItem) (spID uint, savePath, category string, tags []string, err error) {
 	settings := s.integration.Settings()
 	if item.StoragePathID != nil {
 		spID = *item.StoragePathID
@@ -485,6 +485,15 @@ func (s *TorrentAddService) target(item TorrentAddItem) (spID uint, savePath, ca
 	if err != nil {
 		return 0, "", "", nil, err
 	}
+	// a missing category (the default one on a fresh qBittorrent) is created first, without a
+	// save path (a category path only applies to automatic torrents)
+	if category != "" {
+		if _, ok := s.integration.Snapshot().Categories[category]; !ok {
+			if err := client.CreateCategory(ctx, category, ""); err != nil && !errors.Is(err, qbittorrent.ErrConflict) {
+				return 0, "", "", nil, mapClientError(err)
+			}
+		}
+	}
 	return spID, savePath, category, tags, nil
 }
 
@@ -507,7 +516,7 @@ func (s *TorrentAddService) addFile(ctx context.Context, client qbittorrent.Clie
 		res.ID = lt.DBID
 		return apperrors.NewConflictError("torrent", "qBittorrent already has this torrent")
 	}
-	spID, savePath, category, tags, err := s.target(item)
+	spID, savePath, category, tags, err := s.target(ctx, client, item)
 	if err != nil {
 		return err
 	}
@@ -699,7 +708,7 @@ func (s *TorrentAddService) addMagnet(ctx context.Context, client qbittorrent.Cl
 	if item.Selected != nil {
 		return apperrors.NewValidationErrorWithField("selected", "the files of a magnet link are chosen once its metadata is received")
 	}
-	_, savePath, category, tags, err := s.target(item)
+	_, savePath, category, tags, err := s.target(ctx, client, item)
 	if err != nil {
 		return err
 	}

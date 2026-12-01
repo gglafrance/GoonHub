@@ -21,7 +21,8 @@ export type SettingsTabId =
     | 'duplicates'
     | 'health'
     | 'trash'
-    | 'emotes';
+    | 'emotes'
+    | 'torrents';
 
 export interface SettingsSubTabConfig {
     id: string;
@@ -146,6 +147,19 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:face-smile',
         admin: true,
         permissions: ['emotes:manage'],
+    },
+    {
+        // qBittorrent integration (docs/TORRENTS.md); features add their settings as their own
+        // sections or sub-tabs here
+        id: 'torrents',
+        label: 'Torrents',
+        icon: 'heroicons:arrow-down-tray',
+        admin: true,
+        permissions: ['torrents:integration', 'torrents:client_settings'],
+        subTabs: [
+            { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
+            { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
+        ],
     },
 ];
 

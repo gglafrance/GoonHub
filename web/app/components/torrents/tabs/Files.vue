@@ -1,0 +1,104 @@
+<script setup lang="ts">
+// Files tab: the file tree of the torrent with progress and priorities; select files, then
+// apply a priority (torrents:manage). Skipping a file never deletes data already on disk.
+import type { TorrentDetail, TorrentFileItem, TorrentFilePriority } from '~/types/torrents';
+
+const props = defineProps<{ torrent: TorrentDetail }>();
+const emit = defineEmits<{ changed: [] }>();
+
+const api = useApiTorrents();
+const perms = useMyPermissions();
+const canManage = computed(() => perms.has('torrents:manage') && props.torrent.live);
+
+const files = ref<TorrentFileItem[]>([]);
+const live = ref(false);
+const loading = ref(true);
+const error = ref('');
+const selected = ref<Set<number>>(new Set());
+const priority = ref<TorrentFilePriority>(1);
+const busy = ref(false);
+const message = ref('');
+
+const byIndex = computed(() => new Map(files.value.map((f) => [f.index, f])));
+
+async function load() {
+    error.value = '';
+    try {
+        const res = await api.getFiles(props.torrent.id);
+        files.value = res.files;
+        live.value = res.live;
+    } catch (e) {
+        error.value = e instanceof Error ? e.message : 'Failed to load the files';
+    } finally {
+        loading.value = false;
+    }
+}
+
+async function apply() {
+    if (!selected.value.size) return;
+    busy.value = true;
+    message.value = '';
+    error.value = '';
+    try {
+        await api.setFilePriority(props.torrent.id, [...selected.value], priority.value);
+        message.value = `Priority set on ${selected.value.size} file(s)`;
+        selected.value = new Set();
+        await load();
+        emit('changed');
+    } catch (e) {
+        error.value = e instanceof Error ? e.message : 'Failed to set the priority';
+    } finally {
+        busy.value = false;
+    }
+}
+
+onMounted(load);
+</script>
+
+<template>
+    <div class="glass-panel p-4">
+        <div v-if="loading" class="text-dim py-6 text-center text-xs">Loading...</div>
+        <template v-else>
+            <p v-if="!live" class="text-dim mb-2 text-[11px]">
+                Stored file list (the torrent is not in qBittorrent).
+            </p>
+            <div v-if="canManage" class="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-dim">Selected files:</span>
+                <select
+                    v-model.number="priority"
+                    class="border-border bg-surface rounded-md border px-2 py-1 text-xs text-white"
+                    aria-label="Priority"
+                >
+                    <option :value="0">Do not download</option>
+                    <option :value="1">Normal</option>
+                    <option :value="6">High</option>
+                    <option :value="7">Maximal</option>
+                </select>
+                <button
+                    type="button"
+                    class="bg-lava hover:bg-lava-glow rounded-md px-3 py-1 text-[11px] font-semibold
+                        text-white disabled:opacity-40"
+                    :disabled="busy || selected.size === 0"
+                    @click="apply"
+                >
+                    Apply
+                </button>
+                <span v-if="message" class="text-emerald text-[11px]">{{ message }}</span>
+            </div>
+            <p v-if="error" class="text-lava mb-2 text-xs">{{ error }}</p>
+            <TorrentsFileTree v-model:selected="selected" :files="files" :readonly="!canManage">
+                <template #badges="{ file }">
+                    <NuxtLink
+                        v-if="byIndex.get(file.index)?.scene_id"
+                        :to="`/watch/${byIndex.get(file.index)?.scene_id}`"
+                        class="text-emerald flex items-center gap-0.5 text-[10px] hover:underline"
+                        title="Linked scene"
+                    >
+                        <Icon name="heroicons:film" size="11" />
+                        Scene
+                    </NuxtLink>
+                </template>
+            </TorrentsFileTree>
+        </template>
+    </div>
+</template>

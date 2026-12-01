@@ -55,6 +55,7 @@ the user on every device. Editor: Settings > Navigation.
 | `together` | both | yes | | `goon2gether:use` |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
+| `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |
 
 Required items cannot be hidden (nobody can lock themselves out of the settings or the
 logout). Items with a popover anchored to their button (job status, presence) stay in a bar.
