@@ -362,6 +362,20 @@ func (mr *MockProfileRepositoryMockRecorder) RecentWatches(ctx, userID, limit an
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RecentWatches", reflect.TypeOf((*MockProfileRepository)(nil).RecentWatches), ctx, userID, limit)
 }
 
+// SaveEditor mocks base method.
+func (m *MockProfileRepository) SaveEditor(ctx context.Context, userID uint, changes data.ProfileEditorChanges) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveEditor", ctx, userID, changes)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveEditor indicates an expected call of SaveEditor.
+func (mr *MockProfileRepositoryMockRecorder) SaveEditor(ctx, userID, changes any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveEditor", reflect.TypeOf((*MockProfileRepository)(nil).SaveEditor), ctx, userID, changes)
+}
+
 // SaveLayout mocks base method.
 func (m *MockProfileRepository) SaveLayout(ctx context.Context, userID uint, layout data.ProfileLayout) error {
 	m.ctrl.T.Helper()

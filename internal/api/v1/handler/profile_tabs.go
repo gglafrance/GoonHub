@@ -11,13 +11,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Tabs, sections and custom lists of the profiles (docs/PROFILES.md). Editing needs a signed-in
-// user (custom lists need scenes:view, route middleware); browsing a list is checked by the
+// Tabs, sections and custom lists of the profiles (docs/PROFILES.md). Arranging the tabs needs
+// profiles:customize_layout (route middleware; a new custom tab also profiles:custom_tabs,
+// checked by the service), custom lists need scenes:view; browsing a list is checked by the
 // service for every viewer.
 
 // SetMyTabs is PUT /profiles/me/tabs {tabs} or {reset: true}: {tabs} normalized.
 func (h *ProfileHandler) SetMyTabs(c *gin.Context) {
-	userID, ok := h.userID(c)
+	owner, ok := h.viewer(c)
 	if !ok {
 		return
 	}
@@ -34,7 +35,7 @@ func (h *ProfileHandler) SetMyTabs(c *gin.Context) {
 		}
 		tabs = data.ProfileTabs(req.Tabs)
 	}
-	out, err := h.profiles.SetTabs(c.Request.Context(), userID, tabs)
+	out, err := h.profiles.SetTabs(c.Request.Context(), owner, tabs)
 	if err != nil {
 		response.Error(c, err)
 		return
