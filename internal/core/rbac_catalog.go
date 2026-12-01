@@ -43,8 +43,19 @@ const (
 	PermTogetherHost       = "goon2gether:host"
 	PermTogetherModerate   = "goon2gether:moderate"
 	PermEmotesManage       = "emotes:manage"
-	permUsersCreateLegacy  = "users:create"
-	permUsersDeleteLegacy  = "users:delete"
+	// Sessions (docs/SESSIONS.md)
+	PermSessionsViewOwn        = "sessions:view_own"
+	PermSessionsRevokeOwn      = "sessions:revoke_own"
+	PermSessionsViewAll        = "sessions:view_all"
+	PermSessionsRevokeAll      = "sessions:revoke_all"
+	PermSessionsRevokeEveryone = "sessions:revoke_everyone"
+	PermInvitesCreate          = "invites:create"
+	PermInvitesManageAll       = "invites:manage_all"
+	PermInvitesGrantRoles      = "invites:grant_roles"
+	PermInvitesGrantPerms      = "invites:grant_permissions"
+	PermInvitesNoLimits        = "invites:bypass_limits"
+	permUsersCreateLegacy      = "users:create"
+	permUsersDeleteLegacy      = "users:delete"
 )
 
 // Permissions of the Goon2gether roulette (docs/GOON2GETHER.md "Roulette").
@@ -64,6 +75,8 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupSessions   = "Sessions"
+	PermGroupInvites    = "Invites"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -110,6 +123,16 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsViewOwn, Group: PermGroupSessions, Description: "See one's own signed-in devices (Settings > Account > Sessions)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsRevokeOwn, Group: PermGroupSessions, Description: "Sign out one's own other devices", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsViewAll, Group: PermGroupSessions, Description: "See the signed-in devices of every user, with their IP address"},
+	{Name: PermSessionsRevokeAll, Group: PermGroupSessions, Description: "Sign out the devices of other users (not superuser accounts unless superuser)"},
+	{Name: PermSessionsRevokeEveryone, Group: PermGroupSessions, Description: "Sign out every user at once (keeps one's own session)"},
+	{Name: PermInvitesCreate, Group: PermGroupInvites, Description: "Create invitation links to create accounts, and see, revoke and delete one's own", GrantRoles: []string{"moderator"}},
+	{Name: PermInvitesManageAll, Group: PermGroupInvites, Description: "See, revoke and delete every user's invites and the accounts created through them"},
+	{Name: PermInvitesGrantRoles, Group: PermGroupInvites, Description: "Choose the role an invite gives (only roles within one's own permissions); without it, invites give the default role"},
+	{Name: PermInvitesGrantPerms, Group: PermGroupInvites, Description: "Add permission overrides to an invite (allow only permissions one holds)"},
+	{Name: PermInvitesNoLimits, Group: PermGroupInvites, Description: "Create invites beyond the configured limits (uses, expiry, active invites per user)"},
 	{Name: PermFilesViewSize, Group: PermGroupFileInfo, Description: "File sizes, size filters and sorts, selection and library totals, biggest file", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewPaths, Group: PermGroupFileInfo, Description: "Stored paths, original file names, storage paths, copies of a scene", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},

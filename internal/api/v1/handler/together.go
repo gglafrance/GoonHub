@@ -22,6 +22,13 @@ type TogetherHandler struct {
 	emotes         *together.EmoteService
 	originPatterns []string
 	logger         *zap.Logger
+	// sessions closes the sockets of a revoked session (nil: none)
+	sessions SessionWatcher
+}
+
+// SetSessions sets the session watcher of the sockets (docs/SESSIONS.md).
+func (h *TogetherHandler) SetSessions(w SessionWatcher) {
+	h.sessions = w
 }
 
 // NewTogetherHandler creates the handler. originPatterns are the extra hosts accepted as the
