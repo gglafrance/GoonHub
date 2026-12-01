@@ -15,35 +15,77 @@ import (
 	"goonhub/internal/mocks"
 )
 
-// fakeSmartSearcher records the searches and answers with fixed scenes.
+// fakeSmartSearcher records the searches and answers with the IDs of fixed scenes (the scene
+// repository of newSmartPlaylistService serves them), cut at maxHits like Meilisearch.
 type fakeSmartSearcher struct {
-	calls  []data.SceneSearchParams
-	scenes []data.Scene
-	total  int64
-	err    error
+	calls   []data.SceneSearchParams
+	scenes  []data.Scene
+	total   int64
+	err     error
+	maxHits int64
 }
 
-func (f *fakeSmartSearcher) Search(p data.SceneSearchParams) (*SearchResult, error) {
+func (f *fakeSmartSearcher) SearchIDs(p data.SceneSearchParams) (*SearchIDsResult, error) {
 	f.calls = append(f.calls, p)
 	if f.err != nil {
 		return nil, f.err
 	}
-	out := f.scenes
-	if p.Limit > 0 && len(out) > p.Limit {
-		out = out[:p.Limit]
+	n := len(f.scenes)
+	if p.Limit > 0 && n > p.Limit {
+		n = p.Limit
 	}
-	return &SearchResult{Scenes: out, Total: f.total}, nil
+	if f.maxHits > 0 && int64(n) > f.maxHits {
+		n = int(f.maxHits)
+	}
+	ids := make([]uint, n)
+	for i := range ids {
+		ids[i] = f.scenes[i].ID
+	}
+	return &SearchIDsResult{IDs: ids, Total: f.total}, nil
+}
+
+func (f *fakeSmartSearcher) GetMaxTotalHits() int64 { return f.maxHits }
+
+// sceneBatches serves GetByIDs from the searcher's scenes and records the size of each read.
+type sceneBatches struct {
+	searcher *fakeSmartSearcher
+	sizes    []int
+}
+
+func (b *sceneBatches) get(ids []uint) ([]data.Scene, error) {
+	b.sizes = append(b.sizes, len(ids))
+	byID := make(map[uint]data.Scene, len(b.searcher.scenes))
+	for _, sc := range b.searcher.scenes {
+		byID[sc.ID] = sc
+	}
+	out := make([]data.Scene, 0, len(ids))
+	for _, id := range ids {
+		if sc, ok := byID[id]; ok && sc.TrashedAt == nil {
+			out = append(out, sc)
+		}
+	}
+	return out, nil
 }
 
 func newSmartPlaylistService(t *testing.T) (*PlaylistService, *mocks.MockPlaylistRepository, *mocks.MockTagRepository, *fakeSmartSearcher) {
+	svc, repo, tags, searcher, _ := newSmartPlaylistServiceWithCap(t, 50)
+	return svc, repo, tags, searcher
+}
+
+// newSmartPlaylistServiceWithCap is newSmartPlaylistService with playlists.smart_max_items =
+// configCap, and the record of the scene reads.
+func newSmartPlaylistServiceWithCap(t *testing.T, configCap int) (*PlaylistService, *mocks.MockPlaylistRepository, *mocks.MockTagRepository, *fakeSmartSearcher, *sceneBatches) {
 	ctrl := gomock.NewController(t)
 	repo := mocks.NewMockPlaylistRepository(ctrl)
 	tags := mocks.NewMockTagRepository(ctrl)
-	svc := NewPlaylistService(repo, mocks.NewMockSceneRepository(ctrl), tags, nil,
-		config.PlaylistsConfig{MaxMarkers: 10, MarkerDefaultDuration: 30, SmartMaxItems: 50}, zap.NewNop())
+	sceneRepo := mocks.NewMockSceneRepository(ctrl)
 	searcher := &fakeSmartSearcher{}
+	batches := &sceneBatches{searcher: searcher}
+	sceneRepo.EXPECT().GetByIDs(gomock.Any()).DoAndReturn(batches.get).AnyTimes()
+	svc := NewPlaylistService(repo, sceneRepo, tags, nil,
+		config.PlaylistsConfig{MaxMarkers: 10, MarkerDefaultDuration: 30, SmartMaxItems: configCap}, zap.NewNop())
 	svc.SetSmartSearcher(searcher)
-	return svc, repo, tags, searcher
+	return svc, repo, tags, searcher, batches
 }
 
 // smartViewer is a regular user who may create smart playlists.

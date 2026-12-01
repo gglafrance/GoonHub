@@ -12,11 +12,22 @@ interface Options {
     onWatchLaterToggle?: () => void;
     // No shortcut while true (e.g. a dialog over the player is being typed in)
     suspended?: Ref<boolean>;
+    // Shift+N / Shift+P: next and previous item of the playlist or queue played
+    onNext?: () => void;
+    onPrevious?: () => void;
 }
 
 export const useScenePlayerShortcuts = (options: Options) => {
-    const { player, scene, onTheaterModeToggle, onABLoopToggle, onWatchLaterToggle, suspended } =
-        options;
+    const {
+        player,
+        scene,
+        onTheaterModeToggle,
+        onABLoopToggle,
+        onWatchLaterToggle,
+        suspended,
+        onNext,
+        onPrevious,
+    } = options;
     const { keys } = useKeyboardLayout();
 
     const SEEK_SHORT = 5;
@@ -51,8 +62,17 @@ export const useScenePlayerShortcuts = (options: Options) => {
             p.trigger(KEYBOARD_SEEK_EVENT);
         };
 
+        // Next / previous item of a playlist (Shift: N alone mutes, P alone is PiP)
+        if (e.shiftKey && key === 'n' && onNext) {
+            e.preventDefault();
+            onNext();
+        } else if (e.shiftKey && key === 'p' && onPrevious) {
+            e.preventDefault();
+            onPrevious();
+        }
+
         // Play/Pause
-        if (key === ' ' || key === 'k') {
+        else if (key === ' ' || key === 'k') {
             e.preventDefault();
             if (p.paused()) {
                 p.play();

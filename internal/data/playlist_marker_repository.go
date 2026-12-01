@@ -169,7 +169,8 @@ func (r *PlaylistRepositoryImpl) GetPlaylistMarkers(playlistID uint) ([]Playlist
 	err := r.DB.Raw(`
 		SELECT pm.position, pm.added_at, m.id AS marker_id, m.user_id AS marker_user_id,
 			m.scene_id, m.timestamp, m.end_timestamp, COALESCE(m.label, '') AS label, m.color,
-			COALESCE(m.thumbnail_path, '') AS thumbnail_path, m.updated_at,
+			COALESCE(m.thumbnail_path, '') AS thumbnail_path,
+			COALESCE(m.animated_thumbnail_path, '') AS animated_thumbnail_path, m.updated_at,
 			s.title AS scene_title, s.duration AS scene_duration
 		FROM playlist_markers pm
 		JOIN user_scene_markers m ON m.id = pm.marker_id`+playableMarkerJoinSQL+`

@@ -50,6 +50,20 @@ export interface SmartPlaylistInfo {
     unavailable?: SmartUnavailable;
 }
 
+/**
+ * Cap of the smart playlists on the server (GET /admin/app-settings `smart_playlist_limits`):
+ * the cap applied, the admin setting, the config default and the search's most hits.
+ */
+export interface SmartPlaylistLimits {
+    max_items: number;
+    setting: number | null;
+    default: number;
+    /** Most hits the search returns (0: unknown); a larger cap is cut to it */
+    search_max_hits: number;
+    min: number;
+    max: number;
+}
+
 /** Rules sent to create, edit or preview a smart playlist (limit 0 or absent: the maximum). */
 export interface SmartPlaylistRules {
     filters: SavedSearchFilters;
@@ -113,6 +127,8 @@ export interface PlaylistMarkerEntry {
         label: string;
         color: string;
         has_thumbnail: boolean;
+        /** An animated clip of the marker exists (/marker-thumbnails/:id/animated) */
+        has_animated_thumbnail?: boolean;
         thumbnail_version: number;
     };
     scene: {
@@ -143,7 +159,15 @@ export interface PlaylistDetail extends PlaylistListItem {
     shared_with?: PlaylistShareUser[];
     /** Rules of a smart playlist (its scenes are resolved for the viewer) */
     smart?: SmartPlaylistInfo;
+    /** Scenes of the playlist (of its markers) the viewer watched to the end */
+    watched_scene_ids?: number[];
 }
+
+/**
+ * Views of the playlist page (docs/PLAYLISTS.md, "Views"): a player with the queue alongside,
+ * a gallery of big cards, a rich list, or a compact table.
+ */
+export type PlaylistViewMode = 'player' | 'gallery' | 'list' | 'compact';
 
 /** Markers of a marker listing to add at once: a label page, or the filtered list of all markers. */
 export interface MarkerPlaylistFilter {

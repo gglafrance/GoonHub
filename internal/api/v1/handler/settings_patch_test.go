@@ -168,6 +168,7 @@ func TestPatchSettings_EveryField(t *testing.T) {
 		{`{"ambient_glow": false}`, func(s *data.UserSettings) bool { return !s.AmbientGlow && s.ScrubberWheel }},
 		{`{"whats_new_auto_open": false}`, func(s *data.UserSettings) bool { return !s.WhatsNewAutoOpen && s.AmbientGlow }},
 		{`{"content_width": "full"}`, func(s *data.UserSettings) bool { return s.ContentWidth == "full" && s.GridDensity == "large" }},
+		{`{"playlist_view": "gallery"}`, func(s *data.UserSettings) bool { return s.PlaylistView == "gallery" && s.ContentWidth == "wide" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.body, func(t *testing.T) {
@@ -215,6 +216,8 @@ func TestPatchSettings_Rejected(t *testing.T) {
 		{"scrubber mode as bool", `{"scrubber_mode": true}`},
 		{"content width", `{"content_width": "huge"}`},
 		{"empty content width", `{"content_width": ""}`},
+		{"playlist view", `{"playlist_view": "grid"}`},
+		{"empty playlist view", `{"playlist_view": ""}`},
 		{"scene list view", `{"scene_list_view": {"pages": {"search": "mosaic"}, "columns": []}}`},
 		{"incomplete nested", `{"sort_preferences": {"actors": "name_desc"}}`},
 		{"homepage section type", `{"homepage_config": {"show_upload": true, "tabs": [{"id": "a", "name": "A", "sections": [{"id": "s", "type": "bogus", "title": "T", "limit": 5}]}], "default_tab_id": "a", "open_on": "last"}}`},
@@ -437,6 +440,43 @@ func TestUpdateAllSettings_AmbientGlow(t *testing.T) {
 			}
 			if saved.AmbientGlow != tt.want || !strings.Contains(w.Body.String(), `"ambient_glow":`+tt.value) {
 				t.Fatalf("ambient glow not applied: %+v / %s", saved, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestUpdateAllSettings_PlaylistView(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		extra  string
+		want   string
+		status int
+	}{
+		{"set", `, "playlist_view": "list"`, "list", http.StatusOK},
+		{"left out keeps the value", ``, "compact", http.StatusOK},
+		{"unknown view", `, "playlist_view": "mosaic"`, "", http.StatusBadRequest},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r, settingsRepo := newSettingsTestRouter(t)
+			stored := existingSettings()
+			stored.PlaylistView = "compact"
+			var saved *data.UserSettings
+			if tt.status == http.StatusOK {
+				settingsRepo.EXPECT().GetByUserID(uint(1)).Return(stored, nil)
+				settingsRepo.EXPECT().Upsert(gomock.Any()).DoAndReturn(func(s *data.UserSettings) error {
+					saved = s
+					return nil
+				})
+			} else {
+				settingsRepo.EXPECT().GetByUserID(uint(1)).Return(stored, nil).AnyTimes()
+			}
+			body := strings.Replace(fullPutBody, `"grid_density": "comfortable"`, `"grid_density": "comfortable"`+tt.extra, 1)
+			w := doSettingsRequest(r, http.MethodPut, body)
+			if w.Code != tt.status {
+				t.Fatalf("expected %d, got %d: %s", tt.status, w.Code, w.Body.String())
+			}
+			if tt.status == http.StatusOK && (saved.PlaylistView != tt.want || !strings.Contains(w.Body.String(), `"playlist_view":"`+tt.want+`"`)) {
+				t.Fatalf("playlist view not applied: %+v / %s", saved, w.Body.String())
 			}
 		})
 	}

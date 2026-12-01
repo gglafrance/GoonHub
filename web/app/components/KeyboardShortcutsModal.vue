@@ -43,6 +43,8 @@ const playerSections = computed(() => [
             { keys: ['T'], description: 'Toggle theater mode' },
             { keys: ['P'], description: 'Picture-in-Picture' },
             { keys: ['W'], description: 'Add to / remove from Watch later' },
+            { keys: ['Shift N'], description: 'Next item of the playlist' },
+            { keys: ['Shift P'], description: 'Previous item of the playlist' },
         ],
     },
     {

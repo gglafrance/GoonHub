@@ -110,3 +110,12 @@ export function smartLimitValue(input: string | number | null | undefined, max: 
     if (!Number.isFinite(n) || n <= 0) return undefined;
     return Math.min(Math.floor(n), max);
 }
+
+/**
+ * The admin cap of the smart playlists typed in Settings > App > Advanced: a whole number, or
+ * null (empty: the config default).
+ */
+export function parseSmartPlaylistCap(input: string | number | null | undefined): number | null {
+    const n = typeof input === 'number' ? input : Number.parseInt(String(input ?? '').trim(), 10);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+}

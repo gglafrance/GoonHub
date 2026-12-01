@@ -28,6 +28,8 @@ type PlaylistMarkerInfo struct {
 	Label        string `json:"label"`
 	Color        string `json:"color"`
 	HasThumbnail bool   `json:"has_thumbnail"`
+	// HasAnimatedThumbnail: an animated clip of the marker exists (/marker-thumbnails/:id/animated)
+	HasAnimatedThumbnail bool `json:"has_animated_thumbnail"`
 	// ThumbnailVersion versions the thumbnail URL (data.MarkerThumbnailVersion)
 	ThumbnailVersion int64 `json:"thumbnail_version"`
 }
@@ -107,15 +109,16 @@ func (s *PlaylistService) playlistMarkerEntries(playlistID uint) ([]PlaylistMark
 			Position: row.Position,
 			AddedAt:  row.AddedAt,
 			Marker: PlaylistMarkerInfo{
-				ID:               row.MarkerID,
-				UserID:           row.MarkerUserID,
-				SceneID:          row.SceneID,
-				Timestamp:        row.Timestamp,
-				EndTimestamp:     row.EndTimestamp,
-				Label:            row.Label,
-				Color:            row.Color,
-				HasThumbnail:     row.ThumbnailPath != "",
-				ThumbnailVersion: data.MarkerThumbnailVersion(row.UpdatedAt),
+				ID:                   row.MarkerID,
+				UserID:               row.MarkerUserID,
+				SceneID:              row.SceneID,
+				Timestamp:            row.Timestamp,
+				EndTimestamp:         row.EndTimestamp,
+				Label:                row.Label,
+				Color:                row.Color,
+				HasThumbnail:         row.ThumbnailPath != "",
+				HasAnimatedThumbnail: row.AnimatedThumbnailPath != "",
+				ThumbnailVersion:     data.MarkerThumbnailVersion(row.UpdatedAt),
 			},
 			Scene: PlaylistMarkerScene{
 				ID:       row.SceneID,

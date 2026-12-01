@@ -109,7 +109,7 @@ pagination:
 playlists:
   max_markers: 1000           # most markers in a marker playlist (0 = no limit)
   marker_default_duration: 30 # seconds a marker without an end plays in a marker playlist
-  smart_max_items: 500        # most scenes a smart playlist lists (docs/SMART_PLAYLISTS.md)
+  smart_max_items: 1000       # default cap of the smart playlists, overridden in Settings > App > Advanced (docs/SMART_PLAYLISTS.md)
 
 watch_later:
   max_items: 1000 # most scenes and markers in a user's Watch later queue (0 = no limit)

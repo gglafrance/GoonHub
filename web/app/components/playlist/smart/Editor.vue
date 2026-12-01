@@ -21,8 +21,9 @@ const name = ref('');
 const description = ref('');
 const visibility = ref<PlaylistVisibility>('private');
 const preview = ref<SmartPlaylistPreview | null>(null);
+// Cap of the server (an administrator setting): the preview has the current one
 const maxItems = computed(
-    () => props.playlist?.smart?.max_items ?? preview.value?.max_items ?? 500,
+    () => preview.value?.max_items ?? props.playlist?.smart?.max_items ?? 1000,
 );
 const limitInput = ref<string | number>('');
 const showFilters = ref(false);

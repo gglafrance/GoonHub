@@ -1,6 +1,29 @@
 <script setup lang="ts">
+import type { SmartPlaylistLimits } from '~/types/playlist';
+
 const serveOGMetadata = defineModel<boolean>('serveOgMetadata', { required: true });
 const transcodingEnabled = defineModel<boolean>('transcodingEnabled', { required: true });
+// Cap of the smart playlists ('' = the config default), docs/SMART_PLAYLISTS.md
+const smartMaxItems = defineModel<string | number>('smartMaxItems', { required: true });
+const props = defineProps<{ smartLimits: SmartPlaylistLimits | null }>();
+
+const capBounds = computed(() => ({
+    min: props.smartLimits?.min ?? 1,
+    max: props.smartLimits?.max ?? 100000,
+}));
+const typedCap = computed(() => parseSmartPlaylistCap(smartMaxItems.value));
+const capOutOfRange = computed(
+    () =>
+        typedCap.value !== null &&
+        (typedCap.value < capBounds.value.min || typedCap.value > capBounds.value.max),
+);
+// The search never returns more hits: a larger cap is cut there
+const cutBySearch = computed(() => {
+    const hits = props.smartLimits?.search_max_hits ?? 0;
+    const wanted = typedCap.value ?? props.smartLimits?.default ?? 0;
+    return hits > 0 && wanted > hits ? hits : 0;
+});
+const formatNumber = (n: number) => n.toLocaleString('en-US');
 </script>
 
 <template>
@@ -30,6 +53,60 @@ const transcodingEnabled = defineModel<boolean>('transcodingEnabled', { required
                     </p>
                 </div>
                 <UiToggle v-model="transcodingEnabled" />
+            </div>
+        </div>
+
+        <div class="glass-panel p-5">
+            <h3 class="mb-2 text-sm font-semibold text-white">Smart Playlists</h3>
+            <p class="text-dim mb-4 text-xs">
+                Most videos a smart playlist lists, for every smart playlist on the server. A
+                playlist's own limit can only be lower. Applied at once, no restart.
+            </p>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                    <label for="smart-max-items" class="text-sm font-medium text-white">
+                        Maximum videos per smart playlist
+                    </label>
+                    <p class="text-dim mt-0.5 text-xs">
+                        From {{ formatNumber(capBounds.min) }} to {{ formatNumber(capBounds.max) }}.
+                        Empty: the server default
+                        <span v-if="smartLimits" class="font-mono text-white/80">
+                            ({{ formatNumber(smartLimits.default) }})
+                        </span>
+                        <span v-if="smartLimits" class="block">
+                            Applied now:
+                            <span class="font-mono text-white/80">
+                                {{ formatNumber(smartLimits.max_items) }}
+                            </span>
+                        </span>
+                    </p>
+                    <p class="text-dim/80 mt-1.5 text-[11px] leading-snug">
+                        Cost: a smart playlist runs its search each time it is opened (and once per
+                        card in the playlist lists) and its page loads every video it lists. A few
+                        thousand stay fast; tens of thousands make the playlist page slower to open
+                        and heavier for the browser.
+                    </p>
+                    <p v-if="cutBySearch" class="mt-1.5 text-[11px] text-amber-400">
+                        The search returns at most {{ formatNumber(cutBySearch) }} results (Settings
+                        > App > Search): smart playlists stop there.
+                    </p>
+                    <p v-if="capOutOfRange" class="text-lava mt-1.5 text-[11px]">
+                        Enter a number from {{ formatNumber(capBounds.min) }} to
+                        {{ formatNumber(capBounds.max) }}.
+                    </p>
+                </div>
+                <input
+                    id="smart-max-items"
+                    v-model="smartMaxItems"
+                    type="number"
+                    :min="capBounds.min"
+                    :max="capBounds.max"
+                    step="1"
+                    :placeholder="smartLimits ? String(smartLimits.default) : 'Default'"
+                    class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-32
+                        rounded-lg border px-3 py-2 text-right font-mono text-sm text-white
+                        placeholder-white/30 transition-all focus:ring-1 focus:outline-none"
+                />
             </div>
         </div>
 

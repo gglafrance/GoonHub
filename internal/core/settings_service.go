@@ -944,6 +944,7 @@ func defaultUserSettings(userID uint) *data.UserSettings {
 		ContentWidth:           ContentWidthDefault,
 		WatchLaterAutoRemove:   true,
 		WatchLaterAddPosition:  WatchLaterAddBottom,
+		PlaylistView:           DefaultPlaylistView,
 		PlayerGestures:         true,
 		AmbientGlow:            true,
 		WhatsNewAutoOpen:       true,

@@ -157,6 +157,9 @@ type UserSettings struct {
 	Theme string `gorm:"size:32;not null;default:''" json:"theme"`
 	// AccentColor: accent color "#rrggbb", "" follows the instance default
 	AccentColor string `gorm:"size:7;not null;default:''" json:"accent_color"`
+	// PlaylistView: the view the playlist page opens in (player, gallery, list or compact,
+	// core.PlaylistViews) unless the link or the last view used on the playlist says otherwise
+	PlaylistView string `gorm:"size:10;not null;default:'player'" json:"playlist_view"`
 	// Appearance is the theme and accent the user gets (computed, not stored)
 	Appearance *AppearanceView `gorm:"-" json:"appearance,omitempty"`
 }

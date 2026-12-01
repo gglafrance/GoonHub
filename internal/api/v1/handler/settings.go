@@ -239,6 +239,7 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithContentWidth(req.ContentWidth),
 		core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove),
 		core.WithWatchLaterAddPosition(req.WatchLaterAddPosition),
+		core.WithPlaylistView(req.PlaylistView),
 		core.WithAppearance(req.Theme, req.AccentColor),
 	)
 	if err != nil {
@@ -382,6 +383,9 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.WatchLaterAddPosition != nil {
 		opts = append(opts, core.WithWatchLaterAddPosition(req.WatchLaterAddPosition))
+	}
+	if req.PlaylistView != nil {
+		opts = append(opts, core.WithPlaylistView(req.PlaylistView))
 	}
 	if req.Theme != nil || req.AccentColor != nil {
 		opts = append(opts, core.WithAppearance(req.Theme, req.AccentColor))

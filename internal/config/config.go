@@ -279,8 +279,9 @@ type PlaylistsConfig struct {
 	// MarkerDefaultDuration is how long, in seconds, a marker without an end plays in a marker
 	// playlist before the next one.
 	MarkerDefaultDuration int `mapstructure:"marker_default_duration"`
-	// SmartMaxItems is the most scenes a smart playlist lists (its own limit can only be
-	// lower; docs/SMART_PLAYLISTS.md).
+	// SmartMaxItems is the default cap of the smart playlists: the most scenes one lists (its
+	// own limit can only be lower). The admin setting of Settings > App > Advanced
+	// (app_settings.smart_playlist_max_items) overrides it; docs/SMART_PLAYLISTS.md.
 	SmartMaxItems int `mapstructure:"smart_max_items"`
 }
 
@@ -579,7 +580,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("pagination.max_items_per_page", 100)
 	v.SetDefault("playlists.max_markers", 1000)
 	v.SetDefault("playlists.marker_default_duration", 30)
-	v.SetDefault("playlists.smart_max_items", 500)
+	v.SetDefault("playlists.smart_max_items", 1000)
 	v.SetDefault("watch_later.max_items", 1000)
 	v.SetDefault("sharing.base_url", "")
 	v.SetDefault("sharing.port", "")

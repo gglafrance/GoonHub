@@ -1,0 +1,16 @@
+# Playlist views. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-playlist-views
+date: 2026-12-02
+title: Playlist views
+entries:
+  - id: playlist-views
+    category: improved
+    title: Playlist views
+    description: >-
+      A playlist now opens on a big cover with Play all and Shuffle, and you choose how to see
+      it: **Player** (a player with the queue alongside, shuffle and loop), **Gallery** (big
+      cards with a preview on hover), **List** (drag rows to reorder your playlists) or
+      **Compact** for big playlists. Pick your default view in the App settings, under Display.
+    link: /playlists
+    link_label: Open Playlists
+    permissions: [playlists:create, playlists:view_public]
