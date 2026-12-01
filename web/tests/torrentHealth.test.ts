@@ -42,11 +42,13 @@ describe('health kinds', () => {
             (...granted: PermissionName[]) =>
             (p: PermissionName) =>
                 granted.includes(p);
-        expect(visibleTorrentPages(has()).map((p) => p.id)).toEqual(['list']);
-        expect(visibleTorrentPages(has('torrents:health')).map((p) => p.id)).toEqual([
-            'list',
-            'health',
-        ]);
+        // other features add pages too: only the Health page is checked here
+        const ids = (...granted: PermissionName[]) =>
+            visibleTorrentPages(has(...granted)).map((p) => p.id);
+        expect(ids()).not.toContain('health');
+        expect(ids()[0]).toBe('list');
+        expect(ids('torrents:health')).toContain('health');
+        expect(ids('torrents:health').indexOf('health')).toBe(1);
         expect(TORRENT_PAGES.find((p) => p.id === 'health')?.to).toBe('/torrents/health');
     });
 
