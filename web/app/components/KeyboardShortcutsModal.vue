@@ -42,6 +42,7 @@ const playerSections = computed(() => [
             { keys: ['F'], description: 'Toggle fullscreen' },
             { keys: ['T'], description: 'Toggle theater mode' },
             { keys: ['P'], description: 'Picture-in-Picture' },
+            { keys: ['W'], description: 'Add to / remove from Watch later' },
         ],
     },
     {

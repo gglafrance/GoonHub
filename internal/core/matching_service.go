@@ -22,6 +22,14 @@ type MatchingService struct {
 	dupConfigRepo data.DuplicationConfigRepository
 	logger        *zap.Logger
 	processLock   sync.Mutex
+	// onDuplicates is told when a scene was put in a duplicate group (webhooks)
+	onDuplicates func(sceneID uint, matched int)
+}
+
+// SetOnDuplicatesFound sets the hook told when a scene is put in a duplicate group (a new
+// group or new members): the Discord webhooks (docs/WEBHOOKS.md).
+func (ms *MatchingService) SetOnDuplicatesFound(fn func(sceneID uint, matched int)) {
+	ms.onDuplicates = fn
 }
 
 // NewMatchingService creates a new MatchingService
@@ -178,7 +186,8 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 	ms.processLock.Lock()
 	defer ms.processLock.Unlock()
 
-	return ms.dupGroupRepo.RunInTransaction(func(txRepo data.DuplicateGroupRepository) error {
+	found := 0
+	err := ms.dupGroupRepo.RunInTransaction(func(txRepo data.DuplicateGroupRepository) error {
 		// Scenes an admin removed from a group as not duplicates of the query scene are ignored
 		excluded, err := loadDuplicateExclusions(txRepo, sceneIDs)
 		if err != nil {
@@ -199,7 +208,11 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 			groupSet[groupID] = true
 		}
 		if len(groupSet) == 0 {
-			return ms.createNewGroupTx(txRepo, sceneID, matches, durations, excluded)
+			if err := ms.createNewGroupTx(txRepo, sceneID, matches, durations, excluded); err != nil {
+				return err
+			}
+			found = len(matchedIDs)
+			return nil
 		}
 
 		groupIDs := make([]uint, 0, len(groupSet))
@@ -227,6 +240,9 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 		if err != nil {
 			return err
 		}
+		if added > 0 {
+			found = len(matchedIDs)
+		}
 		if target.Status != "unresolved" && (added > 0 || len(groupIDs) > 1) {
 			if err := txRepo.UpdateStatus(targetID, "unresolved", nil); err != nil {
 				return fmt.Errorf("failed to reopen group %d: %w", targetID, err)
@@ -234,6 +250,10 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 		}
 		return nil
 	})
+	if err == nil && found > 0 && ms.onDuplicates != nil {
+		ms.onDuplicates(sceneID, found)
+	}
+	return err
 }
 
 // sceneDurations returns the durations (seconds) of the given scenes, used to classify the

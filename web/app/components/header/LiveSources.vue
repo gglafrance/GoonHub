@@ -2,9 +2,10 @@
 // Live state behind the header items, started once whatever the user's layout: an item can be
 // hidden, put in a folder or shown twice (the settings preview) and still have its badge.
 // Social summary (friend requests, the header avatar), messages (unread count, toasts),
-// presence (also reports this tab's activity), public lobby count (Together), What's new (the
-// unread dot, and the window it opens after an update) and the header layout itself. Refreshes
-// them all when the live stream comes back.
+// presence (also reports this tab's activity), public lobby count (Together), the Watch later
+// queue (count badge, state of the cards), What's new (the unread dot, and the window it opens
+// after an update) and the header layout itself. Refreshes them all when the live stream comes
+// back.
 const perms = useMyPermissions();
 const jobStatusStore = useJobStatusStore();
 const socialStore = useSocialStore();
@@ -13,6 +14,7 @@ const presenceStore = usePresenceStore();
 const togetherLobbies = useTogetherLobbiesStore();
 const navLayoutStore = useNavLayoutStore();
 const whatsNewStore = useWhatsNewStore();
+const watchLater = useWatchLaterStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 
@@ -33,6 +35,15 @@ watch(
     { immediate: true },
 );
 
+watch(
+    () => watchLater.canUse,
+    (can) => {
+        if (can) watchLater.start();
+        else watchLater.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
     socialStore.stop();
     messagesStore.stop();
@@ -40,6 +51,7 @@ onBeforeUnmount(() => {
     togetherLobbies.stop();
     navLayoutStore.stop();
     whatsNewStore.stop();
+    watchLater.stop();
 });
 
 // Events may have been missed while the stream was down
@@ -52,6 +64,7 @@ watch(
         navLayoutStore.refresh();
         whatsNewStore.refresh();
         if (canTogether.value) togetherLobbies.refresh();
+        if (watchLater.canUse) watchLater.refresh();
     },
 );
 </script>

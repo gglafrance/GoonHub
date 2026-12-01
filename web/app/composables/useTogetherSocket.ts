@@ -8,6 +8,7 @@ import type {
     PlaybackState,
     QueueItem,
     ReactionMessage,
+    RouletteState,
     ServerMessage,
     SocketStatus,
     TogetherConfig,
@@ -15,7 +16,7 @@ import type {
 } from '~/types/together';
 import type { ClockSample } from '~/utils/together';
 
-const PROTOCOL_VERSION = 4;
+const PROTOCOL_VERSION = 5;
 // Clock sync: a burst on connect, then a slow refresh (also keeps proxies busy)
 const PING_BURST = 5;
 const PING_BURST_INTERVAL_MS = 400;
@@ -44,7 +45,7 @@ const DEFAULT_CONFIG: TogetherConfig = {
 };
 
 /**
- * WebSocket of a Goon2gether room (protocol v4, docs/GOON2GETHER.md): reactive lobby state
+ * WebSocket of a Goon2gether room (protocol v5, docs/GOON2GETHER.md): reactive lobby state
  * resynced from the `welcome` snapshot on every (re)connect, clock offset from ping/pong,
  * reconnect with backoff unless the close is final (kicked, banned, closed, full).
  */
@@ -71,6 +72,8 @@ export const useTogetherSocket = (lobbyId: Ref<string>) => {
     const chat = ref<ChatMessage[]>([]);
     // played items, newest first
     const history = ref<HistoryEntry[]>([]);
+    // the roulette (null: off on the server)
+    const roulette = ref<RouletteState | null>(null);
     const lastError = ref<TogetherError | null>(null);
 
     // Clock offset: server time - client time (ms)
@@ -144,6 +147,7 @@ export const useTogetherSocket = (lobbyId: Ref<string>) => {
                 state.value = msg.state;
                 chat.value = msg.chat ?? [];
                 history.value = msg.history ?? [];
+                roulette.value = msg.roulette ?? null;
                 closingAt.value = msg.closing_at ?? null;
                 // Rough offset until the pongs refine it
                 if (samples.length === 0) clockOffset.value = msg.server_time - Date.now();
@@ -181,6 +185,9 @@ export const useTogetherSocket = (lobbyId: Ref<string>) => {
                     msg.entry,
                     config.value.history_max,
                 );
+                break;
+            case 'roulette':
+                roulette.value = msg.roulette;
                 break;
             case 'reaction':
                 for (const fn of reactionHandlers) fn(msg);
@@ -311,6 +318,7 @@ export const useTogetherSocket = (lobbyId: Ref<string>) => {
         state,
         chat,
         history,
+        roulette,
         lastError,
         clockOffset,
         serverNow,

@@ -26,6 +26,7 @@ export type WidgetSectionType =
     | 'on_this_day'
     | 'folder_latest'
     | 'because_you_watched'
+    | 'watch_later'
     | 'showcase_4k'
     | 'long_form'
     | 'top_period'
@@ -322,6 +323,18 @@ export const SECTION_TYPE_META: Record<SectionType, SectionTypeMeta> = {
         defaultLimit: 12,
         usesLimit: true,
         widget: true,
+    },
+    watch_later: {
+        label: 'Watch Later',
+        description: 'The next scenes of your Watch later queue',
+        icon: 'heroicons:clock',
+        color: 'text-lava bg-lava/10',
+        category: 'scenes',
+        sort: noSort,
+        defaultLimit: 12,
+        usesLimit: true,
+        widget: true,
+        permission: 'watch_later:use',
     },
     showcase_4k: {
         label: '4K Showcase',

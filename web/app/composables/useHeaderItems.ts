@@ -3,11 +3,13 @@ import type { NavItemDef } from '~/utils/navRegistry';
 export interface HeaderItemBadge {
     text: string;
     title: string;
+    /** A count to read, not something to act on (Watch later): neutral colour, no folder dot */
+    quiet?: boolean;
 }
 
 /**
  * What the header items need wherever they are placed (docs/NAVIGATION.md): the live badges
- * (public lobbies, unread messages, friend requests, unread What's new), the page of an item shown as a menu row
+ * (public lobbies, unread messages, friend requests, unread What's new, Watch later count), the page of an item shown as a menu row
  * in a folder, and the actions of the items that are not pages (palette, shortcuts, safe mode,
  * preview sound, logout).
  */
@@ -17,6 +19,7 @@ export function useHeaderItems() {
     const messagesStore = useMessagesStore();
     const togetherLobbies = useTogetherLobbiesStore();
     const whatsNewStore = useWhatsNewStore();
+    const watchLater = useWatchLaterStore();
     const { open: openPalette, shortcutsVisible } = useCommandPalette();
     const { enabled: safeModeEnabled, toggle: toggleSafeMode } = useSafeMode();
     const { enabled: soundEnabled, volume, toggle: toggleSound } = useHoverAudio();
@@ -37,6 +40,11 @@ export function useHeaderItems() {
                 const n = whatsNewStore.unread;
                 const text = whatsNewBadge(n);
                 return text ? { text, title: `${n} unread` } : null;
+            }
+            case 'watch_later': {
+                const n = watchLater.count;
+                const text = badgeCount(n);
+                return text ? { text, title: `${n} in Watch later`, quiet: true } : null;
             }
             case 'friends': {
                 const n = socialStore.incomingRequests;

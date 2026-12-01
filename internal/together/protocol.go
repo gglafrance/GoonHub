@@ -9,9 +9,11 @@ import "encoding/json"
 // anonymous members (user_id may be null), auto-next mode, inactivity close. Version 3:
 // reactions on chat messages (chat_react, chat_unreact, chat_reactions, ChatMessage.reactions).
 // Version 4: history of the played items (welcome.history, history_add, config.history_max).
-const ProtocolVersion = 4
+// Version 5: the roulette (welcome.roulette, config.roulette, the roulette message and the
+// roulette_spin, roulette_veto, roulette_cancel and roulette_settings commands).
+const ProtocolVersion = 5
 
-// MinProtocolVersion is the oldest version the server still accepts: versions 3 and 4 only
+// MinProtocolVersion is the oldest version the server still accepts: versions 3 to 5 only
 // add fields and message types, which older clients ignore.
 const MinProtocolVersion = 2
 
@@ -60,6 +62,8 @@ const (
 	msgChatReactions = "chat_reactions"
 	// msgHistoryAdd: an item finished playing, a new history entry (version 4)
 	msgHistoryAdd = "history_add"
+	// msgRoulette: the roulette of the lobby changed (version 5): the whole roulette state
+	msgRoulette = "roulette"
 )
 
 // Client to server message types.
@@ -90,6 +94,11 @@ const (
 	cmdKeepOpen         = "keep_open"
 	cmdChatReact        = "chat_react"
 	cmdChatUnreact      = "chat_unreact"
+	// The roulette (version 5)
+	cmdRouletteSpin     = "roulette_spin"
+	cmdRouletteVeto     = "roulette_veto"
+	cmdRouletteCancel   = "roulette_cancel"
+	cmdRouletteSettings = "roulette_settings"
 )
 
 // Bye reasons.
@@ -287,6 +296,8 @@ type ClientConfig struct {
 	ChatMaxReactionsPerUser int `json:"chat_max_reactions_per_user"`
 	// History entries kept per lobby (version 4, 0: no history)
 	HistoryMax int `json:"history_max"`
+	// Roulette limits (version 5), null when the roulette is off
+	Roulette *RouletteConfig `json:"roulette"`
 }
 
 // You is the connected user in the welcome message.
@@ -313,6 +324,8 @@ type welcomeMsg struct {
 	ClosingAt   *int64        `json:"closing_at"`
 	// History is the played items, newest first (version 4)
 	History []HistoryEntry `json:"history"`
+	// Roulette is the roulette state (version 5), null when the roulette is off
+	Roulette *RouletteState `json:"roulette"`
 }
 
 type stateMsg struct {
@@ -433,6 +446,13 @@ type inbound struct {
 	QueueOpen   *bool           `json:"queue_open"`
 	WaitForAll  *bool           `json:"wait_for_all"`
 	MaxMembers  *int            `json:"max_members"`
+	// The roulette (version 5)
+	Filters     *RouletteFiltersInput `json:"filters"`
+	Draw        *uint64               `json:"draw"`
+	Vetoes      *int                  `json:"vetoes"`
+	VetoScope   *string               `json:"veto_scope"`
+	VetoSeconds *int                  `json:"veto_seconds"`
+	Then        *string               `json:"then"`
 }
 
 // cmdError is a refused command, sent back as an error message.

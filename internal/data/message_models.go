@@ -143,13 +143,15 @@ type ShareMarkerRow struct {
 // SharePlaylistRow is what a playlist card needs: the playable item count and the first
 // thumbnail (a scene id, or a marker id for a marker playlist).
 type SharePlaylistRow struct {
-	ID                uint       `gorm:"column:id"`
-	UUID              uuid.UUID  `gorm:"column:uuid"`
-	Name              string     `gorm:"column:name"`
-	Kind              string     `gorm:"column:kind"`
-	Visibility        string     `gorm:"column:visibility"`
-	UserID            uint       `gorm:"column:user_id"`
-	OwnerUsername     string     `gorm:"column:owner_username"`
+	ID            uint      `gorm:"column:id"`
+	UUID          uuid.UUID `gorm:"column:uuid"`
+	Name          string    `gorm:"column:name"`
+	Kind          string    `gorm:"column:kind"`
+	Visibility    string    `gorm:"column:visibility"`
+	UserID        uint      `gorm:"column:user_id"`
+	OwnerUsername string    `gorm:"column:owner_username"`
+	// VisibleToViewer: the reader is in the playlist's audience or it is shared with them
+	VisibleToViewer   bool       `gorm:"column:visible_to_viewer"`
 	ItemCount         int64      `gorm:"column:item_count"`
 	ThumbnailSceneID  *uint      `gorm:"column:thumbnail_scene_id"`
 	ThumbnailSceneAt  *time.Time `gorm:"column:thumbnail_scene_at"`

@@ -5,6 +5,7 @@ import type {
     MarkerPlaylistFilter,
     PlaylistKind,
     PlaylistListItem,
+    PlaylistVisibility,
 } from '~/types/playlist';
 
 interface TagItem {
@@ -90,7 +91,7 @@ const activeTab = ref<'existing' | 'new'>('existing');
 // Create form state
 const name = ref('');
 const description = ref('');
-const visibility = ref('public');
+const visibility = ref<PlaylistVisibility>('private');
 const selectedTagIds = ref<number[]>([]);
 const loading = ref(false);
 const error = ref('');
@@ -110,11 +111,6 @@ const showSkeleton = computed(() => loadingPlaylists.value && initialLoad.value)
 const tabOptions = [
     { key: 'existing' as const, label: 'Existing', icon: 'heroicons:queue-list' },
     { key: 'new' as const, label: 'Create New', icon: 'heroicons:plus' },
-] as const;
-
-const visibilityOptions = [
-    { key: 'public', label: 'Public', icon: 'heroicons:globe-alt' },
-    { key: 'private', label: 'Private', icon: 'heroicons:lock-closed' },
 ] as const;
 
 const loadTags = async () => {
@@ -145,7 +141,7 @@ watch(
         if (visible) {
             name.value = props.prefillName || '';
             description.value = '';
-            visibility.value = 'public';
+            visibility.value = 'private';
             selectedTagIds.value = [];
             error.value = '';
             success.value = '';
@@ -571,25 +567,7 @@ const toggleTag = (tagId: number) => {
                                     >
                                         Visibility
                                     </label>
-                                    <div class="bg-surface flex gap-0.5 rounded-lg p-0.5">
-                                        <button
-                                            v-for="opt in visibilityOptions"
-                                            :key="opt.key"
-                                            type="button"
-                                            class="flex flex-1 items-center justify-center gap-1.5
-                                                rounded-md py-1.5 text-[11px] font-medium
-                                                transition-all"
-                                            :class="
-                                                visibility === opt.key
-                                                    ? 'bg-lava/15 text-lava shadow-sm'
-                                                    : 'text-dim hover:text-white'
-                                            "
-                                            @click="visibility = opt.key"
-                                        >
-                                            <Icon :name="opt.icon" size="12" />
-                                            {{ opt.label }}
-                                        </button>
-                                    </div>
+                                    <PlaylistVisibilityPicker v-model="visibility" />
                                 </div>
 
                                 <!-- Tag selection -->
@@ -682,7 +660,11 @@ const toggleTag = (tagId: number) => {
                                     tag{{ selectedTagIds.length === 1 ? '' : 's' }}
                                 </template>
                                 <template v-else>
-                                    {{ hasItems && activeTab === 'existing' ? '' : visibility }}
+                                    {{
+                                        hasItems && activeTab === 'existing'
+                                            ? ''
+                                            : playlistVisibilityOption(visibility).label
+                                    }}
                                 </template>
                             </span>
                             <div class="flex items-center gap-2">

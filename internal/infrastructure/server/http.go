@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -50,6 +51,9 @@ type Server struct {
 	presenceService   *core.PresenceService
 	messageService    *core.MessageService
 	trashCleanup      *core.TrashCleanupWorker
+	audit             *core.AuditService
+	webhooks          *core.WebhookService
+	sessions          *core.SessionService
 	srv               *http.Server
 }
 
@@ -63,6 +67,24 @@ func (s *Server) SetPresence(p *core.PresenceService) {
 // server runs).
 func (s *Server) SetTrashCleanup(w *core.TrashCleanupWorker) {
 	s.trashCleanup = w
+}
+
+// SetAudit gives the server the audit log (its writer runs while the server runs and is
+// flushed after the HTTP shutdown, so the last requests are recorded).
+func (s *Server) SetAudit(a *core.AuditService) {
+	s.audit = a
+}
+
+// SetWebhooks gives the server the Discord webhooks (started after the services, stopped
+// after the audit log so its last entries can still be handed over).
+func (s *Server) SetWebhooks(w *core.WebhookService) {
+	s.webhooks = w
+}
+
+// SetSessions gives the server the session service (its activity saves and cleanup run with
+// the server, the queued activities are saved at shutdown).
+func (s *Server) SetSessions(sessions *core.SessionService) {
+	s.sessions = sessions
 }
 
 // SetMessages gives the server the message service (its retention cleanup runs with the
@@ -132,6 +154,11 @@ func NewHTTPServer(
 func (s *Server) Start() error {
 	if err := s.userService.EnsureAdminExists(s.cfg.Auth.AdminUsername, s.cfg.Auth.AdminPassword, s.cfg.Environment); err != nil {
 		return fmt.Errorf("failed to ensure admin user exists: %w", err)
+	}
+
+	// Audit log writer first: the services started below may record entries
+	if s.audit != nil {
+		s.audit.Start()
 	}
 
 	// Wire up search indexer to services that need it
@@ -234,9 +261,19 @@ func (s *Server) Start() error {
 		s.messageService.Start()
 	}
 
+	// Discord webhooks: listeners, dispatcher, monitors (docs/WEBHOOKS.md)
+	if s.webhooks != nil {
+		s.webhooks.Start()
+	}
+
 	// Permanently delete the scenes kept in the trash longer than the retention
 	if s.trashCleanup != nil {
 		s.trashCleanup.Start()
+	}
+
+	// Session activity saves and cleanup of the stale sessions
+	if s.sessions != nil {
+		s.sessions.Start()
 	}
 
 	// Apply the scheduled deletions of resolved duplicates, and classify the duplicate group
@@ -358,6 +395,11 @@ func (s *Server) Start() error {
 		s.logger.Info("Trash cleanup worker stopped")
 	}
 
+	if s.sessions != nil {
+		s.sessions.Stop()
+		s.logger.Info("Session service stopped")
+	}
+
 	if s.retryScheduler != nil {
 		s.retryScheduler.Stop()
 		s.logger.Info("Retry scheduler stopped")
@@ -459,7 +501,17 @@ func (s *Server) Start() error {
 		s.logger.Error("Share server shutdown error", zap.Error(err))
 	}
 
-	if err := s.srv.Shutdown(ctx); err != nil {
+	err := s.srv.Shutdown(ctx)
+
+	// Write the audit entries still queued (the last requests and worker runs)
+	if s.audit != nil {
+		s.audit.Stop(10 * time.Second)
+	}
+	if s.webhooks != nil {
+		s.webhooks.Stop(5 * time.Second)
+	}
+
+	if err != nil {
 		return fmt.Errorf("server forced to shutdown: %w", err)
 	}
 

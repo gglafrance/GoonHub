@@ -315,21 +315,9 @@ func validateSections(t *data.ProfileTab, limits ProfileTabLimits, blockIDs map[
 					return profileTabsError(fmt.Sprintf("tab %q: block ids must be unique (%q)", name, b.ID))
 				}
 				blockIDs[b.ID] = true
-				spec, ok := profileBlocks[b.Type]
-				if !ok {
-					return profileTabsError(fmt.Sprintf("unknown block type %q", b.Type))
-				}
-				cfg := make(map[string]any, len(b.Config))
-				for key, raw := range b.Config {
-					opt, ok := spec.option(key)
-					if !ok {
-						return profileTabsError(fmt.Sprintf("block %q has no option %q", b.Type, key))
-					}
-					v, err := opt.normalize(raw)
-					if err != nil {
-						return profileTabsError(fmt.Sprintf("block %q: %v", b.Type, err))
-					}
-					cfg[key] = v
+				_, cfg, err := validateBlockOptions(*b)
+				if err != nil {
+					return profileTabsError(err.Error())
 				}
 				b.Config = cfg
 			}

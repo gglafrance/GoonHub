@@ -55,17 +55,23 @@ var sseEventRules = map[string]sseEventRule{
 	"together:public_count": {require: core.PermTogetherUse, fields: map[string][]string{"count": nil}},
 	// What's new: an announcement was published, edited or deleted (no data, docs/WHATS_NEW.md)
 	core.AnnouncementsChangedEvent: {},
+	// Instance default theme and accent changed (docs/THEMES.md): public, like GET /appearance
+	core.AppearanceDefaultEvent: {fields: map[string][]string{"theme": nil, "accent_color": nil}},
+	// Account created through an invite (docs/INVITES.md): the invite managers get it; the
+	// inviter gets their own copy targeted at them
+	core.EventInviteRedeemed: {require: core.PermInvitesManageAll, fields: map[string][]string{"invite_id": nil, "user_id": nil, "username": nil, "role": nil, "inviter_id": nil, "inviter_username": nil}},
 }
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one
 // user): a broadcast of such an event is dropped. Presence and other per-user features add
-// their prefix here.
-var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:"}
+// their prefix here. session:* (docs/SESSIONS.md) are broadcast for the server-side
+// consumers only: they carry IP addresses and never reach a browser.
+var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:", "session:", "watch_later:"}
 
 // sseRuleFor returns the rule of an event type. jobs:* need jobs:view_status, scan:* (absolute
 // paths of the library files) need storage:manage, with their data as is; social:*,
-// presence:*, chat:* (messages, docs/MESSAGES.md) and settings:* (the header layout,
-// docs/NAVIGATION.md) are targeted. An unknown type is sent without its data.
+// presence:*, chat:* (messages, docs/MESSAGES.md), settings:* (the header layout,
+// docs/NAVIGATION.md) and watch_later:* (the queue changed, docs/WATCH_LATER.md) are targeted. An unknown type is sent without its data.
 func sseRuleFor(eventType string) sseEventRule {
 	if rule, ok := sseEventRules[eventType]; ok {
 		return rule

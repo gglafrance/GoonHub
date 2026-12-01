@@ -54,6 +54,7 @@ the user on every device. Editor: Settings > Navigation.
 | `logout` | both | yes | yes | |
 | `search`, `markers`, `playlists`, `history`, `actors`, `studios`, `triage` | both | yes | | |
 | `together` | both | yes | | `goon2gether:use` |
+| `watch_later` (live badge: items in the queue, `docs/WATCH_LATER.md`) | both | yes | | `watch_later:use` |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
 
@@ -109,7 +110,7 @@ Storage: table `user_nav_layouts` (migration 106, `docs/DATABASE.md`).
   click to open, Esc, outside click, Tab out, arrows, Home and End; a dot when an item inside has
   a badge), `header/FolderItem.vue` a menu row.
 - `header/LiveSources.vue` starts the live state behind the items once (social summary, messages
-  and their toasts, presence, public lobby count, the layout), whatever is shown: badges work
+  and their toasts, presence, public lobby count, the Watch later queue, the layout), whatever is shown: badges work
   wherever an item is placed, even in a folder or hidden.
 - `useHeaderItems()`: badges, menu row labels (toggles show their state) and actions.
 - Settings > Navigation (`settings/Navigation.vue`, `settings/navigation/*`): live preview with

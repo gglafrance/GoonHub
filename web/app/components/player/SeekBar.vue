@@ -150,7 +150,7 @@ const bufferedPct = computed(() => seekBarPercent(buffered.value, duration.value
 }
 
 .vjs-seek-flash-played {
-    background: #ff4d4d;
-    box-shadow: 0 0 8px rgba(255, 77, 77, 0.6);
+    background: var(--color-lava);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-lava) 60%, transparent);
 }
 </style>

@@ -8,11 +8,13 @@ export type SettingsTabId =
     | 'privacy'
     | 'player'
     | 'app'
+    | 'appearance'
     | 'homepage'
     | 'navigation'
     | 'tags'
     | 'marker-labels'
     | 'parsing-rules'
+    | 'audit'
     | 'users'
     | 'jobs'
     | 'storage'
@@ -21,7 +23,8 @@ export type SettingsTabId =
     | 'health'
     | 'trash'
     | 'emotes'
-    | 'announcements';
+    | 'announcements'
+    | 'webhooks';
 
 export interface SettingsSubTabConfig {
     id: string;
@@ -55,6 +58,12 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             { id: 'advanced', label: 'Advanced', permissions: ['settings:manage'] },
         ],
     },
+    {
+        id: 'appearance',
+        label: 'Appearance',
+        icon: 'heroicons:swatch',
+        permissions: ['appearance:customize', 'appearance:manage_default'],
+    },
     { id: 'homepage', label: 'Homepage', icon: 'heroicons:home' },
     { id: 'navigation', label: 'Navigation', icon: 'heroicons:bars-3' },
     { id: 'tags', label: 'Tags', icon: 'heroicons:tag' },
@@ -66,11 +75,27 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
     },
     { id: 'parsing-rules', label: 'Parsing Rules', icon: 'heroicons:funnel' },
     {
+        // Everyone's actions with audit:view, one's own with audit:view_own (docs/AUDIT_LOG.md)
+        id: 'audit',
+        label: 'Audit log',
+        icon: 'heroicons:clipboard-document-list',
+        permissions: ['audit:view', 'audit:view_own'],
+    },
+    {
         id: 'users',
         label: 'Users',
         icon: 'heroicons:users',
         admin: true,
-        permissions: ['users:manage', 'roles:manage'],
+        // invites: the Invites panel (docs/INVITES.md), also for non-admin inviters; sessions:
+        // the active sessions of every user (docs/SESSIONS.md)
+        permissions: [
+            'users:manage',
+            'roles:manage',
+            'invites:create',
+            'invites:manage_all',
+            'sessions:view_all',
+            'sessions:revoke_everyone',
+        ],
     },
     {
         id: 'jobs',
@@ -138,6 +163,15 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:megaphone',
         admin: true,
         permissions: ['announcements:publish', 'announcements:manage'],
+    },
+];
+
+        // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
+        id: 'webhooks',
+        label: 'Webhooks',
+        icon: 'heroicons:bell-alert',
+        admin: true,
+        permissions: ['webhooks:view', 'webhooks:manage'],
     },
 ];
 

@@ -71,7 +71,10 @@ type MessageRepository interface {
 	// are left out). Trashed and deleted scenes are returned with their dates.
 	SceneCards(ctx context.Context, ids []uint) ([]ShareSceneRow, error)
 	MarkerCards(ctx context.Context, ids []uint) ([]ShareMarkerRow, error)
-	PlaylistCards(ctx context.Context, ids []uint) ([]SharePlaylistRow, error)
+	// PlaylistCards also says whether the viewer is in the audience of each playlist
+	// (VisibleToViewer, PlaylistOthersVisibleSQL; the owner and the permissions are left to
+	// the caller).
+	PlaylistCards(ctx context.Context, viewerID uint, ids []uint) ([]SharePlaylistRow, error)
 	// PlaylistIDByUUID returns the id of a playlist (gorm.ErrRecordNotFound when unknown).
 	PlaylistIDByUUID(ctx context.Context, id uuid.UUID) (uint, error)
 	// MarkerVisibleTo reports whether the user sees the marker (their own, or shared by its
@@ -423,12 +426,14 @@ func (r *MessageRepositoryImpl) MarkerCards(ctx context.Context, ids []uint) ([]
 	return rows, nil
 }
 
-func (r *MessageRepositoryImpl) PlaylistCards(ctx context.Context, ids []uint) ([]SharePlaylistRow, error) {
+func (r *MessageRepositoryImpl) PlaylistCards(ctx context.Context, viewerID uint, ids []uint) ([]SharePlaylistRow, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	visible, visibleArgs := PlaylistOthersVisibleSQL("p", viewerID)
 	var rows []SharePlaylistRow
 	if err := r.DB.WithContext(ctx).Raw(`SELECT p.id, p.uuid, p.name, p.kind, p.visibility, p.user_id, COALESCE(u.username, '') AS owner_username,
+		`+visible+` AS visible_to_viewer,
 		CASE WHEN p.kind = 'markers' THEN
 			(SELECT COUNT(*) FROM playlist_markers pm JOIN user_scene_markers mk ON mk.id = pm.marker_id JOIN scenes s ON s.id = mk.scene_id
 				WHERE pm.playlist_id = p.id AND s.trashed_at IS NULL AND s.deleted_at IS NULL)
@@ -447,7 +452,7 @@ func (r *MessageRepositoryImpl) PlaylistCards(ctx context.Context, ids []uint) (
 			JOIN scenes s ON s.id = mk.scene_id
 			WHERE pm.playlist_id = p.id AND s.trashed_at IS NULL AND s.deleted_at IS NULL AND COALESCE(mk.thumbnail_path, '') <> ''
 			ORDER BY pm.position LIMIT 1) tm ON p.kind = 'markers'
-		WHERE p.id = ANY(?)`, uintsToInt64Array(ids)).Scan(&rows).Error; err != nil {
+		WHERE p.id = ANY(?)`, append(visibleArgs, uintsToInt64Array(ids))...).Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("failed to read the shared playlists: %w", err)
 	}
 	return rows, nil

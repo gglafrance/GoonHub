@@ -77,3 +77,29 @@ func TestLoadRejectsInvalidTokenDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadSessionsConfig(t *testing.T) {
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cfg.Auth.Sessions
+	if s.Retention != 30*24*time.Hour || s.TouchInterval != 5*time.Minute || s.CacheTTL != time.Minute || s.CountryHeader != "" {
+		t.Errorf("session defaults: %+v", s)
+	}
+
+	t.Setenv("GOONHUB_AUTH_SESSIONS_RETENTION", "7d")
+	t.Setenv("GOONHUB_AUTH_SESSIONS_COUNTRY_HEADER", "CF-IPCountry")
+	cfg, err = Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.Sessions.Retention != 7*24*time.Hour || cfg.Auth.Sessions.CountryHeader != "CF-IPCountry" {
+		t.Errorf("session env config: %+v", cfg.Auth.Sessions)
+	}
+
+	t.Setenv("GOONHUB_AUTH_SESSIONS_RETENTION", "soon")
+	if _, err := Load(""); err == nil {
+		t.Error("an invalid sessions retention must be rejected")
+	}
+}

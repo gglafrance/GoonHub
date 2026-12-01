@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"goonhub/internal/apperrors"
@@ -58,6 +59,13 @@ type AdminService struct {
 	roleRepo data.RoleRepository
 	rbac     *RBACService
 	logger   *zap.Logger
+	// sessions signs the user out after a password reset (nil: not tracked)
+	sessions SessionRevoker
+}
+
+// SetSessions sets the sessions to revoke when an administrator resets a password.
+func (s *AdminService) SetSessions(sessions SessionRevoker) {
+	s.sessions = sessions
 }
 
 type AdminUserListItem struct {
@@ -179,9 +187,15 @@ func (s *AdminService) SetUserShareMarkers(userID uint, share bool) error {
 	return nil
 }
 
-// ResetUserPassword sets a user's password. A non-superuser actor cannot reset the password
-// of a superuser account.
+// ResetUserPassword sets a user's password and signs every session of the user out. A
+// non-superuser actor cannot reset the password of a superuser account.
 func (s *AdminService) ResetUserPassword(actor *UserAccess, userID uint, newPassword string) error {
+	return s.ResetUserPasswordKeeping(actor, userID, newPassword, "")
+}
+
+// ResetUserPasswordKeeping is ResetUserPassword keeping the actor's current session
+// (actorSessionID) when the actor resets their own password.
+func (s *AdminService) ResetUserPasswordKeeping(actor *UserAccess, userID uint, newPassword, actorSessionID string) error {
 	// Validate password complexity
 	if err := ValidatePassword(newPassword); err != nil {
 		return fmt.Errorf("password validation failed: %w", err)
@@ -204,6 +218,19 @@ func (s *AdminService) ResetUserPassword(actor *UserAccess, userID uint, newPass
 	}
 
 	s.logger.Info("Admin reset user password", zap.Uint("user_id", userID))
+	if s.sessions != nil {
+		keep := ""
+		if actor != nil && actor.UserID == userID {
+			keep = actorSessionID
+		}
+		by := uint(0)
+		if actor != nil {
+			by = actor.UserID
+		}
+		if _, err := s.sessions.RevokeUserSessions(context.Background(), userID, keep, SessionRevokePasswordReset, by); err != nil {
+			return apperrors.NewInternalError("password reset, but the user's sessions could not be signed out", err)
+		}
+	}
 	return nil
 }
 

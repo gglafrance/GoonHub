@@ -20,6 +20,12 @@ const (
 	PermPlaylistsEdit      = "playlists:edit"
 	PermPlaylistsDelete    = "playlists:delete"
 	PermPlaylistsPublic    = "playlists:view_public"
+	PermPlaylistsLike      = "playlists:like"
+	PermPlaylistsShare     = "playlists:share"
+	PermPlaylistsPublish   = "playlists:publish"
+	PermPlaylistsDuplicate = "playlists:duplicate"
+	PermPlaylistsModerate  = "playlists:moderate"
+	PermPlaylistsSmart     = "playlists:smart_create"
 	PermFilesViewSize      = "files:view_size"
 	PermFilesViewPaths     = "files:view_paths"
 	PermFilesViewTech      = "files:view_technical"
@@ -43,8 +49,44 @@ const (
 	PermTogetherHost       = "goon2gether:host"
 	PermTogetherModerate   = "goon2gether:moderate"
 	PermEmotesManage       = "emotes:manage"
-	permUsersCreateLegacy  = "users:create"
-	permUsersDeleteLegacy  = "users:delete"
+	PermAuditView          = "audit:view"
+	PermAuditViewOwn       = "audit:view_own"
+	PermAuditExport        = "audit:export"
+	PermWebhooksView       = "webhooks:view"
+	PermWebhooksManage     = "webhooks:manage"
+	// Editing one's own profile (docs/PROFILES.md, "Permissions")
+	PermProfilesEdit         = "profiles:edit"
+	PermProfilesLayout       = "profiles:customize_layout"
+	PermProfilesCustomTabs   = "profiles:custom_tabs"
+	PermProfilesUploadImages = "profiles:upload_images"
+	PermWatchLaterUse        = "watch_later:use"
+	PermWatchLaterMarkers    = "watch_later:markers"
+	// Sessions (docs/SESSIONS.md)
+	PermSessionsViewOwn        = "sessions:view_own"
+	PermSessionsRevokeOwn      = "sessions:revoke_own"
+	PermSessionsViewAll        = "sessions:view_all"
+	PermSessionsRevokeAll      = "sessions:revoke_all"
+	PermSessionsRevokeEveryone = "sessions:revoke_everyone"
+	PermInvitesCreate          = "invites:create"
+	PermInvitesManageAll       = "invites:manage_all"
+	PermInvitesGrantRoles      = "invites:grant_roles"
+	PermInvitesGrantPerms      = "invites:grant_permissions"
+	PermInvitesNoLimits        = "invites:bypass_limits"
+	permUsersCreateLegacy      = "users:create"
+	permUsersDeleteLegacy      = "users:delete"
+)
+
+// Permissions of the Goon2gether roulette (docs/GOON2GETHER.md "Roulette").
+const (
+	PermTogetherRouletteSpin = "goon2gether:roulette_spin"
+	PermTogetherRouletteVeto = "goon2gether:roulette_veto"
+)
+
+// Appearance permissions (docs/THEMES.md).
+const (
+	PermAppearanceCustomize     = "appearance:customize"
+	PermAppearanceCustomAccent  = "appearance:custom_accent"
+	PermAppearanceManageDefault = "appearance:manage_default"
 )
 
 // What's new permissions (docs/WHATS_NEW.md).
@@ -65,6 +107,13 @@ const (
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
 	PermGroupWhatsNew   = "What's new"
+	PermGroupAudit      = "Audit"
+	PermGroupWebhooks   = "Webhooks"
+	PermGroupProfile    = "Profile"
+	PermGroupWatchLater = "Watch later"
+	PermGroupAppearance = "Appearance"
+	PermGroupSessions   = "Sessions"
+	PermGroupInvites    = "Invites"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -102,15 +151,42 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsCreate, Group: PermGroupPlaylists, Description: "Create playlists"},
 	{Name: PermPlaylistsEdit, Group: PermGroupPlaylists, Description: "Edit one's own playlists"},
 	{Name: PermPlaylistsDelete, Group: PermGroupPlaylists, Description: "Delete one's own playlists"},
-	{Name: PermPlaylistsPublic, Group: PermGroupPlaylists, Description: "View and like public playlists of other users"},
+	{Name: PermPlaylistsPublic, Group: PermGroupPlaylists, Description: "View and play other users' playlists one is in the audience of (public, shared with friends, mutuals, followers or by name)"},
+	{Name: PermPlaylistsLike, Group: PermGroupPlaylists, Description: "Like playlists (they go to one's Liked playlists)", GrantFrom: PermPlaylistsPublic},
+	{Name: PermPlaylistsShare, Group: PermGroupPlaylists, Description: "Share one's own playlists with friends, mutuals or followers, or with chosen friends", GrantFrom: PermPlaylistsCreate},
+	{Name: PermPlaylistsPublish, Group: PermGroupPlaylists, Description: "Make one's own playlists public to every user of the instance (Public tab of the playlists page)", GrantRoles: []string{"moderator"}},
+	{Name: PermPlaylistsDuplicate, Group: PermGroupPlaylists, Description: "Duplicate a playlist one can see into a private playlist of one's own (also needs playlists:create)", GrantFrom: PermPlaylistsCreate},
+	{Name: PermPlaylistsModerate, Group: PermGroupPlaylists, Description: "Unpublish other users' public playlists (they become private)", GrantRoles: []string{"moderator"}},
+	{Name: PermPlaylistsSmart, Group: PermGroupPlaylists, Description: "Create smart playlists (scenes picked by search rules, kept up to date) and edit their rules", GrantFrom: PermPlaylistsCreate},
+	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},
+	{Name: PermTogetherRouletteSpin, Group: PermGroupTogether, Description: "Spin the roulette of a lobby (a random scene from the shared tastes of the members), with control of the lobby", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermTogetherUse},
+	{Name: PermTogetherRouletteVeto, Group: PermGroupTogether, Description: "Veto the scene drawn by the roulette (it is drawn again)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermTogetherUse},
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermAnnouncementsPublish, Group: PermGroupWhatsNew, Description: "Publish announcements in everyone's What's new window, edit and delete one's own"},
 	{Name: PermAnnouncementsManage, Group: PermGroupWhatsNew, Description: "Edit and delete the announcements of every user"},
+	{Name: PermProfilesEdit, Group: PermGroupProfile, Description: "Edit one's own profile: display name, bio, banner from a video, favorite videos and markers", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesLayout, Group: PermGroupProfile, Description: "Arrange one's own profile: show, hide and reorder tabs, sections and blocks", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesCustomTabs, Group: PermGroupProfile, Description: "Add custom tabs to one's own profile (needs the layout permission)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesUploadImages, Group: PermGroupProfile, Description: "Upload an avatar and a banner image", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceCustomize, Group: PermGroupAppearance, Description: "Choose one's own theme and a preset accent color", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceCustomAccent, Group: PermGroupAppearance, Description: "Pick any accent color with the color picker (with appearance:customize)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceManageDefault, Group: PermGroupAppearance, Description: "Set the instance default theme and accent color (accounts without their own, login page)", GrantFrom: PermSettingsManage},
+	{Name: PermSessionsViewOwn, Group: PermGroupSessions, Description: "See one's own signed-in devices (Settings > Account > Sessions)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsRevokeOwn, Group: PermGroupSessions, Description: "Sign out one's own other devices", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSessionsViewAll, Group: PermGroupSessions, Description: "See the signed-in devices of every user, with their IP address"},
+	{Name: PermSessionsRevokeAll, Group: PermGroupSessions, Description: "Sign out the devices of other users (not superuser accounts unless superuser)"},
+	{Name: PermSessionsRevokeEveryone, Group: PermGroupSessions, Description: "Sign out every user at once (keeps one's own session)"},
+	{Name: PermInvitesCreate, Group: PermGroupInvites, Description: "Create invitation links to create accounts, and see, revoke and delete one's own", GrantRoles: []string{"moderator"}},
+	{Name: PermInvitesManageAll, Group: PermGroupInvites, Description: "See, revoke and delete every user's invites and the accounts created through them"},
+	{Name: PermInvitesGrantRoles, Group: PermGroupInvites, Description: "Choose the role an invite gives (only roles within one's own permissions); without it, invites give the default role"},
+	{Name: PermInvitesGrantPerms, Group: PermGroupInvites, Description: "Add permission overrides to an invite (allow only permissions one holds)"},
+	{Name: PermInvitesNoLimits, Group: PermGroupInvites, Description: "Create invites beyond the configured limits (uses, expiry, active invites per user)"},
 	{Name: PermFilesViewSize, Group: PermGroupFileInfo, Description: "File sizes, size filters and sorts, selection and library totals, biggest file", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewPaths, Group: PermGroupFileInfo, Description: "Stored paths, original file names, storage paths, copies of a scene", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},
@@ -128,6 +204,11 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPornDBUse, Group: PermGroupAdmin, Description: "PornDB search and applying scene metadata"},
 	{Name: PermImportUse, Group: PermGroupAdmin, Description: "Import API"},
 	{Name: PermStatsViewStreams, Group: PermGroupAdmin, Description: "Stream statistics"},
+	{Name: PermAuditView, Group: PermGroupAudit, Description: "Audit log: every user's actions, sign-ins and system entries (Settings > Audit log)"},
+	{Name: PermAuditViewOwn, Group: PermGroupAudit, Description: "Audit log: one's own actions and sign-ins only", GrantRoles: []string{"user", "moderator"}},
+	{Name: PermAuditExport, Group: PermGroupAudit, Description: "Export the audit log entries one can see as CSV"},
+	{Name: PermWebhooksView, Group: PermGroupWebhooks, Description: "See the Discord webhooks (URLs masked), their events and delivery log, preview messages (Settings > Webhooks)"},
+	{Name: PermWebhooksManage, Group: PermGroupWebhooks, Description: "Create, edit, enable, delete and test the Discord webhooks"},
 }
 
 // DeprecatedPermissions are kept in the table but not shown nor checked anymore (folded

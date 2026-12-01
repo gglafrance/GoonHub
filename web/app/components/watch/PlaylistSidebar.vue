@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { PlaylistDetail } from '~/types/playlist';
-import type { PlaylistQueueItem } from '~/utils/playlistQueue';
+import type { PlayQueueHeader, PlaylistQueueItem } from '~/utils/playlistQueue';
 
 const props = defineProps<{
-    playlist: PlaylistDetail;
+    // The playlist or other queue played (Watch later): name, page, icon
+    playlist: PlayQueueHeader;
     // Queue items in playlist order (scenes, or markers with their range)
     items: PlaylistQueueItem[];
     currentIndex: number;
@@ -57,13 +57,13 @@ watch(
         <div class="border-border flex items-center justify-between border-b px-3 py-2.5">
             <div class="min-w-0">
                 <NuxtLink
-                    :to="`/playlists/${playlist.uuid}`"
+                    :to="playlist.to"
                     class="flex items-center gap-1 truncate text-xs font-semibold text-white
                         hover:underline"
                 >
                     <Icon
-                        v-if="playlist.kind === 'markers'"
-                        name="heroicons:bookmark"
+                        v-if="playlist.icon"
+                        :name="playlist.icon"
                         size="12"
                         class="text-lava shrink-0"
                     />

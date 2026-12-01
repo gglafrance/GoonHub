@@ -30,7 +30,7 @@ func todayHeader() data.NavLayout {
 					"job_status", "presence", "messages", "friends", "whats_new", "settings", "logout"},
 			},
 			Nav: data.NavBarZones{
-				Left:   []string{"search", "markers", "playlists", "together", "history", "actors", "studios", "folder:manage"},
+				Left:   []string{"search", "markers", "playlists", "watch_later", "together", "history", "actors", "studios", "folder:manage"},
 				Center: []string{},
 				Right:  []string{},
 			},

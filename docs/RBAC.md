@@ -100,15 +100,43 @@ grant (superuser roles never get a grant row).
 | `actors:merge` | Library | Merge actors | existing |
 | `studios:manage` | Library | Create, edit and delete studios and their logos | none |
 | `studios:merge` | Library | Merge studios | existing |
-| `playlists:create`, `playlists:edit`, `playlists:delete`, `playlists:view_public` | Playlists | as today; they also cover the marker playlists (create, add/remove/reorder markers, delete, like; `docs/MARKER_PLAYLISTS.md`) | existing |
+| `playlists:create`, `playlists:edit`, `playlists:delete` | Playlists | create, change (items, name, visibility, tags, shares by name) and delete one's own playlists, of both kinds (`docs/MARKER_PLAYLISTS.md`) | existing |
+| `playlists:view_public` | Playlists | see and play other users' playlists one is in the audience of: public, or shared with friends, mutuals, followers or by name (`docs/PLAYLISTS.md`); without it every list only holds one's own playlists. Its name is kept for the existing grants; it used to cover public playlists and likes only | existing |
+| `playlists:like` | Playlists | like playlists one sees (Liked tab) | from `playlists:view_public` |
+| `playlists:share` | Playlists | give one's own playlists the friends, mutuals or followers audience, and share them with friends by name | from `playlists:create` |
+| `playlists:publish` | Playlists | make one's own playlists public to every user of the instance (Public tab). Without it a playlist cannot be made public (a playlist already public stays so until changed) | moderator |
+| `playlists:duplicate` | Playlists | duplicate a playlist one sees into a private playlist of one's own (also needs `playlists:create`) | from `playlists:create` |
+| `playlists:moderate` | Playlists | unpublish other users' public playlists (they become private) | moderator |
+| `playlists:smart_create` | Playlists | create smart playlists (scenes picked by search rules, `docs/SMART_PLAYLISTS.md`), edit their rules, preview rules, duplicate a smart playlist | from `playlists:create` |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
+| `profiles:edit` | Profile | Edit one's own profile: display name and bio, a favorite video as the banner, the favorite videos and markers showcases (the last two also need `scenes:view`). See `docs/PROFILES.md`, "Permissions" | `user`, from `scenes:view` |
+| `profiles:customize_layout` | Profile | Arrange one's own profile: show, hide and reorder the tabs, add, move, configure and remove sections and blocks (`PUT /profiles/me/tabs`, `/layout`, the tabs of the editor save, the block previews) | `user`, from `scenes:view` |
+| `profiles:custom_tabs` | Profile | Add custom tabs to one's own profile (with `profiles:customize_layout`; existing custom tabs may be edited, hidden or deleted without it) | `user`, from `scenes:view` |
+| `profiles:upload_images` | Profile | Upload an avatar and a banner image (`POST /profiles/me/avatar`, `/banner`). Removing them needs no permission | `user`, from `scenes:view` |
 | `goon2gether:use` | Goon2gether | Join watch lobbies, chat, react, suggest (every `/together` route; see `docs/GOON2GETHER.md`) | from `scenes:view` |
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
 | `announcements:publish` | What's new | Publish announcements shown to every user in the What's new window, edit and delete one's own (Settings > Announcements, `docs/WHATS_NEW.md`) | none |
 | `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
+| `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
+| `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
+| `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
+| `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
+| `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
+| `appearance:custom_accent` | Appearance | Any accent color (color picker, hex code), not only the presets; needs `appearance:customize` too. A stored custom color without it falls back to the default accent | `user`, from `scenes:view` |
+| `appearance:manage_default` | Appearance | Set the instance default theme and accent (`PUT /admin/appearance`): accounts without their own choice, login page | from `settings:manage` |
+| `sessions:view_own` | Sessions | Settings > Account > Sessions: one's own signed-in devices (`docs/SESSIONS.md`) | `user`, `moderator`, from `scenes:view` |
+| `sessions:revoke_own` | Sessions | Sign out one of one's devices, "Sign out all other sessions" | `user`, `moderator`, from `scenes:view` |
+| `sessions:view_all` | Sessions | Every user's sessions, with their IP addresses (Settings > Users) | none |
+| `sessions:revoke_all` | Sessions | Sign out a session of any user, or all of a user's sessions (not a superuser account's, unless superuser) | none |
+| `sessions:revoke_everyone` | Sessions | "Sign out everyone" (confirmed; keeps one's own session and, for a non-superuser, the superuser accounts) | none |
+| `invites:create` | Invites | Create invitation links and see, revoke and delete one's own (Settings > Users > Invites, `docs/INVITES.md`). The invite gives the default role (`invites.default_role`) unless `invites:grant_roles`; the delegation rules apply to what it gives | moderator |
+| `invites:manage_all` | Invites | See, revoke and delete every user's invites and the accounts created through them; receive the `invite:redeemed` live event | none |
+| `invites:grant_roles` | Invites | Choose the role an invite gives, among the roles one may assign (delegation) | none |
+| `invites:grant_permissions` | Invites | Add permission overrides to an invite: `allow` only for permissions one holds, `deny` any | none |
+| `invites:bypass_limits` | Invites | Create invites beyond `invites.max_uses`, `invites.max_expiry` (unlimited uses, no expiry) and `invites.max_active_per_user` | none |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -126,7 +154,16 @@ grant (superuser roles never get a grant row).
 | `porndb:use` | Admin | PornDB search and applying scene metadata | none |
 | `import:use` | Admin | Import API | none |
 | `stats:view_streams` | Admin | Stream statistics | none |
+| `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
+| `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |
+| `audit:export` | Audit | CSV export of the audit entries one can see | none |
+| `webhooks:view` | Webhooks | Settings > Webhooks: the Discord webhooks (URLs masked), delivery logs, message preview (`docs/WEBHOOKS.md`) | none |
+| `webhooks:manage` | Webhooks | Create, edit, enable, delete and test the Discord webhooks | none |
 | `users:create`, `users:delete` | (deprecated) | folded into `users:manage`, kept in the table, not shown | |
+
+Since the playlist sharing (migration 114, `docs/PLAYLISTS.md`), the `user` role cannot make a
+playlist public to the whole instance anymore (no `playlists:publish`); it shares with friends,
+mutuals and followers. Grant `playlists:publish` to `user` to restore the old behavior.
 
 Migration 094 also sets the `user` role to the "regular viewer" profile: `scenes:upload` is
 revoked from `user` (it keeps `scenes:view` and playlists; it gets `scenes:share` and
@@ -164,9 +201,18 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
 - `storage:manage`: scan events on `/events` (`scan:*`, they carry absolute paths).
 - Goon2gether (`docs/GOON2GETHER.md`): queue items and lobby summaries carry the scene ID,
   title and duration only (no `files:*` field); the title is omitted without `scenes:view`, and
-  adding to a queue needs `scenes:view`.
+  adding to a queue needs `scenes:view`. The roulette only spins when every member present has
+  `scenes:view` (the scene drawn must be visible to all) and its draws carry the scene title and
+  duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Smart playlists (`docs/SMART_PLAYLISTS.md`) are resolved for the viewer: rules on file sizes
+  give nothing without `files:view_size` (and are not shown), the text query skips paths without
+  `files:view_paths`, trashed scenes never appear, the scenes are redacted as in any playlist.
+- Watch later (`docs/WATCH_LATER.md`): a queue is only ever read by its owner; its scenes are
+  redacted like every scene payload, trashed scenes and markers the owner no longer sees are left
+  out (kept in the table), and the homepage widget gives `{"forbidden": true}` without
+  `watch_later:use`. Its live event `watch_later:changed` is personal (`PublishToUser`).
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -180,7 +226,8 @@ responses). Admin-only payloads (duplicates, trash, library health, jobs) are no
 Resolution (width/height) and duration stay visible to everyone who can view scenes.
 
 Messages (`docs/MESSAGES.md`): the share cards are resolved with the **reader's** permissions:
-scenes and markers need `scenes:view`, someone else's public playlist `playlists:view_public`,
+scenes and markers need `scenes:view`, someone else's playlist `playlists:view_public` and being
+in its audience (`docs/PLAYLISTS.md`),
 lobby invites `goon2gether:use` (the playing title `scenes:view`); without them the card is
 "not available". A card never carries file information. A shared marker is shown to the
 recipient even if its owner does not share their markers.
@@ -188,6 +235,12 @@ recipient even if its owner does not share their markers.
 Presence (`docs/PRESENCE.md`): reporting a `watching_scene` activity needs `scenes:view`, and the
 scene of an activity (title, thumbnail, position) is only shown to viewers with `scenes:view`
 (the others see "watching something"); a presence never carries file information.
+
+Audit log (`docs/AUDIT_LOG.md`): `audit:view` reads every entry, `audit:view_own` only the
+entries the user is the actor of (the server forces the actor filter, another user's entry
+answers `404`, no user list in the facets). The entries are not redacted with the `files:*`
+rules (titles, sizes and storage paths may appear in their details): `audit:view` is an
+administrator permission. Social relations, presence and messages are never recorded.
 
 ### Live events (`/events`)
 
@@ -197,7 +250,9 @@ a field added later stays private until it is listed. An unknown event type is s
 data. Superusers get every event as is. Notable rules: `scan:*` need `storage:manage`; job
 events need `jobs:view_status`; `fingerprint_type` of `scene:fingerprint_complete` needs
 `files:view_technical`; the `error` of `scene:failed` needs `files:view_technical` and
-`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`.
+`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
+(account created through an invite) needs `invites:manage_all` (the inviter gets their own copy,
+targeted at them).
 
 ### Social privacy
 
@@ -211,11 +266,26 @@ Messages (`docs/MESSAGES.md`) are private too: only the participants of a conver
 No permission (not even a superuser role) reads other users' messages, and there is no admin
 endpoint for them.
 
-Profile pages (`docs/PROFILES.md`) add no permission: editing one's own profile only needs a
-signed-in user (picking scenes or markers needs `scenes:view`). Their blocks combine both: the
+Profile pages (`docs/PROFILES.md`): reading them needs no permission; editing one's own profile
+needs the `profiles:*` permissions above (one per kind of change: text and showcases, layout,
+custom tabs, image uploads; the editor save checks each change it carries), privacy choices and
+removing one's avatar or banner need none. Previewing one's profile as an audience (`view_as`)
+is for the owner only. Their blocks combine both: the
 owner's privacy decides whether a block is sent, the viewer's permissions whether it can be
 (`scenes:view` for the blocks showing scenes or markers, `playlists:view_public` for the
-playlists), and the scenes are redacted with the viewer's file visibility.
+playlists, each playlist also by its own audience), and the scenes are redacted with the
+viewer's file visibility.
+
+Playlists (`docs/PLAYLISTS.md`) use the same audiences as the privacy items, per playlist
+(`playlists.visibility`), with no administrator bypass either: a superuser sees another user's
+non-public playlist only when in its audience.
+
+Themes (`docs/THEMES.md`): the instance default is public (`GET /appearance`, the login page
+needs it) and carries only a theme id and a color; a user's appearance is only served to them
+(`GET /settings`, `GET /settings/appearance`). A `theme` or `accent_color` equal to the stored
+value is not a change: a client sending back the settings it read is not refused. The
+`appearance:default` live event (theme and accent of the new default) goes to every user;
+`settings:appearance` is targeted.
 
 What's new (`docs/WHATS_NEW.md`): reading the window and the page only needs a signed-in user.
 Each changelog entry can name permissions: it is only sent to users holding one of them (the
@@ -223,7 +293,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates) is left out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
 
@@ -270,11 +340,30 @@ in the editor and never shown, wherever the user put it.
 The rest of `/admin` needs the permission of its area (see the catalog). There is no
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.
 
+The `/audit` routes need `audit:view` or `audit:view_own`, the export `audit:export` too.
+`/admin/webhooks` needs `webhooks:view` or `webhooks:manage`; creating, editing, deleting and
+testing need `webhooks:manage`. A webhook URL is never returned (masked).
+The `/invites` routes need `invites:create` or `invites:manage_all` (creating one needs
+`invites:create`; revoking and deleting someone else's invite needs `invites:manage_all`, else
+`404`). The public `/invite-links/:code` routes need no session (`docs/INVITES.md`). An invite
+stops working when its creator loses `invites:create` or what it gives (checked at sign-up).
+
 The `/social` routes need a signed-in user; those creating a relation need `social:use`
 (`docs/SOCIAL.md`).
 
+Sessions (`docs/SESSIONS.md`): `/auth/sessions` needs `sessions:view_own` (list) and
+`sessions:revoke_own` (revocations); `/admin/sessions` needs `sessions:view_all` (list),
+`sessions:revoke_all` (one session, `DELETE /admin/users/:id/sessions`) and
+`sessions:revoke_everyone` (`POST /admin/sessions/revoke-everyone`). Revoking another user's
+sessions follows the "acting on a user" delegation rule. Logout and the revocations of a
+password change or an admin password reset need no session permission. The Users settings tab
+opens with `users:manage`, `roles:manage`, `sessions:view_all` or `sessions:revoke_everyone`.
+A revoked session is refused at its next request (`401`, `/events` and the Goon2gether sockets
+included, their open connections are closed).
+
 Routes listing scenes need `scenes:view`: `/scenes...`, `/actors/:uuid/scenes`,
-`/studios/:uuid/scenes`, `/history...`, `/homepage...`, `GET /playlists/:uuid`, the profile lists
+`/studios/:uuid/scenes`, `/history...`, `/homepage...`, `GET /playlists/:uuid`, `GET` and `POST
+/watch-later` (and `/watch-later/ids`; every `/watch-later` route needs `watch_later:use`), the profile lists
 (`/profiles/users/:username/likes`, `/ratings`, `/ratings/histogram`, `/jizz`, `/lists/:id`) and
 the custom list editing routes (`GET`, `POST`, `PUT /profiles/me/lists...`). A custom list with
 size criteria is only served to viewers with `files:view_size`.

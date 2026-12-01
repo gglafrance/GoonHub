@@ -43,7 +43,14 @@ const settingsAppRef = ref<{
     saveAppSettings: () => Promise<void>;
 } | null>(null);
 
-const settingsTabs: TabType[] = ['player', 'app', 'tags', 'homepage', 'parsing-rules'];
+const settingsTabs: TabType[] = [
+    'player',
+    'app',
+    'appearance',
+    'tags',
+    'homepage',
+    'parsing-rules',
+];
 const isSettingsTab = computed(() => settingsTabs.includes(activeTab.value));
 const hasAnyUnsavedChanges = computed(
     () => settingsStore.hasUnsavedChanges || (settingsAppRef.value?.hasUnsavedAppSettings ?? false),
@@ -258,7 +265,8 @@ definePageMeta({
         <!-- Desktop: Sidebar -->
         <aside
             class="sticky top-16 hidden h-[calc(100vh-5.25rem)] w-55 shrink-0 border-r
-                border-white/8 bg-[rgba(10,10,10,0.5)] backdrop-blur-xl lg:flex lg:flex-col"
+                border-white/8 bg-[color-mix(in_srgb,var(--color-surface)_50%,transparent)]
+                backdrop-blur-xl lg:flex lg:flex-col"
         >
             <div class="flex-1 overflow-y-auto p-4">
                 <h1 class="mb-5 text-sm font-semibold tracking-tight text-white">Settings</h1>
@@ -273,7 +281,8 @@ definePageMeta({
                                     text-[13px] font-medium transition-all duration-150"
                                 :class="
                                     isTabActive(tab)
-                                        ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                        ? `bg-lava/10 text-lava
+                                            shadow-[inset_3px_0_0_var(--color-lava)]`
                                         : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                                 "
                                 @click="setTab(tab)"
@@ -333,7 +342,8 @@ definePageMeta({
                                 text-[13px] font-medium transition-all duration-150"
                             :class="
                                 isTabActive(tab)
-                                    ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                    ? `bg-lava/10 text-lava
+                                        shadow-[inset_3px_0_0_var(--color-lava)]`
                                     : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                             "
                             @click="setTab(tab)"
@@ -363,7 +373,8 @@ definePageMeta({
                                         py-2 text-[13px] font-medium transition-all duration-150"
                                     :class="
                                         isTabActive(tab)
-                                            ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                            ? `bg-lava/10 text-lava
+                                                shadow-[inset_3px_0_0_var(--color-lava)]`
                                             : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                                     "
                                     @click="setTab(tab)"
@@ -424,7 +435,8 @@ definePageMeta({
                                     text-[13px] font-medium transition-all duration-150"
                                 :class="
                                     isTabActive(tab)
-                                        ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                        ? `bg-lava/10 text-lava
+                                            shadow-[inset_3px_0_0_var(--color-lava)]`
                                         : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                                 "
                                 @click="setTab(tab)"
@@ -448,7 +460,8 @@ definePageMeta({
             >
                 <div
                     v-if="hasAnyUnsavedChanges && isSettingsTab"
-                    class="shrink-0 border-t border-white/8 bg-[rgba(10,10,10,0.95)] p-4
+                    class="shrink-0 border-t border-white/8
+                        bg-[color-mix(in_srgb,var(--color-surface)_95%,transparent)] p-4
                         backdrop-blur-xl"
                 >
                     <div class="text-lava mb-3 flex items-center gap-1.5 text-xs font-medium">
@@ -477,8 +490,11 @@ definePageMeta({
 
         <!-- Content area -->
         <main class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-            <!-- The trash list is dense (filters, bulk bar, file paths): wider -->
-            <div class="mx-auto" :class="activeTab === 'trash' ? 'max-w-6xl' : 'max-w-3xl'">
+            <!-- The trash list and the audit log are dense (filters, rows): wider -->
+            <div
+                class="mx-auto"
+                :class="activeTab === 'trash' || activeTab === 'audit' ? 'max-w-6xl' : 'max-w-3xl'"
+            >
                 <!-- Global save feedback -->
                 <Transition
                     enter-active-class="transition-all duration-200 ease-out"
@@ -512,6 +528,7 @@ definePageMeta({
                     ref="settingsAppRef"
                     :active-sub-tab="activeSubTab"
                 />
+                <SettingsAppearance v-if="activeTab === 'appearance'" />
                 <SettingsHomepage v-if="activeTab === 'homepage'" />
                 <SettingsNavigation v-if="activeTab === 'navigation'" />
                 <SettingsTags v-if="activeTab === 'tags'" />
@@ -526,6 +543,8 @@ definePageMeta({
                 <SettingsTrash v-if="activeTab === 'trash'" />
                 <SettingsEmotes v-if="activeTab === 'emotes'" />
                 <SettingsAnnouncements v-if="activeTab === 'announcements'" />
+                <SettingsAudit v-if="activeTab === 'audit'" />
+                <SettingsWebhooks v-if="activeTab === 'webhooks'" />
             </div>
         </main>
 

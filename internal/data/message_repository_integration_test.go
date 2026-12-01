@@ -246,9 +246,12 @@ func TestMessageRepositoryIntegration(t *testing.T) {
 	if id, err := repo.PlaylistIDByUUID(ctx, pl.UUID); err != nil || id != pl.ID {
 		t.Fatalf("playlist by uuid: %d %v", id, err)
 	}
-	cards, err := repo.PlaylistCards(ctx, []uint{pl.ID})
+	cards, err := repo.PlaylistCards(ctx, bob.ID, []uint{pl.ID})
 	if err != nil || len(cards) != 1 {
 		t.Fatalf("playlist cards: %+v %v", cards, err)
+	}
+	if cards[0].VisibleToViewer {
+		t.Fatal("a private playlist is not visible to another user")
 	}
 	if c := cards[0]; c.ItemCount != 1 || c.ThumbnailSceneID == nil || *c.ThumbnailSceneID != scene.ID || c.OwnerUsername != alice.Username || c.Kind != PlaylistKindScenes {
 		t.Fatalf("playlist card = %+v", c)

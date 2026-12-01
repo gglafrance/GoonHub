@@ -39,7 +39,7 @@ export interface ShareMarkerCard {
 export interface SharePlaylistCard {
     uuid: string;
     name: string;
-    kind: 'scenes' | 'markers';
+    kind: 'scenes' | 'markers' | 'smart';
     visibility: string;
     owner_username: string;
     item_count: number;

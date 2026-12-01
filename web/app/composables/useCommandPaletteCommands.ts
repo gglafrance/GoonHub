@@ -10,6 +10,7 @@ const CORE_PAGE_IDS = new Set([
     'page:/actors',
     'page:/studios',
     'page:/playlists',
+    'page:/watch-later',
     'page:/markers',
     'page:/explorer',
     'page:/history',
@@ -32,6 +33,7 @@ export function useCommandPaletteCommands() {
     const { searchScenes } = useApiScenes();
     const { fetchSceneActors } = useApiActors();
     const { fetchSceneStudio } = useApiStudios();
+    const watchLater = useWatchLaterStore();
 
     const perms = useMyPermissions();
     const allowed = (item: { permissions?: readonly PermissionName[] }) =>
@@ -76,6 +78,15 @@ export function useCommandPaletteCommands() {
                 label: 'Playlists',
                 icon: 'heroicons:queue-list',
                 to: '/playlists',
+            },
+            {
+                id: 'page:/watch-later',
+                group: 'pages',
+                label: 'Watch later',
+                icon: 'heroicons:clock',
+                to: '/watch-later',
+                keywords: ['queue', 'later', 'saved'],
+                permissions: ['watch_later:use'],
             },
             {
                 id: 'page:/together',
@@ -315,9 +326,29 @@ export function useCommandPaletteCommands() {
         contextItems.value = items;
     };
 
-    const context = computed<PaletteItem[]>(() =>
-        watchedSceneId.value ? [...contextItems.value, theaterItem.value] : [],
-    );
+    // W on the watch page (docs/WATCH_LATER.md)
+    const watchLaterItem = computed<PaletteItem | null>(() => {
+        const sceneId = watchedSceneId.value;
+        if (!sceneId || !watchLater.canUse) return null;
+        const queued = watchLater.hasScene(sceneId);
+        return {
+            id: 'action:watch-later',
+            group: 'context',
+            label: queued ? 'Remove from Watch later' : 'Add to Watch later',
+            icon: queued ? 'heroicons:clock-solid' : 'heroicons:clock',
+            keywords: ['watch later', 'queue', 'save for later'],
+            run: () => {
+                watchLater.toggleScene(sceneId).catch(() => {});
+            },
+        };
+    });
+
+    const context = computed<PaletteItem[]>(() => {
+        if (!watchedSceneId.value) return [];
+        const items = [...contextItems.value, theaterItem.value];
+        if (watchLaterItem.value) items.push(watchLaterItem.value);
+        return items;
+    });
 
     return {
         pages,

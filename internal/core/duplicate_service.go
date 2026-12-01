@@ -116,6 +116,7 @@ type DuplicateService struct {
 	sceneService    *SceneService
 	configRepo      data.DuplicationConfigRepository
 	markerHelper    duplicateMarkerHelper
+	audit           AuditRecorder
 	logger          *zap.Logger
 	cancelCleanup   context.CancelFunc
 }
@@ -804,6 +805,9 @@ func (ds *DuplicateService) RunDeletionCleanup() (int, error) {
 		return 0, fmt.Errorf("failed to list scheduled deletions: %w", err)
 	}
 	deleted := 0
+	var deletedIDs, failedIDs []uint
+	var deletedBytes int64
+	defer func() { ds.recordScheduledDeletions(deletedIDs, failedIDs, deletedBytes) }()
 	for _, m := range members {
 		scene, err := ds.sceneRepo.GetByIDIncludingTrashed(m.SceneID)
 		if err != nil {
@@ -819,9 +823,12 @@ func (ds *DuplicateService) RunDeletionCleanup() (int, error) {
 		}
 		if err := ds.sceneService.HardDeleteScene(m.SceneID); err != nil {
 			ds.logger.Warn("Scheduled deletion failed", zap.Uint("scene_id", m.SceneID), zap.Error(err))
+			failedIDs = append(failedIDs, m.SceneID)
 			continue
 		}
 		deleted++
+		deletedIDs = append(deletedIDs, m.SceneID)
+		deletedBytes += scene.Size
 		ds.logger.Info("Deleted resolved duplicate",
 			zap.Uint("scene_id", m.SceneID),
 			zap.Uint("group_id", m.GroupID),
@@ -829,6 +836,30 @@ func (ds *DuplicateService) RunDeletionCleanup() (int, error) {
 		)
 	}
 	return deleted, nil
+}
+
+// SetAuditor records the scheduled deletions of resolved duplicates in the audit log.
+func (ds *DuplicateService) SetAuditor(a AuditRecorder) {
+	ds.audit = a
+}
+
+// recordScheduledDeletions writes the audit entry of a deletion run that did something.
+func (ds *DuplicateService) recordScheduledDeletions(deletedIDs, failedIDs []uint, bytes int64) {
+	if ds.audit == nil || (len(deletedIDs) == 0 && len(failedIDs) == 0) {
+		return
+	}
+	ds.audit.Record(AuditRecord{
+		Action:       AuditActionDupScheduledDel,
+		ResourceType: "scene",
+		Failed:       len(failedIDs) > 0 && len(deletedIDs) == 0,
+		Details: map[string]any{
+			"deleted":    len(deletedIDs),
+			"scene_ids":  deletedIDs,
+			"failed":     len(failedIDs),
+			"failed_ids": failedIDs,
+			"size_bytes": bytes,
+		},
+	})
 }
 
 // StartDeletionCleanupTicker applies scheduled deletions now and then periodically.

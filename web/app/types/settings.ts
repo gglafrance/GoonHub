@@ -1,6 +1,7 @@
 import type { HomepageConfig } from './homepage';
 import type { ParsingRulesSettings } from './parsing-rules';
 import type { DateFormat } from '~/utils/dateFormat';
+import type { WatchLaterAddPosition } from './watchLater';
 
 export interface SortPreferences {
     actors: string;
@@ -83,9 +84,32 @@ export interface UserSettings {
     // the What's new window opens on its own after an update (off: only the unread dot)
     whats_new_auto_open: boolean;
     content_width: ContentWidth;
+    // Watch later (docs/WATCH_LATER.md): remove an item once watched to the end (on by
+    // default), and where new items go
+    watch_later_auto_remove: boolean;
+    watch_later_add_position: WatchLaterAddPosition;
     max_items_per_page: number;
+    // color theme (utils/themes.ts) and accent "#rrggbb"; '' follows the instance default
+    theme: string;
+    accent_color: string;
+    // theme and accent applied, and the instance default (computed by the server, read-only)
+    appearance?: AppearanceView;
     created_at: string;
     updated_at: string;
+}
+
+/** Appearance of the user (docs/THEMES.md): what is applied, and the instance default. */
+export interface AppearanceView {
+    theme: string;
+    accent_color: string;
+    default_theme: string;
+    default_accent_color: string;
+}
+
+/** Instance default theme and accent (GET /appearance, PUT /admin/appearance). */
+export interface AppearanceDefault {
+    theme: string;
+    accent_color: string;
 }
 
 export interface PlayerSettings {
