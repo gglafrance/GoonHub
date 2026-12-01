@@ -34,7 +34,7 @@ type SceneViewCount struct {
 
 // visibleScenesSQL selects the scenes that can be shown on the homepage: not deleted (GORM soft
 // delete), not trashed, not corrupted and with a thumbnail. It is the predicate of the partial
-// indexes idx_scenes_visible and idx_scenes_visible_preview (migration 110): keep it written
+// indexes idx_scenes_visible and idx_scenes_visible_preview (migration 111): keep it written
 // the same way.
 const visibleScenesSQL = "scenes.deleted_at IS NULL AND scenes.trashed_at IS NULL AND scenes.is_corrupted = false AND scenes.thumbnail_path <> ''"
 
