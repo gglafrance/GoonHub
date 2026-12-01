@@ -1,14 +1,18 @@
 package request
 
+import "goonhub/internal/data"
+
 type CreatePlaylistRequest struct {
 	Name        string  `json:"name" binding:"required"`
 	Description *string `json:"description,omitempty"`
 	Visibility  string  `json:"visibility,omitempty"`
-	// Kind is "scenes" (default) or "markers", fixed at creation
-	Kind      string `json:"kind,omitempty"`
-	TagIDs    []uint `json:"tag_ids,omitempty"`
-	SceneIDs  []uint `json:"scene_ids,omitempty"`
-	MarkerIDs []uint `json:"marker_ids,omitempty"`
+	// Kind is "scenes" (default), "markers" or "smart", fixed at creation
+	Kind string `json:"kind,omitempty"`
+	// Smart: the rules of a smart playlist (kind "smart" only)
+	Smart     *SmartPlaylistRulesRequest `json:"smart,omitempty"`
+	TagIDs    []uint                     `json:"tag_ids,omitempty"`
+	SceneIDs  []uint                     `json:"scene_ids,omitempty"`
+	MarkerIDs []uint                     `json:"marker_ids,omitempty"`
 }
 
 type UpdatePlaylistRequest struct {
@@ -64,4 +68,27 @@ type AddPlaylistMarkersFromFilterRequest struct {
 // them).
 type SetPlaylistSharesRequest struct {
 	UserIDs []uint `json:"user_ids" binding:"required"`
+}
+
+// SmartPlaylistRulesRequest are the rules of a smart playlist (docs/SMART_PLAYLISTS.md): the
+// criteria of a saved search (same JSON as saved_searches.filters, sort included) and the most
+// scenes it lists (absent or 0: the server maximum).
+type SmartPlaylistRulesRequest struct {
+	Filters data.Filters `json:"filters"`
+	Limit   *int         `json:"limit,omitempty"`
+}
+
+// UpdateSmartPlaylistRequest replaces the rules of a smart playlist; reshuffle draws a new
+// order for the random sort.
+type UpdateSmartPlaylistRequest struct {
+	SmartPlaylistRulesRequest
+	Reshuffle bool `json:"reshuffle,omitempty"`
+}
+
+// PreviewSmartPlaylistRequest resolves rules being edited: the first count scenes (default 24)
+// with the given seed of the random sort (0: any).
+type PreviewSmartPlaylistRequest struct {
+	SmartPlaylistRulesRequest
+	Seed  int64 `json:"seed,omitempty"`
+	Count int   `json:"count,omitempty"`
 }

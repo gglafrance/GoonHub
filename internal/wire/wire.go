@@ -793,8 +793,11 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
-	return core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+	svc := core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
+	// Smart playlists are resolved by the scene search (docs/SMART_PLAYLISTS.md)
+	svc.SetSmartSearcher(searchService)
+	return svc
 }
 
 // --- Share Service ---

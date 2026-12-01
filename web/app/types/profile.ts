@@ -332,6 +332,8 @@ export interface ProfilePlaylistsPayload {
     items: {
         uuid: string;
         name: string;
+        /** scenes, markers or smart (no count nor cover for a smart playlist) */
+        kind?: string;
         scene_count: number;
         cover_scene_id?: number;
         updated_at: string;

@@ -27,13 +27,21 @@ const items = computed(() => props.block.widget?.items ?? []);
                         group-hover:scale-105"
                 />
                 <div v-else class="flex h-full w-full items-center justify-center">
-                    <Icon name="heroicons:queue-list" size="22" class="text-dim/40" />
+                    <Icon
+                        :name="p.kind === 'smart' ? 'heroicons:sparkles' : 'heroicons:queue-list'"
+                        size="22"
+                        class="text-dim/40"
+                    />
                 </div>
                 <div
-                    class="absolute right-1.5 bottom-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono
-                        text-[10px] text-white backdrop-blur-sm"
+                    class="absolute right-1.5 bottom-1.5 flex items-center gap-0.5 rounded
+                        bg-black/70 px-1.5 py-0.5 font-mono text-[10px] text-white backdrop-blur-sm"
                 >
-                    {{ p.scene_count }}
+                    <template v-if="p.kind === 'smart'">
+                        <Icon name="heroicons:sparkles" size="10" class="text-lava" />
+                        Smart
+                    </template>
+                    <template v-else>{{ p.scene_count }}</template>
                 </div>
             </div>
             <div class="truncate px-2 py-1.5 text-[11px] font-medium text-white">{{ p.name }}</div>

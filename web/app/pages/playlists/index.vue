@@ -45,7 +45,7 @@ const activeTab = computed(() => PLAYLIST_SCOPE_TABS.find((t) => t.value === sto
 const userScopeName = computed(() =>
     store.ownerFilter === 'user' ? (store.playlists[0]?.owner.username ?? '') : '',
 );
-const KINDS: PlaylistKindFilter[] = ['', 'scenes', 'markers'];
+const KINDS: PlaylistKindFilter[] = ['', 'scenes', 'markers', 'smart'];
 
 /** Applies the URL to the store; returns whether the list changed. */
 const applyUrl = (): boolean => {
@@ -185,15 +185,28 @@ const handleCreated = () => {
                     {{ store.total }} playlist{{ store.total !== 1 ? 's' : '' }}
                 </p>
             </div>
-            <button
-                v-if="perms.has('playlists:create')"
-                class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-4 py-2
-                    text-xs font-semibold text-white transition-all"
-                @click="showCreateModal = true"
-            >
-                <Icon name="heroicons:plus" size="16" />
-                Create
-            </button>
+            <div class="flex gap-2">
+                <NuxtLink
+                    v-if="perms.has('playlists:create') && perms.has('playlists:smart_create')"
+                    to="/playlists/smart/new"
+                    class="border-border bg-surface hover:border-lava/40 hover:bg-lava/10 flex
+                        items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium
+                        text-white transition-all"
+                    title="A playlist filled by search rules, kept up to date"
+                >
+                    <Icon name="heroicons:sparkles" size="15" />
+                    <span class="hidden sm:inline">Smart playlist</span>
+                </NuxtLink>
+                <button
+                    v-if="perms.has('playlists:create')"
+                    class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-4 py-2
+                        text-xs font-semibold text-white transition-all"
+                    @click="showCreateModal = true"
+                >
+                    <Icon name="heroicons:plus" size="16" />
+                    Create
+                </button>
+            </div>
         </div>
 
         <!-- Scopes -->
@@ -264,6 +277,7 @@ const handleCreated = () => {
                         { value: '', label: 'All Kinds', icon: 'heroicons:squares-2x2' },
                         { value: 'scenes', label: 'Scenes', icon: 'heroicons:film' },
                         { value: 'markers', label: 'Markers', icon: 'heroicons:bookmark' },
+                        { value: 'smart', label: 'Smart', icon: 'heroicons:sparkles' },
                     ] as { value: PlaylistKindFilter; label: string; icon: string }[]"
                     :key="opt.value"
                     class="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px]

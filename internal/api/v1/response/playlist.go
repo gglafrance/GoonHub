@@ -79,6 +79,8 @@ type PlaylistDetailResponse struct {
 	Resume                *PlaylistResumeResponse `json:"resume"`
 	// SharedWith: the friends the playlist is explicitly shared with, only sent to its owner
 	SharedWith []PlaylistShareUserResponse `json:"shared_with,omitempty"`
+	// Smart: the rules of a smart playlist (its scenes are resolved for the viewer)
+	Smart *core.SmartPlaylistInfo `json:"smart,omitempty"`
 }
 
 // NewPlaylistListItemResponse converts a service PlaylistListItem to an API response
@@ -179,6 +181,7 @@ func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) 
 		MarkerDefaultDuration:    detail.MarkerDefaultDuration,
 		Resume:                   resume,
 		SharedWith:               sharedWith,
+		Smart:                    detail.Smart,
 	}
 }
 
@@ -195,4 +198,23 @@ func NewPlaylistShareUsers(users []data.PlaylistShareUser) []PlaylistShareUserRe
 		out[i] = PlaylistShareUserResponse{ID: u.ID, Username: u.Username}
 	}
 	return out
+}
+
+// SmartPreviewResponse is what rules being edited give for the viewer: the number of scenes the
+// playlist would list, the matches before the limit and the first scenes (redacted).
+type SmartPreviewResponse struct {
+	Count        int64           `json:"count"`
+	TotalMatches int64           `json:"total_matches"`
+	Unavailable  string          `json:"unavailable,omitempty"`
+	MaxItems     int             `json:"max_items"`
+	Scenes       []SceneListItem `json:"scenes"`
+}
+
+// NewSmartPreviewResponse converts a smart playlist preview with the viewer's file visibility
+func NewSmartPreviewResponse(p *core.SmartPreview, vis FileVisibility) SmartPreviewResponse {
+	scenes := make([]SceneListItem, len(p.Scenes))
+	for i, sc := range p.Scenes {
+		scenes[i] = ToSceneListItemWithFields(sc, SceneModelFields, vis)
+	}
+	return SmartPreviewResponse{Count: p.Count, TotalMatches: p.TotalMatches, Unavailable: p.Unavailable, MaxItems: p.MaxItems, Scenes: scenes}
 }

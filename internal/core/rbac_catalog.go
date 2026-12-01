@@ -25,6 +25,7 @@ const (
 	PermPlaylistsPublish   = "playlists:publish"
 	PermPlaylistsDuplicate = "playlists:duplicate"
 	PermPlaylistsModerate  = "playlists:moderate"
+	PermPlaylistsSmart     = "playlists:smart_create"
 	PermFilesViewSize      = "files:view_size"
 	PermFilesViewPaths     = "files:view_paths"
 	PermFilesViewTech      = "files:view_technical"
@@ -142,6 +143,7 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsPublish, Group: PermGroupPlaylists, Description: "Make one's own playlists public to every user of the instance (Public tab of the playlists page)", GrantRoles: []string{"moderator"}},
 	{Name: PermPlaylistsDuplicate, Group: PermGroupPlaylists, Description: "Duplicate a playlist one can see into a private playlist of one's own (also needs playlists:create)", GrantFrom: PermPlaylistsCreate},
 	{Name: PermPlaylistsModerate, Group: PermGroupPlaylists, Description: "Unpublish other users' public playlists (they become private)", GrantRoles: []string{"moderator"}},
+	{Name: PermPlaylistsSmart, Group: PermGroupPlaylists, Description: "Create smart playlists (scenes picked by search rules, kept up to date) and edit their rules", GrantFrom: PermPlaylistsCreate},
 	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},

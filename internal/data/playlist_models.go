@@ -14,11 +14,17 @@ type Playlist struct {
 	Name        string    `gorm:"size:255;not null" json:"name"`
 	Description *string   `gorm:"type:text" json:"description"`
 	Visibility  string    `gorm:"size:20;not null;default:'private'" json:"visibility"`
-	// Kind is what the playlist holds, chosen at creation: PlaylistKindScenes or
-	// PlaylistKindMarkers.
-	Kind      string    `gorm:"size:20;not null;default:'scenes'" json:"kind"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// Kind is what the playlist holds, chosen at creation: PlaylistKindScenes,
+	// PlaylistKindMarkers or PlaylistKindSmart.
+	Kind string `gorm:"size:20;not null;default:'scenes'" json:"kind"`
+	// Smart playlists (docs/SMART_PLAYLISTS.md): the rules (a saved search's filters, its sort
+	// included), the most scenes it lists (nil = playlists.smart_max_items) and the seed of
+	// the random sort. Nil and zero for the other kinds.
+	SmartFilters *Filters  `gorm:"type:jsonb" json:"smart_filters,omitempty"`
+	SmartLimit   *int      `json:"smart_limit,omitempty"`
+	SmartSeed    int64     `gorm:"not null;default:0" json:"smart_seed"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 
 	User User `gorm:"foreignKey:UserID" json:"user,omitempty"`
 }
@@ -71,10 +77,13 @@ type PlaylistShareUser struct {
 	Username string `gorm:"column:username"`
 }
 
-// Playlist kinds: a playlist holds scenes (playlist_scenes) or markers (playlist_markers).
+// Playlist kinds: a playlist holds scenes (playlist_scenes) or markers (playlist_markers), or
+// rules resolved to scenes when read (smart).
 const (
 	PlaylistKindScenes  = "scenes"
 	PlaylistKindMarkers = "markers"
+	// PlaylistKindSmart: scenes resolved from rules when read (docs/SMART_PLAYLISTS.md)
+	PlaylistKindSmart = "smart"
 )
 
 type PlaylistScene struct {

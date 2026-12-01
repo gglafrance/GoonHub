@@ -9,6 +9,7 @@ import type {
     PlaylistVisibilityFilter,
     PlaylistKindFilter,
 } from '~/types/playlist';
+import type { SavedSearchFilters } from '~/types/saved_search';
 
 export const usePlaylistStore = defineStore('playlist', () => {
     const api = useApiPlaylists();
@@ -26,6 +27,9 @@ export const usePlaylistStore = defineStore('playlist', () => {
     const currentPlaylist = ref<PlaylistDetail | null>(null);
     const isLoadingDetail = ref(false);
     const detailError = ref('');
+
+    // Rules handed from the search page to a new smart playlist ("Smart playlist" button)
+    const smartDraft = ref<SavedSearchFilters | null>(null);
 
     // Filters
     const ownerFilter = ref<PlaylistOwnerFilter>('me');
@@ -317,6 +321,8 @@ export const usePlaylistStore = defineStore('playlist', () => {
         currentPlaylist,
         isLoadingDetail,
         detailError,
+
+        smartDraft,
 
         // Filters
         ownerFilter,

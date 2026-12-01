@@ -144,6 +144,9 @@ func (h *PlaylistHandler) Create(c *gin.Context) {
 		SceneIDs:    req.SceneIDs,
 		MarkerIDs:   req.MarkerIDs,
 	}
+	if req.Smart != nil {
+		input.Smart = &core.SmartRulesInput{Filters: req.Smart.Filters, Limit: req.Smart.Limit}
+	}
 
 	playlist, err := h.Service.Create(viewer, input)
 	if err != nil {
@@ -557,4 +560,49 @@ func (h *PlaylistHandler) Unpublish(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"uuid": playlist.UUID.String(), "visibility": playlist.Visibility})
+}
+
+// UpdateSmart replaces the rules of the user's smart playlist (docs/SMART_PLAYLISTS.md).
+// PUT /playlists/:uuid/smart {filters, limit, reshuffle} -> {uuid, kind}
+func (h *PlaylistHandler) UpdateSmart(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
+		return
+	}
+	var req request.UpdateSmartPlaylistRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request body")
+		return
+	}
+	playlist, err := h.Service.UpdateSmart(viewer, uuidStr, core.SmartRulesInput{Filters: req.Filters, Limit: req.Limit}, req.Reshuffle)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"uuid": playlist.UUID.String(), "kind": playlist.Kind})
+}
+
+// PreviewSmart resolves rules being edited for the user: how many scenes the playlist would
+// list and the first ones.
+// POST /playlists/smart/preview {filters, limit, seed, count} -> {count, total_matches, scenes}
+func (h *PlaylistHandler) PreviewSmart(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	var req request.PreviewSmartPlaylistRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request body")
+		return
+	}
+	preview, err := h.Service.PreviewSmart(viewer, core.SmartRulesInput{Filters: req.Filters, Limit: req.Limit}, req.Seed, req.Count)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, response.NewSmartPreviewResponse(preview, fileVisibility(c)))
 }

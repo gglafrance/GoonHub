@@ -1,6 +1,7 @@
 # Playlists: sharing, likes and duplicates
 
-A playlist holds scenes or markers (`playlists.kind`, `docs/MARKER_PLAYLISTS.md`). This document
+A playlist holds scenes, markers (`docs/MARKER_PLAYLISTS.md`) or rules resolved to scenes for
+each viewer (smart playlists, `docs/SMART_PLAYLISTS.md`), its `playlists.kind`. This document
 covers who sees a playlist, how it is shared, liked and duplicated, and the permissions of each
 action. Schema: `docs/DATABASE.md`, "Playlists" (migration 114).
 
@@ -101,7 +102,9 @@ and its items in order:
 
 - scenes: those neither trashed nor deleted, renumbered from 0;
 - markers: those the duplicator sees themselves (`data.VisibleMarkersSQL`, as when adding
-  markers), at most `playlists.max_markers`.
+  markers), at most `playlists.max_markers`;
+- smart playlists: the rules, limit and random seed (the duplicator also needs
+  `playlists:smart_create`, else `403 PLAYLIST_SMART_FORBIDDEN`).
 
 Answer `201 {uuid, name, kind, skipped}` (`skipped`: markers left out). Likes, progress and
 shares are not copied. The playlist page opens the copy.
@@ -126,6 +129,7 @@ playlist that is not public is left as is. Answer `{uuid, visibility}`. The play
 | `playlists:publish` | make one's playlists public to every user (Public tab) | `moderator` |
 | `playlists:duplicate` | duplicate a playlist one sees (also needs `playlists:create`) | from `playlists:create` |
 | `playlists:moderate` | unpublish other users' public playlists | `moderator` |
+| `playlists:smart_create` | create smart playlists and edit their rules (`docs/SMART_PLAYLISTS.md`) | from `playlists:create` |
 
 `playlists:view_public` keeps its name so that existing grants keep working; its meaning widened
 from "public playlists" to "playlists one is in the audience of". Liking used to be part of it

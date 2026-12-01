@@ -107,6 +107,7 @@ grant (superuser roles never get a grant row).
 | `playlists:publish` | Playlists | make one's own playlists public to every user of the instance (Public tab). Without it a playlist cannot be made public (a playlist already public stays so until changed) | moderator |
 | `playlists:duplicate` | Playlists | duplicate a playlist one sees into a private playlist of one's own (also needs `playlists:create`) | from `playlists:create` |
 | `playlists:moderate` | Playlists | unpublish other users' public playlists (they become private) | moderator |
+| `playlists:smart_create` | Playlists | create smart playlists (scenes picked by search rules, `docs/SMART_PLAYLISTS.md`), edit their rules, preview rules, duplicate a smart playlist | from `playlists:create` |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
 | `profiles:edit` | Profile | Edit one's own profile: display name and bio, a favorite video as the banner, the favorite videos and markers showcases (the last two also need `scenes:view`). See `docs/PROFILES.md`, "Permissions" | `user`, from `scenes:view` |
@@ -198,6 +199,9 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Smart playlists (`docs/SMART_PLAYLISTS.md`) are resolved for the viewer: rules on file sizes
+  give nothing without `files:view_size` (and are not shown), the text query skips paths without
+  `files:view_paths`, trashed scenes never appear, the scenes are redacted as in any playlist.
 - Watch later (`docs/WATCH_LATER.md`): a queue is only ever read by its owner; its scenes are
   redacted like every scene payload, trashed scenes and markers the owner no longer sees are left
   out (kept in the table), and the homepage widget gives `{"forbidden": true}` without

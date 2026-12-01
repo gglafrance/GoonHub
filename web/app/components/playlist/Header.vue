@@ -48,6 +48,15 @@ const sharedNames = computed(() => (props.playlist.shared_with ?? []).map((u) =>
                         Markers
                     </span>
                     <span
+                        v-else-if="playlist.kind === 'smart'"
+                        class="bg-lava/15 text-lava flex shrink-0 items-center gap-1 rounded px-1.5
+                            py-0.5 text-[10px] font-semibold"
+                        title="Smart playlist: its videos come from search rules"
+                    >
+                        <Icon name="heroicons:sparkles" size="10" />
+                        Smart
+                    </span>
+                    <span
                         class="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px]
                             font-semibold"
                         :class="

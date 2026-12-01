@@ -98,7 +98,8 @@ type DuplicateResult struct {
 
 // Duplicate copies a playlist the viewer can see (their own too) into a new private playlist
 // of theirs: name "<name> (copy)", same description, kind and tags, and the items in order (the
-// scenes neither trashed nor deleted; the markers the viewer sees, within the size limit).
+// scenes neither trashed nor deleted; the markers the viewer sees, within the size limit; the
+// rules of a smart playlist, which needs playlists:smart_create).
 // Needs playlists:create (and playlists:duplicate, checked by the route).
 func (s *PlaylistService) Duplicate(viewer *UserAccess, uuid string) (*DuplicateResult, error) {
 	if !viewer.Has(PermPlaylistsCreate) {
@@ -138,6 +139,23 @@ func (s *PlaylistService) Duplicate(viewer *UserAccess, uuid string) (*Duplicate
 		Description: source.Description,
 		Visibility:  data.PlaylistVisibilityPrivate,
 		Kind:        kind,
+	}
+	// A smart playlist copies its rules (same order: same seed); the copy is a smart playlist
+	// of the duplicator, who needs playlists:smart_create
+	if kind == data.PlaylistKindSmart {
+		if !viewer.Has(PermPlaylistsSmart) {
+			return nil, apperrors.ErrPlaylistSmartForbidden
+		}
+		rules := smartRulesOf(source)
+		dst.SmartFilters = &rules
+		if source.SmartLimit != nil {
+			limit := *source.SmartLimit
+			dst.SmartLimit = &limit
+		}
+		dst.SmartSeed = source.SmartSeed
+		if dst.SmartSeed == 0 {
+			dst.SmartSeed = newSmartSeed()
+		}
 	}
 	if err := s.repo.Duplicate(source.ID, dst, markerIDs); err != nil {
 		return nil, apperrors.NewInternalError("failed to duplicate playlist", err)
