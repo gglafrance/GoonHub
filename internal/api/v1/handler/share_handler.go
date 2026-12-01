@@ -294,5 +294,13 @@ func (h *ShareHandler) StreamShareLink(c *gin.Context) {
 	c.Header("Cache-Control", "public, max-age=86400")
 	setDownloadDisposition(c, filePath)
 
-	http.ServeContent(c.Writer, c.Request, filepath.Base(filePath), fileInfo.ModTime(), file)
+	// Same serving as the scene stream (StreamScene): pooled buffer, playback ranges bounded
+	// to the configured size, a download gets the whole range it asks for
+	buf := h.StreamManager.BufferPool().Get()
+	defer h.StreamManager.BufferPool().Put(buf)
+	maxRange := h.StreamManager.MaxRangeSize()
+	if c.Query("download") == "1" {
+		maxRange = 0
+	}
+	streaming.ServeVideo(c.Writer, c.Request, filepath.Base(filePath), fileInfo.ModTime(), file, buf, maxRange)
 }

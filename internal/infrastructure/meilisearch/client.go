@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,12 @@ type Client struct {
 	indexName    string
 	logger       *zap.Logger
 	maxTotalHits int64
+	// host and apiKey are kept for the raw documents fetch of allIDs (not covered by the SDK)
+	host   string
+	apiKey string
+	// idFetchParallelism bounds the concurrent requests of allIDs (see all_ids.go)
+	idFetchParallelism int
+	httpClient         *http.Client
 }
 
 // NewClient creates a new Meilisearch client wrapper.
@@ -36,10 +43,14 @@ func NewClient(host, apiKey, indexName string, maxTotalHits int64, logger *zap.L
 	}
 
 	c := &Client{
-		client:       client,
-		indexName:    indexName,
-		logger:       logger,
-		maxTotalHits: maxTotalHits,
+		client:             client,
+		indexName:          indexName,
+		logger:             logger,
+		maxTotalHits:       maxTotalHits,
+		host:               strings.TrimRight(host, "/"),
+		apiKey:             apiKey,
+		idFetchParallelism: DefaultIDFetchParallelism,
+		httpClient:         &http.Client{},
 	}
 
 	// Verify connection and ensure index exists
@@ -240,6 +251,15 @@ func (c *Client) Search(params SearchParams) (*SearchResult, error) {
 	// Build filter string
 	filters := c.buildFilters(params)
 
+	if params.FetchAllIDs {
+		// Every matching ID, ordered by the caller (random and per-user sorts)
+		ids, err := c.allIDs(params, filters)
+		if err != nil {
+			return nil, err
+		}
+		return &SearchResult{IDs: ids, TotalCount: int64(len(ids))}, nil
+	}
+
 	// Build sort array
 	sort := c.buildSort(params)
 
@@ -248,15 +268,8 @@ func (c *Client) Search(params SearchParams) (*SearchResult, error) {
 		ShowMatchesPosition:  false,
 	}
 
-	if params.FetchAllIDs {
-		// Fetch all matching IDs: use maxTotalHits as limit, no offset, no sort
-		searchReq.Limit = c.maxTotalHits
-		searchReq.Offset = 0
-		sort = nil
-	} else {
-		searchReq.Limit = int64(params.Limit)
-		searchReq.Offset = int64(params.Offset)
-	}
+	searchReq.Limit = int64(params.Limit)
+	searchReq.Offset = int64(params.Offset)
 
 	if len(filters) > 0 {
 		searchReq.Filter = filters
@@ -421,11 +434,7 @@ func (c *Client) buildFilters(params SearchParams) []string {
 
 	// Excluded scenes
 	if len(params.ExcludeSceneIDs) > 0 {
-		ids := make([]string, len(params.ExcludeSceneIDs))
-		for i, id := range params.ExcludeSceneIDs {
-			ids[i] = strconv.FormatUint(uint64(id), 10)
-		}
-		filters = append(filters, "id NOT IN ["+strings.Join(ids, ", ")+"]")
+		filters = append(filters, "id NOT IN ["+joinIDs(params.ExcludeSceneIDs)+"]")
 	}
 
 	// File size range (bytes)
@@ -457,16 +466,26 @@ func (c *Client) buildFilters(params SearchParams) []string {
 		filters = append(filters, fmt.Sprintf("processing_status = \"%s\"", params.ProcessingStatus))
 	}
 
-	// Pre-filtered scene IDs (for user-specific filters)
+	// Pre-filtered scene IDs (for user-specific filters). One IN list: Meilisearch parses it
+	// much faster than the equivalent chain of "id = N OR ..." on thousands of IDs.
 	if len(params.SceneIDs) > 0 {
-		idStrs := make([]string, len(params.SceneIDs))
-		for i, id := range params.SceneIDs {
-			idStrs[i] = fmt.Sprintf("id = %d", id)
-		}
-		filters = append(filters, "("+strings.Join(idStrs, " OR ")+")")
+		filters = append(filters, "id IN ["+joinIDs(params.SceneIDs)+"]")
 	}
 
 	return filters
+}
+
+// joinIDs formats IDs as the comma separated body of a filter IN list.
+func joinIDs(ids []uint) string {
+	var b strings.Builder
+	b.Grow(len(ids) * 7)
+	for i, id := range ids {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(strconv.FormatUint(uint64(id), 10))
+	}
+	return b.String()
 }
 
 // buildSort constructs the sort array for Meilisearch.

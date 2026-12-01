@@ -226,14 +226,24 @@ func TestQueueMarkerThumbnails_SkipsDeletedMarkers(t *testing.T) {
 	if err := os.WriteFile(old, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	marker := &data.UserSceneMarker{ID: 1, SceneID: 10, Timestamp: 80, ThumbnailPath: "marker_1.webp"}
-	markerRepo.EXPECT().GetByID(uint(1)).Return(marker, nil)
-	markerRepo.EXPECT().GetByID(uint(2)).Return(nil, errors.New("record not found"))
+	keep := filepath.Join(svc.markerThumbnailDir, "marker_3.webp")
+	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Marker 2 was deleted; marker 3's scene is in the trash: its thumbnail is left alone.
+	// Markers and scenes are read in one query each.
+	markerRepo.EXPECT().GetByIDs([]uint{1, 2, 3}).Return([]data.UserSceneMarker{
+		{ID: 3, SceneID: 11, Timestamp: 5, ThumbnailPath: "marker_3.webp"},
+		{ID: 1, SceneID: 10, Timestamp: 80, ThumbnailPath: "marker_1.webp"},
+	}, nil)
 	// no stored path: the inline thumbnail fails (logged), the old file is gone already
-	sceneRepo.EXPECT().GetByID(uint(10)).Return(&data.Scene{ID: 10}, nil)
+	sceneRepo.EXPECT().GetByIDs([]uint{11, 10}).Return([]data.Scene{{ID: 10}}, nil)
 
-	svc.QueueMarkerThumbnails([]uint{1, 2})
+	svc.QueueMarkerThumbnails([]uint{1, 2, 3})
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("old thumbnail made at the old time should be removed, stat err = %v", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("thumbnail of a marker whose scene is not found should stay: %v", err)
 	}
 }

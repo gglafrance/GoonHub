@@ -228,6 +228,59 @@ func TestBulkUpdateTags_AddMode_Success(t *testing.T) {
 	}
 }
 
+func TestBulkUpdateTags_IndexesVerifiedScenesOnce(t *testing.T) {
+	svc, _, _, sceneRepo, tagRepo, _, _ := newTestExplorerService(t)
+	idx := &bulkRecordingIndexer{}
+	svc.SetIndexer(idx)
+
+	// The scenes are read once: their rows do not change, only their tags
+	sceneRepo.EXPECT().GetByIDs([]uint{2, 1}).Return([]data.Scene{{ID: 2}, {ID: 1}}, nil)
+	tagRepo.EXPECT().GetByIDs([]uint{10}).Return([]data.Tag{{ID: 10}}, nil)
+	tagRepo.EXPECT().BulkAddTagsToScenes([]uint{2, 1}, []uint{10}).Return(nil)
+
+	if _, err := svc.BulkUpdateTags(BulkUpdateTagsRequest{SceneIDs: []uint{2, 1}, TagIDs: []uint{10}, Mode: "add"}); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if len(idx.bulk) != 2 || idx.bulk[0] != 2 || idx.bulk[1] != 1 {
+		t.Fatalf("indexed %v, want [2 1]", idx.bulk)
+	}
+}
+
+func TestBulkUpdateActors_IndexesVerifiedScenesOnce(t *testing.T) {
+	svc, _, _, sceneRepo, _, actorRepo, _ := newTestExplorerService(t)
+	idx := &bulkRecordingIndexer{}
+	svc.SetIndexer(idx)
+
+	sceneRepo.EXPECT().GetByIDs([]uint{3}).Return([]data.Scene{{ID: 3}}, nil)
+	actorRepo.EXPECT().BulkRemoveActorsFromScenes([]uint{3}, []uint{7}).Return(nil)
+
+	if _, err := svc.BulkUpdateActors(BulkUpdateActorsRequest{SceneIDs: []uint{3}, ActorIDs: []uint{7}, Mode: "remove"}); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if len(idx.bulk) != 1 || idx.bulk[0] != 3 {
+		t.Fatalf("indexed %v, want [3]", idx.bulk)
+	}
+}
+
+func TestBulkUpdateStudio_IndexesScenesReadAfterUpdate(t *testing.T) {
+	svc, _, _, sceneRepo, _, _, _ := newTestExplorerService(t)
+	idx := &bulkRecordingIndexer{}
+	svc.SetIndexer(idx)
+
+	gomock.InOrder(
+		sceneRepo.EXPECT().AllExist([]uint{4, 5}).Return(true, nil),
+		sceneRepo.EXPECT().BulkUpdateStudio([]uint{4, 5}, "S").Return(nil),
+		sceneRepo.EXPECT().GetByIDs([]uint{4, 5}).Return([]data.Scene{{ID: 4, Studio: "S"}, {ID: 5, Studio: "S"}}, nil),
+	)
+
+	if _, err := svc.BulkUpdateStudio(BulkUpdateStudioRequest{SceneIDs: []uint{4, 5}, Studio: "S"}); err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if len(idx.bulk) != 2 {
+		t.Fatalf("indexed %v, want [4 5]", idx.bulk)
+	}
+}
+
 func TestBulkUpdateTags_RemoveMode_Success(t *testing.T) {
 	svc, _, _, sceneRepo, tagRepo, _, _ := newTestExplorerService(t)
 
@@ -468,8 +521,7 @@ func TestBulkUpdateActors_ActorNotFound(t *testing.T) {
 func TestBulkUpdateStudio_Success(t *testing.T) {
 	svc, _, _, sceneRepo, _, _, _ := newTestExplorerService(t)
 
-	scenes := []data.Scene{{ID: 1}, {ID: 2}, {ID: 3}}
-	sceneRepo.EXPECT().GetByIDs([]uint{1, 2, 3}).Return(scenes, nil)
+	sceneRepo.EXPECT().AllExist([]uint{1, 2, 3}).Return(true, nil)
 
 	sceneRepo.EXPECT().BulkUpdateStudio([]uint{1, 2, 3}, "New Studio").Return(nil)
 
@@ -505,8 +557,7 @@ func TestBulkUpdateStudio_EmptySceneIDs(t *testing.T) {
 func TestBulkUpdateStudio_ClearStudio(t *testing.T) {
 	svc, _, _, sceneRepo, _, _, _ := newTestExplorerService(t)
 
-	scenes := []data.Scene{{ID: 1}}
-	sceneRepo.EXPECT().GetByIDs([]uint{1}).Return(scenes, nil)
+	sceneRepo.EXPECT().AllExist([]uint{1}).Return(true, nil)
 
 	// Empty string should clear the studio
 	sceneRepo.EXPECT().BulkUpdateStudio([]uint{1}, "").Return(nil)
@@ -521,6 +572,17 @@ func TestBulkUpdateStudio_ClearStudio(t *testing.T) {
 	}
 	if updated != 1 {
 		t.Fatalf("expected 1 updated, got %d", updated)
+	}
+}
+
+func TestBulkUpdateStudio_MissingScene(t *testing.T) {
+	svc, _, _, sceneRepo, _, _, _ := newTestExplorerService(t)
+
+	sceneRepo.EXPECT().AllExist([]uint{1, 2}).Return(false, nil)
+
+	_, err := svc.BulkUpdateStudio(BulkUpdateStudioRequest{SceneIDs: []uint{1, 2}, Studio: "S"})
+	if !apperrors.IsValidation(err) {
+		t.Fatalf("expected validation error, got: %v", err)
 	}
 }
 

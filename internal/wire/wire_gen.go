@@ -80,7 +80,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	}
 	interactionRepository := provideInteractionRepository(db)
 	actorRepository := provideActorRepository(db)
-	searchService := provideSearchService(meilisearchClient, sceneRepository, interactionRepository, tagRepository, actorRepository, markerRepository, logger)
+	sceneCopyRepository := provideSceneCopyRepository(db)
+	searchService := provideSearchService(meilisearchClient, sceneRepository, interactionRepository, tagRepository, actorRepository, markerRepository, sceneCopyRepository, logger)
 	studioRepository := provideStudioRepository(db)
 	actorInteractionRepository := provideActorInteractionRepository(db)
 	studioInteractionRepository := provideStudioInteractionRepository(db)
@@ -146,7 +147,6 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	watchHistoryHandler := provideWatchHistoryHandler(watchHistoryService, replayHeatmapService, markerService, interactionRepository, tagRepository, actorRepository)
 	storagePathService := provideStoragePathService(storagePathRepository, logger)
 	storagePathHandler := provideStoragePathHandler(storagePathService)
-	sceneCopyRepository := provideSceneCopyRepository(db)
 	scanHistoryRepository := provideScanHistoryRepository(db)
 	scanService := provideScanService(storagePathService, sceneRepository, sceneCopyRepository, scanHistoryRepository, sceneProcessingService, eventBus, logger)
 	sceneCopyService := provideSceneCopyService(sceneCopyRepository, sceneRepository, storagePathService, mediaFileGuard, sceneProcessingService, searchService, logger)
@@ -319,7 +319,8 @@ func provideSearchConfigRepository(db *gorm.DB) data.SearchConfigRepository {
 }
 
 func provideAppSettingsRepository(db *gorm.DB) data.AppSettingsRepository {
-	return data.NewAppSettingsRepository(db)
+	// Cached: read on hot paths, written only through this repository (Upsert clears it)
+	return data.NewCachedAppSettingsRepository(data.NewAppSettingsRepository(db))
 }
 
 func provideSavedSearchRepository(db *gorm.DB) data.SavedSearchRepository {
@@ -377,6 +378,7 @@ func provideMeilisearchClient(cfg *config.Config, searchConfigRepo data.SearchCo
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to meilisearch: %w", err)
 	}
+	client.SetIDFetchParallelism(cfg.Meilisearch.IDFetchParallelism)
 	return client, nil
 }
 
@@ -449,8 +451,10 @@ func provideStudioInteractionService(repo data.StudioInteractionRepository, logg
 	return core.NewStudioInteractionService(repo, logger.Logger)
 }
 
-func provideSearchService(meiliClient *meilisearch.Client, sceneRepo data.SceneRepository, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, logger *logging.Logger) *core.SearchService {
-	return core.NewSearchService(meiliClient, sceneRepo, interactionRepo, tagRepo, actorRepo, markerRepo, logger.Logger)
+func provideSearchService(meiliClient *meilisearch.Client, sceneRepo data.SceneRepository, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, sceneCopyRepo data.SceneCopyRepository, logger *logging.Logger) *core.SearchService {
+	svc := core.NewSearchService(meiliClient, sceneRepo, interactionRepo, tagRepo, actorRepo, markerRepo, logger.Logger)
+	svc.SetAlternativeTitleSource(sceneCopyRepo)
+	return svc
 }
 
 func provideWatchHistoryService(repo data.WatchHistoryRepository, sceneRepo data.SceneRepository, searchService *core.SearchService, logger *logging.Logger) *core.WatchHistoryService {

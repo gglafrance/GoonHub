@@ -48,8 +48,7 @@ func (q *InsightsWidgetQueries) ViewTotals(userID uint, baseFrom, recentFrom tim
 			COUNT(*) FILTER (WHERE w.watched_at >= ?) AS recent,
 			COUNT(*) FILTER (WHERE w.watched_at < ?) AS base
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND `+insightsLiveSceneSQL("s")+`
-		WHERE w.user_id = ? AND w.watched_at >= ?`,
+		WHERE w.user_id = ? AND w.watched_at >= ? AND `+liveSceneRefSQL("w.scene_id"),
 		recentFrom, recentFrom, userID, baseFrom).Scan(&out).Error
 	return out, err
 }
@@ -62,10 +61,9 @@ func (q *InsightsWidgetQueries) TagTrends(userID uint, baseFrom, recentFrom time
 			COUNT(*) FILTER (WHERE w.watched_at >= ?) AS recent_views,
 			COUNT(*) FILTER (WHERE w.watched_at < ?) AS base_views
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND `+insightsLiveSceneSQL("s")+`
 		JOIN scene_tags st ON st.scene_id = w.scene_id
 		JOIN tags t ON t.id = st.tag_id
-		WHERE w.user_id = ? AND w.watched_at >= ?
+		WHERE w.user_id = ? AND w.watched_at >= ? AND `+liveSceneRefSQL("w.scene_id")+`
 		GROUP BY t.id, t.name, t.color`,
 		recentFrom, recentFrom, userID, baseFrom).Scan(&rows).Error
 	return rows, err
@@ -79,10 +77,9 @@ func (q *InsightsWidgetQueries) ActorTrends(userID uint, baseFrom, recentFrom ti
 			COUNT(*) FILTER (WHERE w.watched_at >= ?) AS recent_views,
 			COUNT(*) FILTER (WHERE w.watched_at < ?) AS base_views
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND `+insightsLiveSceneSQL("s")+`
 		JOIN scene_actors sa ON sa.scene_id = w.scene_id
 		JOIN actors a ON a.id = sa.actor_id AND a.deleted_at IS NULL
-		WHERE w.user_id = ? AND w.watched_at >= ?
+		WHERE w.user_id = ? AND w.watched_at >= ? AND `+liveSceneRefSQL("w.scene_id")+`
 		GROUP BY a.id, a.uuid, a.name`,
 		recentFrom, recentFrom, userID, baseFrom).Scan(&rows).Error
 	return rows, err
@@ -122,23 +119,24 @@ func (q *InsightsWidgetQueries) TopPerformers(userID uint, order string, limit i
 		having = "HAVING COALESCE(SUM(j.count), 0) > 0"
 	}
 	var rows []InsightsPerformerRow
+	// One row per (actor, scene): scene_actors is unique on (scene_id, actor_id) and v, j and l
+	// have at most one row per scene, so COUNT(*) counts the distinct scenes
 	err := q.DB.Raw(`
 		SELECT a.id, a.uuid::text AS uuid, a.name, COALESCE(a.image_url, '') AS image_url,
-			COUNT(DISTINCT s.id) AS scene_count,
+			COUNT(*) AS scene_count,
 			COALESCE(SUM(v.views), 0) AS views,
 			COALESCE(SUM(j.count), 0) AS jizz,
 			COUNT(l.scene_id) AS liked,
 			MAX(v.last_watched) AS last_watched
 		FROM actors a
 		JOIN scene_actors sa ON sa.actor_id = a.id
-		JOIN scenes s ON s.id = sa.scene_id AND `+insightsLiveSceneSQL("s")+`
 		LEFT JOIN (
 			SELECT scene_id, COUNT(*) AS views, MAX(watched_at) AS last_watched
 			FROM user_scene_watches WHERE user_id = ? GROUP BY scene_id
-		) v ON v.scene_id = s.id
-		LEFT JOIN user_scene_jizzed j ON j.scene_id = s.id AND j.user_id = ?
-		LEFT JOIN user_scene_likes l ON l.scene_id = s.id AND l.user_id = ?
-		WHERE a.deleted_at IS NULL
+		) v ON v.scene_id = sa.scene_id
+		LEFT JOIN user_scene_jizzed j ON j.scene_id = sa.scene_id AND j.user_id = ?
+		LEFT JOIN user_scene_likes l ON l.scene_id = sa.scene_id AND l.user_id = ?
+		WHERE a.deleted_at IS NULL AND `+liveSceneRefSQL("sa.scene_id")+`
 		GROUP BY a.id, a.uuid, a.name, a.image_url
 		`+having+`
 		ORDER BY `+orderSQL+`, a.name ASC
@@ -162,24 +160,33 @@ type InsightsCurationCounts struct {
 // the scenes the user watched without rating them.
 func (q *InsightsWidgetQueries) CurationCounts(userID uint) (InsightsCurationCounts, error) {
 	var out InsightsCurationCounts
+	// The library part reads idx_scenes_live (studio columns included) merged with the scenes
+	// having tags/actors; the thumbnail and sprites gaps are counted on the few incomplete
+	// scenes (idx_scenes_incomplete). Same counts as the per-scene NOT EXISTS of a full scan.
 	err := q.DB.Raw(`
-		SELECT
-			COUNT(*) AS total,
-			COUNT(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM scene_tags st WHERE st.scene_id = s.id)) AS no_tags,
-			COUNT(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM scene_actors sa WHERE sa.scene_id = s.id)) AS no_actors,
-			COUNT(*) FILTER (WHERE s.studio_id IS NULL AND COALESCE(s.studio, '') = '') AS no_studio,
-			COUNT(*) FILTER (WHERE COALESCE(s.thumbnail_path, '') = '') AS no_thumbnail,
-			COUNT(*) FILTER (WHERE COALESCE(s.sprite_sheet_path, '') = '') AS no_sprites
-		FROM scenes s
-		WHERE ` + insightsLiveSceneSQL("s")).Scan(&out).Error
+		SELECT lib.total, lib.no_tags, lib.no_actors, lib.no_studio, gaps.no_thumbnail, gaps.no_sprites
+		FROM (
+			SELECT COUNT(*) AS total,
+				COUNT(*) FILTER (WHERE t.scene_id IS NULL) AS no_tags,
+				COUNT(*) FILTER (WHERE a.scene_id IS NULL) AS no_actors,
+				COUNT(*) FILTER (WHERE s.studio_id IS NULL AND COALESCE(s.studio, '') = '') AS no_studio
+			FROM scenes s
+			LEFT JOIN (SELECT DISTINCT scene_id FROM scene_tags) t ON t.scene_id = s.id
+			LEFT JOIN (SELECT DISTINCT scene_id FROM scene_actors) a ON a.scene_id = s.id
+			WHERE ` + insightsLiveSceneSQL("s") + `
+		) lib, (
+			SELECT COUNT(*) FILTER (WHERE COALESCE(s.thumbnail_path, '') = '') AS no_thumbnail,
+				COUNT(*) FILTER (WHERE COALESCE(s.sprite_sheet_path, '') = '') AS no_sprites
+			FROM scenes s
+			WHERE ` + incompleteScenesSQL + `
+		) gaps`).Scan(&out).Error
 	if err != nil {
 		return out, err
 	}
 	err = q.DB.Raw(`
 		SELECT COUNT(DISTINCT w.scene_id)
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND `+insightsLiveSceneSQL("s")+`
-		WHERE w.user_id = ?
+		WHERE w.user_id = ? AND `+liveSceneRefSQL("w.scene_id")+`
 			AND NOT EXISTS (SELECT 1 FROM user_scene_ratings r WHERE r.user_id = ? AND r.scene_id = w.scene_id)`,
 		userID, userID).Scan(&out.WatchedNoRate).Error
 	return out, err
@@ -214,17 +221,24 @@ type InsightsCoverage struct {
 	Fingerprint int64 `json:"fingerprint"`
 }
 
-// Coverage counts the library scenes having a thumbnail, sprites, a preview and a fingerprint.
+// Coverage counts the library scenes having a thumbnail, sprites, a preview and a fingerprint:
+// the library size (idx_scenes_live) minus the scenes missing each, counted on the few
+// incomplete scenes (idx_scenes_incomplete) instead of a scan of every scene row.
 func (q *InsightsWidgetQueries) Coverage() (InsightsCoverage, error) {
 	var out InsightsCoverage
 	err := q.DB.Raw(`
-		SELECT
-			COUNT(*) AS total,
-			COUNT(*) FILTER (WHERE COALESCE(s.thumbnail_path, '') <> '') AS thumbnail,
-			COUNT(*) FILTER (WHERE COALESCE(s.sprite_sheet_path, '') <> '') AS sprites,
-			COUNT(*) FILTER (WHERE COALESCE(s.preview_video_path, '') <> '') AS preview,
-			COUNT(*) FILTER (WHERE s.fingerprint_type IS NOT NULL) AS fingerprint
-		FROM scenes s
-		WHERE ` + insightsLiveSceneSQL("s")).Scan(&out).Error
+		SELECT lib.total,
+			lib.total - gaps.no_thumbnail AS thumbnail,
+			lib.total - gaps.no_sprites AS sprites,
+			lib.total - gaps.no_preview AS preview,
+			lib.total - gaps.no_fingerprint AS fingerprint
+		FROM (SELECT COUNT(*) AS total FROM scenes s WHERE ` + insightsLiveSceneSQL("s") + `) lib, (
+			SELECT COUNT(*) FILTER (WHERE COALESCE(s.thumbnail_path, '') = '') AS no_thumbnail,
+				COUNT(*) FILTER (WHERE COALESCE(s.sprite_sheet_path, '') = '') AS no_sprites,
+				COUNT(*) FILTER (WHERE COALESCE(s.preview_video_path, '') = '') AS no_preview,
+				COUNT(*) FILTER (WHERE s.fingerprint_type IS NULL) AS no_fingerprint
+			FROM scenes s
+			WHERE ` + incompleteScenesSQL + `
+		) gaps`).Scan(&out).Error
 	return out, err
 }

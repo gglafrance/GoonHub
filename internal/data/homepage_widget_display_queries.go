@@ -32,11 +32,49 @@ type SceneViewCount struct {
 	Views   int64 `json:"views"`
 }
 
-// visibleScenes selects the scenes that can be shown on the homepage: not deleted (GORM soft
-// delete), not trashed, not corrupted and with a thumbnail.
-func (q DisplayWidgetQueries) visibleScenes() *gorm.DB {
-	return q.DB.Model(&Scene{}).
-		Where("scenes.trashed_at IS NULL AND scenes.is_corrupted = false AND scenes.thumbnail_path <> ''")
+// visibleScenesSQL selects the scenes that can be shown on the homepage: not deleted (GORM soft
+// delete), not trashed, not corrupted and with a thumbnail. It is the predicate of the partial
+// indexes idx_scenes_visible and idx_scenes_visible_preview (migration 111): keep it written
+// the same way.
+const visibleScenesSQL = "scenes.deleted_at IS NULL AND scenes.trashed_at IS NULL AND scenes.is_corrupted = false AND scenes.thumbnail_path <> ''"
+
+// visibleSceneIDs starts a query of visible scene IDs. The widgets pick the IDs first (an
+// index-only scan, also for ORDER BY random()) then load the picked scenes (loadVisibleScenes),
+// instead of sorting every full scene row.
+func (q DisplayWidgetQueries) visibleSceneIDs() *gorm.DB {
+	return q.DB.Table("scenes").Select("scenes.id").Where(visibleScenesSQL)
+}
+
+// loadVisibleScenes loads the picked scenes in the order of ids (scenes no longer visible are
+// skipped).
+func (q DisplayWidgetQueries) loadVisibleScenes(ids []uint) ([]Scene, error) {
+	scenes := []Scene{}
+	if len(ids) == 0 {
+		return scenes, nil
+	}
+	if err := q.DB.Model(&Scene{}).Where(visibleScenesSQL).Where("scenes.id IN ?", ids).Find(&scenes).Error; err != nil {
+		return nil, err
+	}
+	byID := make(map[uint]Scene, len(scenes))
+	for _, s := range scenes {
+		byID[s.ID] = s
+	}
+	ordered := make([]Scene, 0, len(scenes))
+	for _, id := range ids {
+		if s, ok := byID[id]; ok {
+			ordered = append(ordered, s)
+		}
+	}
+	return ordered, nil
+}
+
+// pickVisibleScenes runs an ID query (see visibleSceneIDs) and loads the scenes in its order.
+func (q DisplayWidgetQueries) pickVisibleScenes(db *gorm.DB, limit int) ([]Scene, error) {
+	var ids []uint
+	if err := db.Limit(limit).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
+	return q.loadVisibleScenes(ids)
 }
 
 func unwatchedBy(db *gorm.DB, userID uint) *gorm.DB {
@@ -45,19 +83,17 @@ func unwatchedBy(db *gorm.DB, userID uint) *gorm.DB {
 
 // ShortScenes returns random scenes lasting at most maxDuration seconds.
 func (q DisplayWidgetQueries) ShortScenes(userID uint, maxDuration int, unwatchedOnly bool, limit int) ([]Scene, error) {
-	db := q.visibleScenes().Where("scenes.duration > 0 AND scenes.duration <= ?", maxDuration)
+	db := q.visibleSceneIDs().Where("scenes.duration > 0 AND scenes.duration <= ?", maxDuration)
 	if unwatchedOnly {
 		db = unwatchedBy(db, userID)
 	}
-	var scenes []Scene
-	err := db.Order("random()").Limit(limit).Find(&scenes).Error
-	return scenes, err
+	return q.pickVisibleScenes(db.Order("random()"), limit)
 }
 
 // SourceScenes returns scenes from a source (random, unwatched, liked, latest, top_jizz).
 // With requirePreview only scenes having a generated preview video are returned.
 func (q DisplayWidgetQueries) SourceScenes(userID uint, source string, requirePreview bool, limit int) ([]Scene, error) {
-	db := q.visibleScenes()
+	db := q.visibleSceneIDs()
 	if requirePreview {
 		db = db.Where("scenes.preview_video_path <> ''")
 	}
@@ -74,9 +110,7 @@ func (q DisplayWidgetQueries) SourceScenes(userID uint, source string, requirePr
 	default:
 		db = db.Order("random()")
 	}
-	var scenes []Scene
-	err := db.Limit(limit).Find(&scenes).Error
-	return scenes, err
+	return q.pickVisibleScenes(db, limit)
 }
 
 // TopWatchedScenes returns the user's most watched scenes in [from, to).
@@ -85,8 +119,7 @@ func (q DisplayWidgetQueries) TopWatchedScenes(userID uint, from, to time.Time, 
 	err := q.DB.Raw(`
 		SELECT w.scene_id, COUNT(*) AS views
 		FROM user_scene_watches w
-		JOIN scenes s ON s.id = w.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-		WHERE w.user_id = ? AND w.watched_at >= ? AND w.watched_at < ?
+		WHERE w.user_id = ? AND w.watched_at >= ? AND w.watched_at < ? AND `+liveSceneRefSQL("w.scene_id")+`
 		GROUP BY w.scene_id
 		ORDER BY views DESC, MAX(w.watched_at) DESC
 		LIMIT ?
@@ -145,7 +178,7 @@ func (q DisplayWidgetQueries) UnratedRecentlyWatched(userID uint, since time.Tim
 		return nil, 0, err
 	}
 	var scenes []Scene
-	err := q.DB.Raw(`SELECT s.* `+unratedRecentlyWatchedFrom+`
+	err := q.DB.Raw(`SELECT `+SceneColumns(q.DB, "s")+` `+unratedRecentlyWatchedFrom+`
 		ORDER BY w.last_watched DESC
 		LIMIT ?`, userID, since, userID, limit).Scan(&scenes).Error
 	return scenes, total, err

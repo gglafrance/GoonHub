@@ -54,13 +54,14 @@ func NewOGMiddleware(
 // serves a minimal HTML page with correct OG meta tags. Returns true if the response
 // was handled, false if the caller should continue with normal processing.
 func (m *OGMiddleware) ServeIfCrawler(c *gin.Context) bool {
-	settings, err := m.appSettingsRepo.Get()
-	if err != nil || !settings.ServeOGMetadata {
+	// The user agent first: the setting is only read for crawlers, not on every SPA request
+	ua := c.Request.UserAgent()
+	if !crawlerUA.MatchString(ua) {
 		return false
 	}
 
-	ua := c.Request.UserAgent()
-	if !crawlerUA.MatchString(ua) {
+	settings, err := m.appSettingsRepo.Get()
+	if err != nil || !settings.ServeOGMetadata {
 		return false
 	}
 

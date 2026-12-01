@@ -152,22 +152,52 @@ func TestActorUpdateRenameToAliasDropsIt(t *testing.T) {
 
 func TestActorUpdateAliasesReindexes(t *testing.T) {
 	svc, repo, sceneRepo := newTestActorService(t)
-	idx := &recordingIndexer{}
+	idx := &bulkRecordingIndexer{}
 	svc.SetIndexer(idx)
 	repo.EXPECT().GetByID(uint(1)).Return(&data.Actor{ID: 1, Name: "Jane Doe", Aliases: pq.StringArray{}}, nil)
 	repo.EXPECT().FindByNameOrAlias([]string{"JD"}, uint(1)).Return([]data.Actor{}, nil)
 	repo.EXPECT().Update(gomock.Any()).Return(nil)
-	repo.EXPECT().GetActorSceneIDs(uint(1)).Return([]uint{5}, nil)
-	repo.EXPECT().GetSceneActors(uint(5)).Return([]data.Actor{{ID: 1, Name: "Jane Doe"}}, nil)
-	sceneRepo.EXPECT().UpdateActors(uint(5), []string{"Jane Doe"}).Return(nil)
-	sceneRepo.EXPECT().GetByID(uint(5)).Return(&data.Scene{ID: 5}, nil)
+	// Scene 6 is in the trash: its denormalized names are updated, it is not indexed
+	repo.EXPECT().GetActorSceneIDs(uint(1)).Return([]uint{5, 6}, nil)
+	repo.EXPECT().GetSceneActorsMultiple([]uint{5, 6}).Return(map[uint][]data.Actor{
+		5: {{ID: 1, Name: "Jane Doe"}, {ID: 2, Name: "Kim"}},
+		6: {{ID: 1, Name: "Jane Doe"}},
+	}, nil)
+	sceneRepo.EXPECT().UpdateActorsBatch([]data.SceneActorNames{
+		{SceneID: 5, Actors: []string{"Jane Doe", "Kim"}},
+		{SceneID: 6, Actors: []string{"Jane Doe"}},
+	}).Return(nil)
+	sceneRepo.EXPECT().GetByIDs([]uint{5, 6}).Return([]data.Scene{{ID: 5}}, nil)
 
 	aliases := []string{"JD"}
 	if _, err := svc.Update(1, UpdateActorInput{Aliases: &aliases, Strict: true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := idx.calls(); len(got) != 1 || got[0] != 5 {
-		t.Fatalf("re-indexed %v, want [5]", got)
+	if got := idx.calls(); len(got) != 0 {
+		t.Fatalf("indexed one by one %v, want a bulk update", got)
+	}
+	if len(idx.bulk) != 1 || idx.bulk[0] != 5 {
+		t.Fatalf("re-indexed %v, want [5]", idx.bulk)
+	}
+}
+
+func TestActorRenameFallsBackToOneUpdatePerScene(t *testing.T) {
+	svc, repo, sceneRepo := newTestActorService(t)
+	repo.EXPECT().GetByID(uint(1)).Return(&data.Actor{ID: 1, Name: "Jane", Aliases: pq.StringArray{}}, nil)
+	repo.EXPECT().FindByNameOrAlias([]string{"Jane Doe"}, uint(1)).Return([]data.Actor{}, nil).AnyTimes()
+	repo.EXPECT().Update(gomock.Any()).Return(nil)
+	repo.EXPECT().GetActorSceneIDs(uint(1)).Return([]uint{5, 6}, nil)
+	repo.EXPECT().GetSceneActorsMultiple([]uint{5, 6}).Return(map[uint][]data.Actor{
+		5: {{ID: 1, Name: "Jane Doe"}}, 6: {{ID: 1, Name: "Jane Doe"}},
+	}, nil)
+	// The transaction fails: each scene is updated on its own, a failure does not stop the others
+	sceneRepo.EXPECT().UpdateActorsBatch(gomock.Any()).Return(gorm.ErrInvalidTransaction)
+	sceneRepo.EXPECT().UpdateActors(uint(5), []string{"Jane Doe"}).Return(gorm.ErrInvalidDB)
+	sceneRepo.EXPECT().UpdateActors(uint(6), []string{"Jane Doe"}).Return(nil)
+
+	name := "Jane Doe"
+	if _, err := svc.Update(1, UpdateActorInput{Name: &name}); err != nil {
+		t.Fatal(err)
 	}
 }
 

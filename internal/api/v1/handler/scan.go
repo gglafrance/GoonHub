@@ -99,3 +99,19 @@ func (h *ScanHandler) ListSceneCopies(c *gin.Context) {
 	}
 	response.OK(c, gin.H{"copies": copies})
 }
+
+// ListSceneAlternativeTitles returns the names of the deleted copies of a scene, oldest first.
+// GET /api/v1/scenes/:id/alternative-titles
+func (h *ScanHandler) ListSceneAlternativeTitles(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "Invalid scene ID")
+		return
+	}
+	titles, err := h.copyService.ListAlternativeTitles(uint(id))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"alternative_titles": titles})
+}

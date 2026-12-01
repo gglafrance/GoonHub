@@ -135,8 +135,8 @@ func TestImportScene_SourceURL(t *testing.T) {
 func TestMergeMetadata_SourceURL(t *testing.T) {
 	svc, _, sceneRepo, tagRepo, actorRepo, markerRepo, interactionRepo := newTestDuplicateService(t)
 
-	tagRepo.EXPECT().GetSceneTags(gomock.Any()).Return([]data.Tag{}, nil).AnyTimes()
-	actorRepo.EXPECT().GetSceneActors(gomock.Any()).Return([]data.Actor{}, nil).AnyTimes()
+	tagRepo.EXPECT().GetSceneTagsMultiple(gomock.Any()).Return(map[uint][]data.Tag{}, nil)
+	actorRepo.EXPECT().GetSceneActorsMultiple(gomock.Any()).Return(map[uint][]data.Actor{}, nil)
 	studioID := uint(5)
 	sceneRepo.EXPECT().GetByIDsIncludingTrashed(gomock.Any()).Return([]data.Scene{
 		{ID: 10, Title: "Best", StudioID: &studioID},
@@ -156,8 +156,8 @@ func TestMergeMetadata_SourceURL(t *testing.T) {
 func TestMergeMetadata_KeepsBestSourceURL(t *testing.T) {
 	svc, _, sceneRepo, tagRepo, actorRepo, markerRepo, interactionRepo := newTestDuplicateService(t)
 
-	tagRepo.EXPECT().GetSceneTags(gomock.Any()).Return([]data.Tag{}, nil).AnyTimes()
-	actorRepo.EXPECT().GetSceneActors(gomock.Any()).Return([]data.Actor{}, nil).AnyTimes()
+	tagRepo.EXPECT().GetSceneTagsMultiple(gomock.Any()).Return(map[uint][]data.Tag{}, nil)
+	actorRepo.EXPECT().GetSceneActorsMultiple(gomock.Any()).Return(map[uint][]data.Actor{}, nil)
 	studioID := uint(5)
 	// no UpdateSourceURL expectation: the best scene's own source stays
 	sceneRepo.EXPECT().GetByIDsIncludingTrashed(gomock.Any()).Return([]data.Scene{
