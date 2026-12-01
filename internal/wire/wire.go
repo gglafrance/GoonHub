@@ -500,6 +500,7 @@ func provideMeilisearchClient(cfg *config.Config, searchConfigRepo data.SearchCo
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to meilisearch: %w", err)
 	}
+	client.SetIDFetchParallelism(cfg.Meilisearch.IDFetchParallelism)
 	return client, nil
 }
 

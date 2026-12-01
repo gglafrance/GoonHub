@@ -121,7 +121,7 @@ func TestClient_buildFilters(t *testing.T) {
 				SceneIDs: []uint{1, 2, 3},
 			},
 			expectedLen:    1,
-			expectContains: []string{"(id = 1 OR id = 2 OR id = 3)"},
+			expectContains: []string{"id IN [1, 2, 3]"},
 		},
 	}
 
