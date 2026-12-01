@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gin-contrib/cors"
-	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -20,19 +19,8 @@ func Setup(r *gin.Engine, logger *logging.Logger, allowedOrigins []string, envir
 	// Panic Recovery
 	r.Use(gin.Recovery())
 
-	// Gzip Compression (exclude video streaming — gzip sets Content-Encoding
-	// eagerly which causes http.ServeContent to skip Range request handling,
-	// breaking seeking in Firefox)
-	r.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPathsRegexs([]string{
-		`/api/v1/scenes/\d+/stream`,
-		// On-the-fly conversion: streamed and flushed chunk by chunk
-		`/api/v1/scenes/\d+/transcode`,
-		`/api/v1/shares/[^/]+/transcode`,
-		// Remote workers: media served with Range, uploads without a read deadline
-		`/api/v1/workers/`,
-		// Goon2gether WebSocket: the connection is hijacked
-		`/api/v1/together/lobbies/[^/]+/ws`,
-	})))
+	// Gzip Compression of the API responses (not the media, streams and SPA files: see Gzip)
+	r.Use(Gzip())
 
 	// Security Headers
 	r.Use(SecurityHeaders(environment))

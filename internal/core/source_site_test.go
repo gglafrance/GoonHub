@@ -124,11 +124,11 @@ func TestSearchService_GetSourceSites_RequiresMeilisearch(t *testing.T) {
 
 func TestBuildSceneDocument_SourceSite(t *testing.T) {
 	scene := &data.Scene{ID: 7, CreatedAt: time.Unix(100, 0), SourceURL: "https://fr.pornhub.com/view_video.php?viewkey=x"}
-	if doc := buildSceneDocument(scene, nil, nil); doc.SourceSite != "pornhub.com" {
+	if doc := buildSceneDocument(scene, nil, nil, nil); doc.SourceSite != "pornhub.com" {
 		t.Fatalf("source_site = %q, want pornhub.com", doc.SourceSite)
 	}
 	scene.SourceURL = ""
-	if doc := buildSceneDocument(scene, nil, nil); doc.SourceSite != "" {
+	if doc := buildSceneDocument(scene, nil, nil, nil); doc.SourceSite != "" {
 		t.Fatalf("source_site = %q, want empty", doc.SourceSite)
 	}
 }

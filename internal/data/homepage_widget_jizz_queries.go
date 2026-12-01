@@ -40,21 +40,7 @@ func QueryJizzPeriodStats(db *gorm.DB, userID uint, prevStart, periodStart time.
 
 // QueryDailyJizz returns the user's o per local day since `since` (zero time: all history).
 func QueryDailyJizz(db *gorm.DB, userID uint, tz string, since time.Time) ([]DailyViewCount, error) {
-	var rows []DailyViewCount
-	query := `
-		SELECT to_char((jizzed_at AT TIME ZONE ?)::date, 'YYYY-MM-DD') AS day, COUNT(*) AS count
-		FROM user_scene_jizz_events
-		WHERE user_id = ?`
-	args := []any{tz, userID}
-	if !since.IsZero() {
-		query += ` AND jizzed_at >= ?`
-		args = append(args, since)
-	}
-	query += ` GROUP BY 1 ORDER BY 1`
-	if err := db.Raw(query, args...).Scan(&rows).Error; err != nil {
-		return nil, err
-	}
-	return rows, nil
+	return queryDailyCounts(db, "user_scene_jizz_events", "jizzed_at", userID, tz, since)
 }
 
 // QueryMonthlyJizz returns the user's o per local month (YYYY-MM) since `since`.
@@ -79,23 +65,7 @@ func QueryMonthlyJizz(db *gorm.DB, userID uint, tz string, since time.Time) ([]D
 // QueryJizzByHourAndWeekday returns the user's o by local hour (0-23) and ISO weekday
 // (1 = Monday ... 7 = Sunday), since `since` (zero time: all history).
 func QueryJizzByHourAndWeekday(db *gorm.DB, userID uint, tz string, since time.Time) (hours, weekdays []BucketCount, err error) {
-	where := `WHERE user_id = ?`
-	args := []any{tz, userID}
-	if !since.IsZero() {
-		where += ` AND jizzed_at >= ?`
-		args = append(args, since)
-	}
-	if err = db.Raw(`
-		SELECT EXTRACT(HOUR FROM jizzed_at AT TIME ZONE ?)::int AS bucket, COUNT(*) AS count
-		FROM user_scene_jizz_events `+where+` GROUP BY 1 ORDER BY 1`, args...).Scan(&hours).Error; err != nil {
-		return nil, nil, err
-	}
-	if err = db.Raw(`
-		SELECT EXTRACT(ISODOW FROM jizzed_at AT TIME ZONE ?)::int AS bucket, COUNT(*) AS count
-		FROM user_scene_jizz_events `+where+` GROUP BY 1 ORDER BY 1`, args...).Scan(&weekdays).Error; err != nil {
-		return nil, nil, err
-	}
-	return hours, weekdays, nil
+	return queryHourAndWeekdayCounts(db, "user_scene_jizz_events", "jizzed_at", userID, tz, since)
 }
 
 // JizzSceneCount is a scene with a number of o (scene still in the library).
@@ -163,8 +133,7 @@ func QueryJizzedSceneShare(db *gorm.DB, userID uint) (*JizzedSceneShare, error) 
 	var share JizzedSceneShare
 	err := db.Raw(`
 		SELECT (SELECT COUNT(*) FROM user_scene_jizzed j
-		          JOIN scenes s ON s.id = j.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-		         WHERE j.user_id = ? AND j.count > 0) AS jizzed_scenes,
+		         WHERE j.user_id = ? AND j.count > 0 AND `+liveSceneRefSQL("j.scene_id")+`) AS jizzed_scenes,
 		       (SELECT COUNT(*) FROM scenes WHERE deleted_at IS NULL AND trashed_at IS NULL) AS library_count`,
 		userID).Scan(&share).Error
 	if err != nil {
@@ -180,8 +149,7 @@ func (q DisplayWidgetQueries) TopJizzedScenes(userID uint, from, to time.Time, l
 	err := q.DB.Raw(`
 		SELECT e.scene_id, COUNT(*) AS views
 		FROM user_scene_jizz_events e
-		JOIN scenes s ON s.id = e.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
-		WHERE e.user_id = ? AND e.jizzed_at >= ? AND e.jizzed_at < ?
+		WHERE e.user_id = ? AND e.jizzed_at >= ? AND e.jizzed_at < ? AND `+liveSceneRefSQL("e.scene_id")+`
 		GROUP BY e.scene_id
 		ORDER BY views DESC, MAX(e.jizzed_at) DESC
 		LIMIT ?

@@ -606,13 +606,8 @@ func (s *SceneService) RestoreSceneFromTrash(id uint) error {
 		return apperrors.NewInternalError("failed to get scene", err)
 	}
 
-	if scene.TrashedAt == nil {
-		return apperrors.NewValidationError("scene is not in trash")
-	}
-
-	// Restore from trash
-	if err := s.Repo.RestoreFromTrash(id); err != nil {
-		return apperrors.NewInternalError("failed to restore scene from trash", err)
+	if err := s.restoreTrashedScene(scene); err != nil {
+		return err
 	}
 
 	// Re-index in search engine
@@ -626,18 +621,32 @@ func (s *SceneService) RestoreSceneFromTrash(id uint) error {
 		}
 	}
 
-	// Publish SSE event
+	s.publishSceneRestored(scene)
+	return nil
+}
+
+// restoreTrashedScene takes a trashed scene out of the trash (without re-indexing it).
+func (s *SceneService) restoreTrashedScene(scene *data.Scene) error {
+	if scene.TrashedAt == nil {
+		return apperrors.NewValidationError("scene is not in trash")
+	}
+	if err := s.Repo.RestoreFromTrash(scene.ID); err != nil {
+		return apperrors.NewInternalError("failed to restore scene from trash", err)
+	}
+	return nil
+}
+
+// publishSceneRestored publishes the SSE event of a scene restored from the trash.
+func (s *SceneService) publishSceneRestored(scene *data.Scene) {
 	if s.EventBus != nil {
 		s.EventBus.Publish(SceneEvent{
 			Type:    "scene:restored",
-			SceneID: id,
+			SceneID: scene.ID,
 			Data: map[string]any{
 				"title": scene.Title,
 			},
 		})
 	}
-
-	return nil
 }
 
 // HardDeleteScene permanently deletes a scene and all associated files. The video file of a

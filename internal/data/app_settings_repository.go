@@ -33,6 +33,13 @@ func NewAppSettingsRepository(db *gorm.DB) *AppSettingsRepositoryImpl {
 }
 
 func (r *AppSettingsRepositoryImpl) Get() (*AppSettingsRecord, error) {
+	record, _, err := r.getStored()
+	return record, err
+}
+
+// getStored is Get telling whether the record is the stored row (false: the defaults returned
+// when the row doesn't exist).
+func (r *AppSettingsRepositoryImpl) getStored() (*AppSettingsRecord, bool, error) {
 	var record AppSettingsRecord
 	err := r.DB.First(&record).Error
 	if err != nil {
@@ -44,11 +51,11 @@ func (r *AppSettingsRepositoryImpl) Get() (*AppSettingsRecord, error) {
 				ServeOGMetadata:    true,
 				TranscodingEnabled: true,
 				UpdatedAt:          time.Now(),
-			}, nil
+			}, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return &record, nil
+	return &record, true, nil
 }
 
 func (r *AppSettingsRepositoryImpl) Upsert(record *AppSettingsRecord) error {

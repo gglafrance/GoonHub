@@ -50,6 +50,13 @@ type InteractionRepository interface {
 	// GetWatchStats returns, for the scenes of sceneIDs the user watched, their views and last
 	// watch.
 	GetWatchStats(userID uint, sceneIDs []uint) (map[uint]SceneWatchStat, error)
+	// The same sort keys for every scene the user has the interaction on (no scene list): one
+	// query on the user's rows instead of long IN lists when most of the library is asked.
+	GetUserRatings(userID uint) (map[uint]float64, error)
+	GetUserLastJizzTimes(userID uint) (map[uint]time.Time, error)
+	GetUserJizzCounts(userID uint) (map[uint]int, error)
+	GetUserLikeTimes(userID uint) (map[uint]time.Time, error)
+	GetUserWatchStats(userID uint) (map[uint]SceneWatchStat, error)
 
 	// Reassignment methods (for duplicate resolution)
 	ReassignInteractionsToScene(fromSceneID, toSceneID uint) error
@@ -92,18 +99,7 @@ func (r *InteractionRepositoryImpl) GetRatingsBySceneIDs(userID uint, sceneIDs [
 	if len(sceneIDs) == 0 {
 		return make(map[uint]float64), nil
 	}
-
-	var ratings []UserSceneRating
-	err := r.DB.Where("user_id = ? AND scene_id IN ?", userID, sceneIDs).Find(&ratings).Error
-	if err != nil {
-		return nil, err
-	}
-
-	result := make(map[uint]float64)
-	for _, r := range ratings {
-		result[r.SceneID] = r.Rating
-	}
-	return result, nil
+	return r.ratings(userID, sceneIDs)
 }
 
 func (r *InteractionRepositoryImpl) SetLike(userID, sceneID uint) error {
@@ -173,27 +169,10 @@ func (r *InteractionRepositoryImpl) GetJizzEvents(userID, sceneID uint) ([]UserS
 }
 
 func (r *InteractionRepositoryImpl) GetLastJizzTimes(userID uint, sceneIDs []uint) (map[uint]time.Time, error) {
-	result := make(map[uint]time.Time)
 	if len(sceneIDs) == 0 {
-		return result, nil
+		return make(map[uint]time.Time), nil
 	}
-	type row struct {
-		SceneID  uint
-		LastJizz time.Time
-	}
-	var rows []row
-	err := r.DB.Raw(`
-		SELECT scene_id, MAX(jizzed_at) AS last_jizz
-		FROM user_scene_jizz_events
-		WHERE user_id = ? AND scene_id IN ?
-		GROUP BY scene_id`, userID, sceneIDs).Scan(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		result[r.SceneID] = r.LastJizz
-	}
-	return result, nil
+	return r.lastJizzTimes(userID, sceneIDs)
 }
 
 func (r *InteractionRepositoryImpl) SetJizzedCount(userID, sceneID uint, count int) error {
@@ -365,18 +344,7 @@ func (r *InteractionRepositoryImpl) GetJizzCountsBySceneIDs(userID uint, sceneID
 	if len(sceneIDs) == 0 {
 		return make(map[uint]int), nil
 	}
-
-	var records []UserSceneJizzed
-	err := r.DB.Where("user_id = ? AND scene_id IN ?", userID, sceneIDs).Find(&records).Error
-	if err != nil {
-		return nil, err
-	}
-
-	result := make(map[uint]int)
-	for _, j := range records {
-		result[j.SceneID] = j.Count
-	}
-	return result, nil
+	return r.jizzCounts(userID, sceneIDs)
 }
 
 // ReassignInteractionsToScene moves user interactions from one scene to another.

@@ -139,7 +139,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <p class="text-dim mb-3">
                 The server reads each file again first: a file that no longer has the same content
                 as the kept one, or on a read-only storage path, is kept. Files added by a scan
-                since the scene was shown cancel the decision.
+                since the scene was shown cancel the decision. The names of the deleted files are
+                kept on the scene as alternative titles.
             </p>
             <label class="mb-3 flex items-center gap-2 text-white">
                 <input v-model="understood" type="checkbox" class="accent-lava" />

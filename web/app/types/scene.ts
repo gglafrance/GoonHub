@@ -166,6 +166,18 @@ export interface SceneCopiesResponse {
     copies: SceneCopy[];
 }
 
+// Name of the file of a deleted copy of a scene (file name without its extension)
+export interface SceneAlternativeTitle {
+    id: number;
+    scene_id: number;
+    title: string;
+    created_at: string;
+}
+
+export interface SceneAlternativeTitlesResponse {
+    alternative_titles: SceneAlternativeTitle[];
+}
+
 // A site scenes come from, with its scene count (GET /scenes/source-sites)
 export interface SourceSiteOption {
     site: string;

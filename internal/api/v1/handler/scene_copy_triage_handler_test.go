@@ -238,3 +238,30 @@ func TestListCopies_AllCopies(t *testing.T) {
 		t.Fatalf("expected every copy: %s", w.Body.String())
 	}
 }
+
+func TestListSceneAlternativeTitles(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ctrl := gomock.NewController(t)
+	copies := mocks.NewMockSceneCopyRepository(ctrl)
+	h := NewScanHandler(nil, core.NewSceneCopyService(copies, nil, nil, nil, nil, zap.NewNop()))
+	r := gin.New()
+	r.GET("/scenes/:id/alternative-titles", h.ListSceneAlternativeTitles)
+
+	if w := doJSON(r, http.MethodGet, "/scenes/x/alternative-titles", ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad id: expected 400, got %d", w.Code)
+	}
+	copies.EXPECT().ListAlternativeTitles(uint(7)).Return([]data.SceneAlternativeTitle{{ID: 1, SceneID: 7, Title: "old name"}}, nil)
+	w := doJSON(r, http.MethodGet, "/scenes/7/alternative-titles", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		AlternativeTitles []data.SceneAlternativeTitle `json:"alternative_titles"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.AlternativeTitles) != 1 || body.AlternativeTitles[0].Title != "old name" {
+		t.Fatalf("body: %s", w.Body.String())
+	}
+}

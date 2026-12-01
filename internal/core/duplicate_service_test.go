@@ -170,26 +170,18 @@ func TestResolveGroup_Success(t *testing.T) {
 	groupRepo.EXPECT().GetByIDWithMembers(uint(1)).Return(group, nil)
 
 	// Merge metadata: tags
-	tagRepo.EXPECT().GetSceneTags(uint(10)).Return([]data.Tag{
-		{ID: 1, Name: "tag-a"},
-	}, nil)
-	tagRepo.EXPECT().GetSceneTags(uint(20)).Return([]data.Tag{
-		{ID: 2, Name: "tag-b"},
-	}, nil)
-	tagRepo.EXPECT().GetSceneTags(uint(30)).Return([]data.Tag{
-		{ID: 1, Name: "tag-a"}, // duplicate, should not be re-added
+	tagRepo.EXPECT().GetSceneTagsMultiple([]uint{10, 20, 30}).Return(map[uint][]data.Tag{
+		10: {{ID: 1, Name: "tag-a"}},
+		20: {{ID: 2, Name: "tag-b"}},
+		30: {{ID: 1, Name: "tag-a"}}, // duplicate, should not be re-added
 	}, nil)
 	tagRepo.EXPECT().BulkAddTagsToScenes([]uint{10}, []uint{2}).Return(nil)
 
 	// Merge metadata: actors
-	actorRepo.EXPECT().GetSceneActors(uint(10)).Return([]data.Actor{
-		{ID: 100},
-	}, nil)
-	actorRepo.EXPECT().GetSceneActors(uint(20)).Return([]data.Actor{
-		{ID: 200},
-	}, nil)
-	actorRepo.EXPECT().GetSceneActors(uint(30)).Return([]data.Actor{
-		{ID: 100}, // duplicate, should not be re-added
+	actorRepo.EXPECT().GetSceneActorsMultiple([]uint{10, 20, 30}).Return(map[uint][]data.Actor{
+		10: {{ID: 100}},
+		20: {{ID: 200}},
+		30: {{ID: 100}}, // duplicate, should not be re-added
 	}, nil)
 	actorRepo.EXPECT().BulkAddActorsToScenes([]uint{10}, []uint{200}).Return(nil)
 
@@ -398,7 +390,7 @@ func TestEnrichGroup_IncludesTrashedMembers(t *testing.T) {
 		{ID: 30, Title: "Trashed Scene 2", Width: 1280, Height: 720, TrashedAt: &trashedAt},
 	}, nil)
 
-	enriched, err := svc.enrichGroup(group)
+	enriched, err := enrichOneGroup(svc, group)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -432,12 +424,10 @@ func TestMergeMetadata_Markers(t *testing.T) {
 	svc, _, sceneRepo, tagRepo, actorRepo, markerRepo, interactionRepo := newTestDuplicateService(t)
 
 	// Tags: no tags to merge
-	tagRepo.EXPECT().GetSceneTags(uint(10)).Return([]data.Tag{}, nil)
-	tagRepo.EXPECT().GetSceneTags(uint(20)).Return([]data.Tag{}, nil)
+	tagRepo.EXPECT().GetSceneTagsMultiple([]uint{10, 20}).Return(map[uint][]data.Tag{}, nil)
 
 	// Actors: no actors to merge
-	actorRepo.EXPECT().GetSceneActors(uint(10)).Return([]data.Actor{}, nil)
-	actorRepo.EXPECT().GetSceneActors(uint(20)).Return([]data.Actor{}, nil)
+	actorRepo.EXPECT().GetSceneActorsMultiple([]uint{10, 20}).Return(map[uint][]data.Actor{}, nil)
 
 	// View counts / studio fetch
 	sceneRepo.EXPECT().GetByIDsIncludingTrashed(gomock.Any()).Return([]data.Scene{
@@ -461,12 +451,10 @@ func TestMergeMetadata_Studio(t *testing.T) {
 	svc, _, sceneRepo, tagRepo, actorRepo, markerRepo, interactionRepo := newTestDuplicateService(t)
 
 	// Tags: no tags
-	tagRepo.EXPECT().GetSceneTags(uint(10)).Return([]data.Tag{}, nil)
-	tagRepo.EXPECT().GetSceneTags(uint(20)).Return([]data.Tag{}, nil)
+	tagRepo.EXPECT().GetSceneTagsMultiple([]uint{10, 20}).Return(map[uint][]data.Tag{}, nil)
 
 	// Actors: no actors
-	actorRepo.EXPECT().GetSceneActors(uint(10)).Return([]data.Actor{}, nil)
-	actorRepo.EXPECT().GetSceneActors(uint(20)).Return([]data.Actor{}, nil)
+	actorRepo.EXPECT().GetSceneActorsMultiple([]uint{10, 20}).Return(map[uint][]data.Actor{}, nil)
 
 	// Best scene has no studio, other scene has one
 	studioID := uint(5)
@@ -574,5 +562,55 @@ func TestResolveGroup_SchedulesDeletionWhenConfigured(t *testing.T) {
 
 	if _, err := svc.ResolveGroup(1, 10, false); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// enrichOneGroup enriches a single group the way GetGroup does.
+func enrichOneGroup(svc *DuplicateService, group *data.DuplicateGroup) (*DuplicateGroupWithScenes, error) {
+	enriched, err := svc.enrichGroups([]data.DuplicateGroup{*group})
+	if err != nil {
+		return nil, err
+	}
+	return &enriched[0], nil
+}
+
+func TestListGroups_FetchesScenesOncePerPage(t *testing.T) {
+	svc, groupRepo, sceneRepo, _, _, _, _ := newTestDuplicateService(t)
+	groups := []data.DuplicateGroup{
+		{ID: 1, Status: "unresolved", Members: []data.DuplicateGroupMember{{GroupID: 1, SceneID: 10, IsBest: true}, {GroupID: 1, SceneID: 11}}},
+		{ID: 2, Status: "unresolved", Members: []data.DuplicateGroupMember{{GroupID: 2, SceneID: 20}, {GroupID: 2, SceneID: 21}}},
+		{ID: 3, Status: "dismissed"},
+	}
+	groupRepo.EXPECT().ListWithMembers(1, 20, "", "").Return(groups, int64(30), nil)
+	// Scene 21 is missing: left out of its group
+	sceneRepo.EXPECT().GetByIDsIncludingTrashed([]uint{10, 11, 20, 21}).Return([]data.Scene{
+		{ID: 20, Title: "c", StoredPath: "/m/c.mp4"}, {ID: 10, Title: "a"}, {ID: 11, Title: "b"},
+	}, nil)
+
+	result, total, err := svc.ListGroups(1, 20, "", "", "newest")
+	if err != nil || total != 30 || len(result) != 3 {
+		t.Fatalf("ListGroups: %d groups, total %d, %v", len(result), total, err)
+	}
+	if len(result[0].Members) != 2 || result[0].Members[0].Title != "a" || !result[0].Members[0].IsBest || result[0].Members[1].Title != "b" {
+		t.Fatalf("group 1 = %+v", result[0])
+	}
+	if len(result[1].Members) != 1 || result[1].Members[0].SceneID != 20 || result[1].Members[0].FileName != "c.mp4" {
+		t.Fatalf("group 2 = %+v", result[1])
+	}
+	if result[2].Members == nil || len(result[2].Members) != 0 {
+		t.Fatalf("group 3 = %+v", result[2])
+	}
+}
+
+func TestListGroups_SceneFetchFailureListsNoGroup(t *testing.T) {
+	svc, groupRepo, sceneRepo, _, _, _, _ := newTestDuplicateService(t)
+	groupRepo.EXPECT().ListWithMembers(1, 20, "", "").Return([]data.DuplicateGroup{
+		{ID: 1, Members: []data.DuplicateGroupMember{{GroupID: 1, SceneID: 10}}},
+	}, int64(1), nil)
+	sceneRepo.EXPECT().GetByIDsIncludingTrashed([]uint{10}).Return(nil, errors.New("db down"))
+
+	result, total, err := svc.ListGroups(1, 20, "", "", "")
+	if err != nil || total != 1 || result == nil || len(result) != 0 {
+		t.Fatalf("ListGroups = %+v, %d, %v", result, total, err)
 	}
 }

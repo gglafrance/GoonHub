@@ -171,6 +171,21 @@ func (mr *MockMarkerRepositoryMockRecorder) GetByID(id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByID", reflect.TypeOf((*MockMarkerRepository)(nil).GetByID), id)
 }
 
+// GetByIDs mocks base method.
+func (m *MockMarkerRepository) GetByIDs(ids []uint) ([]data.UserSceneMarker, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetByIDs", ids)
+	ret0, _ := ret[0].([]data.UserSceneMarker)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetByIDs indicates an expected call of GetByIDs.
+func (mr *MockMarkerRepositoryMockRecorder) GetByIDs(ids any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByIDs", reflect.TypeOf((*MockMarkerRepository)(nil).GetByIDs), ids)
+}
+
 // GetBySceneWithoutAnimatedThumbnail mocks base method.
 func (m *MockMarkerRepository) GetBySceneWithoutAnimatedThumbnail(sceneID uint) ([]data.UserSceneMarker, error) {
 	m.ctrl.T.Helper()
