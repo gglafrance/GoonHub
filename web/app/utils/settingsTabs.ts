@@ -165,10 +165,11 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'Torrents',
         icon: 'heroicons:arrow-down-tray',
         admin: true,
-        permissions: ['torrents:integration', 'torrents:client_settings'],
+        permissions: ['torrents:integration', 'torrents:client_settings', 'torrents:policies'],
         subTabs: [
             { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
             { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
+            { id: 'operations', label: 'Operations', permissions: ['torrents:policies'] },
         ],
     },
     {

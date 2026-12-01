@@ -24,6 +24,12 @@ export const TORRENT_SSE_EVENTS: readonly string[] = [
     TORRENT_COMPLETED_EVENT,
     TORRENT_RESYNC_EVENT,
     TORRENT_TRANSFER_EVENT,
+    // ops feature (utils/torrentHealth.ts)
+    'torrent:error',
+    'torrent:imported',
+    'torrent:disk_guard',
+    'torrent:health',
+    'torrent:throttle',
 ];
 
 export type TorrentStateGroup =

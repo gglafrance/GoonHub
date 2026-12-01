@@ -18,6 +18,14 @@ export interface TorrentPageDef {
 
 export const TORRENT_PAGES: TorrentPageDef[] = [
     { id: 'list', label: 'Torrents', icon: 'heroicons:arrow-down-tray', to: '/torrents', order: 0 },
+    {
+        id: 'health',
+        label: 'Health',
+        icon: 'heroicons:heart',
+        to: '/torrents/health',
+        permission: 'torrents:health',
+        order: 20,
+    },
 ];
 
 /** Pages the user can open, by order. */

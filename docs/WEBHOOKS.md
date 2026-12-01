@@ -33,6 +33,9 @@ Webhooks (`web/app/components/settings/Webhooks.vue`, `settings/webhooks/`).
 | `security.lockout` | Security | audit `auth.lockout` | | |
 | `users.created` | Community | audit `user.create` | | |
 | `together.public_lobby` | Community | audit `together.lobby_create` with `visibility: public` | | |
+| `torrents.completed` | Torrents | `torrent:completed` | `min_count` | digest: torrent names linked to their page (`docs/TORRENTS.md`) |
+| `torrents.error` | Torrents | `torrent:error` (a torrent entered `error` or `missingFiles`) | `min_count` | digest |
+| `torrents.disk_guard` | Torrents | `torrent:disk_guard` | | the disk guard stopped or started downloads: storage path, free space, count, up to 5 names |
 | `audit.action` | Advanced | every audit entry (`docs/AUDIT_LOG.md`) | `actions`, `categories`, `min_severity`, `only_failures` | needs actions, categories or a minimum severity |
 | `bus.event` | Advanced | every broadcast live event (`EventBus`) | `types` (exact or `prefix*`) | type and up to 10 small fields; they may hold titles and paths |
 

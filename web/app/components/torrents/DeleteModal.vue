@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Removes torrents from qBittorrent. Files are KEPT by default; deleting them needs
-// torrents:delete_files, an explicit choice and a typed confirmation naming what goes away
+// Removes torrents from qBittorrent (POST /torrents/bulk, per-torrent results). Files are KEPT
+// by default; deleting them needs torrents:delete_files, an explicit choice and a typed
+// confirmation naming the count ("DELETE 12"), checked again by the server
 // (docs/TORRENTS.md, "Safety rules").
 import type { TorrentListItem } from '~/types/torrents';
 
@@ -11,7 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; deleted: [] }>();
 
-const api = useApiTorrents();
+const api = useApiTorrentOps();
 const perms = useMyPermissions();
 const { formatSize } = useFormatter();
 const canDeleteFiles = computed(() => perms.has('torrents:delete_files'));
@@ -21,10 +22,11 @@ const typed = ref('');
 const busy = ref(false);
 const error = ref('');
 
-const CONFIRM_WORD = 'DELETE';
+const confirmPhrase = computed(() => deleteConfirmPhrase(props.torrents.length));
+const failures = ref<{ id: number; name?: string; error?: string }[]>([]);
 const totalSize = computed(() => props.torrents.reduce((s, t) => s + (t.size ?? 0), 0));
 const shown = computed(() => props.torrents.slice(0, 10));
-const ready = computed(() => !deleteFiles.value || typed.value.trim() === CONFIRM_WORD);
+const ready = computed(() => !deleteFiles.value || typed.value.trim() === confirmPhrase.value);
 
 watch(
     () => props.visible,
@@ -33,6 +35,7 @@ watch(
             deleteFiles.value = false;
             typed.value = '';
             error.value = '';
+            failures.value = [];
         }
     },
 );
@@ -42,12 +45,16 @@ async function confirmDelete() {
     busy.value = true;
     error.value = '';
     try {
-        await api.deleteTorrents(
-            props.torrents.map((t) => t.id),
-            deleteFiles.value,
-            deleteFiles.value,
-        );
-        emit('deleted');
+        const res = await api.bulk({
+            action: 'remove',
+            ids: props.torrents.map((t) => t.id),
+            delete_files: deleteFiles.value,
+            confirm: deleteFiles.value,
+            expected_count: deleteFiles.value ? props.torrents.length : undefined,
+        });
+        failures.value = res.results.filter((r) => !r.ok);
+        if (failures.value.length === 0) emit('deleted');
+        else error.value = `${bulkResultText(res)}: the others were not removed`;
     } catch (e) {
         error.value = e instanceof Error ? e.message : 'Failed to remove the torrents';
     } finally {
@@ -94,7 +101,10 @@ async function confirmDelete() {
                         including videos that are scenes of the library. This cannot be undone.
                     </p>
                     <label class="text-dim block">
-                        Type <span class="font-mono text-white">{{ CONFIRM_WORD }}</span> to confirm
+                        Type <span class="font-mono text-white">{{ confirmPhrase }}</span> to delete
+                        the files of {{ torrents.length }} torrent{{
+                            torrents.length === 1 ? '' : 's'
+                        }}<template v-if="totalSize"> ({{ formatSize(totalSize) }})</template>
                         <input
                             v-model="typed"
                             class="border-border bg-surface mt-1 w-full rounded-md border px-2 py-1
@@ -102,7 +112,15 @@ async function confirmDelete() {
                         />
                     </label>
                 </div>
-                <p v-if="error" class="text-lava mb-3 text-xs">{{ error }}</p>
+                <p v-if="error" class="text-lava mb-1 text-xs">{{ error }}</p>
+                <ul
+                    v-if="failures.length"
+                    class="text-lava mb-3 max-h-28 overflow-auto text-[11px]"
+                >
+                    <li v-for="f in failures" :key="f.id" class="truncate">
+                        {{ f.name || `#${f.id}` }}: {{ f.error }}
+                    </li>
+                </ul>
                 <div class="flex justify-end gap-2">
                     <button
                         type="button"

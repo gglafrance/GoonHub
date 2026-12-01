@@ -57,6 +57,12 @@ var SSE_EVENT_TYPES = [
     'torrent:completed',
     'torrent:resync',
     'torrent:transfer',
+    // torrent ops feature (see app/utils/torrentHealth.ts TORRENT_OPS_SSE_EVENTS)
+    'torrent:error',
+    'torrent:imported',
+    'torrent:disk_guard',
+    'torrent:health',
+    'torrent:throttle',
 ];
 
 function broadcast(type, payload) {

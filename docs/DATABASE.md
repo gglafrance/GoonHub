@@ -2524,6 +2524,28 @@ pieces, pieces root) from the archived `.torrent`, path, priority and progress f
 **Constraints:** UNIQUE `uq_torrent_files_torrent_index` (`torrent_id`, `file_index`); CHECK
 `chk_torrent_files_link_method`, `chk_torrent_files_progress` (0 to 1).
 
+### `torrent_ops_settings`
+
+Settings of the torrent ops feature (migration 128, `docs/TORRENTS.md` "Health, bulk actions,
+disk guard, throttling, notifications"; singleton, created by the migration). Written by
+`PUT /api/v1/admin/torrents/ops-settings` (`core.TorrentOpsSettingsService`) and by the
+throttling (its state).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `settings` | JSONB | NO | '{}' | `core.TorrentOpsConfig`: health intervals, disk reserve/refusal/auto-pick, disk guard thresholds, throttling limits, toasts; a missing key keeps its default |
+| `throttle_engaged` | BOOLEAN | NO | FALSE | GoonHub turned qBittorrent's alternative speed limits on (streams): only then does it turn them off, also after a restart |
+| `throttle_engaged_at` | TIMESTAMPTZ | YES | NULL | When it did |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change of the settings |
+
+**Constraints:** CHECK `chk_torrent_ops_settings_singleton` (`id = 1`),
+`chk_torrent_ops_settings_object` (`settings` is an object).
+
+The disk guard keeps no table: the torrents it stopped carry the qBittorrent tag
+`goonhub:disk-guard`.
+
 ---
 
 ## Entity Relationship Diagram
@@ -2672,6 +2694,7 @@ Configuration tables use `id = 1` with CHECK constraint:
 - `app_settings`
 - `search_config`
 - `worker_settings`
+- `qbittorrent_settings`, `torrent_ops_settings`
 
 Use `INSERT ... ON CONFLICT DO UPDATE` or `UPDATE WHERE id = 1`.
 
@@ -2701,6 +2724,7 @@ Used for flexible, user-configurable data:
 - `saved_searches.filters` - Search filter parameters
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
 - `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
+- `torrent_ops_settings.settings` - Torrent health, disk guard, throttling and toast settings (`docs/TORRENTS.md`)
 
 ### Partial Indexes
 

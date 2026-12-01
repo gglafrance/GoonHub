@@ -156,9 +156,9 @@ Group "Torrents" (`docs/RBAC.md`). `admin` has them all; `moderator` gets `torre
 | `torrents:trackers` | full tracker URLs, magnet URI, archived `.torrent` download |
 | `torrents:client_settings` | qBittorrent preferences |
 | `torrents:integration` | Settings > Torrents (integration) |
-| `torrents:policies` | seeding policies, disk guard, throttling (ops / seed features) |
+| `torrents:policies` | seeding policies (seed feature); Settings > Torrents > Operations, starting what the disk guard stopped (ops feature) |
 | `torrents:rss` | RSS feeds and rules (seed feature) |
-| `torrents:health` | health dashboard and repairs (ops feature) |
+| `torrents:health` | Torrents > Health and its repairs (ops feature) |
 
 Sizes (`size`, `total_size`, `downloaded`, `uploaded`, `amount_left`, file sizes, session and
 all-time totals) need `files:view_size`; paths (`save_path`, `storage_path_id`,
@@ -348,6 +348,171 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
 - `useApiTorrents()` errors carry `status` and `body.code` (`TORRENT_UNSAFE`,
   `TORRENTS_DISABLED`, `CONFIRM_REQUIRED`).
 
+## Health, bulk actions, disk guard, throttling, notifications
+
+The ops feature (migration 128, table `torrent_ops_settings`). Code:
+`core/torrent_health_service.go` and `torrent_health_detectors.go` (checks),
+`torrent_bulk_service.go`, `torrent_disk_service.go` (free space, pre-add check, auto-pick, disk
+guard), `torrent_throttle_service.go`, `torrent_notify_service.go`, `torrent_webhooks.go`,
+`torrent_ops_settings_service.go`, `data/torrent_ops_repository.go`, `handler/torrent_ops.go`;
+frontend `pages/torrents/health.vue`, `components/torrents/health/*`,
+`components/torrents/list/BulkBar.vue` (+ `BulkShareLimits.vue`, `DeleteModal.vue`),
+`components/torrents/add/DiskSpace.vue`, `components/torrents/Toasts.vue`
+(`stores/torrentToasts.ts`), `components/settings/torrents/Operations.vue`,
+`composables/api/useApiTorrentOps.ts`, `types/torrentOps.ts`, `utils/torrentHealth.ts`.
+
+Nothing here deletes, moves or renames a file: the checks only list directories, the repairs
+are qBittorrent actions (priority 0, stop, recheck, reannounce) or a library scan, the orphan
+files are listed only.
+
+### Settings (Settings > Torrents > Operations, `torrents:policies`)
+
+One JSON object (`core.TorrentOpsConfig`, a missing key keeps its default):
+
+| Key | Default | |
+|---|---|---|
+| `health_interval_minutes` | 60 | background check (0 = only from the Health page) |
+| `health_concurrency` | 4 | directories listed at once (NFS friendly) |
+| `stall_minutes` | 60 | a download without progress for this long is "stalled" |
+| `orphan_interval_hours`, `orphan_max_entries` | 24, 300000 | orphan scan at most this often (0 = on demand), stopped after this many entries (marked partial) |
+| `disk_reserve_gib` | 50 | kept free on every mapped storage path |
+| `disk_refuse_add` | false | refuse an add whose selected files do not fit (free - reserve); else the Add dialog warns |
+| `disk_auto_pick` | false | a torrent added without a storage path goes to the writable mapped one with the most free space |
+| `disk_guard_enabled` | **false** | the disk guard (below) |
+| `disk_guard_stop_below_gib`, `disk_guard_resume_above_gib`, `disk_guard_interval_seconds` | 20, 40, 60 | thresholds (resume must be above stop: hysteresis) and round interval |
+| `throttle_enabled` | **false** | stream-aware throttling (below) |
+| `throttle_alt_dl_kib`, `throttle_alt_up_kib` | 10240, 5120 | qBittorrent's alternative limits (KiB/s, 0 = unlimited), written to its preferences (`alt_dl_limit`, `alt_up_limit`, in bytes/s; qBittorrent stores KiB) on save while the throttling is on |
+| `throttle_idle_seconds` | 120 | back to the normal limits after this long without streams |
+| `notify_completed`, `notify_imported`, `notify_error`, `notify_disk_guard` | true | live toasts |
+
+### Health (Torrents > Health, `torrents:health`)
+
+`TorrentHealthService` runs as a background task (`AddBackgroundTask("torrent_health")`): a first
+check 2 minutes after the integration starts (the sync has fetched the file lists by then),
+then every `health_interval_minutes`, and on demand (`POST /torrents/health/run`). One check at
+a time; the result is kept in memory, and `torrent:health` is published when a check starts
+(`running`) and ends (`counts`).
+
+| Kind | Detected from |
+|---|---|
+| `errored` | state `error` or `missingFiles` |
+| `missing_files` | selected (priority > 0) files at progress 1 whose local path (mapping) is missing: one `os.ReadDir` per directory (no stat per file, `health_concurrency` at a time). An unreadable directory is skipped, and the files of a mapped save root that cannot be listed or is empty (unmounted share) are not checked (an error is shown instead) |
+| `not_imported` | the same files present on disk, videos (`isVideoExtension`), without `torrent_files.scene_id` and whose path is neither a scene (`scenes.stored_path`, not deleted) nor a copy (`scene_copies`) |
+| `stalled` | downloading states (`downloading`, `stalledDL`, `forcedDL`, `metaDL`) whose `completed`/`progress` did not change for `stall_minutes` (tracked in memory from `OnSync` every 30 s; a restart starts the clocks again) |
+| `unmapped` | the save path is under no mapping (`StoragePathID` nil) |
+| `auto_tmm` | automatic management mode (information only: GoonHub never changes it) |
+| `orphans` | files under the local roots of the mappings that belong to no torrent of qBittorrent (any file, selected or not; `name.!qB` partial files count as their torrent file), `filepath.WalkDir`, bounded by `orphan_max_entries`, cached until the next orphan scan; listed only |
+
+File lists come from the live snapshot (`LiveTorrent.Files`) or, before the sync fetched them,
+the stored `torrent_files` rows (the link columns are only read).
+
+**Repairs** (`POST /torrents/health/repair {action, kind, keys | all}`, per-item results, only
+on items of the last check: a stale key answers `409`):
+
+| Action | Kinds | Effect |
+|---|---|---|
+| `deselect_missing` | `missing_files` | priority 0 on those files (`setPrioritiesChunked`): qBittorrent stops expecting them; the items leave the list |
+| `stop`, `recheck`, `reannounce` | torrent kinds | qBittorrent action on the torrents of the items, 200 hashes per call |
+| `import` | `not_imported` | the importer: by default a library scan (`ScanService.StartScan`, which imports every new file; `409` while a scan runs). The link feature can plug a targeted import with `TorrentHealthService.SetImporter(func(ctx, paths) error)` |
+
+`orphans` and `auto_tmm` have no repair.
+
+### Bulk actions (`POST /torrents/bulk`)
+
+The bulk bar of the list sends `{action, ids, category?, tags?, share_limits?, delete_files?,
+confirm?, expected_count?}` and shows the per-torrent results (`{id, name, ok, error}` in the
+order of the request, with `succeeded` and `failed`). Actions: `start`, `stop`, `recheck`,
+`reannounce`, `set_category`, `add_tags`, `remove_tags`, `share_limits` (`torrents:manage`),
+`remove` (`torrents:delete`, files kept). "Select all N matching" sends the ids of every
+torrent matching the list filters (5000 at most). Torrents missing from qBittorrent fail
+alone, a category change is refused per torrent in automatic mode, the others go to
+qBittorrent in chunks of 200 hashes. **Remove with files** needs `torrents:delete_files`,
+`confirm: true` and `expected_count` equal to the number of ids (the dialog asks to type
+`DELETE <count>` and shows the total size); a torrent whose data is not under a writable
+mapped storage path fails alone (`TORRENT_UNSAFE`). The single-action endpoints of the
+foundation stay.
+
+### Disk space and disk guard (`TorrentDiskService`)
+
+- Free space: `statfs` on each mapped storage path (cached 10 s): `GET /torrents/disk`
+  (`torrents:add`, `torrents:health` or `torrents:policies`), the Health page and the Add
+  dialog (`components/torrents/add/DiskSpace.vue`: free space of the target against the
+  selected size, "Most free space" when auto-pick is on, which sends no storage path).
+- Inspect annotator `disk_space`: a torrent-level badge with the free space of the default
+  target, warning (danger when refusing) when the whole torrent does not fit.
+- Pre-add check (`TorrentHooks.AddPreAddCheck`): refuses a `.torrent` whose selected files do
+  not fit when `disk_refuse_add`. Magnets are not checked (size unknown).
+- Auto-pick (`TorrentHooks.SetStoragePathPicker`): used by the add flow when the item has no
+  `storage_path_id`, before the default of the settings.
+- **Disk guard** (background task, every `disk_guard_interval_seconds`, off by default): for
+  each mapped storage path whose free space is below `disk_guard_stop_below_gib`, the
+  incomplete torrents of that path in a downloading state (`downloading`, `stalledDL`,
+  `forcedDL`, `queuedDL`, `metaDL`, `allocating`) are tagged `goonhub:disk-guard` (first), then
+  stopped; above `disk_guard_resume_above_gib`, the stopped torrents carrying the tag are
+  started and untagged (a tagged torrent already running again is only untagged). Between the
+  thresholds nothing changes. Seeding, user-stopped and untagged torrents are never touched.
+  The tag is the record (it survives restarts). `POST /torrents/disk/release
+  {storage_path_id?}` (`torrents:policies`, "Start them" on the Health page) starts them
+  whatever the space. Event `torrent:disk_guard` `{action: stopped|resumed, storage_path_id,
+  storage_name, free, count, names (5)}`.
+
+### Stream-aware throttling (`TorrentThrottleService`)
+
+Every 5 s (background task) it reads the stream limiter
+(`streaming.StreamLimiter.StreamActivity()`: logical streams being served and the time of the
+last stream request; every video request of `/scenes/:id/stream` and of share links goes
+through it). Streaming = a stream now, or a request within `throttle_idle_seconds`. State
+machine (`decideThrottle`):
+
+- streams start, alternative limits off: GoonHub turns them on
+  (`transfer/toggleSpeedLimitsMode`) and records it (`throttle_engaged`, so that a restart
+  can still undo it);
+- no stream for the idle delay and GoonHub turned them on: off again;
+- limits already on when the streams start (the user): left alone, never turned off;
+- turned off by hand while GoonHub had them on: respected until the streams stop;
+- qBittorrent's own scheduler on (`scheduler_enabled`, read every minute): GoonHub does
+  nothing and forgets its change (the settings page says so);
+- throttling turned off while engaged: turned off.
+
+Nothing is requested from qBittorrent while idle. Status in `GET /admin/torrents/ops-settings`
+(`throttle`: engaged, suppressed, alt_on, scheduler_enabled, active_streams); event
+`torrent:throttle {engaged}`.
+
+### Notifications
+
+Live events (`torrents:view`, fields in `handler/sse_filter.go`): `torrent:completed`
+(foundation), `torrent:error {id, torrent_id, name, state}` (a torrent entered `error` or
+`missingFiles`, from `OnStateChanged`), `torrent:imported {id, torrent_id, name, count,
+scene_id, title}` (scenes added by a scan whose path is a file of a torrent, gathered per
+torrent over 3 s), `torrent:disk_guard`. The header starts the toasts
+(`stores/torrentToasts.ts`, bottom left) for `torrents:view` holders while the integration is
+on, following the `notify_*` settings (`GET /torrents/notifications`). Discord webhooks:
+`torrents.completed`, `torrents.error` (digests) and `torrents.disk_guard`, in the "Torrents"
+category of the catalog (`docs/WEBHOOKS.md`).
+
+### API
+
+| Route | Permission | |
+|---|---|---|
+| `GET /torrents/health` | health | `{running, checked_at, duration_ms, errors, counts: {kind: n}, missing_torrents, orphans: {scanned_at, duration_ms, entries, truncated, size?}, interval_minutes, stall_minutes, orphan_interval_hours, disk}` |
+| `GET /torrents/health/items?kind=&q=&offset=&limit=` | health | `{items: [{key, kind, id, torrent_id, name, state, file_index?, file, detail, since?, scene_id? (an orphan that is a scene), size? (files:view_size), local_path? (files:view_paths)}], total}` (100 per page, 500 max); `orphans` needs `files:view_paths` |
+| `POST /torrents/health/run` | health | `{orphans}` queues a check (`{queued}`) |
+| `POST /torrents/health/repair` | health | `{action, kind, keys, all}` -> `{results: [{key, ok, error}], succeeded, failed}` |
+| `POST /torrents/bulk` | manage or delete (then checked per action) | see above |
+| `GET /torrents/disk` | add, health or policies | `{paths: [{storage_path_id, name, read_only, free, total, reserve, error, low_space, guard_stopped}], auto_pick, suggested_storage_path_id, refuse_add, reserve, guard_*}` |
+| `POST /torrents/disk/release` | policies | `{storage_path_id?}` -> `{started}` |
+| `GET /torrents/notifications` | view | `{completed, imported, error, disk_guard}` |
+| `GET/PUT /admin/torrents/ops-settings` | policies | `{settings, defaults, throttle, warning?}`; PUT takes the settings object (missing keys keep their current value); `warning` when the alternative limits could not be written to qBittorrent |
+
+### Extension points added
+
+- `TorrentHooks.AddPreAddCheck(fn(ctx, *TorrentAddPlan) error)`: refuse an add before
+  anything is sent (after the start mode's `Apply`).
+- `TorrentHooks.SetStoragePathPicker(fn(ctx) (uint, bool))`: storage path of an add without
+  one (a single picker: the disk service).
+- `TorrentHealthService.SetImporter(TorrentImporter)`: the "Import" repair.
+- `streaming.StreamLimiter.StreamActivity()`: stream activity for other consumers.
+
 ## Testing
 
 - Unit tests use the fake qBittorrent `qbittorrent/qbtfake` (`qbtfake.New(t)`: state,
@@ -369,3 +534,7 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
   `torrents/add` answers JSON (`added_torrent_ids`) and 409 for a duplicate; file indexes skip
   padding files and names include the root folder (Original layout); a magnet without peers
   stays `metaDL`; use the `-lt2` image tags (the plain ones are libtorrent 1.2).
+- Ops feature: `core/torrent_ops_testhelpers_test.go` has `newOpsTestEnv` (storage path 2 is a
+  temp dir, `writeFile`, `opsConfig`, `liveFilesReady`) and an in-memory
+  `data.TorrentOpsRepository`; the real qBittorrent test of the bulk actions and the
+  alternative speed toggle is `core/torrent_ops_qbittorrent_integration_test.go`.

@@ -35,6 +35,8 @@ type TorrentHooks struct {
 	addModes         []TorrentAddMode
 	backgroundTasks  []torrentBackgroundTask
 	sceneLinkLookups []func(ctx context.Context, sceneID uint) ([]TorrentFileRef, error)
+	preAddChecks     []func(ctx context.Context, plan *TorrentAddPlan) error
+	storagePicker    func(ctx context.Context) (uint, bool)
 	logger           *zap.Logger
 }
 
@@ -159,6 +161,48 @@ func (h *TorrentHooks) AddSceneLinkLookup(fn func(ctx context.Context, sceneID u
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sceneLinkLookups = append(h.sceneLinkLookups, fn)
+}
+
+// AddPreAddCheck registers a check run on every .torrent added through GoonHub, once its
+// plan is complete (start mode applied), before anything is sent to qBittorrent: an error
+// refuses the add (the inspect token stays usable). Used by the disk space guard.
+func (h *TorrentHooks) AddPreAddCheck(fn func(ctx context.Context, plan *TorrentAddPlan) error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.preAddChecks = append(h.preAddChecks, fn)
+}
+
+// SetStoragePathPicker sets the function choosing the storage path of a new torrent added
+// without an explicit one (before the default of the settings): false = no choice, the
+// default applies. Used by the disk space auto-pick.
+func (h *TorrentHooks) SetStoragePathPicker(fn func(ctx context.Context) (uint, bool)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.storagePicker = fn
+}
+
+// runPreAddChecks runs the pre-add checks, stopping at the first error.
+func (h *TorrentHooks) runPreAddChecks(ctx context.Context, plan *TorrentAddPlan) error {
+	h.mu.RLock()
+	fns := append([]func(context.Context, *TorrentAddPlan) error{}, h.preAddChecks...)
+	h.mu.RUnlock()
+	for _, fn := range fns {
+		if err := fn(ctx, plan); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pickStoragePath asks the storage path picker, if any.
+func (h *TorrentHooks) pickStoragePath(ctx context.Context) (uint, bool) {
+	h.mu.RLock()
+	fn := h.storagePicker
+	h.mu.RUnlock()
+	if fn == nil {
+		return 0, false
+	}
+	return fn(ctx)
 }
 
 // Annotators returns the registered inspect annotators.

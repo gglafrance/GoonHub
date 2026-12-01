@@ -234,7 +234,15 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentAddService := provideTorrentAddService(torrentIntegration, torrentRepository, storagePathRepository, logger)
 	torrentSettingsService := provideTorrentSettingsService(qBittorrentSettingsRepository, storagePathRepository, torrentIntegration, logger)
 	torrentClientSettingsService := provideTorrentClientSettingsService(torrentIntegration, logger)
-	v := provideTorrentRouteModules()
+	torrentOpsRepository := provideTorrentOpsRepository(db)
+	torrentOpsSettingsService := provideTorrentOpsSettingsService(torrentOpsRepository, logger)
+	torrentDiskService := provideTorrentDiskService(torrentIntegration, storagePathRepository, torrentOpsSettingsService, eventBus, logger)
+	torrentHealthService := provideTorrentHealthService(torrentIntegration, torrentOpsSettingsService, torrentOpsRepository, torrentDiskService, scanService, eventBus, logger)
+	torrentBulkService := provideTorrentBulkService(torrentService, logger)
+	torrentThrottleService := provideTorrentThrottleService(torrentIntegration, torrentOpsSettingsService, torrentOpsRepository, manager, eventBus, logger)
+	torrentNotifyService := provideTorrentNotifyService(torrentIntegration, torrentOpsSettingsService, eventBus, logger)
+	torrentOpsHandler := provideTorrentOpsHandler(torrentHealthService, torrentBulkService, torrentDiskService, torrentThrottleService, torrentNotifyService, torrentOpsSettingsService)
+	v := provideTorrentRouteModules(torrentOpsHandler)
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
 	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
@@ -1433,8 +1441,44 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules() []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{}
+func provideTorrentRouteModules(ops *handler.TorrentOpsHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{ops}
+}
+
+func provideTorrentOpsRepository(db *gorm.DB) data.TorrentOpsRepository {
+	return data.NewTorrentOpsRepository(db)
+}
+
+func provideTorrentOpsSettingsService(repo data.TorrentOpsRepository, logger *logging.Logger) *core.TorrentOpsSettingsService {
+	return core.NewTorrentOpsSettingsService(repo, logger.Logger)
+}
+
+func provideTorrentDiskService(integration *core.TorrentIntegration, storagePathRepo data.StoragePathRepository, settings *core.TorrentOpsSettingsService, eventBus *core.EventBus, logger *logging.Logger) *core.TorrentDiskService {
+	return core.NewTorrentDiskService(integration, storagePathRepo, settings, eventBus, logger.Logger)
+}
+
+// provideTorrentThrottleService watches the streams of the stream limiter (every video
+// request goes through it) to switch qBittorrent to its alternative speed limits.
+func provideTorrentThrottleService(integration *core.TorrentIntegration, settings *core.TorrentOpsSettingsService, repo data.TorrentOpsRepository, streamManager *streaming.Manager, eventBus *core.EventBus, logger *logging.Logger) *core.TorrentThrottleService {
+	return core.NewTorrentThrottleService(integration, settings, repo, streamManager.Limiter(), eventBus, logger.Logger)
+}
+
+func provideTorrentNotifyService(integration *core.TorrentIntegration, settings *core.TorrentOpsSettingsService, eventBus *core.EventBus, logger *logging.Logger) *core.TorrentNotifyService {
+	return core.NewTorrentNotifyService(integration, settings, eventBus, logger.Logger)
+}
+
+// provideTorrentHealthService: the "Import" repair starts a library scan (the link feature
+// may replace it with a targeted import through SetImporter).
+func provideTorrentHealthService(integration *core.TorrentIntegration, settings *core.TorrentOpsSettingsService, repo data.TorrentOpsRepository, disk *core.TorrentDiskService, scan *core.ScanService, eventBus *core.EventBus, logger *logging.Logger) *core.TorrentHealthService {
+	return core.NewTorrentHealthService(integration, settings, repo, disk, scan, eventBus, logger.Logger)
+}
+
+func provideTorrentBulkService(torrents *core.TorrentService, logger *logging.Logger) *core.TorrentBulkService {
+	return core.NewTorrentBulkService(torrents, logger.Logger)
+}
+
+func provideTorrentOpsHandler(health *core.TorrentHealthService, bulk *core.TorrentBulkService, disk *core.TorrentDiskService, throttle *core.TorrentThrottleService, notify *core.TorrentNotifyService, settings *core.TorrentOpsSettingsService) *handler.TorrentOpsHandler {
+	return handler.NewTorrentOpsHandler(health, bulk, disk, throttle, notify, settings)
 }
 
 func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {

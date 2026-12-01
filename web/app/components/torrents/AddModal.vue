@@ -133,6 +133,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     v-model="choice"
                     :options="options"
                 />
+                <TorrentsAddDiskSpace
+                    v-if="options && entries.length"
+                    v-model="choice"
+                    :entries="entries"
+                />
                 <TorrentsAddResults v-if="results.length" :results="results" />
                 <p v-if="error" class="text-lava mt-3 text-xs">{{ error }}</p>
                 <div class="mt-4 flex justify-end gap-2">

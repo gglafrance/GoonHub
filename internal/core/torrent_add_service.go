@@ -454,6 +454,8 @@ func (s *TorrentAddService) target(ctx context.Context, client qbittorrent.Clien
 	settings := s.integration.Settings()
 	if item.StoragePathID != nil {
 		spID = *item.StoragePathID
+	} else if picked, ok := s.integration.Hooks().pickStoragePath(ctx); ok {
+		spID = picked
 	} else if settings.DefaultStoragePathID != nil {
 		spID = *settings.DefaultStoragePathID
 	} else {
@@ -566,6 +568,9 @@ func (s *TorrentAddService) addFile(ctx context.Context, client qbittorrent.Clie
 		}
 	}
 
+	if err := s.integration.Hooks().runPreAddChecks(ctx, plan); err != nil {
+		return err
+	}
 	if err := client.Add(ctx, qbittorrent.AddRequest{
 		Files:    []qbittorrent.AddTorrentFile{{Filename: safeUploadName(meta.Name), Data: entry.data}},
 		SavePath: savePath, Category: category, Tags: tags, Stopped: true, ContentLayout: "Original",

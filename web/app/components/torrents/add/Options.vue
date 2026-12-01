@@ -31,6 +31,13 @@ const input =
                 <option v-if="options.storage_paths.length === 0" value="">
                     No mapped storage path (Settings > Torrents)
                 </option>
+                <!-- set by the disk space auto-pick (components/torrents/add/DiskSpace.vue) -->
+                <option
+                    v-if="choice.storagePathId === null && options.storage_paths.length"
+                    value=""
+                >
+                    Most free space (automatic)
+                </option>
                 <option
                     v-for="p in options.storage_paths"
                     :key="p.id"

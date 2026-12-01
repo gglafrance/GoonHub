@@ -30,6 +30,17 @@ watch(
     { immediate: true },
 );
 
+// torrent toasts (completed, imported, errors, disk guard) while the integration is on
+const torrentToasts = useTorrentToastsStore();
+watch(
+    () => canTorrents.value && torrentsStore.enabled,
+    (on) => {
+        if (on) torrentToasts.start();
+        else torrentToasts.stop();
+    },
+    { immediate: true },
+);
+
 onMounted(() => {
     socialStore.start();
     messagesStore.start();
@@ -63,6 +74,7 @@ onBeforeUnmount(() => {
     togetherLobbies.stop();
     navLayoutStore.stop();
     torrentsStore.stopStatus();
+    torrentToasts.stop();
     whatsNewStore.stop();
     watchLater.stop();
 });
@@ -85,5 +97,6 @@ watch(
 
 <template>
     <MessagesToasts />
+    <TorrentsToasts v-if="canTorrents" />
     <WhatsNewModal />
 </template>

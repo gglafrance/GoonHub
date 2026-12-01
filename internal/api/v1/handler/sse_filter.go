@@ -70,6 +70,12 @@ var sseEventRules = map[string]sseEventRule{
 	core.TorrentCompletedEvent: {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil, "name": nil}},
 	core.TorrentResyncEvent:    {require: core.PermTorrentsView},
 	core.TorrentTransferEvent:  {require: core.PermTorrentsView, fields: map[string][]string{"dl_speed": nil, "up_speed": nil, "dl_limit": nil, "up_limit": nil, "alt_speed": nil, "free_space": nil, "connection_status": nil}},
+	// ops feature: notifications (toasts), health checks, disk guard, throttling
+	core.TorrentErrorEvent:     {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil, "name": nil, "state": nil}},
+	core.TorrentImportedEvent:  {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil, "name": nil, "count": nil, "scene_id": nil, "title": nil}},
+	core.TorrentDiskGuardEvent: {require: core.PermTorrentsView, fields: map[string][]string{"action": nil, "storage_path_id": nil, "storage_name": nil, "free": nil, "count": nil, "names": nil}},
+	core.TorrentHealthEvent:    {require: core.PermTorrentsView, fields: map[string][]string{"running": nil, "checked_at": nil, "counts": nil}},
+	core.TorrentThrottleEvent:  {require: core.PermTorrentsView, fields: map[string][]string{"engaged": nil}},
 }
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one
