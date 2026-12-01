@@ -60,6 +60,7 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_ops_repository.go -package=mocks goonhub/internal/data TorrentOpsRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_seed_repository.go -package=mocks goonhub/internal/data TorrentSeedRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_rss_follow_repository.go -package=mocks goonhub/internal/data TorrentRSSFollowRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_preview_repository.go -package=mocks goonhub/internal/data TorrentPreviewRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_audit_repository.go -package=mocks goonhub/internal/data AuditRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_webhook_repository.go -package=mocks goonhub/internal/data WebhookRepository
 

@@ -252,7 +252,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentRSSFollowRepository := provideTorrentRSSFollowRepository(db)
 	torrentRSSService := provideTorrentRSSService(torrentIntegration, torrentAddService, torrentRSSFollowRepository, actorRepository, storagePathRepository, logger)
 	torrentRSSHandler := provideTorrentRSSHandler(torrentRSSService)
-	v := provideTorrentRouteModules(torrentLinkHandler, torrentOpsHandler, torrentSeedHandler, torrentRSSHandler)
+	torrentPreviewService := provideTorrentPreviewService(torrentIntegration, torrentRepository, storagePathRepository, db, configConfig, logger)
+	torrentPreviewHandler := provideTorrentPreviewHandler(torrentPreviewService)
+	v := provideTorrentRouteModules(torrentLinkHandler, torrentOpsHandler, torrentSeedHandler, torrentRSSHandler, torrentPreviewHandler)
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
 	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
@@ -1451,8 +1453,8 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules(link *handler.TorrentLinkHandler, ops *handler.TorrentOpsHandler, seed *handler.TorrentSeedHandler, rss *handler.TorrentRSSHandler) []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{link, ops, seed, rss}
+func provideTorrentRouteModules(link *handler.TorrentLinkHandler, ops *handler.TorrentOpsHandler, seed *handler.TorrentSeedHandler, rss *handler.TorrentRSSHandler, preview *handler.TorrentPreviewHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{link, ops, seed, rss, preview}
 }
 
 func provideTorrentOpsRepository(db *gorm.DB) data.TorrentOpsRepository {
@@ -1534,6 +1536,16 @@ func provideTorrentSeedHandler(service *core.TorrentSeedService) *handler.Torren
 
 func provideTorrentRSSHandler(service *core.TorrentRSSService) *handler.TorrentRSSHandler {
 	return handler.NewTorrentRSSHandler(service)
+}
+
+// provideTorrentPreviewService builds the preview feature (images first, gallery, peeks); it
+// registers its start mode, worker and hooks on the integration.
+func provideTorrentPreviewService(integration *core.TorrentIntegration, torrentRepo data.TorrentRepository, storagePathRepo data.StoragePathRepository, db *gorm.DB, cfg *config.Config, logger *logging.Logger) *core.TorrentPreviewService {
+	return core.NewTorrentPreviewService(integration, data.NewTorrentPreviewRepository(db), torrentRepo, storagePathRepo, cfg.QBittorrent.PreviewCacheDir, logger.Logger)
+}
+
+func provideTorrentPreviewHandler(service *core.TorrentPreviewService) *handler.TorrentPreviewHandler {
+	return handler.NewTorrentPreviewHandler(service)
 }
 
 func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {

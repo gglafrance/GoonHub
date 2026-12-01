@@ -160,7 +160,7 @@ grant (superuser roles never get a grant row).
 | `torrents:delete` | Torrents | Remove torrents from qBittorrent, files kept | none |
 | `torrents:delete_files` | Torrents | Remove torrents WITH their files (needs `confirm: true` too, refused outside mapped writable storage paths) | none |
 | `torrents:link` | Torrents | Link and unlink scenes (Library tab), find matches, verify pieces, the backfill, adopt existing files ("Seed what I already have": the start mode of the Add dialog and the action on torrents with missing data), the link settings (auto link, auto import, metadata inheritance, deletion sync) | none |
-| `torrents:preview` | Torrents | Images-first mode, image gallery, video peek, discard preview data | none |
+| `torrents:preview` | Torrents | Images-first mode, image gallery, video peek, discard peek data (confirmed; choosing the files to download from the gallery also needs `torrents:manage`, unless the user added the torrent in images first mode) | none |
 | `torrents:trackers` | Torrents | Full tracker URLs and magnet links, download of the archived `.torrent` (passkeys) | none |
 | `torrents:client_settings` | Torrents | Read and change the qBittorrent preferences (secrets write-only, WebUI connection keys locked) | none |
 | `torrents:integration` | Torrents | Settings > Torrents: toggle, connection, password (write-only), path mappings, defaults | none |

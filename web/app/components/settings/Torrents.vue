@@ -13,5 +13,6 @@ const props = defineProps<{ activeSubTab: string }>();
         <SettingsTorrentsOperations v-if="props.activeSubTab === 'operations'" />
         <SettingsTorrentsLibrary v-if="props.activeSubTab === 'library'" />
         <SettingsTorrentsSeeding v-if="props.activeSubTab === 'seeding'" />
+        <SettingsTorrentsPreviews v-if="props.activeSubTab === 'previews'" />
     </div>
 </template>

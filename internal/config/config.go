@@ -47,6 +47,9 @@ type QBittorrentConfig struct {
 	// Password of the WebUI user, overriding the one stored in the settings
 	// (GOONHUB_QBITTORRENT_PASSWORD). Never logged nor returned.
 	Password string `mapstructure:"password"`
+	// PreviewCacheDir holds the resized torrent images and the peek frames (GoonHub data,
+	// never a media directory; bounded in Settings > Torrents > Previews)
+	PreviewCacheDir string `mapstructure:"preview_cache_dir"`
 }
 
 // WebhooksConfig configures the Discord webhooks (docs/WEBHOOKS.md).
@@ -606,6 +609,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("invites.rate_burst", 5)
 
 	v.SetDefault("qbittorrent.password", "")
+	v.SetDefault("qbittorrent.preview_cache_dir", "./data/torrent-previews")
 	v.SetDefault("profiles.image_dir", "./data/metadata/profiles")
 	v.SetDefault("profiles.max_upload_bytes", 8*1024*1024)
 	v.SetDefault("profiles.max_image_pixels", 25_000_000)

@@ -102,6 +102,11 @@ onMounted(load);
                             {{ linkMethodLabel(byIndex.get(file.index)?.link_method) }}</template
                         >
                     </NuxtLink>
+                    <TorrentsPreviewFileBadge
+                        :torrent-id="torrent.id"
+                        :file="file"
+                        :live="torrent.live"
+                    />
                 </template>
             </TorrentsFileTree>
         </template>

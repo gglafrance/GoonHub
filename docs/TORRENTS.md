@@ -155,7 +155,7 @@ Group "Torrents" (`docs/RBAC.md`). `admin` has them all; `moderator` gets `torre
 | `torrents:delete` | remove torrents from qBittorrent (files kept) |
 | `torrents:delete_files` | remove WITH files (`delete_files` + `confirm`) |
 | `torrents:link` | link/unlink scenes, linking and import jobs, adopt files (link feature) |
-| `torrents:preview` | images first, gallery, video peek, discard preview data (preview feature) |
+| `torrents:preview` | images first, gallery, video peek, discard peek data (preview feature, see "Previews") |
 | `torrents:trackers` | full tracker URLs, magnet URI, archived `.torrent` download |
 | `torrents:client_settings` | qBittorrent preferences |
 | `torrents:integration` | Settings > Torrents (integration) |
@@ -838,6 +838,139 @@ confirmation); the activity log.
 Background tasks (`AddBackgroundTask`, while the integration is enabled): `torrent_seeding`
 (rotation loop), `torrent_tracker_stats` (tracker messages, hourly snapshot, daily purge),
 `torrent_rss_follows` (follow sync).
+
+## Previews
+
+Many torrents carry images (`thumbs/`, `thumbnails/`, `screens`, contact sheets...) that tell
+what the videos are. The preview feature (`torrents:preview`) downloads those first, shows them
+in a gallery, lets the user tick the videos to download from there, and "peeks" at a video that
+is not downloaded (its beginning, plus its end when needed, then a few frames). Settings in
+**Settings > Torrents > Previews** (`torrents:integration`).
+
+| Layer | Files |
+|---|---|
+| Storage | migration 127: `torrent_preview_settings`, `torrent_preview_states`, `torrent_peeks` (`docs/DATABASE.md`); `data/torrent_preview_models.go`, `torrent_preview_repository.go` |
+| Service | `core/torrent_preview_service.go` (images first, gallery, image serving, settings), `torrent_peek_service.go` (peeks, worker), `torrent_preview_plan.go` (priority planning, piece ranges), `torrent_preview_classify.go` (images, videos, folder kinds, image to video matching), `torrent_preview_cache.go`, `torrent_preview_media.go` (ffmpeg) |
+| API | `handler/torrent_preview.go` (a `TorrentRouteModule`) |
+| Frontend | `components/torrents/tabs/Previews.vue`, `components/torrents/preview/*`, `pages/torrents/gallery/[id].vue`, `components/settings/torrents/Previews.vue`, `composables/api/useApiTorrentPreview.ts`, `useTorrentPreviewSummary.ts`, `useTorrentPeeks.ts`, `utils/torrentPreview.ts`, `types/torrentPreview.ts` |
+
+### Images first
+
+- **Add dialog**: the start mode "Preview first (images only)" (`images_first`, registered with
+  `RegisterAddMode`, needs `torrents:preview`) adds the torrent with every image at priority 7
+  and everything else at 0, started. The files ticked in the dialog are remembered
+  (`wanted_indexes`). Refused for a torrent without image (and for magnets, like every custom
+  mode).
+- **Existing torrent**: "Fetch previews" (`POST /torrents/:id/preview/start`) raises the images
+  not downloaded yet to 7 and leaves every other file alone; their previous priority is saved
+  (`saved_priorities`), and a stopped torrent is started (`was_stopped`).
+- **Done previewing** (`POST /torrents/:id/preview/done`): without a selection the saved
+  priorities come back (add mode: the Add dialog selection is applied); with `selected` (the
+  files ticked in the gallery) every selected file is wanted (its own priority, else normal)
+  and the others skipped. A selection needs `torrents:manage`, or being the user who added the
+  torrent in images first mode. The torrent keeps running when a wanted file is incomplete,
+  else a torrent the preview started is stopped again. A peek running on a file changed by
+  Done sets it to the new priority when it finishes.
+- Everything is recorded **before** qBittorrent is changed, so a restart in between still
+  restores. Skipping a file (priority 0) never deletes its data.
+
+### Gallery
+
+The Previews tab of a torrent (and the same view on its own page, `/torrents/gallery/:id`,
+opened from the thumbnails icon of the list rows, which shows `downloaded/total` images) lists
+the image folders, contact sheets first, then thumbnails / pictures folders, then the others
+(name heuristics), images in natural order, the first 48 of a folder then "Show all". Only the
+**complete** images are shown (placeholders with the progress for the others); a lightbox
+browses them (arrow keys, buttons, swipe; Escape closes). An image (or a folder) named after a
+video ("Scene 12.mp4" and `thumbs/Scene 12_contact.jpg`, `Scene 12/001.jpg`; every image when
+the torrent has one video) offers "Select <video>", which ticks it; the ticked files are applied
+by "Done previewing" (or as file priorities when no session runs, `torrents:manage`).
+
+**Image endpoint** `GET /torrents/:id/preview/images/:index?size=thumb|large`: only a file of
+that torrent, by index (never a path), only an image extension of the settings (never a video
+extension), only once completely downloaded, resolved through the path mappings (the download
+path first for an incomplete torrent using one); a name with `..`, absolute or with a drive
+letter is refused, the resolved path (symlinks followed) must stay inside its storage path and
+be a regular file. The image is resized with ffmpeg to WebP (360 px or 1600 px, never
+upscaled, first frame of an animation) once, then served from the cache. Relative file names
+are shown to `torrents:preview` holders like in the Files tab; sizes need `files:view_size`;
+local paths are never returned.
+
+**Cache**: `qbittorrent.preview_cache_dir` (`GOONHUB_QBITTORRENT_PREVIEW_CACHE_DIR`, default
+`./data/torrent-previews`, GoonHub data only, never a media directory): `img/` the resized
+images, keyed by torrent, file, size, modification time and variant, bounded by
+`cache_max_mib` (least recently used first out, down to 90% of the bound, only `img/` entries);
+`peek/<torrent>/<file>/` the frames of the peeks, removed with their peek. Concurrent requests
+of one image share one ffmpeg run; 4 runs at most.
+
+### Video peeks
+
+qBittorrent has no piece selection API, so a peek (`POST /torrents/:id/preview/peeks/:index`,
+videos only) works with what it has:
+
+1. **queued**: at most `max_concurrent_peeks` peeks download or extract at once.
+2. **downloading**: the file goes to priority 6 (High, not 7: libtorrent picks top priority
+   pieces before the sequential order, so a file at 7 arrives almost whole before its
+   beginning), first/last piece priority is turned on (and turned off and on again a second
+   later: libtorrent applies a file priority change asynchronously, which resets the piece
+   priorities qBittorrent sets), the torrent is started. For the MP4 family (mp4, m4v, mov,
+   3gp, f4v: their index may be at the end) the end comes first with sequential download off
+   (the first/last pieces are picked first), then the beginning with sequential download on;
+   other containers only need their beginning. The worker reads `torrents/pieceStates` every
+   2 s until the pieces covering the first `peek_head_mib` MiB and the last pieces
+   (`peek_tail_mib`, capped to qBittorrent's 1% first/last pieces so the peek never waits for
+   the whole file) are there, then sets the file back to its priority before the peek (0 when
+   the user had not selected it). Offsets come from the archived `.torrent` (multi-file
+   torrents, padding included), else from the live piece range.
+3. **extracting**: ffmpeg reads the partial file (duration from the container) and extracts
+   `peek_frames` frames spread over the downloaded beginning (assuming a constant bitrate).
+4. **ready** (frames in the cache, shown as a strip in the Previews tab and as a badge with the
+   first frame in the Files tab) or **failed** (timeout after `peek_timeout_minutes`, torrent
+   removed, no readable frame: "the video may need more data").
+
+When no peek runs on a torrent any more (and no images session), sequential download and
+first/last piece priority get back the values they had before the peeks
+(`sequential_before`, `first_last_before`) and a torrent a preview started is stopped again
+unless the user wants an incomplete file. A peek can be cancelled (priority set back) or
+cleared (`DELETE .../peeks/:index`, frames removed, data kept). Measured with a local seed
+(`TestTorrentPreviewRealQBittorrentPeekWithSeed`): a 24 MiB MP4 peeked with 1 MiB + 1 MiB
+stops at about 15% downloaded. In a busy swarm, or when other files of the torrent are
+wanted and earlier in the sequential order, a peek downloads more before its pieces arrive.
+
+**The partial file stays on disk.** qBittorrent does not delete the data of a skipped file;
+the scanner guard keeps it out of the library (its progress is below 1). **Discard peek data**
+(`POST .../peeks/:index/discard` with `confirm: true`, confirmation dialog naming the file) is
+the only deletion of this feature, an explicit user action: refused unless the peek is
+finished, the file incomplete, **not selected** (priority 0), **not linked to a scene**, and
+under a mapped **writable** storage path (`409 TORRENT_UNSAFE` otherwise). GoonHub deletes that
+one file, then asks qBittorrent to recheck the torrent (the pieces it had are gone; a recheck
+of a large torrent reads all its data). Nothing else is ever deleted.
+
+### Previews API
+
+| Route | Permission | |
+|---|---|---|
+| `GET /torrents/preview-summary` | preview | `{torrents: {id: {images, complete}}}` (torrents with images, from `torrent_files`) |
+| `GET /torrents/:id/preview` | preview | `{torrent_id, live, session: {active, mode, user_id, started_at, can_apply_selection}, images: {total, complete, wanted, size?, done?}, folders: [{path, kind, complete, video_index?, images: [{index, name, complete, progress, priority, video_index?, size?}]}], videos: [{index, path, progress, priority, scene_id?, image_count, peek?, discardable, size?}], selection, active}` |
+| `POST /torrents/:id/preview/start` | preview | Fetch previews (the view) |
+| `POST /torrents/:id/preview/done` | preview (+ manage for `selected`) | `{selected?}` (the view) |
+| `GET /torrents/:id/preview/images/:index?size=thumb\|large` | preview | WebP |
+| `GET /torrents/:id/preview/peeks` | preview | `{peeks: {index: {status, error, frames, head_bytes, tail_bytes, progress, started_at, finished_at, updated_at}}}` |
+| `POST /torrents/:id/preview/peeks/:index` | preview | queue a peek (409 when one runs) |
+| `DELETE /torrents/:id/preview/peeks/:index` | preview | cancel or clear (data kept) |
+| `GET /torrents/:id/preview/peeks/:index/frames/:n` | preview | WebP frame of a ready peek |
+| `POST /torrents/:id/preview/peeks/:index/discard` | preview | `{confirm: true}`: delete the partial file (see above) |
+| `GET /admin/torrents/preview-settings` | integration or preview | settings + `cache_bytes` |
+| `PUT /admin/torrents/preview-settings` | integration | `{peek_head_mib, peek_tail_mib, peek_frames, max_concurrent_peeks, peek_timeout_minutes, cache_max_mib, image_extensions}` |
+
+The page refreshes itself every 3 s while something downloads for the preview (no live event).
+Tests: `core/torrent_preview_*_test.go`, `torrent_peek_service_test.go` (fake qBittorrent),
+`torrent_preview_qbittorrent_integration_test.go` (real qBittorrent: images first; the peek
+with a second qBittorrent seeding, `GOONHUB_TEST_QBITTORRENT_SEED_URL` and
+`GOONHUB_TEST_QBITTORRENT_SEED_DATA_DIR`: start a second container with
+`scripts/qbittorrent-it.sh start gh-it-qbt-<wt>-seed <dir>` and mount its directory in the test
+container), `data/torrent_preview_repository_integration_test.go`, migration test,
+`web/tests/torrentPreview.test.ts`.
 
 ## Testing
 

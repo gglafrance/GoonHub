@@ -55,6 +55,15 @@ export const TORRENT_TABS: TorrentTabDef[] = [
         order: 60,
         component: () => import('~/components/torrents/tabs/Seeding.vue'),
     },
+    {
+        // previews feature: images first, gallery, video peeks (docs/TORRENTS.md "Previews")
+        id: 'previews',
+        label: 'Previews',
+        icon: 'heroicons:photo',
+        permission: 'torrents:preview',
+        order: 50,
+        component: () => import('~/components/torrents/tabs/Previews.vue'),
+    },
 ];
 
 /** Tabs the user can open, by order. */

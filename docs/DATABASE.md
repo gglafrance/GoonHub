@@ -2714,6 +2714,75 @@ UNIQUE `uq_torrent_rss_follows_actor` (one follow per actor), `uq_torrent_rss_fo
 
 ---
 
+### `torrent_preview_settings`
+
+Settings of the torrent previews (migration 127, singleton created with the defaults, `docs/TORRENTS.md`
+"Previews"). Written by `PUT /api/v1/admin/torrents/preview-settings` (`core.TorrentPreviewService`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `peek_head_mib` | INTEGER | NO | 32 | Beginning of a video a peek downloads (1 to 1024) |
+| `peek_tail_mib` | INTEGER | NO | 8 | End of an MP4-family video a peek waits for (0 to 256), capped to qBittorrent's first/last pieces (1% of the file) |
+| `peek_frames` | INTEGER | NO | 6 | Frames extracted per peek (1 to 24) |
+| `max_concurrent_peeks` | INTEGER | NO | 2 | Peeks downloading or extracting at once (1 to 16) |
+| `peek_timeout_minutes` | INTEGER | NO | 30 | A peek without its pieces by then fails and is undone (1 to 1440) |
+| `cache_max_mib` | INTEGER | NO | 2048 | Bound of the resized image cache (64 to 1048576) |
+| `image_extensions` | TEXT[] | NO | jpg, jpeg, png, gif, webp, bmp, tif, tiff, avif, jfif, heic | Extensions treated as images (lower case, no dot) |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Constraints:** CHECK singleton and the ranges above.
+
+### `torrent_preview_states`
+
+What the previews changed on a torrent and must undo: the images first session (the priorities
+of the images it raised, the Add dialog selection) and the torrent-wide changes of the peeks.
+One row per torrent with preview activity, removed when the previews end.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `torrent_id` | BIGINT | NO | - | Primary key, FK to `torrents.id` (CASCADE) |
+| `images_active` | BOOLEAN | NO | FALSE | An images first session runs |
+| `images_mode` | VARCHAR(8) | NO | '' | `add` (Add dialog start mode), `fetch` (Fetch previews) |
+| `images_user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): who started it |
+| `images_started_at` | TIMESTAMPTZ | YES | NULL | |
+| `saved_priorities` | JSONB | NO | `{}` | `{"<file index>": priority}` of the images raised, restored by Done |
+| `wanted_indexes` | JSONB | YES | NULL | Add mode: the files ticked in the Add dialog, applied by Done |
+| `was_stopped` | BOOLEAN | NO | FALSE | A preview started the torrent: stopped again at the end when nothing else is wanted |
+| `sequential_before`, `first_last_before` | BOOLEAN | YES | NULL | Sequential download / first-last piece priority before the peeks changed them (NULL = untouched) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Constraints:** CHECK `chk_torrent_preview_states_mode`, `chk_torrent_preview_states_saved`
+(object).
+
+### `torrent_peeks`
+
+Video peeks: the beginning (and end) of a video downloaded to extract frames (cached in the
+preview cache directory, not in the database).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `torrent_id` | BIGINT | NO | - | FK to `torrents.id` (CASCADE) |
+| `file_index` | INTEGER | NO | - | qBittorrent file index |
+| `user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): who asked |
+| `status` | VARCHAR(16) | NO | `queued` | `queued`, `downloading`, `extracting`, `ready`, `failed` |
+| `error` | TEXT | NO | '' | Why it failed |
+| `original_priority` | SMALLINT | NO | 0 | Priority of the file before the peek (set back) |
+| `raised` | BOOLEAN | NO | FALSE | The priority is raised and not set back yet (retried by the worker) |
+| `head_bytes`, `tail_bytes` | BIGINT | NO | 0 | Sizes awaited (from the settings) |
+| `frame_count` | INTEGER | NO | 0 | Frames extracted |
+| `started_at`, `finished_at` | TIMESTAMPTZ | YES | NULL | |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrent_peeks_active` (partial: running or raised, by `created_at`).
+
+**Constraints:** UNIQUE `uq_torrent_peeks_file` (`torrent_id`, `file_index`); CHECK
+`chk_torrent_peeks_status`.
+
+---
+
 ## Entity Relationship Diagram
 
 ```
