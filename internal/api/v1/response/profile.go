@@ -115,6 +115,7 @@ type ProfileBlockResponse struct {
 	Config      map[string]any         `json:"config"`
 	Locked      bool                   `json:"locked"`
 	Failed      bool                   `json:"failed,omitempty"`
+	Unavailable bool                   `json:"unavailable,omitempty"`
 	Empty       bool                   `json:"empty"`
 	Scenes      []ProfileSceneResponse `json:"scenes,omitempty"`
 	Markers     []data.WidgetMarker    `json:"markers,omitempty"`
@@ -135,6 +136,8 @@ type ProfileResponse struct {
 	Tab        string                   `json:"tab"`
 	TabMissing bool                     `json:"tab_missing,omitempty"`
 	Sections   []ProfileSectionResponse `json:"sections"`
+	// ViewAs: the audience of an owner preview
+	ViewAs string `json:"view_as,omitempty"`
 }
 
 // ProfileTabResponse is a tab of a profile as the viewer lists it.
@@ -162,6 +165,7 @@ func newProfileBlockResponse(b core.ProfileBlockView, vis FileVisibility) Profil
 		Config:      map[string]any(b.Config),
 		Locked:      b.Locked,
 		Failed:      b.Failed,
+		Unavailable: b.Unavailable,
 	}
 	if out.Config == nil {
 		out.Config = map[string]any{}
@@ -202,7 +206,7 @@ func NewProfileResponse(v *core.ProfileView, vis FileVisibility) ProfileResponse
 	for i, t := range v.Tabs {
 		out.Tabs[i] = ProfileTabResponse{ID: t.ID, Kind: t.Kind, Title: t.Title, Icon: t.Icon, Slug: t.Slug}
 	}
-	out.Tab, out.TabMissing = v.Tab, v.TabMissing
+	out.Tab, out.TabMissing, out.ViewAs = v.Tab, v.TabMissing, string(v.ViewAs)
 	out.Sections = make([]ProfileSectionResponse, len(v.Sections))
 	for i, sec := range v.Sections {
 		sr := ProfileSectionResponse{ID: sec.ID, Template: sec.Template, Columns: make([][]ProfileBlockResponse, len(sec.Columns))}
@@ -369,4 +373,13 @@ type ProfileListResponse struct {
 	Pagination Pagination             `json:"pagination"`
 	Sort       string                 `json:"sort"`
 	CardSidecars
+}
+
+// NewProfileBlocksResponse converts blocks (the editor's block previews).
+func NewProfileBlocksResponse(blocks []core.ProfileBlockView, vis FileVisibility) []ProfileBlockResponse {
+	out := make([]ProfileBlockResponse, len(blocks))
+	for i, b := range blocks {
+		out[i] = newProfileBlockResponse(b, vis)
+	}
+	return out
 }

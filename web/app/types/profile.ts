@@ -64,6 +64,8 @@ export interface ProfileBlock<TWidget = unknown> {
     config: ProfileBlockConfig;
     locked: boolean;
     failed?: boolean;
+    /** Editor preview: the owner lacks the permission the block needs */
+    unavailable?: boolean;
     empty: boolean;
     scenes?: ProfileScene[];
     markers?: WidgetMarker[];
@@ -96,6 +98,31 @@ export interface Profile extends SocialProfile {
     tab: string;
     tab_missing?: boolean;
     sections: ProfileSectionView[];
+    /** An owner preview: the audience it shows the profile to */
+    view_as?: ProfileViewAs;
+}
+
+/** Audiences the owner previews their profile as (the editor's "View as"). */
+export type ProfileViewAs = 'self' | 'public' | 'followers' | 'mutuals' | 'friends';
+
+/** PUT /api/v1/profiles/me/editor: the changes of the editor's draft (absent = unchanged). */
+export interface ProfileEditorSaveBody {
+    display_name?: string;
+    bio?: string;
+    tabs?: ProfileTabConfig[];
+    privacy?: Record<string, Audience | 'default'>;
+    favorite_scene_ids?: number[];
+    favorite_marker_ids?: number[];
+    banner?: { type: 'none' } | { type: 'scene'; scene_id: number };
+    remove_avatar?: boolean;
+}
+
+/** POST /api/v1/profiles/me/preview: the owner's draft as an audience sees it. */
+export interface ProfilePreviewBody {
+    tab: string;
+    view_as: ProfileViewAs;
+    tabs?: ProfileTabConfig[];
+    privacy?: Record<string, Audience | 'default'>;
 }
 
 /** Kinds of tabs: the profile, the built-in lists and the owner's custom tabs. */
