@@ -13,6 +13,8 @@ const { enabled: hoverAudio, volume } = useHoverAudio();
 
 const root = ref<HTMLElement | null>(null);
 const onScreen = ref(false);
+// The tab is shown: a hidden tab does not keep decoding the previews
+const pageVisible = ref(true);
 const hoveredId = ref<number | null>(null);
 const videos = new Map<number, HTMLVideoElement>();
 let observer: IntersectionObserver | null = null;
@@ -35,12 +37,16 @@ const sync = () => {
         const audible = id === hoveredId.value && hoverAudio.value && volume.value > 0;
         el.volume = volume.value / 100;
         el.muted = !audible;
-        if (onScreen.value) el.play().catch(() => {});
+        if (onScreen.value && pageVisible.value) el.play().catch(() => {});
         else el.pause();
     });
 };
 
-watch([onScreen, hoveredId, hoverAudio, volume], sync);
+watch([onScreen, pageVisible, hoveredId, hoverAudio, volume], sync);
+
+const onVisibilityChange = () => {
+    pageVisible.value = document.visibilityState !== 'hidden';
+};
 watch(
     () => props.data.scenes,
     async () => {
@@ -50,6 +56,8 @@ watch(
 );
 
 onMounted(() => {
+    onVisibilityChange();
+    document.addEventListener('visibilitychange', onVisibilityChange);
     if (!root.value) return;
     observer = new IntersectionObserver(
         ([entry]) => {
@@ -59,7 +67,10 @@ onMounted(() => {
     );
     observer.observe(root.value);
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+    observer?.disconnect();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+});
 </script>
 
 <template>

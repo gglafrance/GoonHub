@@ -47,7 +47,25 @@ export const useMessagesStore = defineStore('messages', () => {
 
     const myId = () => useAuthStore().user?.id ?? 0;
 
-    async function refresh() {
+    // the refresh in flight, shared by the callers that only need the list loaded
+    let refreshing: Promise<void> | null = null;
+
+    function refresh(): Promise<void> {
+        const run = load();
+        refreshing = run;
+        void run.finally(() => {
+            if (refreshing === run) refreshing = null;
+        });
+        return run;
+    }
+
+    /** Loads the list unless loaded or already loading (the header starts it at startup). */
+    function ensureLoaded(): Promise<void> {
+        if (loaded.value) return Promise.resolve();
+        return refreshing ?? refresh();
+    }
+
+    async function load() {
         if (!useAuthStore().isAuthenticated) return;
         try {
             const api = useApiMessages();
@@ -64,14 +82,27 @@ export const useMessagesStore = defineStore('messages', () => {
         }
     }
 
+    // the settings request in flight (loaded on demand: the first toast and the open thread
+    // may ask at the same time)
+    let settingsLoading: Promise<MessageSettings | null> | null = null;
+
     async function loadSettings(force = false) {
         if (settings.value && !force) return settings.value;
+        if (settingsLoading && !force) return settingsLoading;
+        const loading = (async () => {
+            try {
+                settings.value = await useApiMessages().getSettings();
+            } catch {
+                // defaults apply (toasts on)
+            }
+            return settings.value;
+        })();
+        settingsLoading = loading;
         try {
-            settings.value = await useApiMessages().getSettings();
-        } catch {
-            // defaults apply (toasts on)
+            return await loading;
+        } finally {
+            if (settingsLoading === loading) settingsLoading = null;
         }
-        return settings.value;
     }
 
     function refreshUnreadSoon() {
@@ -153,7 +184,11 @@ export const useMessagesStore = defineStore('messages', () => {
             conv = applyNewMessage(conv, data.message, myId(), isViewing(id));
             upsert(conv);
         }
-        if (data.message.sender_id !== myId() && !isViewing(id)) pushToast(conv, data);
+        if (data.message.sender_id !== myId() && !isViewing(id)) {
+            // the settings (toasts on or off) are loaded on the first toast, not at startup
+            if (!settings.value) await loadSettings();
+            pushToast(conv, data);
+        }
         refreshUnreadSoon();
     }
 
@@ -248,8 +283,10 @@ export const useMessagesStore = defineStore('messages', () => {
                 if (e.data) handle(type, e.data);
             }),
         );
-        refresh();
-        loadSettings();
+        // (the /messages page may have started loading the list already)
+        void ensureLoaded();
+        // The message settings are loaded when needed: before the first toast (see onMessage)
+        // and by the open thread
     }
 
     function stop() {
@@ -295,6 +332,7 @@ export const useMessagesStore = defineStore('messages', () => {
         toasts,
         suppressToasts,
         refresh,
+        ensureLoaded,
         loadSettings,
         upsert,
         reloadConversation,

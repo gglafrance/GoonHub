@@ -26,6 +26,8 @@ export const useSettingsStore = defineStore(
         const settings = ref<UserSettings | null>(null);
         const draft = ref<UserSettings | null>(null);
         const isLoading = ref(false);
+        // when the settings were last loaded (ms, 0: never), not persisted
+        const loadedAt = ref(0);
         const error = ref<string | null>(null);
         const theaterMode = ref(false);
         const keyboardLayout = ref<KeyboardLayout>('qwerty');
@@ -270,12 +272,15 @@ export const useSettingsStore = defineStore(
             initDraft();
         }
 
-        const loadSettings = async () => {
+        // sent: the GET /settings request when it was already sent (the auth middleware sends
+        // it at startup together with the session check); its answer is handled the same way
+        const loadSettings = async (sent?: Promise<Response>) => {
             isLoading.value = true;
             error.value = null;
             try {
-                const data: UserSettings = await apiFetchSettings();
+                const data: UserSettings = await apiFetchSettings(sent);
                 settings.value = data;
+                loadedAt.value = Date.now();
                 initDraft();
             } catch (e: unknown) {
                 const message = e instanceof Error ? e.message : 'Unknown error';
@@ -374,6 +379,7 @@ export const useSettingsStore = defineStore(
             settings,
             draft,
             isLoading,
+            loadedAt,
             error,
             autoplay,
             defaultVolume,

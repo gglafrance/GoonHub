@@ -1,5 +1,3 @@
-import type { JobStatusData } from '~/types/jobs';
-
 interface SceneEventData {
     type: string;
     scene_id: number;
@@ -121,11 +119,9 @@ function handleSSEEvent(
         return;
     }
 
-    // Handle scene restore events (trigger a reload to get the scene back)
-    if (SCENE_RESTORE_EVENTS.includes(eventType)) {
-        sceneStore.loadScenes(sceneStore.currentPage);
-        return;
-    }
+    // Scene restore events: nothing to reload (no page shows the scene store list, see
+    // stores/scenes.ts: reloading it was a request per tab for nothing)
+    if (SCENE_RESTORE_EVENTS.includes(eventType)) return;
 
     // Handle scan events
     if (SCAN_EVENTS.includes(eventType)) {
@@ -171,6 +167,8 @@ function useSSESharedWorker() {
     let channel: BroadcastChannel | null = null;
     let worker: SharedWorker | null = null;
     let joined = false;
+    // the stream dropped: the live data is refreshed once it is back (see markReconnected)
+    let resync = false;
 
     function onChannelMessage(e: MessageEvent) {
         const { type, eventType, data } = e.data;
@@ -180,18 +178,22 @@ function useSSESharedWorker() {
             channel?.postMessage({ type: 'connect' });
         } else if (type === 'sse-event') {
             if (eventType === 'jobs:status') {
-                const status: JobStatusData = JSON.parse(data);
-                jobStatusStore.updateStatus(status);
+                jobStatusStore.applyStatusPayload(data);
                 jobStatusStore.setConnected(true);
             } else {
                 handleSSEEvent(eventType, data, sceneStore);
             }
         } else if (type === 'sse-connected') {
             jobStatusStore.setConnected(true);
+            if (resync) {
+                resync = false;
+                jobStatusStore.markReconnected();
+            }
         } else if (type === 'sse-reconnecting') {
+            // sent on every failed attempt while the server is down: the refresh waits for
+            // the stream to be back, so it runs once and gets the data missed meanwhile
             jobStatusStore.setConnected(false);
-            jobStatusStore.markReconnected();
-            sceneStore.loadScenes(sceneStore.currentPage);
+            resync = true;
         }
     }
 
@@ -265,11 +267,18 @@ function useSSELeaderElection() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectDelay = 1000;
     const maxReconnectDelay = 30000;
+    // the stream dropped: the live data is refreshed once it is back (see markReconnected)
+    let resync = false;
+
+    function resynced() {
+        if (!resync) return;
+        resync = false;
+        jobStatusStore.markReconnected();
+    }
 
     function dispatchEvent(eventType: string, data: string) {
         if (eventType === 'jobs:status') {
-            const status: JobStatusData = JSON.parse(data);
-            jobStatusStore.updateStatus(status);
+            jobStatusStore.applyStatusPayload(data);
             jobStatusStore.setConnected(true);
         } else {
             handleSSEEvent(eventType, data, sceneStore);
@@ -285,6 +294,7 @@ function useSSELeaderElection() {
         eventSource.onopen = () => {
             reconnectDelay = 1000;
             jobStatusStore.setConnected(true);
+            resynced();
             channel?.postMessage({ type: 'sse-connected' });
         };
 
@@ -311,6 +321,7 @@ function useSSELeaderElection() {
             eventSource?.close();
             eventSource = null;
             jobStatusStore.setConnected(false);
+            resync = true;
             channel?.postMessage({ type: 'sse-reconnecting' });
             scheduleReconnect();
         };
@@ -333,8 +344,6 @@ function useSSELeaderElection() {
 
         reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
-            jobStatusStore.markReconnected();
-            sceneStore.loadScenes(sceneStore.currentPage);
             if (role === 'leader') openEventSource();
         }, reconnectDelay);
 
@@ -449,14 +458,16 @@ function useSSELeaderElection() {
             case 'sse-connected':
                 if (role === 'follower') {
                     jobStatusStore.setConnected(true);
+                    resynced();
                 }
                 break;
 
             case 'sse-reconnecting':
+                // sent on every failed attempt while the server is down: the refresh waits
+                // for the stream to be back, so it runs once and gets the data missed meanwhile
                 if (role === 'follower') {
                     jobStatusStore.setConnected(false);
-                    jobStatusStore.markReconnected();
-                    sceneStore.loadScenes(sceneStore.currentPage);
+                    resync = true;
                 }
                 break;
 
@@ -521,6 +532,8 @@ function useSSEFallback() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectDelay = 1000;
     const maxReconnectDelay = 30000;
+    // the stream dropped: the live data is refreshed once it is back (see markReconnected)
+    let resync = false;
 
     function connect() {
         if (!authStore.isAuthenticated) return;
@@ -532,11 +545,14 @@ function useSSEFallback() {
         eventSource.onopen = () => {
             reconnectDelay = 1000;
             jobStatusStore.setConnected(true);
+            if (resync) {
+                resync = false;
+                jobStatusStore.markReconnected();
+            }
         };
 
         eventSource.addEventListener('jobs:status', (e: MessageEvent) => {
-            const status: JobStatusData = JSON.parse(e.data);
-            jobStatusStore.updateStatus(status);
+            jobStatusStore.applyStatusPayload(e.data);
             jobStatusStore.setConnected(true);
         });
 
@@ -563,17 +579,11 @@ function useSSEFallback() {
             });
         }
 
-        // Scene restore handlers
-        for (const eventType of SCENE_RESTORE_EVENTS) {
-            eventSource.addEventListener(eventType, () => {
-                sceneStore.loadScenes(sceneStore.currentPage);
-            });
-        }
-
         eventSource.onerror = () => {
             eventSource?.close();
             eventSource = null;
             jobStatusStore.setConnected(false);
+            resync = true;
             scheduleReconnect();
         };
     }
@@ -595,8 +605,6 @@ function useSSEFallback() {
 
         reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
-            jobStatusStore.markReconnected();
-            sceneStore.loadScenes(sceneStore.currentPage);
             connect();
         }, reconnectDelay);
 

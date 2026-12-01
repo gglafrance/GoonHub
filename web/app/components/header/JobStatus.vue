@@ -68,7 +68,7 @@ function togglePopup() {
             <span v-else class="text-dim font-mono text-[10px]">0/0</span>
         </button>
 
-        <HeaderJobStatusPopup
+        <LazyHeaderJobStatusPopup
             :visible="showPopup"
             :anchor-el="buttonRef"
             @close="showPopup = false"

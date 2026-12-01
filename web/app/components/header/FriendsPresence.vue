@@ -50,7 +50,7 @@ watch(
             />
             <span class="font-mono text-[10px]">{{ count }}</span>
         </button>
-        <HeaderFriendsPresencePopup
+        <LazyHeaderFriendsPresencePopup
             :visible="showPopup"
             :anchor-el="buttonRef"
             @close="showPopup = false"

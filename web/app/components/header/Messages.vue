@@ -49,7 +49,7 @@ watch(
                 {{ badge }}
             </span>
         </button>
-        <HeaderMessagesPopup
+        <LazyHeaderMessagesPopup
             :visible="showPopup"
             :anchor-el="buttonRef"
             @close="showPopup = false"

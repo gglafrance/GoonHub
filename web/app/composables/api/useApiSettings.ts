@@ -10,12 +10,16 @@ import type { SettingsPatch } from '~/utils/settingsPatch';
 export const useApiSettings = () => {
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
 
-    const fetchSettings = async () => {
-        const response = await fetch('/api/v1/settings', {
+    /** Sends GET /settings; its answer is handled by fetchSettings. */
+    const requestSettings = (): Promise<Response> =>
+        fetch('/api/v1/settings', {
             headers: getAuthHeaders(),
             ...fetchOptions(),
         });
-        return handleResponse(response);
+
+    // sent: the request when it was already sent (see useSettingsStore().loadSettings)
+    const fetchSettings = async (sent?: Promise<Response>) => {
+        return handleResponse(await (sent ?? requestSettings()));
     };
 
     const updateAllSettings = async (settings: UserSettings): Promise<UserSettings> => {
@@ -102,6 +106,7 @@ export const useApiSettings = () => {
     };
 
     return {
+        requestSettings,
         fetchSettings,
         getNavLayout,
         saveNavLayout,

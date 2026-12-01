@@ -1,8 +1,13 @@
-// Requests that write but do not change what the lists show (watch tracking, auth)
+// Requests that write but do not change what the lists show (watch tracking, auth, and the
+// reports sent in the background while browsing or watching: presence heartbeats and activity,
+// the replay heatmap of the player, read state and typing of the messages)
 const NON_DATA_WRITES: RegExp[] = [
     /^\/api\/v1\/auth\//,
     /^\/api\/v1\/scenes\/\d+\/watch$/,
     /^\/api\/v1\/playlists\/[^/]+\/progress$/,
+    /^\/api\/v1\/social\/presence\/(heartbeat|activity)$/,
+    /^\/api\/v1\/scenes\/\d+\/heatmap$/,
+    /^\/api\/v1\/messages\/conversations\/\d+\/(read|typing)$/,
 ];
 
 /**

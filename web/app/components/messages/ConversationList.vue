@@ -44,7 +44,7 @@ const pick = (username: string) => {
 };
 
 onMounted(() => {
-    if (!messagesStore.loaded) messagesStore.refresh();
+    void messagesStore.ensureLoaded();
 });
 </script>
 
