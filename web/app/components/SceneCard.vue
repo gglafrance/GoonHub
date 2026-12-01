@@ -19,6 +19,9 @@ const props = defineProps<{
     configOverride?: SceneCardConfig;
     // Card template editor preview: the card and its links do not navigate
     preview?: boolean;
+    // Only what gives the card its size (thumbnail box without its content, no link): long
+    // lists measure their cards this way before showing a placeholder (HistoryLazyCard)
+    layoutOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -161,8 +164,8 @@ const hasProgress = computed(() => props.progress && progressPercent.value > 0);
         </button>
 
         <component
-            :is="preview ? 'div' : NuxtLinkComponent"
-            :to="preview ? undefined : `/watch/${scene.id}`"
+            :is="preview || layoutOnly ? 'div' : NuxtLinkComponent"
+            :to="preview || layoutOnly ? undefined : `/watch/${scene.id}`"
             class="group border-border bg-surface hover:border-border-hover hover:bg-elevated
                 relative block overflow-hidden rounded-lg border transition-all duration-200"
             :class="[
@@ -171,6 +174,12 @@ const hasProgress = computed(() => props.progress && progressPercent.value > 0);
             ]"
         >
             <div
+                v-if="layoutOnly"
+                class="bg-void relative"
+                :class="fluid ? 'aspect-video w-full' : 'h-[158px] sm:h-45'"
+            />
+            <div
+                v-else
                 class="bg-void relative"
                 :class="fluid ? 'aspect-video w-full' : 'h-[158px] sm:h-45'"
                 @mouseenter="hovering = true"
