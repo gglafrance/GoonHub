@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Watch Later](#watch-later))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Watch Later](#watch-later))
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -651,7 +651,8 @@ The account created through an invite (one row per account).
 ## Playlists
 
 Playlists of scenes or of markers (migrations 046, 096; see `docs/MARKER_PLAYLISTS.md`). The
-kind is fixed at creation; the items live in `playlist_scenes` or `playlist_markers`.
+kind is fixed at creation; the items live in `playlist_scenes` or `playlist_markers`. Who sees a
+playlist (its audience, shares by name): migration 114, `docs/PLAYLISTS.md`.
 
 ### `playlists`
 
@@ -662,8 +663,11 @@ kind is fixed at creation; the items live in `playlist_scenes` or `playlist_mark
 | `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
 | `name` | VARCHAR(255) | NO | - | Name |
 | `description` | TEXT | YES | NULL | Description |
-| `visibility` | VARCHAR(20) | NO | 'private' | `private` or `public` |
-| `kind` | VARCHAR(20) | NO | 'scenes' | `scenes` or `markers` (migration 096) |
+| `visibility` | VARCHAR(20) | NO | 'private' | Audience: `private`, `friends`, `mutuals`, `followers` or `public` (every user; migration 114, before: `private` or `public`) |
+| `kind` | VARCHAR(20) | NO | 'scenes' | `scenes` or `markers` (migration 096), or `smart` (migration 115) |
+| `smart_filters` | JSONB | YES | NULL | Rules of a smart playlist: the JSON of `saved_searches.filters`, sort included (migration 115) |
+| `smart_limit` | INT | YES | NULL | Most scenes a smart playlist lists (NULL: `playlists.smart_max_items`) |
+| `smart_seed` | BIGINT | NO | 0 | Seed of the random sort of a smart playlist |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
@@ -671,8 +675,11 @@ kind is fixed at creation; the items live in `playlist_scenes` or `playlist_mark
 `idx_playlists_visibility` on `visibility` WHERE `visibility = 'public'`, `idx_playlists_kind`
 on `kind`.
 
-**Constraints:** CHECK `visibility IN ('private', 'public')`, CHECK `chk_playlists_kind`:
-`kind IN ('scenes', 'markers')`.
+**Constraints:** CHECK `chk_playlists_visibility`: `visibility IN ('private', 'friends',
+'mutuals', 'followers', 'public')` (migration 114; it replaced `playlists_visibility_check`),
+CHECK `chk_playlists_kind`: `kind IN ('scenes', 'markers', 'smart')` (`smart` since migration
+115), CHECK `chk_playlists_smart_filters`: `(kind = 'smart') = (smart_filters IS NOT NULL)`, CHECK
+`chk_playlists_smart_limit`: `smart_limit IS NULL OR smart_limit > 0`.
 
 ---
 
@@ -723,7 +730,8 @@ Tags of a playlist (the `tags` table). UNIQUE `(playlist_id, tag_id)`, both FK C
 | `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Like timestamp |
 
-**Indexes:** UNIQUE `(user_id, playlist_id)`.
+**Indexes:** UNIQUE `(user_id, playlist_id)`, `idx_playlist_likes_playlist_id` on
+`playlist_id` (like counts, "most liked" sort; migration 114).
 
 ### `playlist_progress`
 
@@ -741,6 +749,32 @@ Resume point of a user in a playlist (one row per user and playlist).
 **Indexes:** UNIQUE `(user_id, playlist_id)` (upsert target).
 
 ---
+
+## Playlist Sharing
+
+Who sees a playlist besides its owner (migration 114, `docs/PLAYLISTS.md`): its audience
+(`playlists.visibility`: `private`, `friends`, `mutuals`, `followers`, `public`, the privacy
+audiences of `docs/SOCIAL.md`) and the friends it is shared with by name. The visibility check
+is `data.PlaylistVisibleSQL` (friendships and follows of the Social Graph tables). Migration 114
+also adds `idx_playlist_likes_playlist_id` (like counts, "most liked" sort).
+
+### `playlist_user_shares`
+
+Friends a playlist is shared with by name, on top of its audience (migration 114,
+`docs/PLAYLISTS.md`). A share only counts while the owner and the user are friends (checked
+when read, `data.PlaylistOthersVisibleSQL`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
+| `user_id` | BIGINT | NO | - | The friend, FK to `users.id` (CASCADE) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When it was shared |
+
+**Primary key:** `(playlist_id, user_id)`. **Indexes:** `idx_playlist_user_shares_user_id` on
+`user_id`.
+
+Migration 114 down: the `friends`, `mutuals` and `followers` playlists become `private`, the
+shares are dropped.
 
 ## Watch Later
 
@@ -773,6 +807,17 @@ IS NOT NULL`, `idx_watch_later_items_user_marker` UNIQUE on `(user_id, marker_id
 
 Adds take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the size limit
 (`watch_later.max_items`) and the positions hold under concurrent adds.
+
+---
+
+## Smart Playlists
+
+Playlists of kind `smart` (migration 115, `docs/SMART_PLAYLISTS.md`) store rules in
+`playlists.smart_filters` (same JSON as `saved_searches.filters`), `smart_limit` and
+`smart_seed` (columns above) instead of rows in `playlist_scenes`: their scenes are resolved by
+the scene search when read, for the viewer. Their likes, progress, tags and shares use the usual
+playlist tables. Migration 115 down deletes the smart playlists (and, by cascade, their likes,
+progress, tags and shares) and drops the columns.
 
 ---
 
@@ -2445,7 +2490,7 @@ Internal references still use BIGSERIAL `id` for performance.
 
 ### Foreign Key Cascade Rules
 
-- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, invites (of their creator) and invite redemptions, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
+- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, invites (of their creator) and invite redemptions, interactions, markers, share_links, playlists, playlist shares by name, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
@@ -2458,6 +2503,7 @@ Used for flexible, user-configurable data:
 - `user_settings.homepage_config` - Homepage section configuration
 - `user_nav_layouts.layout` - Header bars layout (`docs/NAVIGATION.md`)
 - `saved_searches.filters` - Search filter parameters
+- `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
 
 ### Partial Indexes
 

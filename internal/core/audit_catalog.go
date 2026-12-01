@@ -207,6 +207,10 @@ var auditActionList = []AuditAction{
 	{"playlist.delete", "playlist", "Deleted a playlist", sevInfo},
 	{"playlist.items_change", "playlist", "Changed a playlist's items", sevInfo},
 	{"playlist.tags_change", "playlist", "Changed a playlist's tags", sevInfo},
+	{"playlist.duplicate", "playlist", "Duplicated a playlist", sevInfo},
+	{"playlist.shares_change", "playlist", "Changed who a playlist is shared with", sevInfo},
+	{"playlist.unpublish", "playlist", "Unpublished another user's public playlist", sevWarning},
+	{"playlist.rules_change", "playlist", "Changed a smart playlist's rules", sevInfo},
 	{"share.create", "share", "Created a share link", sevNotice},
 	{"share.delete", "share", "Deleted a share link", sevInfo},
 

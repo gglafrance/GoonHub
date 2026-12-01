@@ -130,6 +130,10 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/playlists/:uuid/markers/remove":      {Action: "playlist.items_change", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/markers/reorder":      {Action: "playlist.items_change", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/tags":                 {Action: "playlist.tags_change", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/duplicate":           {Action: "playlist.duplicate", Resource: "playlist", IDParam: "uuid"},
+	"PUT " + v1 + "/playlists/:uuid/shares":               {Action: "playlist.shares_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_ids"}},
+	"POST " + v1 + "/playlists/:uuid/unpublish":           {Action: "playlist.unpublish", Resource: "playlist", IDParam: "uuid"},
+	"PUT " + v1 + "/playlists/:uuid/smart":                {Action: "playlist.rules_change", Resource: "playlist", IDParam: "uuid"},
 	"POST " + v1 + "/scenes/:id/shares":                   {Action: "share.create", Resource: "scene", IDParam: "id", Fields: []string{"share_type", "expires_in", "start", "marker_id"}},
 	"DELETE " + v1 + "/shares/:id":                        {Action: "share.delete"},
 
@@ -173,7 +177,8 @@ var auditRoutes = map[string]auditRoute{
 	"DELETE " + v1 + "/together/emotes/:id":  {Action: "together.emote_delete", Resource: "emote", IDParam: "id"},
 
 	// Profile (one's own page; social relations and messages are never recorded)
-	"PATCH " + v1 + "/profiles/me": {Action: "profile.update"},
+	"PATCH " + v1 + "/profiles/me":      {Action: "profile.update"},
+	"PUT " + v1 + "/profiles/me/editor": {Action: "profile.update"},
 
 	// Invites (docs/INVITES.md), sessions (docs/SESSIONS.md), instance appearance (docs/THEMES.md)
 	"POST " + v1 + "/invites":                        {Action: "invite.create", Fields: []string{"role", "max_uses", "expires_in", "auto_friend"}},
@@ -229,6 +234,9 @@ var auditExcludedRoutes = []string{
 	"PUT " + v1 + "/marker-filters/:uuid",
 	"DELETE " + v1 + "/marker-filters/:uuid",
 	// Read-only POSTs
+	"POST " + v1 + "/playlists/smart/preview",
+	"POST " + v1 + "/profiles/me/preview",
+	"POST " + v1 + "/profiles/me/blocks/preview",
 	"POST " + v1 + "/explorer/folder/scene-ids",
 	"POST " + v1 + "/explorer/search",
 	"POST " + v1 + "/explorer/scenes/match-info",

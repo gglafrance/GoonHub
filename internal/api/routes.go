@@ -271,7 +271,15 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					playlists.PUT("/:uuid/markers/reorder", perm(core.PermPlaylistsEdit), playlistHandler.ReorderMarkers)
 					playlists.GET("/:uuid/tags", playlistHandler.GetTags)
 					playlists.PUT("/:uuid/tags", perm(core.PermPlaylistsEdit), playlistHandler.SetTags)
-					playlists.POST("/:uuid/like", perm(core.PermPlaylistsPublic), playlistHandler.ToggleLike)
+					playlists.POST("/:uuid/like", perm(core.PermPlaylistsLike), playlistHandler.ToggleLike)
+					// Sharing (docs/PLAYLISTS.md): duplicate, explicit shares, moderation
+					playlists.POST("/:uuid/duplicate", perm(core.PermPlaylistsDuplicate), perm(core.PermPlaylistsCreate), playlistHandler.Duplicate)
+					playlists.GET("/:uuid/shares", playlistHandler.GetShares)
+					playlists.PUT("/:uuid/shares", perm(core.PermPlaylistsEdit), playlistHandler.SetShares)
+					playlists.POST("/:uuid/unpublish", perm(core.PermPlaylistsModerate), playlistHandler.Unpublish)
+					// Smart playlists (docs/SMART_PLAYLISTS.md)
+					playlists.PUT("/:uuid/smart", perm(core.PermPlaylistsEdit), perm(core.PermPlaylistsSmart), playlistHandler.UpdateSmart)
+					playlists.POST("/smart/preview", perm(core.PermScenesView), perm(core.PermPlaylistsSmart), playlistHandler.PreviewSmart)
 					playlists.GET("/:uuid/like", playlistHandler.GetLikeStatus)
 					playlists.GET("/:uuid/progress", playlistHandler.GetProgress)
 					playlists.PUT("/:uuid/progress", playlistHandler.UpdateProgress)
@@ -337,8 +345,9 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 				}
 
 				// Profile pages (docs/PROFILES.md): reading needs a signed-in user (privacy and the
-				// viewer's permissions are checked by the service); editing one's own profile too,
-				// picking scenes or markers needs scenes:view.
+				// viewer's permissions are checked by the service); editing one's own profile needs
+				// the profiles:* permissions (the editor save checks each change), picking scenes or
+				// markers needs scenes:view.
 				profiles := protected.Group("/profiles")
 				{
 					profiles.GET("/users/:username", profileHandler.GetProfile)
@@ -347,7 +356,7 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					profiles.GET("/users/:username/likes", perm(core.PermScenesView), profileHandler.ListLikedScenes)
 					profiles.GET("/users/:username/jizz", perm(core.PermScenesView), profileHandler.ListJizzScenes)
 					profiles.GET("/users/:username/lists/:id", perm(core.PermScenesView), profileHandler.BrowseList)
-					profiles.PUT("/me/tabs", profileHandler.SetMyTabs)
+					profiles.PUT("/me/tabs", perm(core.PermProfilesLayout), profileHandler.SetMyTabs)
 					profiles.GET("/me/lists", perm(core.PermScenesView), profileHandler.ListMyLists)
 					profiles.POST("/me/lists", perm(core.PermScenesView), profileHandler.CreateMyList)
 					profiles.PUT("/me/lists/:id", perm(core.PermScenesView), profileHandler.UpdateMyList)
@@ -355,14 +364,17 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					profiles.GET("/avatar/:userId/:size", profileHandler.GetAvatar)
 					profiles.GET("/banner/:userId/:size", profileHandler.GetBanner)
 					profiles.GET("/me", profileHandler.GetMyProfile)
-					profiles.PATCH("/me", profileHandler.UpdateMyProfile)
-					profiles.PUT("/me/layout", profileHandler.SetMyLayout)
-					profiles.PUT("/me/showcases/scenes", perm(core.PermScenesView), profileHandler.SetMyFavoriteScenes)
-					profiles.PUT("/me/showcases/markers", perm(core.PermScenesView), profileHandler.SetMyFavoriteMarkers)
+					profiles.PATCH("/me", perm(core.PermProfilesEdit), profileHandler.UpdateMyProfile)
+					profiles.PUT("/me/editor", profileHandler.SaveMyEditor)
+					profiles.POST("/me/preview", profileHandler.PreviewMyProfile)
+					profiles.POST("/me/blocks/preview", perm(core.PermProfilesLayout), profileHandler.PreviewMyBlocks)
+					profiles.PUT("/me/layout", perm(core.PermProfilesLayout), profileHandler.SetMyLayout)
+					profiles.PUT("/me/showcases/scenes", perm(core.PermScenesView), perm(core.PermProfilesEdit), profileHandler.SetMyFavoriteScenes)
+					profiles.PUT("/me/showcases/markers", perm(core.PermScenesView), perm(core.PermProfilesEdit), profileHandler.SetMyFavoriteMarkers)
 					profiles.GET("/me/marker-candidates", perm(core.PermScenesView), profileHandler.ListMarkerCandidates)
-					profiles.POST("/me/avatar", profileHandler.UploadMyAvatar)
+					profiles.POST("/me/avatar", perm(core.PermProfilesUploadImages), profileHandler.UploadMyAvatar)
 					profiles.DELETE("/me/avatar", profileHandler.DeleteMyAvatar)
-					profiles.POST("/me/banner", profileHandler.UploadMyBanner)
+					profiles.POST("/me/banner", perm(core.PermProfilesUploadImages), profileHandler.UploadMyBanner)
 					profiles.PUT("/me/banner", profileHandler.SetMyBanner)
 					profiles.DELETE("/me/banner", profileHandler.DeleteMyBanner)
 				}

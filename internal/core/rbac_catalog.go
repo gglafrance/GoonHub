@@ -20,6 +20,12 @@ const (
 	PermPlaylistsEdit      = "playlists:edit"
 	PermPlaylistsDelete    = "playlists:delete"
 	PermPlaylistsPublic    = "playlists:view_public"
+	PermPlaylistsLike      = "playlists:like"
+	PermPlaylistsShare     = "playlists:share"
+	PermPlaylistsPublish   = "playlists:publish"
+	PermPlaylistsDuplicate = "playlists:duplicate"
+	PermPlaylistsModerate  = "playlists:moderate"
+	PermPlaylistsSmart     = "playlists:smart_create"
 	PermFilesViewSize      = "files:view_size"
 	PermFilesViewPaths     = "files:view_paths"
 	PermFilesViewTech      = "files:view_technical"
@@ -46,8 +52,13 @@ const (
 	PermAuditView          = "audit:view"
 	PermAuditViewOwn       = "audit:view_own"
 	PermAuditExport        = "audit:export"
-	PermWatchLaterUse      = "watch_later:use"
-	PermWatchLaterMarkers  = "watch_later:markers"
+	// Editing one's own profile (docs/PROFILES.md, "Permissions")
+	PermProfilesEdit         = "profiles:edit"
+	PermProfilesLayout       = "profiles:customize_layout"
+	PermProfilesCustomTabs   = "profiles:custom_tabs"
+	PermProfilesUploadImages = "profiles:upload_images"
+	PermWatchLaterUse        = "watch_later:use"
+	PermWatchLaterMarkers    = "watch_later:markers"
 	// Sessions (docs/SESSIONS.md)
 	PermSessionsViewOwn        = "sessions:view_own"
 	PermSessionsRevokeOwn      = "sessions:revoke_own"
@@ -88,6 +99,7 @@ const (
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
 	PermGroupAudit      = "Audit"
+	PermGroupProfile    = "Profile"
 	PermGroupWatchLater = "Watch later"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
@@ -129,7 +141,13 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsCreate, Group: PermGroupPlaylists, Description: "Create playlists"},
 	{Name: PermPlaylistsEdit, Group: PermGroupPlaylists, Description: "Edit one's own playlists"},
 	{Name: PermPlaylistsDelete, Group: PermGroupPlaylists, Description: "Delete one's own playlists"},
-	{Name: PermPlaylistsPublic, Group: PermGroupPlaylists, Description: "View and like public playlists of other users"},
+	{Name: PermPlaylistsPublic, Group: PermGroupPlaylists, Description: "View and play other users' playlists one is in the audience of (public, shared with friends, mutuals, followers or by name)"},
+	{Name: PermPlaylistsLike, Group: PermGroupPlaylists, Description: "Like playlists (they go to one's Liked playlists)", GrantFrom: PermPlaylistsPublic},
+	{Name: PermPlaylistsShare, Group: PermGroupPlaylists, Description: "Share one's own playlists with friends, mutuals or followers, or with chosen friends", GrantFrom: PermPlaylistsCreate},
+	{Name: PermPlaylistsPublish, Group: PermGroupPlaylists, Description: "Make one's own playlists public to every user of the instance (Public tab of the playlists page)", GrantRoles: []string{"moderator"}},
+	{Name: PermPlaylistsDuplicate, Group: PermGroupPlaylists, Description: "Duplicate a playlist one can see into a private playlist of one's own (also needs playlists:create)", GrantFrom: PermPlaylistsCreate},
+	{Name: PermPlaylistsModerate, Group: PermGroupPlaylists, Description: "Unpublish other users' public playlists (they become private)", GrantRoles: []string{"moderator"}},
+	{Name: PermPlaylistsSmart, Group: PermGroupPlaylists, Description: "Create smart playlists (scenes picked by search rules, kept up to date) and edit their rules", GrantFrom: PermPlaylistsCreate},
 	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
@@ -140,6 +158,10 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesEdit, Group: PermGroupProfile, Description: "Edit one's own profile: display name, bio, banner from a video, favorite videos and markers", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesLayout, Group: PermGroupProfile, Description: "Arrange one's own profile: show, hide and reorder tabs, sections and blocks", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesCustomTabs, Group: PermGroupProfile, Description: "Add custom tabs to one's own profile (needs the layout permission)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermProfilesUploadImages, Group: PermGroupProfile, Description: "Upload an avatar and a banner image", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermAppearanceCustomize, Group: PermGroupAppearance, Description: "Choose one's own theme and a preset accent color", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermAppearanceCustomAccent, Group: PermGroupAppearance, Description: "Pick any accent color with the color picker (with appearance:customize)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermAppearanceManageDefault, Group: PermGroupAppearance, Description: "Set the instance default theme and accent color (accounts without their own, login page)", GrantFrom: PermSettingsManage},

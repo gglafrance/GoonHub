@@ -168,7 +168,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	savedSearchService := provideSavedSearchService(savedSearchRepository, logger)
 	savedSearchHandler := provideSavedSearchHandler(savedSearchService)
 	playlistRepository := providePlaylistRepository(db)
-	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, configConfig, logger)
+	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, searchService, configConfig, logger)
 	auditRepository := provideAuditRepository(db)
 	auditService := provideAuditService(auditRepository, configConfig, eventBus, logger)
 	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, auditService, logger)
@@ -657,8 +657,11 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
-	return core.NewPlaylistService(repo, sceneRepo, tagRepo, cfg.Playlists, logger.Logger)
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+	svc := core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
+
+	svc.SetSmartSearcher(searchService)
+	return svc
 }
 
 // provideShareService creates the share links; links can share a marker range (read through

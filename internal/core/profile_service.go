@@ -140,7 +140,9 @@ type ProfileBlockView struct {
 	Config ProfileBlockValues
 	Locked bool
 	Failed bool
-	Data   *ProfileBlockData
+	// Unavailable: the owner lacks the permission the block needs (editor preview only)
+	Unavailable bool
+	Data        *ProfileBlockData
 }
 
 // ProfileView is a profile page as a viewer sees it. Bio, Banner and Blocks are only set when
@@ -159,6 +161,8 @@ type ProfileView struct {
 	Tab        string
 	TabMissing bool
 	Sections   []ProfileSectionView
+	// ViewAs: the audience of an owner preview ("" = the viewer's own view)
+	ViewAs ProfileViewAs
 }
 
 // ProfileSectionView is a section of the served tab: its template and the blocks of each
@@ -198,10 +202,44 @@ func newProfileValidationError(field, msg string) error {
 // sent as a locked placeholder when its owner chose so; a block whose permission the viewer
 // lacks is always omitted. The tabs listed are those the viewer may open.
 func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username string, tabKey ...string) (*ProfileView, error) {
+	opts := ProfileGetOptions{}
+	if len(tabKey) > 0 {
+		opts.Tab = tabKey[0]
+	}
+	return s.GetWith(ctx, viewer, username, opts)
+}
+
+// GetWith is Get with options: the tab, and for the owner only a preview of their profile as
+// an audience sees it (ViewAs) and/or with unsaved changes (Draft), see profile_editor.go.
+func (s *ProfileService) GetWith(ctx context.Context, viewer ProfileViewer, username string, opts ProfileGetOptions) (*ProfileView, error) {
 	sp, err := s.social.Profile(ctx, viewer.UserID, username)
 	if err != nil {
 		return nil, err
 	}
+	ownerID := sp.User.ID
+	visibility := func(items []string) (map[string]bool, error) {
+		return s.privacy.Visibility(ctx, viewer.UserID, ownerID, items)
+	}
+	var draftTabs data.ProfileTabs
+	if opts.ViewAs != "" || opts.Draft != nil {
+		if !sp.Relationship.Self {
+			return nil, apperrors.NewForbiddenError("only the owner can preview their profile")
+		}
+		if draftTabs, sp, visibility, err = s.preview(ctx, viewer, sp, opts); err != nil {
+			return nil, err
+		}
+	}
+	view, err := s.render(ctx, viewer, sp, visibility, draftTabs, opts.Tab)
+	if err != nil {
+		return nil, err
+	}
+	view.ViewAs = opts.ViewAs
+	return view, nil
+}
+
+// render builds the page of the owner of sp for the viewer: visibility tells which privacy
+// items of the owner the viewer passes; tabs replaces the stored tabs when set (a preview).
+func (s *ProfileService) render(ctx context.Context, viewer ProfileViewer, sp *SocialProfile, visibility func([]string) (map[string]bool, error), tabs data.ProfileTabs, key string) (*ProfileView, error) {
 	view := &ProfileView{Social: sp, Blocks: []ProfileBlockView{}, Tabs: []data.ProfileTab{}, Sections: []ProfileSectionView{}}
 	if !sp.ProfileVisible {
 		return view, nil
@@ -215,7 +253,9 @@ func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username
 	if view.Banner, err = s.bannerFor(ctx, viewer, profile); err != nil {
 		return nil, err
 	}
-	tabs := NormalizeProfileTabs(profile.Tabs, profile.Layout)
+	if tabs == nil {
+		tabs = NormalizeProfileTabs(profile.Tabs, profile.Layout)
+	}
 
 	// The custom lists of the blocks, with their criteria
 	lists := map[uint]ResolvedProfileList{}
@@ -262,7 +302,7 @@ func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username
 			add(item)
 		}
 	}
-	visible, err := s.privacy.Visibility(ctx, viewer.UserID, ownerID, items)
+	visible, err := visibility(items)
 	if err != nil {
 		return nil, err
 	}
@@ -328,10 +368,6 @@ func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username
 		}
 	}
 
-	key := ""
-	if len(tabKey) > 0 {
-		key = tabKey[0]
-	}
 	current, found := findTab(tabs, key)
 	opened := false
 	for _, t := range view.Tabs {
@@ -516,18 +552,9 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID uint, in Upda
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the profile: %w", err)
 	}
-	name, bio := current.DisplayName, current.Bio
-	if in.DisplayName != nil {
-		name = cleanText(*in.DisplayName, false)
-		if n := utf8.RuneCountInString(name); n > s.cfg.DisplayNameMaxLength {
-			return nil, newProfileValidationError("display_name", fmt.Sprintf("the display name is %d characters long, at most %d", n, s.cfg.DisplayNameMaxLength))
-		}
-	}
-	if in.Bio != nil {
-		bio = cleanText(*in.Bio, true)
-		if n := utf8.RuneCountInString(bio); n > s.cfg.BioMaxLength {
-			return nil, newProfileValidationError("bio", fmt.Sprintf("the bio is %d characters long, at most %d", n, s.cfg.BioMaxLength))
-		}
+	name, bio, err := s.cleanIdentity(current, in)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.repo.SaveProfile(ctx, userID, name, bio); err != nil {
 		return nil, fmt.Errorf("failed to save the profile: %w", err)
@@ -535,20 +562,30 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, userID uint, in Upda
 	return s.repo.GetProfile(ctx, userID)
 }
 
+// cleanIdentity returns the display name and bio after the changes (cleaned), or a
+// validation error over the limits.
+func (s *ProfileService) cleanIdentity(current *data.UserProfile, in UpdateProfileInput) (string, string, error) {
+	name, bio := current.DisplayName, current.Bio
+	if in.DisplayName != nil {
+		name = cleanText(*in.DisplayName, false)
+		if n := utf8.RuneCountInString(name); n > s.cfg.DisplayNameMaxLength {
+			return "", "", newProfileValidationError("display_name", fmt.Sprintf("the display name is %d characters long, at most %d", n, s.cfg.DisplayNameMaxLength))
+		}
+	}
+	if in.Bio != nil {
+		bio = cleanText(*in.Bio, true)
+		if n := utf8.RuneCountInString(bio); n > s.cfg.BioMaxLength {
+			return "", "", newProfileValidationError("bio", fmt.Sprintf("the bio is %d characters long, at most %d", n, s.cfg.BioMaxLength))
+		}
+	}
+	return name, bio, nil
+}
+
 // SetFavoriteScenes replaces the favorite videos showcase (ids in order): at most
 // max_showcase_items distinct scenes still in the library.
 func (s *ProfileService) SetFavoriteScenes(ctx context.Context, userID uint, sceneIDs []uint) ([]data.Scene, error) {
-	if err := s.checkShowcaseIDs("scene_ids", sceneIDs); err != nil {
+	if err := s.checkFavoriteScenes(ctx, sceneIDs); err != nil {
 		return nil, err
-	}
-	live, err := s.repo.LiveSceneIDs(ctx, sceneIDs)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check the scenes: %w", err)
-	}
-	for _, id := range sceneIDs {
-		if !live[id] {
-			return nil, newProfileValidationError("scene_ids", fmt.Sprintf("scene %d does not exist", id))
-		}
 	}
 	if err := s.repo.SetFavoriteScenes(ctx, userID, sceneIDs); err != nil {
 		return nil, fmt.Errorf("failed to save the favorite videos: %w", err)
@@ -556,15 +593,41 @@ func (s *ProfileService) SetFavoriteScenes(ctx context.Context, userID uint, sce
 	return s.favoriteScenes(ctx, userID)
 }
 
+func (s *ProfileService) checkFavoriteScenes(ctx context.Context, sceneIDs []uint) error {
+	if err := s.checkShowcaseIDs("scene_ids", sceneIDs); err != nil {
+		return err
+	}
+	live, err := s.repo.LiveSceneIDs(ctx, sceneIDs)
+	if err != nil {
+		return fmt.Errorf("failed to check the scenes: %w", err)
+	}
+	for _, id := range sceneIDs {
+		if !live[id] {
+			return newProfileValidationError("scene_ids", fmt.Sprintf("scene %d does not exist", id))
+		}
+	}
+	return nil
+}
+
 // SetFavoriteMarkers replaces the favorite markers showcase: markers the user sees (their own
 // or shared with them) on scenes still in the library.
 func (s *ProfileService) SetFavoriteMarkers(ctx context.Context, userID uint, markerIDs []uint) ([]data.WidgetMarker, error) {
-	if err := s.checkShowcaseIDs("marker_ids", markerIDs); err != nil {
+	if err := s.checkFavoriteMarkers(ctx, userID, markerIDs); err != nil {
 		return nil, err
+	}
+	if err := s.repo.SetFavoriteMarkers(ctx, userID, markerIDs); err != nil {
+		return nil, fmt.Errorf("failed to save the favorite markers: %w", err)
+	}
+	return s.favoriteMarkers(ctx, userID)
+}
+
+func (s *ProfileService) checkFavoriteMarkers(ctx context.Context, userID uint, markerIDs []uint) error {
+	if err := s.checkShowcaseIDs("marker_ids", markerIDs); err != nil {
+		return err
 	}
 	visible, err := s.repo.VisibleMarkers(ctx, userID, markerIDs)
 	if err != nil {
-		return nil, fmt.Errorf("failed to check the markers: %w", err)
+		return fmt.Errorf("failed to check the markers: %w", err)
 	}
 	found := make(map[uint]bool, len(visible))
 	for _, m := range visible {
@@ -572,13 +635,10 @@ func (s *ProfileService) SetFavoriteMarkers(ctx context.Context, userID uint, ma
 	}
 	for _, id := range markerIDs {
 		if !found[id] {
-			return nil, newProfileValidationError("marker_ids", fmt.Sprintf("marker %d does not exist", id))
+			return newProfileValidationError("marker_ids", fmt.Sprintf("marker %d does not exist", id))
 		}
 	}
-	if err := s.repo.SetFavoriteMarkers(ctx, userID, markerIDs); err != nil {
-		return nil, fmt.Errorf("failed to save the favorite markers: %w", err)
-	}
-	return s.favoriteMarkers(ctx, userID)
+	return nil
 }
 
 func (s *ProfileService) checkShowcaseIDs(field string, ids []uint) error {
@@ -595,15 +655,33 @@ func (s *ProfileService) checkShowcaseIDs(field string, ids []uint) error {
 	return nil
 }
 
-// SetTabs validates and stores the tabs; nil resets the tabs (and the older layout) to the
-// default. A custom_list block must name one of the owner's lists.
-func (s *ProfileService) SetTabs(ctx context.Context, userID uint, tabs data.ProfileTabs) (data.ProfileTabs, error) {
+// SetTabs validates and stores the tabs of the owner; nil resets the tabs (and the older
+// layout) to the default. A custom_list block must name one of the owner's lists; a custom tab
+// the profile did not have needs profiles:custom_tabs.
+func (s *ProfileService) SetTabs(ctx context.Context, owner ProfileViewer, tabs data.ProfileTabs) (data.ProfileTabs, error) {
+	userID := owner.UserID
 	if tabs == nil {
 		if err := s.repo.SaveTabs(ctx, userID, nil); err != nil {
 			return nil, fmt.Errorf("failed to save the tabs: %w", err)
 		}
 		return DefaultProfileTabs(), nil
 	}
+	normalized, err := s.checkTabs(ctx, userID, tabs)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkNewCustomTabs(ctx, owner, normalized); err != nil {
+		return nil, err
+	}
+	if err := s.repo.SaveTabs(ctx, userID, normalized); err != nil {
+		return nil, fmt.Errorf("failed to save the tabs: %w", err)
+	}
+	return normalized, nil
+}
+
+// checkTabs validates tabs sent by their owner (ValidateProfileTabs, and every custom_list
+// block names one of the owner's lists) and returns them normalized.
+func (s *ProfileService) checkTabs(ctx context.Context, userID uint, tabs data.ProfileTabs) (data.ProfileTabs, error) {
 	normalized, err := ValidateProfileTabs(tabs, s.TabLimits())
 	if err != nil {
 		return nil, err
@@ -635,10 +713,31 @@ func (s *ProfileService) SetTabs(ctx context.Context, userID uint, tabs data.Pro
 			}
 		}
 	}
-	if err := s.repo.SaveTabs(ctx, userID, normalized); err != nil {
-		return nil, fmt.Errorf("failed to save the tabs: %w", err)
-	}
 	return normalized, nil
+}
+
+// checkNewCustomTabs refuses (403) custom tabs the stored profile does not have when the owner
+// lacks profiles:custom_tabs (existing ones may still be edited, hidden or deleted).
+func (s *ProfileService) checkNewCustomTabs(ctx context.Context, owner ProfileViewer, tabs data.ProfileTabs) error {
+	if owner.Has(PermProfilesCustomTabs) {
+		return nil
+	}
+	profile, err := s.repo.GetProfile(ctx, owner.UserID)
+	if err != nil {
+		return fmt.Errorf("failed to read the profile: %w", err)
+	}
+	existing := map[string]bool{}
+	for _, t := range NormalizeProfileTabs(profile.Tabs, profile.Layout) {
+		if t.Kind == data.ProfileTabCustom {
+			existing[t.ID] = true
+		}
+	}
+	for _, t := range tabs {
+		if t.Kind == data.ProfileTabCustom && !existing[t.ID] {
+			return apperrors.NewForbiddenError("adding a custom tab needs the profiles:custom_tabs permission")
+		}
+	}
+	return nil
 }
 
 // SetLayout validates and stores the blocks of the profile tab as one full-width section (the

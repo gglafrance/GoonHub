@@ -11,6 +11,20 @@ type PlaylistRepository interface {
 	// Listing
 	List(params PlaylistListParams) ([]Playlist, int64, error)
 
+	// Sharing (docs/PLAYLISTS.md)
+	// VisibleTo returns, among the given playlists, those whose audience the viewer is in or
+	// that are explicitly shared with them (PlaylistOthersVisibleSQL). It does not look at the
+	// owner nor at the viewer's permissions: the caller does. Missing ids are not visible.
+	VisibleTo(viewerID uint, playlistIDs []uint) (map[uint]bool, error)
+	// ListUserShares returns the users a playlist is explicitly shared with, by username.
+	ListUserShares(playlistID uint) ([]PlaylistShareUser, error)
+	// SetUserShares replaces the explicit shares of a playlist.
+	SetUserShares(playlistID uint, userIDs []uint) error
+	// Duplicate creates dst (its owner, name, kind...) with the tags of the source playlist and
+	// its items, in one transaction: the scenes of a scene playlist that are neither trashed
+	// nor deleted (in order), or the given markers of a marker playlist (in that order).
+	Duplicate(sourceID uint, dst *Playlist, markerIDs []uint) error
+
 	// Scenes
 	AddScenes(playlistID uint, sceneIDs []uint) error
 	RemoveScene(playlistID uint, sceneID uint) error

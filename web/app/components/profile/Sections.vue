@@ -45,7 +45,7 @@ const empty = computed(() =>
         <div v-if="empty" class="glass-panel text-dim p-6 text-center text-xs">
             {{
                 props.owner
-                    ? 'This tab shows no block yet: Edit profile > Layout.'
+                    ? 'This tab shows no block yet: add some with Edit profile.'
                     : 'Nothing to show here.'
             }}
         </div>
