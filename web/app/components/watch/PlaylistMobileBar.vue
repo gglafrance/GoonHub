@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { PlaylistDetail } from '~/types/playlist';
-import type { PlaylistQueueItem } from '~/utils/playlistQueue';
+import type { PlayQueueHeader, PlaylistQueueItem } from '~/utils/playlistQueue';
 
 const props = defineProps<{
-    playlist: PlaylistDetail;
+    // The playlist or other queue played (Watch later): name, page, icon
+    playlist: PlayQueueHeader;
     // Queue items in playlist order (scenes, or markers with their range)
     items: PlaylistQueueItem[];
     currentIndex: number;
@@ -189,7 +189,7 @@ onUnmounted(() => {
                 <div class="border-border flex items-center justify-between border-b px-4 pb-3">
                     <div class="min-w-0 flex-1">
                         <NuxtLink
-                            :to="`/playlists/${playlist.uuid}`"
+                            :to="playlist.to"
                             class="block truncate text-sm font-semibold text-white hover:underline"
                         >
                             {{ playlist.name }}

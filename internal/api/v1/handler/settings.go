@@ -234,6 +234,8 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithScrubberWheel(req.ScrubberWheel),
 		core.WithAmbientGlow(req.AmbientGlow),
 		core.WithContentWidth(req.ContentWidth),
+		core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove),
+		core.WithWatchLaterAddPosition(req.WatchLaterAddPosition),
 		core.WithAppearance(req.Theme, req.AccentColor),
 	)
 	if err != nil {
@@ -368,6 +370,12 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.ContentWidth != nil {
 		opts = append(opts, core.WithContentWidth(req.ContentWidth))
+	}
+	if req.WatchLaterAutoRemove != nil {
+		opts = append(opts, core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove))
+	}
+	if req.WatchLaterAddPosition != nil {
+		opts = append(opts, core.WithWatchLaterAddPosition(req.WatchLaterAddPosition))
 	}
 	if req.Theme != nil || req.AccentColor != nil {
 		opts = append(opts, core.WithAppearance(req.Theme, req.AccentColor))

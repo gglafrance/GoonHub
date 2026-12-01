@@ -49,6 +49,8 @@ export type PermissionName =
     | 'goon2gether:roulette_spin'
     | 'goon2gether:roulette_veto'
     | 'emotes:manage'
+    | 'watch_later:use'
+    | 'watch_later:markers'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

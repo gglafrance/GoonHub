@@ -115,6 +115,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideNavLayoutRepository,
 		provideInstanceAppearanceRepository,
 		provideMessageRepository,
+		provideWatchLaterRepository,
 
 		// Remote Worker Repositories
 		provideWorkerRepository,
@@ -219,6 +220,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		providePresenceService,
 		provideLobbyInvites,
 		provideMessageService,
+		provideWatchLaterService,
 
 		// Remote Workers
 		provideWorkerService,
@@ -308,6 +310,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideProfileHandler,
 		providePresenceHandler,
 		provideMessageHandler,
+		provideWatchLaterHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -943,8 +946,10 @@ func provideSearchHandler(searchService *core.SearchService, searchConfigRepo da
 	return handler.NewSearchHandler(searchService, searchConfigRepo)
 }
 
-func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository) *handler.WatchHistoryHandler {
-	return handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
+func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, watchLater *core.WatchLaterService) *handler.WatchHistoryHandler {
+	h := handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
+	h.WatchLater = watchLater
+	return h
 }
 
 // --- Job & Processing Handlers ---
@@ -1118,6 +1123,20 @@ func provideMessageHandler(messages *core.MessageService, cfg *config.Config) *h
 	return handler.NewMessageHandler(messages, cfg.Pagination.MaxItemsPerPage)
 }
 
+// --- Watch later (docs/WATCH_LATER.md) ---
+
+func provideWatchLaterRepository(db *gorm.DB) data.WatchLaterRepository {
+	return data.NewWatchLaterRepository(db)
+}
+
+func provideWatchLaterService(repo data.WatchLaterRepository, sceneRepo data.SceneRepository, settingsRepo data.UserSettingsRepository, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.WatchLaterService {
+	return core.NewWatchLaterService(repo, sceneRepo, settingsRepo, eventBus, cfg.WatchLater.MaxItems, logger.Logger)
+}
+
+func provideWatchLaterHandler(service *core.WatchLaterService) *handler.WatchLaterHandler {
+	return handler.NewWatchLaterHandler(service)
+}
+
 // --- Invites (docs/INVITES.md) ---
 
 func provideInviteRepository(db *gorm.DB) data.InviteRepository {
@@ -1210,6 +1229,7 @@ func provideRouter(
 	profileHandler *handler.ProfileHandler,
 	presenceHandler *handler.PresenceHandler,
 	messageHandler *handler.MessageHandler,
+	watchLaterHandler *handler.WatchLaterHandler,
 	inviteHandler *handler.InviteHandler,
 	authService *core.AuthService,
 	rbacService *core.RBACService,
@@ -1223,7 +1243,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware,
 	)
 }
 

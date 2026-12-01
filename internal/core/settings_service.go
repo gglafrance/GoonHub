@@ -933,6 +933,8 @@ func defaultUserSettings(userID uint) *data.UserSettings {
 		GridDensity:            DefaultGridDensity,
 		ScrubberMode:           ScrubberModeFree,
 		ContentWidth:           ContentWidthDefault,
+		WatchLaterAutoRemove:   true,
+		WatchLaterAddPosition:  WatchLaterAddBottom,
 		PlayerGestures:         true,
 		AmbientGlow:            true,
 		GestureSeekStep:        DefaultGestureSeekStep,

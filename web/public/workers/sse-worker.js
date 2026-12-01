@@ -38,6 +38,8 @@ var SSE_EVENT_TYPES = [
     'chat:reaction',
     // header layout changed (targeted, see app/utils/navRegistry.ts)
     'settings:nav_layout',
+    // watch later queue changed (targeted, see app/utils/watchLater.ts)
+    'watch_later:changed',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',
