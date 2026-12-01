@@ -1,6 +1,6 @@
 import type { PlaylistDetail } from '~/types/playlist';
 import type { PlaylistAutoAdvance } from '~/types/settings';
-import type { PlaylistQueueItem } from '~/utils/playlistQueue';
+import type { PlayQueueHeader, PlaylistQueueItem } from '~/utils/playlistQueue';
 
 // Mulberry32 seeded PRNG — deterministic random from a 32-bit seed
 function mulberry32(seed: number): () => number {
@@ -27,13 +27,16 @@ export function seededShuffle(length: number, seed: number): number[] {
     return indices;
 }
 
-// Play order of a playlist (scenes or markers, see utils/playlistQueue): current item,
-// next/previous, shuffle and the auto-advance countdown
+// Play order of a playlist (scenes or markers, see utils/playlistQueue), or of another queue of
+// items (Watch later, loadQueue): current item, next/previous, shuffle and the auto-advance
+// countdown
 export const usePlaylistPlayer = () => {
     const settingsStore = useSettingsStore();
     const api = useApiPlaylists();
 
     const playlist = ref<PlaylistDetail | null>(null);
+    // A queue that is not a playlist (Watch later): its items and header, no resume point saved
+    const queue = shallowRef<{ header: PlayQueueHeader; items: PlaylistQueueItem[] } | null>(null);
     const currentIndex = ref(0);
     const isShuffled = ref(false);
     const shuffleOrder = ref<number[]>([]);
@@ -45,13 +48,25 @@ export const usePlaylistPlayer = () => {
     let onNavigateCallback: ((entry: PlaylistQueueItem, index: number) => void) | null = null;
 
     // Queue items in playlist order (scenes, or markers with their range)
-    const items = computed<PlaylistQueueItem[]>(() =>
-        playlist.value ? playlistQueueItems(playlist.value) : [],
-    );
+    const items = computed<PlaylistQueueItem[]>(() => {
+        if (queue.value) return queue.value.items;
+        return playlist.value ? playlistQueueItems(playlist.value) : [];
+    });
     const isMarkerPlaylist = computed(() => playlist.value?.kind === 'markers');
+    const hasQueue = computed(() => !!playlist.value || !!queue.value);
+    // Name, link and icon of what is played (the queue panels of the watch page)
+    const header = computed<PlayQueueHeader | null>(() => {
+        if (queue.value) return queue.value.header;
+        if (!playlist.value) return null;
+        return {
+            name: playlist.value.name,
+            to: `/playlists/${playlist.value.uuid}`,
+            icon: playlist.value.kind === 'markers' ? 'heroicons:bookmark' : null,
+        };
+    });
 
     const effectiveOrder = computed<number[]>(() => {
-        if (!playlist.value) return [];
+        if (!hasQueue.value) return [];
         const len = items.value.length;
         if (isShuffled.value && shuffleOrder.value.length === len) {
             return shuffleOrder.value;
@@ -85,6 +100,7 @@ export const usePlaylistPlayer = () => {
         isLoading.value = true;
         try {
             const detail = await api.fetchPlaylist(uuid);
+            queue.value = null;
             playlist.value = detail;
             currentIndex.value = startIndex;
             isShuffled.value = false;
@@ -92,6 +108,18 @@ export const usePlaylistPlayer = () => {
         } finally {
             isLoading.value = false;
         }
+    };
+
+    /** Plays a queue that is not a playlist (Watch later), from startIndex. */
+    const loadQueue = (
+        next: { header: PlayQueueHeader; items: PlaylistQueueItem[] },
+        startIndex = 0,
+    ) => {
+        playlist.value = null;
+        queue.value = next;
+        currentIndex.value = startIndex;
+        isShuffled.value = false;
+        shuffleOrder.value = [];
     };
 
     const goToNext = (): PlaylistQueueItem | null => {
@@ -109,7 +137,7 @@ export const usePlaylistPlayer = () => {
     };
 
     const goToItem = (index: number): PlaylistQueueItem | null => {
-        if (!playlist.value || index < 0 || index >= effectiveOrder.value.length) return null;
+        if (!hasQueue.value || index < 0 || index >= effectiveOrder.value.length) return null;
         currentIndex.value = index;
         cancelCountdown();
         return currentItem.value;
@@ -118,7 +146,7 @@ export const usePlaylistPlayer = () => {
     const shuffleSeed = ref<number>(0);
 
     const shuffleWithSeed = (seed: number, startIndex = 0) => {
-        if (!playlist.value) return;
+        if (!hasQueue.value) return;
         shuffleSeed.value = seed;
         shuffleOrder.value = seededShuffle(items.value.length, seed);
         isShuffled.value = true;
@@ -163,13 +191,13 @@ export const usePlaylistPlayer = () => {
         }
     };
 
-    // End of the current item. A scene follows the auto-advance setting; a marker goes on to
-    // the next one at once (a countdown between short clips would break the compilation),
-    // unless the setting is manual.
+    // End of the current item. A scene follows the auto-advance setting; a marker range goes on
+    // to the next item at once (a countdown between short clips would break the compilation),
+    // unless the setting is manual. A marker without an end (Watch later) plays like a scene.
     const onSceneEnd = (): PlaylistQueueItem | null => {
         if (!hasNext.value) return null;
 
-        if (isMarkerPlaylist.value) {
+        if (currentItem.value?.end != null) {
             return autoAdvanceMode.value === 'manual' ? null : goToNext();
         }
 
@@ -211,6 +239,8 @@ export const usePlaylistPlayer = () => {
 
     return {
         playlist,
+        header,
+        hasQueue,
         currentIndex,
         isShuffled,
         shuffleSeed,
@@ -226,6 +256,7 @@ export const usePlaylistPlayer = () => {
         hasPrevious,
         effectiveOrder,
         loadPlaylist,
+        loadQueue,
         goToNext,
         goToPrevious,
         goToItem,

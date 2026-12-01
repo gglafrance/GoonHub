@@ -23,6 +23,14 @@ export interface PlaylistQueueItem {
     end: number | null;
 }
 
+/** What the queue panels of the watch page show of the queue played: its name, page and icon. */
+export interface PlayQueueHeader {
+    name: string;
+    to: string;
+    /** Icon before the name (heroicons:...), null for none */
+    icon: string | null;
+}
+
 /** Number of items of a playlist (scenes or markers, by kind). */
 export function playlistItemCount(detail: Pick<PlaylistDetail, 'kind' | 'scenes' | 'markers'>) {
     return detail.kind === 'markers' ? (detail.markers?.length ?? 0) : detail.scenes.length;

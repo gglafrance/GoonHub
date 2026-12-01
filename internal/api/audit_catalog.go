@@ -130,6 +130,10 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/playlists/:uuid/markers/remove":      {Action: "playlist.items_change", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/markers/reorder":      {Action: "playlist.items_change", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/tags":                 {Action: "playlist.tags_change", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/duplicate":           {Action: "playlist.duplicate", Resource: "playlist", IDParam: "uuid"},
+	"PUT " + v1 + "/playlists/:uuid/shares":               {Action: "playlist.shares_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_ids"}},
+	"POST " + v1 + "/playlists/:uuid/unpublish":           {Action: "playlist.unpublish", Resource: "playlist", IDParam: "uuid"},
+	"PUT " + v1 + "/playlists/:uuid/smart":                {Action: "playlist.rules_change", Resource: "playlist", IDParam: "uuid"},
 	"POST " + v1 + "/scenes/:id/shares":                   {Action: "share.create", Resource: "scene", IDParam: "id", Fields: []string{"share_type", "expires_in", "start", "marker_id"}},
 	"DELETE " + v1 + "/shares/:id":                        {Action: "share.delete"},
 
@@ -173,7 +177,19 @@ var auditRoutes = map[string]auditRoute{
 	"DELETE " + v1 + "/together/emotes/:id":  {Action: "together.emote_delete", Resource: "emote", IDParam: "id"},
 
 	// Profile (one's own page; social relations and messages are never recorded)
-	"PATCH " + v1 + "/profiles/me": {Action: "profile.update"},
+	"PATCH " + v1 + "/profiles/me":      {Action: "profile.update"},
+	"PUT " + v1 + "/profiles/me/editor": {Action: "profile.update"},
+
+	// Invites (docs/INVITES.md), sessions (docs/SESSIONS.md), instance appearance (docs/THEMES.md)
+	"POST " + v1 + "/invites":                        {Action: "invite.create", Fields: []string{"role", "max_uses", "expires_in", "auto_friend"}},
+	"POST " + v1 + "/invites/:id/revoke":             {Action: "invite.revoke", Resource: "invite", IDParam: "id"},
+	"DELETE " + v1 + "/invites/:id":                  {Action: "invite.delete", Resource: "invite", IDParam: "id"},
+	"DELETE " + v1 + "/auth/sessions/:id":            {Action: "session.revoke_own"},
+	"POST " + v1 + "/auth/sessions/revoke-others":    {Action: "session.revoke_others"},
+	"DELETE " + v1 + "/admin/sessions/:id":           {Action: "session.revoke"},
+	"DELETE " + v1 + "/admin/users/:id/sessions":     {Action: "session.revoke_user", Resource: "user", IDParam: "id"},
+	"POST " + v1 + "/admin/sessions/revoke-everyone": {Action: "session.revoke_everyone"},
+	"PUT " + v1 + "/admin/appearance":                {Action: "settings.appearance_default", Fields: []string{"theme", "accent_color"}},
 
 	// Discord webhooks (the URL is never recorded)
 	"POST " + v1 + "/admin/webhooks":          {Action: "webhook.create", Fields: []string{"name", "enabled", "events"}},
@@ -206,6 +222,12 @@ var auditExcludedRoutes = []string{
 	"POST " + v1 + "/studios/:uuid/like",
 	"POST " + v1 + "/playlists/:uuid/like",
 	"PUT " + v1 + "/playlists/:uuid/progress",
+	// Watch later queue (personal, docs/WATCH_LATER.md)
+	"POST " + v1 + "/watch-later",
+	"POST " + v1 + "/watch-later/remove",
+	"PUT " + v1 + "/watch-later/order",
+	"DELETE " + v1 + "/watch-later",
+	"POST " + v1 + "/watch-later/markers/:markerId/watched",
 	// Personal preferences saved as the user goes (volume, layout...)
 	"PATCH " + v1 + "/settings",
 	"PUT " + v1 + "/settings",
@@ -219,6 +241,9 @@ var auditExcludedRoutes = []string{
 	"DELETE " + v1 + "/marker-filters/:uuid",
 	// Read-only POSTs
 	"POST " + v1 + "/admin/webhooks/preview",
+	"POST " + v1 + "/playlists/smart/preview",
+	"POST " + v1 + "/profiles/me/preview",
+	"POST " + v1 + "/profiles/me/blocks/preview",
 	"POST " + v1 + "/explorer/folder/scene-ids",
 	"POST " + v1 + "/explorer/search",
 	"POST " + v1 + "/explorer/scenes/match-info",

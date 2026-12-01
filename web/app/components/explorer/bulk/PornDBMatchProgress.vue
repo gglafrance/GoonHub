@@ -46,7 +46,7 @@ const successCount = computed(() => props.progress.current - props.progress.fail
                     background: linear-gradient(
                         90deg,
                         transparent,
-                        rgba(255, 77, 77, 0.4),
+                        color-mix(in srgb, var(--color-lava) 40%, transparent),
                         transparent
                     );
                 "

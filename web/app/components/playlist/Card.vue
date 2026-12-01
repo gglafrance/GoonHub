@@ -10,6 +10,8 @@ const { formatDuration } = useFormatter();
 
 // Thumbnails: scene thumbnails, or the (versioned) marker thumbnails of a marker playlist
 const isMarkers = computed(() => props.playlist.kind === 'markers');
+// Smart playlists: scenes resolved for the viewer, no duration on the card
+const isSmart = computed(() => props.playlist.kind === 'smart');
 const thumbs = computed(() =>
     isMarkers.value
         ? (props.playlist.thumbnail_markers ?? []).slice(0, 4).map((m) => ({
@@ -21,6 +23,8 @@ const thumbs = computed(() =>
               src: `/thumbnails/${s.id}`,
           })),
 );
+// Audience badge (docs/PLAYLISTS.md): none for the instance-public ones
+const visibility = computed(() => playlistVisibilityOption(props.playlist.visibility));
 const countLabel = computed(() => {
     const n = isMarkers.value ? props.playlist.marker_count : props.playlist.scene_count;
     const word = isMarkers.value ? 'marker' : 'scene';
@@ -61,10 +65,26 @@ const countLabel = computed(() => {
             </template>
             <div v-else class="col-span-2 row-span-2 flex items-center justify-center">
                 <Icon
-                    :name="isMarkers ? 'heroicons:bookmark' : 'heroicons:queue-list'"
+                    :name="
+                        isMarkers
+                            ? 'heroicons:bookmark'
+                            : isSmart
+                              ? 'heroicons:sparkles'
+                              : 'heroicons:queue-list'
+                    "
                     size="32"
                     class="text-dim"
                 />
+            </div>
+
+            <!-- Kind badge (smart playlists) -->
+            <div
+                v-if="isSmart"
+                class="bg-void/90 text-lava absolute top-1.5 left-1.5 z-10 flex items-center gap-1
+                    rounded px-1.5 py-0.5 text-[9px] font-semibold backdrop-blur-sm"
+            >
+                <Icon name="heroicons:sparkles" size="10" />
+                Smart
             </div>
 
             <!-- Kind badge (marker playlists) -->
@@ -88,15 +108,13 @@ const countLabel = computed(() => {
             <!-- Visibility badge -->
             <div
                 v-if="playlist.visibility !== 'public'"
-                class="absolute top-1.5 right-1.5 z-10 rounded px-1.5 py-0.5 text-[9px]
-                    font-semibold backdrop-blur-sm"
-                :class="
-                    playlist.visibility === 'private'
-                        ? 'bg-amber-500/90 text-white'
-                        : 'bg-blue-500/90 text-white'
-                "
+                class="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded px-1.5
+                    py-0.5 text-[9px] font-semibold backdrop-blur-sm"
+                :class="playlistVisibilityBadgeClass(playlist.visibility)"
+                :title="visibility.description"
             >
-                {{ playlist.visibility === 'private' ? 'Private' : 'Unlisted' }}
+                <Icon :name="visibility.icon" size="9" />
+                {{ visibility.badge }}
             </div>
 
             <!-- Hover overlay -->
@@ -116,7 +134,9 @@ const countLabel = computed(() => {
             </h3>
             <div class="text-dim mt-1.5 flex items-center justify-between font-mono text-[10px]">
                 <span class="flex items-center gap-1.5">
-                    <span>{{ formatDuration(Number(playlist.total_duration)) }}</span>
+                    <span v-if="!isSmart">
+                        {{ formatDuration(Number(playlist.total_duration)) }}
+                    </span>
                     <span v-if="playlist.like_count > 0" class="flex items-center gap-0.5">
                         <Icon name="heroicons:heart-solid" size="10" class="text-pink-400" />
                         {{ playlist.like_count }}

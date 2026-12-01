@@ -1,10 +1,14 @@
 package core
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"goonhub/internal/data"
+	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -133,6 +137,8 @@ type AuthService struct {
 	logger      *zap.Logger
 	v2          *paseto.V2
 	lockout     *AccountLockout
+	// sessions tracks one session per token (docs/SESSIONS.md); nil = tokens only (tests)
+	sessions *SessionService
 }
 
 type UserPayload struct {
@@ -141,6 +147,9 @@ type UserPayload struct {
 	Role      string `json:"role"`
 	IssuedAt  int64  `json:"iat"`
 	ExpiresAt int64  `json:"exp"`
+	// SessionID is the public ID of the token's session (user_sessions.public_id). Empty in
+	// the tokens issued before the sessions; Authenticate fills it once the token is adopted.
+	SessionID string `json:"sid,omitempty"`
 }
 
 // ErrPasetoKeyTooShort is returned when the PASETO secret is less than 32 bytes
@@ -184,7 +193,36 @@ func NewAuthService(repo data.UserRepository, revokedRepo data.RevokedTokenRepos
 // ErrInvalidCredentials is returned for all authentication failures to prevent user enumeration
 var ErrInvalidCredentials = fmt.Errorf("invalid credentials")
 
+// SetSessions turns the session tracking on: each login creates a session, each request
+// checks it (docs/SESSIONS.md).
+func (s *AuthService) SetSessions(sessions *SessionService) {
+	s.sessions = sessions
+}
+
+// Sessions returns the session service (nil when the sessions are not tracked).
+func (s *AuthService) Sessions() *SessionService {
+	return s.sessions
+}
+
+// Client describes the client of a request for its session: IP, user agent, and the country
+// from the trusted proxy header when one is configured.
+func (s *AuthService) Client(ip string, header http.Header) SessionClient {
+	client := SessionClient{IP: ip, UserAgent: header.Get("User-Agent")}
+	if s.sessions != nil {
+		if name := s.sessions.CountryHeader(); name != "" {
+			client.Country = strings.ToUpper(strings.TrimSpace(header.Get(name)))
+		}
+	}
+	return client
+}
+
 func (s *AuthService) Login(username, password string) (string, *data.User, error) {
+	return s.LoginFrom(username, password, SessionClient{})
+}
+
+// LoginFrom checks the credentials and issues a token; with the session tracking on, the
+// token's session is created for the client.
+func (s *AuthService) LoginFrom(username, password string, client SessionClient) (string, *data.User, error) {
 	// Check if account is locked out
 	// SECURITY: Return generic error to prevent timing attacks and lockout enumeration
 	if s.lockout.IsLocked(username) {
@@ -217,7 +255,7 @@ func (s *AuthService) Login(username, password string) (string, *data.User, erro
 	// Clear failed attempts on successful login
 	s.lockout.RecordSuccess(username)
 
-	token, err := s.generateToken(user)
+	token, err := s.generateToken(user, client)
 	if err != nil {
 		s.logger.Error("Failed to generate token", zap.Error(err))
 		return "", nil, fmt.Errorf("failed to generate token")
@@ -235,6 +273,22 @@ func (s *AuthService) Login(username, password string) (string, *data.User, erro
 // audit log tells a lockout from a plain failed sign-in with it).
 func (s *AuthService) IsLockedOut(username string) bool {
 	return s.lockout.IsLocked(username)
+}
+
+// StartSession issues a session token for a user who just proved who they are another way
+// than a password login (an account created through an invite, docs/INVITES.md) and records
+// the login time.
+// The session is tracked like a login's (docs/SESSIONS.md).
+func (s *AuthService) StartSession(user *data.User, client SessionClient) (string, error) {
+	token, err := s.generateToken(user, client)
+	if err != nil {
+		s.logger.Error("Failed to generate token", zap.Error(err))
+		return "", fmt.Errorf("failed to generate token")
+	}
+	if err := s.repo.UpdateLastLogin(user.ID); err != nil {
+		s.logger.Warn("Failed to update last login time", zap.Uint("user_id", user.ID), zap.Error(err))
+	}
+	return token, nil
 }
 
 // StartLockoutCleanup starts a background goroutine to clean up old lockout entries
@@ -258,6 +312,14 @@ func (s *AuthService) StartLockoutCleanup(interval time.Duration, done <-chan st
 // is the same as checking the revocation first: only a token that decrypts can be revoked
 // (RevokeToken), and a revocation is only kept until the token expires.
 func (s *AuthService) ValidateToken(token string) (*UserPayload, error) {
+	return s.ValidateRequest(context.Background(), token, SessionClient{})
+}
+
+// ValidateRequest validates the token of a request. With the session tracking on, the
+// token's session must be active (a revoked session is refused), its activity is recorded
+// for the client, and a token issued before the sessions is adopted (docs/SESSIONS.md): the
+// revocation check is then served from memory, not from the database.
+func (s *AuthService) ValidateRequest(ctx context.Context, token string, client SessionClient) (*UserPayload, error) {
 	var payload UserPayload
 
 	err := s.v2.Decrypt(token, s.pasetoKey, &payload, nil)
@@ -273,6 +335,17 @@ func (s *AuthService) ValidateToken(token string) (*UserPayload, error) {
 	}
 
 	tokenHash := s.hashToken(token)
+	if s.sessions != nil {
+		if err := s.sessions.Authenticate(ctx, &payload, tokenHash, client); err != nil {
+			if errors.Is(err, ErrSessionRevoked) {
+				s.logger.Debug("Session is revoked", zap.Uint("user_id", payload.UserID), zap.String("session_id", payload.SessionID))
+				return nil, fmt.Errorf("token is revoked")
+			}
+			s.logger.Error("Failed to check session", zap.Error(err))
+			return nil, fmt.Errorf("failed to validate token")
+		}
+		return &payload, nil
+	}
 	isRevoked, err := s.revokedRepo.IsRevoked(tokenHash)
 	if err != nil {
 		s.logger.Error("Failed to check token revocation", zap.Error(err))
@@ -286,11 +359,30 @@ func (s *AuthService) ValidateToken(token string) (*UserPayload, error) {
 	return &payload, nil
 }
 
+// RevokeToken revokes a token (logout): its session with the session tracking on, and the
+// token hash itself for the tokens without a session ID.
 func (s *AuthService) RevokeToken(token string, reason string) error {
 	tokenHash := s.hashToken(token)
 
 	var payload UserPayload
 	if err := s.v2.Decrypt(token, s.pasetoKey, &payload, nil); err == nil {
+		if s.sessions != nil {
+			legacy := payload.SessionID == ""
+			if legacy {
+				// the (adopted) session of a token issued before the sessions; none when
+				// the token is already refused
+				if live, verr := s.ValidateToken(token); verr == nil {
+					payload.SessionID = live.SessionID
+				}
+			}
+			if err := s.sessions.RevokeSessionOf(context.Background(), &payload); err != nil {
+				return fmt.Errorf("failed to revoke session: %w", err)
+			}
+			if !legacy {
+				s.logger.Info("Session revoked", zap.String("session_id", payload.SessionID), zap.String("reason", reason))
+				return nil
+			}
+		}
 		revokedToken := &data.RevokedToken{
 			TokenHash: tokenHash,
 			ExpiresAt: time.Unix(payload.ExpiresAt, 0),
@@ -322,7 +414,9 @@ func (s *AuthService) checkPassword(hashedPassword, password string) error {
 	return bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
 }
 
-func (s *AuthService) generateToken(user *data.User) (string, error) {
+// generateToken issues a token; with the session tracking on, its session is created first
+// and its ID goes in the token (sid).
+func (s *AuthService) generateToken(user *data.User, client SessionClient) (string, error) {
 	now := time.Now()
 	payload := UserPayload{
 		UserID:    user.ID,
@@ -330,6 +424,13 @@ func (s *AuthService) generateToken(user *data.User) (string, error) {
 		Role:      user.Role,
 		IssuedAt:  now.Unix(),
 		ExpiresAt: now.Add(s.tokenTTL).Unix(),
+	}
+	if s.sessions != nil {
+		sid, err := s.sessions.Create(context.Background(), user, time.Unix(payload.IssuedAt, 0), time.Unix(payload.ExpiresAt, 0), client)
+		if err != nil {
+			return "", fmt.Errorf("failed to create session: %w", err)
+		}
+		payload.SessionID = sid.String()
 	}
 
 	token, err := s.v2.Encrypt(s.pasetoKey, payload, nil)

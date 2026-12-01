@@ -378,9 +378,9 @@ func TestShareCardsAreResolvedForTheViewer(t *testing.T) {
 	e.repo.EXPECT().MarkerCards(gomock.Any(), gomock.Any()).Return([]data.ShareMarkerRow{
 		{ID: 20, UserID: 2, OwnerUsername: "bob", SceneID: 10, Timestamp: 10, EndTimestamp: &end, Label: "Kiss", SceneTitle: "Ten", ThumbnailPath: "m.webp", UpdatedAt: time.UnixMilli(2000)},
 	}, nil).AnyTimes()
-	e.repo.EXPECT().PlaylistCards(gomock.Any(), gomock.Any()).Return([]data.SharePlaylistRow{
+	e.repo.EXPECT().PlaylistCards(gomock.Any(), gomock.Any(), gomock.Any()).Return([]data.SharePlaylistRow{
 		{ID: 30, UUID: uuid.New(), Name: "Bob private", Visibility: "private", UserID: 2},
-		{ID: 31, UUID: uuid.New(), Name: "Bob public", Visibility: "public", UserID: 2, ItemCount: 3},
+		{ID: 31, UUID: uuid.New(), Name: "Bob public", Visibility: "public", UserID: 2, ItemCount: 3, VisibleToViewer: true},
 		{ID: 32, UUID: uuid.New(), Name: "Mine", Visibility: "private", UserID: 1},
 	}, nil).AnyTimes()
 

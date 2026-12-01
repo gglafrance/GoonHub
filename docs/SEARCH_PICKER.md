@@ -2,7 +2,8 @@
 
 `PickerModal` (`web/app/components/picker/`) is a large modal (full screen on mobile) to pick
 videos and markers with the interface of the search page. It is used by the Goon2gether queue
-("Add to queue", see `docs/GOON2GETHER.md`) and the profile showcases (favorite videos and
+("Add to queue", see `docs/GOON2GETHER.md`), the Watch later page ("Add", see
+`docs/WATCH_LATER.md`) and the profile showcases (favorite videos and
 markers, see `docs/PROFILES.md`). Its props and events are documented at the top of
 `PickerModal.vue`; the selection rules and the mapping of picked markers to queue items are in
 `utils/picker.ts` (tests in `web/tests/picker.test.ts`).

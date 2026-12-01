@@ -1,6 +1,16 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import tailwindcss from '@tailwindcss/vite';
 
+// Applies the account's theme before the first paint (docs/THEMES.md): the appearance store caches
+// the resolved theme variables in localStorage (key APPEARANCE_CACHE_KEY of utils/themes.ts), this
+// inline script puts them in a <style id="goonhub-theme"> sheet while the head is parsed, before the
+// app loads. Kept tiny and dependency free; any error leaves the built-in Deep Space colors.
+const appearanceBootScript =
+    "(function(){try{var a=JSON.parse(localStorage.getItem('goonhub:appearance')||'null');" +
+    "if(!a||typeof a.css!=='string'||a.css.indexOf(':root{')!==0)return;" +
+    "var s=document.createElement('style');s.id='goonhub-theme';s.textContent=a.css;" +
+    'document.head.appendChild(s);}catch(e){}})();';
+
 export default defineNuxtConfig({
     compatibilityDate: '2025-07-15',
     devtools: { enabled: true },
@@ -12,12 +22,14 @@ export default defineNuxtConfig({
             // env(safe-area-inset-*) (header, mobile tab bar)
             viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
             titleTemplate: '%s - GoonHub',
+            // The theme's page background once the theme sheet is in (see appearanceBootScript)
             htmlAttrs: {
-                style: 'background-color:#050505',
+                style: 'background-color:var(--color-void,#050505)',
             },
             bodyAttrs: {
-                style: 'background-color:#050505',
+                style: 'background-color:var(--color-void,#050505)',
             },
+            script: [{ innerHTML: appearanceBootScript, tagPosition: 'head' }],
             link: [
                 { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
                 {

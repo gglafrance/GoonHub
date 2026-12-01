@@ -9,6 +9,7 @@ import type {
     PlaylistVisibilityFilter,
     PlaylistKindFilter,
 } from '~/types/playlist';
+import type { SavedSearchFilters } from '~/types/saved_search';
 
 export const usePlaylistStore = defineStore('playlist', () => {
     const api = useApiPlaylists();
@@ -27,8 +28,13 @@ export const usePlaylistStore = defineStore('playlist', () => {
     const isLoadingDetail = ref(false);
     const detailError = ref('');
 
+    // Rules handed from the search page to a new smart playlist ("Smart playlist" button)
+    const smartDraft = ref<SavedSearchFilters | null>(null);
+
     // Filters
     const ownerFilter = ref<PlaylistOwnerFilter>('me');
+    // The user listed by the 'user' scope (a profile's "See all")
+    const userIdFilter = ref(0);
     const visibilityFilter = ref<PlaylistVisibilityFilter>('');
     const kindFilter = ref<PlaylistKindFilter>('');
     const sortOrder = ref<PlaylistSortOption>('created_at_desc');
@@ -55,6 +61,9 @@ export const usePlaylistStore = defineStore('playlist', () => {
                 owner: ownerFilter.value,
                 sort: sortOrder.value,
             };
+            if (ownerFilter.value === 'user') {
+                params.user_id = userIdFilter.value;
+            }
 
             if (visibilityFilter.value) {
                 params.visibility = visibilityFilter.value;
@@ -289,6 +298,7 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     const resetFilters = () => {
         ownerFilter.value = 'me';
+        userIdFilter.value = 0;
         visibilityFilter.value = '';
         kindFilter.value = '';
         sortOrder.value = 'created_at_desc';
@@ -312,8 +322,11 @@ export const usePlaylistStore = defineStore('playlist', () => {
         isLoadingDetail,
         detailError,
 
+        smartDraft,
+
         // Filters
         ownerFilter,
+        userIdFilter,
         visibilityFilter,
         kindFilter,
         sortOrder,

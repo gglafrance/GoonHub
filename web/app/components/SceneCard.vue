@@ -134,6 +134,15 @@ const progressPercent = computed(() => {
 });
 
 const hasProgress = computed(() => props.progress && progressPercent.value > 0);
+
+// Watch later toggle (top right, docs/WATCH_LATER.md): shown on hover, and always while the
+// scene is queued; the top right badges move down under it like the top left ones do under the
+// selection checkbox
+const watchLater = useWatchLaterStore();
+const showWatchLater = computed(() => watchLater.canUse && !props.preview && !props.layoutOnly);
+const watchLaterQueued = computed(
+    () => showWatchLater.value && watchLater.hasScene(props.scene.id),
+);
 </script>
 
 <template>
@@ -162,6 +171,13 @@ const hasProgress = computed(() => props.progress && progressPercent.value > 0);
         >
             <Icon name="heroicons:check" size="12" />
         </button>
+
+        <WatchLaterToggle
+            v-if="showWatchLater"
+            variant="card"
+            :scene-id="scene.id"
+            class="absolute top-2 right-2 z-30"
+        />
 
         <component
             :is="preview || layoutOnly ? 'div' : NuxtLinkComponent"
@@ -267,7 +283,14 @@ const hasProgress = computed(() => props.progress && progressPercent.value > 0);
                 </div>
 
                 <div
-                    class="absolute top-1.5 right-1.5 z-20"
+                    class="absolute top-1.5 right-1.5 z-20 transition-transform"
+                    :class="
+                        watchLaterQueued
+                            ? 'mt-6'
+                            : showWatchLater
+                              ? 'group-hover:translate-y-6'
+                              : ''
+                    "
                     :style="badgeZoneBoxStyle(cardConfig.badges, 'top_right')"
                 >
                     <SceneCardBadgeZone

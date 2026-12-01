@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandler *handler.AuthHandler, settingsHandler *handler.SettingsHandler, adminHandler *handler.AdminHandler, jobHandler *handler.JobHandler, poolConfigHandler *handler.PoolConfigHandler, processingConfigHandler *handler.ProcessingConfigHandler, triggerConfigHandler *handler.TriggerConfigHandler, dlqHandler *handler.DLQHandler, retryConfigHandler *handler.RetryConfigHandler, sseHandler *handler.SSEHandler, tagHandler *handler.TagHandler, actorHandler *handler.ActorHandler, studioHandler *handler.StudioHandler, interactionHandler *handler.InteractionHandler, actorInteractionHandler *handler.ActorInteractionHandler, studioInteractionHandler *handler.StudioInteractionHandler, searchHandler *handler.SearchHandler, watchHistoryHandler *handler.WatchHistoryHandler, storagePathHandler *handler.StoragePathHandler, scanHandler *handler.ScanHandler, explorerHandler *handler.ExplorerHandler, pornDBHandler *handler.PornDBHandler, savedSearchHandler *handler.SavedSearchHandler, homepageHandler *handler.HomepageHandler, markerHandler *handler.MarkerHandler, importHandler *handler.ImportHandler, streamStatsHandler *handler.StreamStatsHandler, playlistHandler *handler.PlaylistHandler, shareHandler *handler.ShareHandler, duplicateHandler *handler.DuplicateHandler, libraryHealthHandler *handler.LibraryHealthHandler, workerHandler *handler.WorkerHandler, socialHandler *handler.SocialHandler, presenceHandler *handler.PresenceHandler, togetherHandler *handler.TogetherHandler, profileHandler *handler.ProfileHandler, messageHandler *handler.MessageHandler, authService *core.AuthService, rbacService *core.RBACService, logger *logging.Logger, rateLimiter *middleware.IPRateLimiter, extras RouterExtras) {
+func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandler *handler.AuthHandler, settingsHandler *handler.SettingsHandler, adminHandler *handler.AdminHandler, jobHandler *handler.JobHandler, poolConfigHandler *handler.PoolConfigHandler, processingConfigHandler *handler.ProcessingConfigHandler, triggerConfigHandler *handler.TriggerConfigHandler, dlqHandler *handler.DLQHandler, retryConfigHandler *handler.RetryConfigHandler, sseHandler *handler.SSEHandler, tagHandler *handler.TagHandler, actorHandler *handler.ActorHandler, studioHandler *handler.StudioHandler, interactionHandler *handler.InteractionHandler, actorInteractionHandler *handler.ActorInteractionHandler, studioInteractionHandler *handler.StudioInteractionHandler, searchHandler *handler.SearchHandler, watchHistoryHandler *handler.WatchHistoryHandler, storagePathHandler *handler.StoragePathHandler, scanHandler *handler.ScanHandler, explorerHandler *handler.ExplorerHandler, pornDBHandler *handler.PornDBHandler, savedSearchHandler *handler.SavedSearchHandler, homepageHandler *handler.HomepageHandler, markerHandler *handler.MarkerHandler, importHandler *handler.ImportHandler, streamStatsHandler *handler.StreamStatsHandler, playlistHandler *handler.PlaylistHandler, shareHandler *handler.ShareHandler, duplicateHandler *handler.DuplicateHandler, libraryHealthHandler *handler.LibraryHealthHandler, workerHandler *handler.WorkerHandler, socialHandler *handler.SocialHandler, presenceHandler *handler.PresenceHandler, togetherHandler *handler.TogetherHandler, profileHandler *handler.ProfileHandler, messageHandler *handler.MessageHandler, watchLaterHandler *handler.WatchLaterHandler, inviteHandler *handler.InviteHandler, authService *core.AuthService, rbacService *core.RBACService, logger *logging.Logger, rateLimiter *middleware.IPRateLimiter, extras RouterExtras) {
 	perm := middleware.RequirePermission
 	anyPerm := middleware.RequireAnyPermission
 
@@ -29,9 +29,23 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 				shares.HEAD("/:token/transcode", shareHandler.TranscodeShareLink)
 			}
 
+			// Instance default theme and accent (docs/THEMES.md), public: the login page uses it
+			if settingsHandler != nil && settingsHandler.Appearance != nil {
+				v1.GET("/appearance", settingsHandler.GetInstanceAppearance)
+			}
+
 			auth := v1.Group("/auth")
 			{
 				auth.POST("/login", extras.loginAudit(authService), middleware.RateLimitMiddleware(rateLimiter, logger.Logger), authHandler.Login)
+			}
+
+			// Public invite page (docs/INVITES.md): no session, rate limited per IP
+			if inviteHandler != nil {
+				inviteLinks := v1.Group("/invite-links", inviteHandler.RateLimit())
+				{
+					inviteLinks.GET("/:code", inviteHandler.Preview)
+					inviteLinks.POST("/:code/accept", inviteHandler.Accept)
+				}
 			}
 
 			// Remote worker protocol (docs/REMOTE_WORKERS.md): per-worker bearer tokens, not
@@ -66,6 +80,12 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					auth.GET("/me", authHandler.Me)
 					auth.GET("/permissions", handler.MyPermissions())
 					auth.POST("/logout", authHandler.Logout)
+					// Active sessions of the signed-in user (docs/SESSIONS.md)
+					if sh := authHandler.Sessions; sh != nil {
+						auth.GET("/sessions", perm(core.PermSessionsViewOwn), sh.ListOwn)
+						auth.POST("/sessions/revoke-others", perm(core.PermSessionsRevokeOwn), sh.RevokeOthers)
+						auth.DELETE("/sessions/:id", perm(core.PermSessionsRevokeOwn), sh.RevokeOwn)
+					}
 				}
 
 				scenes := protected.Group("/scenes")
@@ -210,6 +230,10 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					settings.GET("/navigation", settingsHandler.GetNavLayout)
 					settings.PUT("/navigation", settingsHandler.UpdateNavLayout)
 					settings.DELETE("/navigation", settingsHandler.ResetNavLayout)
+					// Resolved theme and accent (docs/THEMES.md); they are saved with PATCH /settings
+					if settingsHandler != nil && settingsHandler.Appearance != nil {
+						settings.GET("/appearance", settingsHandler.GetMyAppearance)
+					}
 				}
 
 				homepage := protected.Group("/homepage")
@@ -247,7 +271,15 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					playlists.PUT("/:uuid/markers/reorder", perm(core.PermPlaylistsEdit), playlistHandler.ReorderMarkers)
 					playlists.GET("/:uuid/tags", playlistHandler.GetTags)
 					playlists.PUT("/:uuid/tags", perm(core.PermPlaylistsEdit), playlistHandler.SetTags)
-					playlists.POST("/:uuid/like", perm(core.PermPlaylistsPublic), playlistHandler.ToggleLike)
+					playlists.POST("/:uuid/like", perm(core.PermPlaylistsLike), playlistHandler.ToggleLike)
+					// Sharing (docs/PLAYLISTS.md): duplicate, explicit shares, moderation
+					playlists.POST("/:uuid/duplicate", perm(core.PermPlaylistsDuplicate), perm(core.PermPlaylistsCreate), playlistHandler.Duplicate)
+					playlists.GET("/:uuid/shares", playlistHandler.GetShares)
+					playlists.PUT("/:uuid/shares", perm(core.PermPlaylistsEdit), playlistHandler.SetShares)
+					playlists.POST("/:uuid/unpublish", perm(core.PermPlaylistsModerate), playlistHandler.Unpublish)
+					// Smart playlists (docs/SMART_PLAYLISTS.md)
+					playlists.PUT("/:uuid/smart", perm(core.PermPlaylistsEdit), perm(core.PermPlaylistsSmart), playlistHandler.UpdateSmart)
+					playlists.POST("/smart/preview", perm(core.PermScenesView), perm(core.PermPlaylistsSmart), playlistHandler.PreviewSmart)
 					playlists.GET("/:uuid/like", playlistHandler.GetLikeStatus)
 					playlists.GET("/:uuid/progress", playlistHandler.GetProgress)
 					playlists.PUT("/:uuid/progress", playlistHandler.UpdateProgress)
@@ -313,8 +345,9 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 				}
 
 				// Profile pages (docs/PROFILES.md): reading needs a signed-in user (privacy and the
-				// viewer's permissions are checked by the service); editing one's own profile too,
-				// picking scenes or markers needs scenes:view.
+				// viewer's permissions are checked by the service); editing one's own profile needs
+				// the profiles:* permissions (the editor save checks each change), picking scenes or
+				// markers needs scenes:view.
 				profiles := protected.Group("/profiles")
 				{
 					profiles.GET("/users/:username", profileHandler.GetProfile)
@@ -323,7 +356,7 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					profiles.GET("/users/:username/likes", perm(core.PermScenesView), profileHandler.ListLikedScenes)
 					profiles.GET("/users/:username/jizz", perm(core.PermScenesView), profileHandler.ListJizzScenes)
 					profiles.GET("/users/:username/lists/:id", perm(core.PermScenesView), profileHandler.BrowseList)
-					profiles.PUT("/me/tabs", profileHandler.SetMyTabs)
+					profiles.PUT("/me/tabs", perm(core.PermProfilesLayout), profileHandler.SetMyTabs)
 					profiles.GET("/me/lists", perm(core.PermScenesView), profileHandler.ListMyLists)
 					profiles.POST("/me/lists", perm(core.PermScenesView), profileHandler.CreateMyList)
 					profiles.PUT("/me/lists/:id", perm(core.PermScenesView), profileHandler.UpdateMyList)
@@ -331,14 +364,17 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					profiles.GET("/avatar/:userId/:size", profileHandler.GetAvatar)
 					profiles.GET("/banner/:userId/:size", profileHandler.GetBanner)
 					profiles.GET("/me", profileHandler.GetMyProfile)
-					profiles.PATCH("/me", profileHandler.UpdateMyProfile)
-					profiles.PUT("/me/layout", profileHandler.SetMyLayout)
-					profiles.PUT("/me/showcases/scenes", perm(core.PermScenesView), profileHandler.SetMyFavoriteScenes)
-					profiles.PUT("/me/showcases/markers", perm(core.PermScenesView), profileHandler.SetMyFavoriteMarkers)
+					profiles.PATCH("/me", perm(core.PermProfilesEdit), profileHandler.UpdateMyProfile)
+					profiles.PUT("/me/editor", profileHandler.SaveMyEditor)
+					profiles.POST("/me/preview", profileHandler.PreviewMyProfile)
+					profiles.POST("/me/blocks/preview", perm(core.PermProfilesLayout), profileHandler.PreviewMyBlocks)
+					profiles.PUT("/me/layout", perm(core.PermProfilesLayout), profileHandler.SetMyLayout)
+					profiles.PUT("/me/showcases/scenes", perm(core.PermScenesView), perm(core.PermProfilesEdit), profileHandler.SetMyFavoriteScenes)
+					profiles.PUT("/me/showcases/markers", perm(core.PermScenesView), perm(core.PermProfilesEdit), profileHandler.SetMyFavoriteMarkers)
 					profiles.GET("/me/marker-candidates", perm(core.PermScenesView), profileHandler.ListMarkerCandidates)
-					profiles.POST("/me/avatar", profileHandler.UploadMyAvatar)
+					profiles.POST("/me/avatar", perm(core.PermProfilesUploadImages), profileHandler.UploadMyAvatar)
 					profiles.DELETE("/me/avatar", profileHandler.DeleteMyAvatar)
-					profiles.POST("/me/banner", profileHandler.UploadMyBanner)
+					profiles.POST("/me/banner", perm(core.PermProfilesUploadImages), profileHandler.UploadMyBanner)
 					profiles.PUT("/me/banner", profileHandler.SetMyBanner)
 					profiles.DELETE("/me/banner", profileHandler.DeleteMyBanner)
 				}
@@ -383,6 +419,35 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Watch later queue (docs/WATCH_LATER.md): the user's own queue only. Reading and
+				// adding need scenes:view too; markers need watch_later:markers (checked by the
+				// handler, which also leaves marker items out of the lists without it).
+				if watchLaterHandler != nil {
+					wl := protected.Group("/watch-later", perm(core.PermWatchLaterUse))
+					{
+						wl.GET("", perm(core.PermScenesView), watchLaterHandler.List)
+						wl.GET("/ids", perm(core.PermScenesView), watchLaterHandler.IDs)
+						wl.POST("", perm(core.PermScenesView), watchLaterHandler.Add)
+						wl.POST("/remove", watchLaterHandler.Remove)
+						wl.PUT("/order", watchLaterHandler.Reorder)
+						wl.DELETE("", watchLaterHandler.Clear)
+						wl.POST("/markers/:markerId/watched", perm(core.PermWatchLaterMarkers), watchLaterHandler.MarkerWatched)
+					}
+				}
+
+				// Invitation links (docs/INVITES.md): one's own invites with invites:create,
+				// everyone's with invites:manage_all (ownership checked by the service)
+				if inviteHandler != nil {
+					invites := protected.Group("/invites", anyPerm(core.PermInvitesCreate, core.PermInvitesManageAll))
+					{
+						invites.GET("", inviteHandler.List)
+						invites.GET("/options", inviteHandler.Options)
+						invites.POST("", perm(core.PermInvitesCreate), inviteHandler.Create)
+						invites.POST("/:id/revoke", inviteHandler.Revoke)
+						invites.DELETE("/:id", inviteHandler.Delete)
+					}
+				}
+
 				markerFilters := protected.Group("/marker-filters")
 				{
 					markerFilters.GET("", markerHandler.ListSavedFilters)
@@ -411,6 +476,14 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					admin.DELETE("/roles/:id", perm(core.PermRolesManage), adminHandler.DeleteRole)
 					admin.PUT("/roles/:id/permissions", perm(core.PermRolesManage), adminHandler.SetRolePermissions)
 					admin.GET("/roles/:id/effective", perm(core.PermRolesManage), adminHandler.GetRoleEffective)
+
+					// Sessions of every user (docs/SESSIONS.md)
+					if sh := authHandler.Sessions; sh != nil {
+						admin.GET("/sessions", perm(core.PermSessionsViewAll), sh.AdminList)
+						admin.POST("/sessions/revoke-everyone", perm(core.PermSessionsRevokeEveryone), sh.RevokeEveryone)
+						admin.DELETE("/sessions/:id", perm(core.PermSessionsRevokeAll), sh.AdminRevoke)
+						admin.DELETE("/users/:id/sessions", perm(core.PermSessionsRevokeAll), sh.AdminRevokeUser)
+					}
 
 					// Jobs and processing
 					jobs := admin.Group("", perm(core.PermJobsManage))
@@ -463,6 +536,11 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					settingsAdmin.PUT("/search/config", searchHandler.UpdateSearchConfig)
 					settingsAdmin.GET("/app-settings", adminHandler.GetAppSettings)
 					settingsAdmin.PUT("/app-settings", adminHandler.UpdateAppSettings)
+
+					// Instance default theme and accent (docs/THEMES.md)
+					if settingsHandler != nil && settingsHandler.Appearance != nil {
+						admin.PUT("/appearance", perm(core.PermAppearanceManageDefault), settingsHandler.UpdateInstanceAppearance)
+					}
 
 					// Storage paths and library scans
 					storage := admin.Group("", perm(core.PermStorageManage))

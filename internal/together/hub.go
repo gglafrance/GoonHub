@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	mrand "math/rand/v2"
 	"sort"
 	"strings"
 	"sync"
@@ -60,6 +61,11 @@ type Hub struct {
 	logger *zap.Logger
 	now    func() time.Time
 
+	// roulette reads the tastes and candidates of the roulette (nil: no roulette); rnd gives
+	// the uniform values of its draws (safe for concurrent use)
+	roulette data.RouletteRepository
+	rnd      func() float64
+
 	mu          sync.Mutex
 	lobbies     map[uuid.UUID]*lobby
 	lastCleanup time.Time
@@ -93,6 +99,7 @@ func NewHub(cfg config.Goon2getherConfig, store data.LobbyRepository, scenes Sce
 	if cfg.ChatMaxReactionsPerUser <= 0 {
 		cfg.ChatMaxReactionsPerUser = defaultChatMaxReactionsPerUser
 	}
+	rouletteConfig(&cfg.Roulette)
 	return &Hub{
 		cfg:     cfg,
 		store:   store,
@@ -100,6 +107,7 @@ func NewHub(cfg config.Goon2getherConfig, store data.LobbyRepository, scenes Sce
 		access:  access,
 		logger:  logger.With(zap.String("component", "goon2gether")),
 		now:     func() time.Time { return time.Now() },
+		rnd:     mrand.Float64,
 		lobbies: make(map[uuid.UUID]*lobby),
 
 		publicLast: -1,
@@ -980,6 +988,11 @@ func (h *Hub) Receive(c *Client, raw []byte) {
 	if len(in.Ref) > 64 {
 		in.Ref = in.Ref[:64]
 	}
+	if in.T == cmdRouletteSpin {
+		// Reads the database without holding the lobby (roulette.go)
+		h.receiveSpin(c, &in)
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if _, ok := l.clients[c]; !ok || l.closed {
@@ -987,11 +1000,7 @@ func (h *Hub) Receive(c *Client, raw []byte) {
 	}
 	now := h.now()
 	if err := l.handle(c, &in, now); err != nil {
-		var ce *cmdError
-		if !errors.As(err, &ce) {
-			ce = refuse(ErrCodeInternal, "internal error")
-		}
-		l.sendTo(c, errorMsg{T: msgError, Code: ce.code, Message: ce.message, Ref: in.Ref})
+		l.refuseTo(c, err, in.Ref)
 		return
 	}
 	if isActivity(in.T) && !l.closed {
@@ -1053,6 +1062,9 @@ func (l *lobby) tick(now time.Time) (unload bool) {
 		return false
 	}
 	cfg := l.hub.cfg
+
+	// The roulette: the scene drawn is accepted once its veto window is over
+	l.rouletteTick(now)
 
 	// End of the item playing
 	if cur := l.current(); cur != nil && l.state.moving() {

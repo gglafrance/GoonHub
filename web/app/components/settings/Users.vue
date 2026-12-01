@@ -1,14 +1,23 @@
 <script setup lang="ts">
-// Settings > Users: users (users:manage) and roles with their permissions (roles:manage).
+// Settings > Users: users (users:manage), roles with their permissions (roles:manage),
+// invites (invites:create, invites:manage_all; docs/INVITES.md) and the active sessions
+// (sessions:view_all, sessions:revoke_everyone; docs/SESSIONS.md).
 const perms = useMyPermissions();
 const { roles, catalog, loading, error: loadError, load, refreshRoles } = useRbacAdmin();
 const { message, error, setMessage, setError } = useSettingsMessage();
 
 const canManageUsers = computed(() => perms.has('users:manage'));
 const canManageRoles = computed(() => perms.has('roles:manage'));
+// Active sessions of every user (docs/SESSIONS.md); the tab also opens with these alone
+const canSeeSessions = computed(() =>
+    perms.hasAny('sessions:view_all', 'sessions:revoke_everyone'),
+);
+const canSeeRoles = computed(() => canManageUsers.value || canManageRoles.value);
+const canInvite = computed(() => perms.hasAny('invites:create', 'invites:manage_all'));
 
 onMounted(() => {
-    load();
+    // the roles API needs users:manage or roles:manage (an inviter only gets the invites)
+    if (canSeeRoles.value) load();
 });
 
 // A change of roles, role permissions or overrides may change the signed-in user's own
@@ -43,7 +52,10 @@ const onRolesChanged = () => {
             @roles-changed="onRolesChanged"
         />
 
+        <SettingsUsersInvitesPanel v-if="canInvite" @message="setMessage" @error="setError" />
+
         <SettingsUsersRolesPanel
+            v-if="canSeeRoles"
             :roles="roles"
             :catalog="catalog"
             :loading="loading"
@@ -51,5 +63,7 @@ const onRolesChanged = () => {
             @message="setMessage"
             @roles-changed="onRolesChanged"
         />
+
+        <SettingsUsersSessionsPanel v-if="canSeeSessions" @message="setMessage" @error="setError" />
     </div>
 </template>

@@ -28,12 +28,17 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)
+	// auth and settings handlers with their optional parts (sessions, appearance) so their
+	// routes are registered too
+	authH := &handler.AuthHandler{Sessions: &handler.SessionHandler{}}
+	settingsH := &handler.SettingsHandler{Appearance: &core.AppearanceService{}}
 	RegisterRoutes(r,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, authH, settingsH, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		&handler.WorkerHandler{}, nil, nil, &handler.TogetherHandler{}, nil, &handler.MessageHandler{},
+		&handler.WatchLaterHandler{}, &handler.InviteHandler{},
 		nil, nil, &logging.Logger{Logger: zap.NewNop()}, middleware.NewIPRateLimiter(1, 1), extras)
 	out := map[string]bool{}
 	for _, ri := range r.Routes() {

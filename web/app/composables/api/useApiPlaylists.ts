@@ -9,6 +9,10 @@ import type {
     PlaylistResume,
     MarkerPlaylistFilter,
     AddPlaylistMarkersResult,
+    DuplicatePlaylistResult,
+    PlaylistShareUser,
+    SmartPlaylistRules,
+    SmartPlaylistPreview,
 } from '~/types/playlist';
 
 /**
@@ -221,7 +225,80 @@ export const useApiPlaylists = () => {
         await handleResponseWithNoContent(response);
     };
 
+    // Sharing (docs/PLAYLISTS.md)
+    const duplicatePlaylist = async (uuid: string): Promise<DuplicatePlaylistResult> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/duplicate`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const fetchShares = async (uuid: string): Promise<PlaylistShareUser[]> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/shares`, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        const body: { data: PlaylistShareUser[] } = await handleResponse(response);
+        return body.data ?? [];
+    };
+
+    const setShares = async (uuid: string, userIDs: number[]): Promise<PlaylistShareUser[]> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/shares`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ user_ids: userIDs }),
+        });
+        const body: { data: PlaylistShareUser[] } = await handleResponse(response);
+        return body.data ?? [];
+    };
+
+    const unpublishPlaylist = async (uuid: string): Promise<{ visibility: string }> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/unpublish`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    // Smart playlists (docs/SMART_PLAYLISTS.md)
+    const updateSmartRules = async (
+        uuid: string,
+        rules: SmartPlaylistRules,
+        reshuffle = false,
+    ): Promise<void> => {
+        const response = await fetch(`/api/v1/playlists/${uuid}/smart`, {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ ...rules, reshuffle }),
+        });
+        await handleResponse(response);
+    };
+
+    const previewSmart = async (
+        rules: SmartPlaylistRules,
+        seed = 0,
+        count = 12,
+        signal?: AbortSignal,
+    ): Promise<SmartPlaylistPreview> => {
+        const response = await fetch('/api/v1/playlists/smart/preview', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ ...rules, seed, count }),
+            signal,
+        });
+        return handleResponse(response);
+    };
+
     return {
+        updateSmartRules,
+        previewSmart,
+        duplicatePlaylist,
+        fetchShares,
+        setShares,
+        unpublishPlaylist,
         fetchPlaylists,
         fetchPlaylist,
         createPlaylist,

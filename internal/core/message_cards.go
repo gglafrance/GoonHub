@@ -92,7 +92,7 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 		}
 	}
 	if canScenes && len(playlistIDs) > 0 {
-		rows, err := s.repo.PlaylistCards(ctx, playlistIDs)
+		rows, err := s.repo.PlaylistCards(ctx, viewer.UserID, playlistIDs)
 		if err != nil {
 			return nil, err
 		}
@@ -202,12 +202,13 @@ func (s *MessageService) playlistView(m data.Message, rows map[uint]data.SharePl
 	if !ok {
 		return unavailable(data.AttachmentPlaylist, ShareReasonNotFound)
 	}
+	// Someone else's playlist: the reader must be in its audience (docs/PLAYLISTS.md)
 	if r.UserID != viewer.UserID {
-		if r.Visibility != "public" {
-			return unavailable(data.AttachmentPlaylist, ShareReasonPrivate)
-		}
 		if !viewer.Has(PermPlaylistsPublic) {
 			return unavailable(data.AttachmentPlaylist, ShareReasonNoPermission)
+		}
+		if !r.VisibleToViewer {
+			return unavailable(data.AttachmentPlaylist, ShareReasonPrivate)
 		}
 	}
 	card := &SharePlaylistCard{

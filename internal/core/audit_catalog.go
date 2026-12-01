@@ -54,6 +54,8 @@ var AuditCategories = []AuditCategory{
 	{"auth", "Sign-in"},
 	{"user", "Users"},
 	{"role", "Roles"},
+	{"invite", "Invites"},
+	{"session", "Sessions"},
 	{"settings", "Settings"},
 	{"storage", "Storage paths"},
 	{"scan", "Scans"},
@@ -91,6 +93,16 @@ var auditActionList = []AuditAction{
 	{"auth.password_change", "auth", "Changed their password", sevNotice},
 	{"auth.username_change", "auth", "Changed their username", sevNotice},
 
+	// Invites and sessions
+	{"invite.create", "invite", "Created an invitation link", sevNotice},
+	{"invite.revoke", "invite", "Revoked an invitation link", sevInfo},
+	{"invite.delete", "invite", "Deleted an invitation link", sevInfo},
+	{"session.revoke_own", "session", "Signed out one of their devices", sevInfo},
+	{"session.revoke_others", "session", "Signed out all their other devices", sevNotice},
+	{"session.revoke", "session", "Signed out a user's device", sevWarning},
+	{"session.revoke_user", "session", "Signed out all devices of a user", sevWarning},
+	{"session.revoke_everyone", "session", "Signed out every user", sevCritical},
+
 	// Users and roles
 	{"user.create", "user", "Created a user", sevNotice},
 	{"user.delete", "user", "Deleted a user", sevCritical},
@@ -98,6 +110,7 @@ var auditActionList = []AuditAction{
 	{"user.password_reset", "user", "Reset a user's password", sevWarning},
 	{"user.permissions_change", "user", "Changed a user's permission overrides", sevWarning},
 	{"user.share_markers_change", "user", "Changed a user's marker sharing", sevInfo},
+	{"settings.appearance_default", "settings", "Changed the instance default theme", sevInfo},
 	{"role.create", "role", "Created a role", sevNotice},
 	{"role.update", "role", "Changed a role", sevWarning},
 	{"role.delete", "role", "Deleted a role", sevWarning},
@@ -196,6 +209,10 @@ var auditActionList = []AuditAction{
 	{"playlist.delete", "playlist", "Deleted a playlist", sevInfo},
 	{"playlist.items_change", "playlist", "Changed a playlist's items", sevInfo},
 	{"playlist.tags_change", "playlist", "Changed a playlist's tags", sevInfo},
+	{"playlist.duplicate", "playlist", "Duplicated a playlist", sevInfo},
+	{"playlist.shares_change", "playlist", "Changed who a playlist is shared with", sevInfo},
+	{"playlist.unpublish", "playlist", "Unpublished another user's public playlist", sevWarning},
+	{"playlist.rules_change", "playlist", "Changed a smart playlist's rules", sevInfo},
 	{"share.create", "share", "Created a share link", sevNotice},
 	{"share.delete", "share", "Deleted a share link", sevInfo},
 

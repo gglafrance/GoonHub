@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"goonhub/internal/apperrors"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
@@ -238,5 +239,58 @@ func TestHasPermission_FromContext(t *testing.T) {
 	SetAccess(c, core.NewUserAccess(1, "user", false, "scenes:view"))
 	if !HasPermission(c, "scenes:view") || HasPermission(c, "scenes:edit") {
 		t.Fatal("unexpected permissions from the context")
+	}
+}
+
+func TestAuthMiddleware_RevokedSession(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	authSvc, userRepo, revokedRepo := newTestAuthService(t)
+	sessionRepo := mocks.NewMockSessionRepository(ctrl)
+	sessions := core.NewSessionService(sessionRepo, revokedRepo, userRepo, nil, nil, core.SessionConfig{}, zap.NewNop())
+	authSvc.SetSessions(sessions)
+
+	user := &data.User{ID: 7, Username: "bob", Password: hashForTest(t, "testpass"), Role: "user"}
+	userRepo.EXPECT().GetByUsername("bob").Return(user, nil)
+	userRepo.EXPECT().UpdateLastLogin(uint(7)).Return(nil)
+	sessionRepo.EXPECT().ListUserAgents(gomock.Any(), uint(7)).Return(nil, nil)
+	var created *data.UserSession
+	sessionRepo.EXPECT().Create(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, s *data.UserSession) error {
+		s.ID = 3
+		created = s
+		return nil
+	})
+	token, _, err := authSvc.LoginFrom("bob", "testpass", core.SessionClient{IP: "10.0.0.1", UserAgent: "curl/8"})
+	if err != nil {
+		t.Fatalf("login failed: %v", err)
+	}
+
+	router := gin.New()
+	router.Use(AuthMiddleware(authSvc, fakeResolver{7: core.NewUserAccess(7, "user", false)}))
+	var sid string
+	router.GET("/protected", func(c *gin.Context) {
+		p, _ := GetUserFromContext(c)
+		sid = p.SessionID
+		c.JSON(200, gin.H{"ok": true})
+	})
+	serve := func() int {
+		req, _ := http.NewRequest("GET", "/protected", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+	// the session is cached at login: no revoked_tokens nor session query per request
+	if code := serve(); code != 200 || sid != created.PublicID.String() {
+		t.Fatalf("active session: %d %q", code, sid)
+	}
+
+	sessionRepo.EXPECT().Revoke(gomock.Any(), gomock.Any(), core.SessionRevokeByUser, gomock.Any(), gomock.Any()).
+		Return([]data.RevokedSession{{ID: 3, PublicID: created.PublicID, UserID: 7}}, nil)
+	sessionRepo.EXPECT().GetByPublicID(gomock.Any(), created.PublicID).Return(created, nil)
+	if err := sessions.RevokeOwn(context.Background(), 7, created.PublicID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if code := serve(); code != 401 {
+		t.Fatalf("revoked session must be refused, got %d", code)
 	}
 }

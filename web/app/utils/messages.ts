@@ -235,13 +235,15 @@ export function shareCardInfo(att: MessageAttachment): ShareCardInfo {
     if (att.kind === 'playlist' && att.playlist) {
         const p = att.playlist;
         const unit = p.kind === 'markers' ? 'marker' : 'video';
+        // A smart playlist has no stored items: its videos are resolved for each viewer
+        const smart = p.kind === 'smart';
         return {
             kindLabel,
-            icon: 'heroicons:queue-list',
+            icon: smart ? 'heroicons:sparkles' : 'heroicons:queue-list',
             title: p.name,
             subtitle: `By ${p.owner_username}`,
             thumbnail: p.thumbnail_url ?? null,
-            badge: `${p.item_count} ${unit}${p.item_count === 1 ? '' : 's'}`,
+            badge: smart ? 'Smart' : `${p.item_count} ${unit}${p.item_count === 1 ? '' : 's'}`,
         };
     }
     if (att.kind === 'lobby' && att.lobby) {

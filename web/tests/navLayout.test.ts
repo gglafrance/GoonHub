@@ -54,7 +54,18 @@ const TODAY_TOP_RIGHT = [
     'settings',
     'logout',
 ];
-const TODAY_NAV = ['search', 'markers', 'playlists', 'together', 'history', 'actors', 'studios'];
+const TODAY_NAV = [
+    'search',
+    'markers',
+    'playlists',
+    'watch_later',
+    'together',
+    'history',
+    'actors',
+    'studios',
+];
+// Items of the nav row gated by a permission
+const GATED_NAV = new Set(['watch_later', 'together']);
 
 describe('default layout', () => {
     test("is today's header for a user with every permission", () => {
@@ -71,7 +82,7 @@ describe('default layout', () => {
         const r = resolveNavLayout(null, hasOnly());
         expect(ids(r.top)[2]).toEqual(TODAY_TOP_RIGHT.filter((id) => id !== 'job_status'));
         expect(ids(r.nav)).toEqual([
-            [...TODAY_NAV.filter((id) => id !== 'together'), 'folder:manage[triage]'],
+            [...TODAY_NAV.filter((id) => !GATED_NAV.has(id)), 'folder:manage[triage]'],
             [],
             [],
         ]);

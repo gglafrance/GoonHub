@@ -56,8 +56,8 @@ const tileStyle = (index: number, cue: VttCue) => ({
     top: 0;
     left: 0;
     overflow: hidden;
-    border-right: 1px solid rgba(5, 5, 5, 0.9);
-    background: #0a0a0a;
+    border-right: 1px solid color-mix(in srgb, var(--color-void) 90%, transparent);
+    background: var(--color-surface);
     contain: strict;
 }
 
@@ -86,8 +86,8 @@ const tileStyle = (index: number, cue: VttCue) => ({
     content: '';
     position: absolute;
     inset: 0;
-    border: 1px solid rgba(255, 77, 77, 0.9);
-    box-shadow: inset 0 0 12px rgba(255, 77, 77, 0.25);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 90%, transparent);
+    box-shadow: inset 0 0 12px color-mix(in srgb, var(--color-lava) 25%, transparent);
     pointer-events: none;
 }
 
@@ -97,7 +97,7 @@ const tileStyle = (index: number, cue: VttCue) => ({
     bottom: 3px;
     padding: 0 3px;
     border-radius: 3px;
-    background: rgba(5, 5, 5, 0.7);
+    background: color-mix(in srgb, var(--color-void) 70%, transparent);
     color: rgba(255, 255, 255, 0.8);
     font-family: var(--font-mono);
     font-size: 9px;
@@ -106,6 +106,6 @@ const tileStyle = (index: number, cue: VttCue) => ({
 }
 
 .scrubber-tile--active .scrubber-time {
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 </style>

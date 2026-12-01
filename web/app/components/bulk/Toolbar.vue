@@ -62,6 +62,29 @@ const canSend = computed(() => perms.has('messages:use'));
 const showSendModal = ref(false);
 const MAX_SEND = 10;
 const togetherItems = computed(() => props.sceneIds.map((id) => ({ scene_id: id })));
+
+// Add to Watch later (docs/WATCH_LATER.md): one request, the result shown on the button
+const watchLater = useWatchLaterStore();
+const watchLaterState = ref<'idle' | 'busy' | 'done' | 'error'>('idle');
+const watchLaterResult = ref('');
+let watchLaterTimer: ReturnType<typeof setTimeout> | null = null;
+const addToWatchLater = async () => {
+    if (watchLaterState.value === 'busy' || props.sceneIds.length === 0) return;
+    watchLaterState.value = 'busy';
+    try {
+        const result = await watchLater.add({ sceneIds: [...props.sceneIds] });
+        watchLaterResult.value = result.changed > 0 ? `Added ${result.changed}` : 'Already queued';
+        watchLaterState.value = 'done';
+    } catch (e: unknown) {
+        watchLaterResult.value = e instanceof Error ? e.message : 'Failed';
+        watchLaterState.value = 'error';
+    }
+    if (watchLaterTimer) clearTimeout(watchLaterTimer);
+    watchLaterTimer = setTimeout(() => (watchLaterState.value = 'idle'), 2500);
+};
+onBeforeUnmount(() => {
+    if (watchLaterTimer) clearTimeout(watchLaterTimer);
+});
 const selectionSize = computed(() => {
     void sizeVersion.value;
     if (!perms.has('files:view_size')) return null;
@@ -192,6 +215,35 @@ const handlePornDBMatchComplete = () => {
                     >
                         <Icon name="heroicons:queue-list" size="14" />
                         Playlist
+                    </button>
+
+                    <button
+                        v-if="watchLater.canUse"
+                        class="border-border bg-panel hover:border-lava/30 hover:text-lava flex
+                            items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium
+                            text-white transition-all disabled:opacity-60"
+                        :class="watchLaterState === 'error' ? 'border-lava/40 text-lava' : ''"
+                        :disabled="watchLaterState === 'busy'"
+                        :title="
+                            watchLaterState === 'error' ? watchLaterResult : 'Add to Watch later'
+                        "
+                        @click="addToWatchLater"
+                    >
+                        <Icon
+                            :name="
+                                watchLaterState === 'done'
+                                    ? 'heroicons:check'
+                                    : watchLaterState === 'error'
+                                      ? 'heroicons:exclamation-triangle'
+                                      : 'heroicons:clock'
+                            "
+                            size="14"
+                        />
+                        {{
+                            watchLaterState === 'done' || watchLaterState === 'error'
+                                ? watchLaterResult
+                                : 'Watch later'
+                        }}
                     </button>
 
                     <button

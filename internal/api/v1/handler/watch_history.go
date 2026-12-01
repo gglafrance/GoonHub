@@ -21,6 +21,8 @@ type WatchHistoryHandler struct {
 	InteractionRepo data.InteractionRepository
 	TagRepo         data.TagRepository
 	ActorRepo       data.ActorRepository
+	// WatchLater, when set, hears of the scenes watched to the end (docs/WATCH_LATER.md)
+	WatchLater *core.WatchLaterService
 }
 
 func NewWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService) *WatchHistoryHandler {
@@ -55,6 +57,11 @@ func (h *WatchHistoryHandler) RecordWatch(c *gin.Context) {
 	if err := record(payload.UserID, uint(sceneID), req.Duration, req.Position, req.Completed); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to record watch"})
 		return
+	}
+	// Watched to the end: its watch later item is removed or marked watched (not for the
+	// Goon2gether lobbies, which keep the resume position)
+	if req.Completed && !req.KeepResume && h.WatchLater != nil {
+		h.WatchLater.OnSceneCompleted(payload.UserID, uint(sceneID))
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true})

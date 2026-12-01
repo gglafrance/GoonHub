@@ -1,4 +1,5 @@
 import type { SceneListItem } from './scene';
+import type { SavedSearchFilters } from './saved_search';
 
 export interface PlaylistOwner {
     id: number;
@@ -16,8 +17,55 @@ export interface PlaylistThumbnailScene {
     thumbnail_path: string;
 }
 
-/** What a playlist holds, chosen at creation (docs/MARKER_PLAYLISTS.md). */
-export type PlaylistKind = 'scenes' | 'markers';
+/**
+ * Who sees a playlist besides its owner (docs/PLAYLISTS.md): the privacy audiences. `public` is
+ * every user of the instance (needs playlists:publish), the others need playlists:share.
+ */
+export type PlaylistVisibility = 'private' | 'friends' | 'mutuals' | 'followers' | 'public';
+
+/** A friend a playlist is explicitly shared with. */
+export interface PlaylistShareUser {
+    id: number;
+    username: string;
+}
+
+/**
+ * What a playlist holds, chosen at creation (docs/MARKER_PLAYLISTS.md): scenes, markers, or
+ * rules resolved to scenes for each viewer (smart, docs/SMART_PLAYLISTS.md).
+ */
+export type PlaylistKind = 'scenes' | 'markers' | 'smart';
+
+/** Why a smart playlist lists nothing for the viewer. */
+export type SmartUnavailable = 'permission' | 'size' | 'search';
+
+/** The rules of a smart playlist as the viewer gets them. */
+export interface SmartPlaylistInfo {
+    /** Search criteria (the saved search model, sort included) */
+    filters: SavedSearchFilters;
+    /** Its own limit (null: max_items) */
+    limit: number | null;
+    max_items: number;
+    /** Scenes matching the rules for the viewer, before the limit */
+    total_matches: number;
+    unavailable?: SmartUnavailable;
+}
+
+/** Rules sent to create, edit or preview a smart playlist (limit 0 or absent: the maximum). */
+export interface SmartPlaylistRules {
+    filters: SavedSearchFilters;
+    limit?: number;
+}
+
+/** POST /playlists/smart/preview: what the rules give for the user. */
+export interface SmartPlaylistPreview {
+    /** Scenes the playlist would list (matches within the limit) */
+    count: number;
+    total_matches: number;
+    unavailable?: SmartUnavailable;
+    /** Most videos a smart playlist lists on this server */
+    max_items: number;
+    scenes: SceneListItem[];
+}
 
 /** A marker thumbnail of a marker playlist card: /marker-thumbnails/:id?v=version. */
 export interface PlaylistThumbnailMarker {
@@ -29,7 +77,7 @@ export interface PlaylistListItem {
     uuid: string;
     name: string;
     description: string | null;
-    visibility: string;
+    visibility: PlaylistVisibility;
     kind: PlaylistKind;
     /** Scenes of a scene playlist; scenes the markers come from in a marker playlist */
     scene_count: number;
@@ -91,6 +139,10 @@ export interface PlaylistDetail extends PlaylistListItem {
     /** Play length of a marker without an end, in seconds */
     marker_default_duration: number;
     resume: PlaylistResume | null;
+    /** Friends it is explicitly shared with: sent to the owner only */
+    shared_with?: PlaylistShareUser[];
+    /** Rules of a smart playlist (its scenes are resolved for the viewer) */
+    smart?: SmartPlaylistInfo;
 }
 
 /** Markers of a marker listing to add at once: a label page, or the filtered list of all markers. */
@@ -124,8 +176,10 @@ export interface PlaylistListResponse {
 export interface CreatePlaylistInput {
     name: string;
     description?: string;
-    visibility?: string;
+    visibility?: PlaylistVisibility;
     kind?: PlaylistKind;
+    /** Rules of a smart playlist (kind 'smart') */
+    smart?: SmartPlaylistRules;
     tag_ids?: number[];
     scene_ids?: number[];
     marker_ids?: number[];
@@ -140,7 +194,13 @@ export interface CreatePlaylistResult {
 export interface UpdatePlaylistInput {
     name?: string;
     description?: string;
-    visibility?: string;
+    visibility?: PlaylistVisibility;
+}
+
+/** POST /playlists/:uuid/duplicate: the new private copy. */
+export interface DuplicatePlaylistResult extends CreatePlaylistResult {
+    /** Items of the source left out (markers the user does not see, over the size limit) */
+    skipped: number;
 }
 
 export type PlaylistSortOption =
@@ -149,11 +209,16 @@ export type PlaylistSortOption =
     | 'name_asc'
     | 'name_desc'
     | 'scene_count_desc'
-    | 'updated_at_desc';
+    | 'updated_at_desc'
+    | 'like_count_desc';
 
-export type PlaylistOwnerFilter = 'me' | 'all';
+/**
+ * List scope (GET /playlists `owner`): mine, liked, shared with me (and from the people I
+ * follow), instance-public, everything I can see, or one user's (`user_id`).
+ */
+export type PlaylistOwnerFilter = 'me' | 'liked' | 'shared' | 'public' | 'all' | 'user';
 export type PlaylistKindFilter = '' | PlaylistKind;
-export type PlaylistVisibilityFilter = '' | 'public' | 'private' | 'unlisted';
+export type PlaylistVisibilityFilter = '' | PlaylistVisibility;
 
 export const PLAYLIST_SORT_OPTIONS: { value: PlaylistSortOption; label: string }[] = [
     { value: 'created_at_desc', label: 'Newest First' },
@@ -162,4 +227,5 @@ export const PLAYLIST_SORT_OPTIONS: { value: PlaylistSortOption; label: string }
     { value: 'name_desc', label: 'Name Z-A' },
     { value: 'scene_count_desc', label: 'Most Items' },
     { value: 'updated_at_desc', label: 'Recently Updated' },
+    { value: 'like_count_desc', label: 'Most Liked' },
 ];

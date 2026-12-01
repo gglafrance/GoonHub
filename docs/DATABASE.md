@@ -11,10 +11,10 @@ This document provides a comprehensive reference of the GoonHub database schema.
 ## Table of Contents
 
 1. [Core Tables](#core-tables)
-2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control)
+2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
-4. [Sharing](#sharing)
-5. [Playlists](#playlists)
+4. [Sharing](#sharing) (and [Invites](#invites))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Watch Later](#watch-later))
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -22,7 +22,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
-13. [Application Settings](#application-settings)
+13. [Application Settings](#application-settings) (and [Appearance](#appearance))
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
 16. [Entity Relationship Diagram](#entity-relationship-diagram)
@@ -157,6 +157,8 @@ Per-user application preferences.
 | `scrubber_mode` | VARCHAR(10) | NO | 'free' | Behaviour of the scrubber strip: `free` (scrolled on its own, click to seek, follows playback) or `centered` (like Stash: the centre line is the playback position, dragging or wheeling the strip seeks the video) (migration 086) |
 | `scrubber_wheel` | BOOLEAN | NO | false | The mouse wheel over the thumbnail scrubber scrolls the strip (free mode) or seeks (centered mode); off, wheel events over the strip are not handled and the page scrolls (migration 108) |
 | `ambient_glow` | BOOLEAN | NO | true | Blurred glow in the video colours behind the watch page player; off, the glow is not computed nor rendered (migration 109) |
+| `watch_later_auto_remove` | BOOLEAN | NO | true | An item leaves the Watch later queue once watched to the end; off, it is marked watched (`watch_later_items.watched_at`) (migration 116) |
+| `watch_later_add_position` | VARCHAR(10) | NO | 'bottom' | Where new Watch later items go: `top` or `bottom` (migration 116) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
@@ -194,6 +196,7 @@ Per-user application preferences.
 - `uni_user_settings_user_id` UNIQUE on `user_id`
 - CHECK `chk_user_settings_scrubber_mode`: `scrubber_mode IN ('free', 'centered')`
 - CHECK `chk_user_settings_content_width`: `content_width IN ('default', 'wide', 'full')`
+- CHECK `chk_user_settings_watch_later_add_position`: `watch_later_add_position IN ('top', 'bottom')`
 - FK to `users(id)` ON DELETE CASCADE
 
 ---
@@ -358,6 +361,50 @@ Tracks revoked authentication tokens for logout/invalidation.
 
 **Constraints:**
 - `uni_revoked_tokens_token_hash` UNIQUE on `token_hash`
+
+Since migration 121 a logout revokes the token's session (`user_sessions`); this table only
+gets the logouts of the tokens issued before (no session ID) and is read on the first request
+of such a token. Its expired rows are deleted by the session cleanup.
+
+---
+
+## Sessions
+
+### `user_sessions`
+
+One row per issued session token (migration 121, `docs/SESSIONS.md`). The token carries
+`public_id` in its `sid` claim. The tokens issued before the migration are adopted on their
+first request: a row is created from the token hash (`token_hash`, `legacy = true`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `public_id` | UUID | NO | - | Public ID: the token's `sid` claim and the API's session ID |
+| `user_id` | BIGINT | NO | - | FK to `users.id` (`ON DELETE CASCADE`) |
+| `token_hash` | VARCHAR(64) | YES | NULL | SHA-256 (hex) of the token, adopted legacy tokens only |
+| `legacy` | BOOLEAN | NO | false | Adopted token: `created_at` is its issue time, the client was first seen after the update |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | Sign in time |
+| `last_seen_at` | TIMESTAMPTZ | NO | NOW() | Last saved activity (at most every `auth.sessions.touch_interval`, never moves back) |
+| `expires_at` | TIMESTAMPTZ | NO | - | Expiry of the token |
+| `ip_address` | VARCHAR(64) | NO | '' | IP of the last saved request |
+| `user_agent` | VARCHAR(512) | NO | '' | User agent of the last saved request (device label computed when listing) |
+| `country` | VARCHAR(8) | NO | '' | Country code from the trusted proxy header (`auth.sessions.country_header`), '' = unknown |
+| `revoked_at` | TIMESTAMPTZ | YES | NULL | Revocation time (NULL = active until `expires_at`) |
+| `revoked_reason` | VARCHAR(32) | NO | '' | `logout`, `revoked`, `signed_out_others`, `revoked_by_admin`, `password_changed`, `password_reset`, `sign_out_everyone` |
+| `revoked_by` | BIGINT | YES | NULL | FK to `users.id` (`ON DELETE SET NULL`): who revoked it |
+
+**Indexes:**
+- `idx_user_sessions_user_active` on `(user_id, last_seen_at DESC)` WHERE revoked_at IS NULL (a user's active sessions)
+- `idx_user_sessions_expires_at` on `expires_at` (admin list, cleanup of the expired sessions)
+- `idx_user_sessions_revoked_at` on `revoked_at` WHERE revoked_at IS NOT NULL (cleanup of the revoked sessions)
+
+**Constraints:**
+- `uq_user_sessions_public_id` UNIQUE on `public_id`
+- `uq_user_sessions_token_hash` UNIQUE on `token_hash` (NULLs allowed: the sessions of new tokens have none)
+
+**Cleanup:** rows expired or revoked more than `auth.sessions.retention` (default 30 days) ago
+are deleted every `auth.sessions.cleanup_interval`, except the revoked legacy rows, kept until
+their token expires (deleting them would let the token be adopted again).
 
 ---
 
@@ -553,10 +600,60 @@ Shareable links for scenes with configurable visibility and expiration.
 
 ---
 
+## Invites
+
+Invitation links to create accounts (migration 118, `docs/INVITES.md`).
+
+### `invites`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `code_hash` | VARCHAR(64) | NO | - | SHA-256 (hex) of the code; the code itself is only shown at creation |
+| `code_prefix` | VARCHAR(8) | NO | - | First 6 characters of the code, to tell the invites apart in the lists |
+| `created_by` | BIGINT | NO | - | FK to `users.id` (CASCADE): the inviter |
+| `role` | VARCHAR(50) | YES | - | FK to `roles.name` (ON UPDATE CASCADE, ON DELETE SET NULL): role of the accounts; NULL once the role was deleted (the invite no longer works) |
+| `permissions` | JSONB | NO | `'[]'` | Permission overrides given to the accounts: `[{"permission": "<name>", "effect": "allow"\|"deny"}]` (by name; unknown names skipped at redemption) |
+| `max_uses` | INTEGER | YES | NULL | Accounts the invite can create (NULL = unlimited) |
+| `uses` | INTEGER | NO | 0 | Accounts created so far |
+| `expires_at` | TIMESTAMPTZ | YES | NULL | Expiry (NULL = never) |
+| `note` | VARCHAR(200) | YES | NULL | Private note of the inviter |
+| `username` | VARCHAR(64) | YES | NULL | Username preset for the (single) account |
+| `auto_friend` | BOOLEAN | NO | TRUE | The inviter and each new account become friends |
+| `revoked_at` | TIMESTAMPTZ | YES | NULL | Revocation time (NULL = not revoked) |
+| `revoked_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_invites_code_hash` UNIQUE on `code_hash`, `idx_invites_created_by` on `(created_by, created_at DESC)`, `idx_invites_created_at` on `created_at DESC`.
+
+**Constraints:**
+- CHECK `chk_invites_max_uses` (`max_uses > 0` when set)
+- CHECK `chk_invites_uses` (`uses >= 0` and `uses <= max_uses` when limited): the last guard against an over-use
+- CHECK `chk_invites_username_single_use` (a preset username needs `max_uses = 1`)
+- CHECK `chk_invites_permissions` (`permissions` is a JSON array)
+
+A redemption locks the invite row (`SELECT ... FOR UPDATE`), checks it (revoked, used up, expired, no role), creates the user and its overrides, increments `uses` and records the redemption in one transaction: concurrent sign-ups on the last use are serialized, only one succeeds.
+
+### `invite_redemptions`
+
+The account created through an invite (one row per account).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `user_id` | BIGINT | NO | - | Primary key, FK to `users.id` (CASCADE): the new account |
+| `invite_id` | BIGINT | YES | - | FK to `invites.id` (SET NULL): deleting the invite keeps who invited |
+| `inviter_id` | BIGINT | YES | - | FK to `users.id` (SET NULL) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_invite_redemptions_invite_id`, `idx_invite_redemptions_inviter_id`.
+
+---
+
 ## Playlists
 
 Playlists of scenes or of markers (migrations 046, 096; see `docs/MARKER_PLAYLISTS.md`). The
-kind is fixed at creation; the items live in `playlist_scenes` or `playlist_markers`.
+kind is fixed at creation; the items live in `playlist_scenes` or `playlist_markers`. Who sees a
+playlist (its audience, shares by name): migration 114, `docs/PLAYLISTS.md`.
 
 ### `playlists`
 
@@ -567,8 +664,11 @@ kind is fixed at creation; the items live in `playlist_scenes` or `playlist_mark
 | `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
 | `name` | VARCHAR(255) | NO | - | Name |
 | `description` | TEXT | YES | NULL | Description |
-| `visibility` | VARCHAR(20) | NO | 'private' | `private` or `public` |
-| `kind` | VARCHAR(20) | NO | 'scenes' | `scenes` or `markers` (migration 096) |
+| `visibility` | VARCHAR(20) | NO | 'private' | Audience: `private`, `friends`, `mutuals`, `followers` or `public` (every user; migration 114, before: `private` or `public`) |
+| `kind` | VARCHAR(20) | NO | 'scenes' | `scenes` or `markers` (migration 096), or `smart` (migration 115) |
+| `smart_filters` | JSONB | YES | NULL | Rules of a smart playlist: the JSON of `saved_searches.filters`, sort included (migration 115) |
+| `smart_limit` | INT | YES | NULL | Most scenes a smart playlist lists (NULL: `playlists.smart_max_items`) |
+| `smart_seed` | BIGINT | NO | 0 | Seed of the random sort of a smart playlist |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
@@ -576,8 +676,11 @@ kind is fixed at creation; the items live in `playlist_scenes` or `playlist_mark
 `idx_playlists_visibility` on `visibility` WHERE `visibility = 'public'`, `idx_playlists_kind`
 on `kind`.
 
-**Constraints:** CHECK `visibility IN ('private', 'public')`, CHECK `chk_playlists_kind`:
-`kind IN ('scenes', 'markers')`.
+**Constraints:** CHECK `chk_playlists_visibility`: `visibility IN ('private', 'friends',
+'mutuals', 'followers', 'public')` (migration 114; it replaced `playlists_visibility_check`),
+CHECK `chk_playlists_kind`: `kind IN ('scenes', 'markers', 'smart')` (`smart` since migration
+115), CHECK `chk_playlists_smart_filters`: `(kind = 'smart') = (smart_filters IS NOT NULL)`, CHECK
+`chk_playlists_smart_limit`: `smart_limit IS NULL OR smart_limit > 0`.
 
 ---
 
@@ -628,7 +731,8 @@ Tags of a playlist (the `tags` table). UNIQUE `(playlist_id, tag_id)`, both FK C
 | `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Like timestamp |
 
-**Indexes:** UNIQUE `(user_id, playlist_id)`.
+**Indexes:** UNIQUE `(user_id, playlist_id)`, `idx_playlist_likes_playlist_id` on
+`playlist_id` (like counts, "most liked" sort; migration 114).
 
 ### `playlist_progress`
 
@@ -644,6 +748,77 @@ Resume point of a user in a playlist (one row per user and playlist).
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last save |
 
 **Indexes:** UNIQUE `(user_id, playlist_id)` (upsert target).
+
+---
+
+## Playlist Sharing
+
+Who sees a playlist besides its owner (migration 114, `docs/PLAYLISTS.md`): its audience
+(`playlists.visibility`: `private`, `friends`, `mutuals`, `followers`, `public`, the privacy
+audiences of `docs/SOCIAL.md`) and the friends it is shared with by name. The visibility check
+is `data.PlaylistVisibleSQL` (friendships and follows of the Social Graph tables). Migration 114
+also adds `idx_playlist_likes_playlist_id` (like counts, "most liked" sort).
+
+### `playlist_user_shares`
+
+Friends a playlist is shared with by name, on top of its audience (migration 114,
+`docs/PLAYLISTS.md`). A share only counts while the owner and the user are friends (checked
+when read, `data.PlaylistOthersVisibleSQL`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
+| `user_id` | BIGINT | NO | - | The friend, FK to `users.id` (CASCADE) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When it was shared |
+
+**Primary key:** `(playlist_id, user_id)`. **Indexes:** `idx_playlist_user_shares_user_id` on
+`user_id`.
+
+Migration 114 down: the `friends`, `mutuals` and `followers` playlists become `private`, the
+shares are dropped.
+
+## Watch Later
+
+The personal "Watch later" queue of each user (migration 116, `docs/WATCH_LATER.md`), separate
+from the playlists.
+
+### `watch_later_items`
+
+One row per queued scene or marker. A row whose scene is trashed or deleted, or whose marker the
+user no longer sees (`VisibleMarkersSQL`), is kept but not listed by the application.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
+| `scene_id` | BIGINT | YES | NULL | Queued scene, FK to `scenes.id` (CASCADE); NULL for a marker |
+| `marker_id` | BIGINT | YES | NULL | Queued marker, FK to `user_scene_markers.id` (CASCADE); NULL for a scene. Its scene is read through the marker (markers can move to another scene) |
+| `position` | INT | NO | - | Order in the queue (ascending; items added at the top get lower, possibly negative, positions; a reorder renumbers from 0) |
+| `added_at` | TIMESTAMPTZ | NO | NOW() | When the item was added |
+| `watched_at` | TIMESTAMPTZ | YES | NULL | Watched to the end while `user_settings.watch_later_auto_remove` is off; cleared when the item is added again |
+
+**Indexes:** `idx_watch_later_items_user_scene` UNIQUE on `(user_id, scene_id)` WHERE `scene_id
+IS NOT NULL`, `idx_watch_later_items_user_marker` UNIQUE on `(user_id, marker_id)` WHERE
+`marker_id IS NOT NULL`, `idx_watch_later_items_user_position` on `(user_id, position)`,
+`idx_watch_later_items_scene_id` on `scene_id` and `idx_watch_later_items_marker_id` on
+`marker_id` (partial, for the deletion cascades).
+
+**Constraints:** CHECK `chk_watch_later_items_one_ref`: exactly one of `scene_id` and
+`marker_id` is set.
+
+Adds take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the size limit
+(`watch_later.max_items`) and the positions hold under concurrent adds.
+
+---
+
+## Smart Playlists
+
+Playlists of kind `smart` (migration 115, `docs/SMART_PLAYLISTS.md`) store rules in
+`playlists.smart_filters` (same JSON as `saved_searches.filters`), `smart_limit` and
+`smart_seed` (columns above) instead of rows in `playlist_scenes`: their scenes are resolved by
+the scene search when read, for the viewer. Their likes, progress, tags and shares use the usual
+playlist tables. Migration 115 down deletes the smart playlists (and, by cascade, their likes,
+progress, tags and shares) and drops the columns.
 
 ---
 
@@ -2081,6 +2256,41 @@ Meilisearch configuration (singleton table).
 
 ---
 
+## Appearance
+
+Per-account color theme and accent color, and the instance default (migration 120,
+`docs/THEMES.md`). The colors themselves live in the frontend (`web/app/utils/themes.ts`); the
+database only stores ids and accent colors.
+
+**Columns of `user_settings`:**
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `theme` | VARCHAR(32) | NO | '' | Theme id (`deep-space`, `oled`, `graphite`, `ember`, `contrast`, validated by `core.AppearanceThemes`); '' follows the instance default. An unknown id is read as the default |
+| `accent_color` | VARCHAR(7) | NO | '' | Accent color `#rrggbb` (lower case); '' follows the instance default |
+
+**Constraints:** CHECK `chk_user_settings_accent_color`: `accent_color = '' OR accent_color ~ '^#[0-9a-f]{6}$'`.
+
+### `instance_appearance`
+
+The instance default theme and accent (singleton): what the accounts that did not pick their own
+get, and the login page. Created with Deep Space and Lava (today's look).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `theme` | VARCHAR(32) | NO | 'deep-space' | Theme id |
+| `accent_color` | VARCHAR(7) | NO | '#ff4d4d' | Accent color `#rrggbb` (lower case) |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): the admin who set it |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_instance_appearance_singleton` (`id = 1`),
+`chk_instance_appearance_theme` (`theme <> ''`), `chk_instance_appearance_accent_color`
+(`accent_color ~ '^#[0-9a-f]{6}$'`).
+
+The server keeps the row in memory (`core.AppearanceService`): it is read on every settings load
+and only changes through `PUT /api/v1/admin/appearance`.
+
 ## Audit Log
 
 ### `audit_log`
@@ -2332,9 +2542,10 @@ Internal references still use BIGSERIAL `id` for performance.
 
 ### Foreign Key Cascade Rules
 
-- User-owned data: `ON DELETE CASCADE` (settings, header layouts, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
+- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, invites (of their creator) and invite redemptions, interactions, markers, share_links, playlists, playlist shares by name, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
+- Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)
 - Optional references: `ON DELETE SET NULL` (scenes.studio_id)
 
@@ -2345,6 +2556,7 @@ Used for flexible, user-configurable data:
 - `user_nav_layouts.layout` - Header bars layout (`docs/NAVIGATION.md`)
 - `saved_searches.filters` - Search filter parameters
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
+- `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
 
 ### Partial Indexes
 
