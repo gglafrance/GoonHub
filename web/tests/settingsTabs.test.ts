@@ -67,6 +67,17 @@ describe('visibleSettingsTabs', () => {
         expect(ids(tabs.filter((t) => t.admin))).toEqual(['users', 'jobs', 'workers', 'trash']);
     });
 
+    test('the users tab also opens for the session administrators', () => {
+        const regular = withPermissions('scenes:view', 'sessions:view_own', 'sessions:revoke_own');
+        expect(ids(visibleSettingsTabs(SETTINGS_TABS, regular))).not.toContain('users');
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('sessions:view_all'))),
+        ).toContain('users');
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('sessions:revoke_everyone'))),
+        ).toContain('users');
+    });
+
     test('the emotes tab needs emotes:manage', () => {
         expect(
             ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),

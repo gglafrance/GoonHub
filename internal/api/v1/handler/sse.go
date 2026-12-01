@@ -19,6 +19,7 @@ type SSEHandler struct {
 	jobStatusService *core.JobStatusService
 	access           middleware.AccessResolver
 	presence         PresenceTracker
+	sessions         SessionWatcher
 	logger           *zap.Logger
 	// statusTicks gives every open stream the job status tick (one ticker, one computation
 	// per tick for all the streams)
@@ -35,6 +36,17 @@ type PresenceTracker interface {
 // SetPresence sets the presence tracker of the streams (nil: none).
 func (h *SSEHandler) SetPresence(p PresenceTracker) {
 	h.presence = p
+}
+
+// SessionWatcher tells when a session is revoked (core.SessionService.Watch): its live
+// connections (SSE streams, Goon2gether WebSockets) are closed then (docs/SESSIONS.md).
+type SessionWatcher interface {
+	Watch(sessionID string) (<-chan struct{}, func())
+}
+
+// SetSessions sets the session watcher of the streams (nil: none).
+func (h *SSEHandler) SetSessions(w SessionWatcher) {
+	h.sessions = w
 }
 
 func NewSSEHandler(eventBus *core.EventBus, authService *core.AuthService, jobStatusService *core.JobStatusService, access middleware.AccessResolver, logger *zap.Logger) *SSEHandler {
@@ -93,7 +105,7 @@ func (h *SSEHandler) Stream(c *gin.Context) {
 		return
 	}
 
-	payload, err := h.authService.ValidateToken(token)
+	payload, err := h.authService.ValidateRequest(c.Request.Context(), token, h.authService.Client(c.ClientIP(), c.Request.Header))
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 		return
@@ -141,10 +153,21 @@ func (h *SSEHandler) Stream(c *gin.Context) {
 
 	clientGone := c.Request.Context().Done()
 
+	// a revoked session ends its streams
+	var sessionRevoked <-chan struct{}
+	if h.sessions != nil {
+		revoked, release := h.sessions.Watch(payload.SessionID)
+		defer release()
+		sessionRevoked = revoked
+	}
+
 	for {
 		select {
 		case <-clientGone:
 			h.logger.Debug("SSE client disconnected", zap.String("subscriber_id", subscriberID))
+			return
+		case <-sessionRevoked:
+			h.logger.Debug("SSE session revoked, closing the stream", zap.Uint("user_id", payload.UserID))
 			return
 		case event, ok := <-eventCh:
 			if !ok {

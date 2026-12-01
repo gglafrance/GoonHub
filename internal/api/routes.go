@@ -72,6 +72,12 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					auth.GET("/me", authHandler.Me)
 					auth.GET("/permissions", handler.MyPermissions())
 					auth.POST("/logout", authHandler.Logout)
+					// Active sessions of the signed-in user (docs/SESSIONS.md)
+					if sh := authHandler.Sessions; sh != nil {
+						auth.GET("/sessions", perm(core.PermSessionsViewOwn), sh.ListOwn)
+						auth.POST("/sessions/revoke-others", perm(core.PermSessionsRevokeOwn), sh.RevokeOthers)
+						auth.DELETE("/sessions/:id", perm(core.PermSessionsRevokeOwn), sh.RevokeOwn)
+					}
 				}
 
 				scenes := protected.Group("/scenes")
@@ -418,6 +424,14 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					admin.DELETE("/roles/:id", perm(core.PermRolesManage), adminHandler.DeleteRole)
 					admin.PUT("/roles/:id/permissions", perm(core.PermRolesManage), adminHandler.SetRolePermissions)
 					admin.GET("/roles/:id/effective", perm(core.PermRolesManage), adminHandler.GetRoleEffective)
+
+					// Sessions of every user (docs/SESSIONS.md)
+					if sh := authHandler.Sessions; sh != nil {
+						admin.GET("/sessions", perm(core.PermSessionsViewAll), sh.AdminList)
+						admin.POST("/sessions/revoke-everyone", perm(core.PermSessionsRevokeEveryone), sh.RevokeEveryone)
+						admin.DELETE("/sessions/:id", perm(core.PermSessionsRevokeAll), sh.AdminRevoke)
+						admin.DELETE("/users/:id/sessions", perm(core.PermSessionsRevokeAll), sh.AdminRevokeUser)
+					}
 
 					// Jobs and processing
 					jobs := admin.Group("", perm(core.PermJobsManage))

@@ -19,6 +19,8 @@ func TestSSETargetedEvents(t *testing.T) {
 	broadcastChat := core.SceneEvent{Type: core.EventChatTyping, Data: map[string]any{"conversation_id": 4, "user_id": 2}}
 	reactionToAlice := core.SceneEvent{Type: core.EventChatReaction, UserID: 1, Data: map[string]any{"conversation_id": 4, "message_id": 9, "reactions": []any{}}}
 	broadcastReaction := core.SceneEvent{Type: core.EventChatReaction, Data: map[string]any{"conversation_id": 4, "message_id": 9, "reactions": []any{}}}
+	sessionCreated := core.SceneEvent{Type: core.EventSessionCreated, Data: map[string]any{"user_id": 1, "ip": "10.0.0.1"}}
+	sessionRevoked := core.SceneEvent{Type: core.EventSessionRevoked, Data: map[string]any{"user_id": 1, "session_ids": []string{"x"}}}
 
 	tests := []struct {
 		name   string
@@ -45,6 +47,9 @@ func TestSSETargetedEvents(t *testing.T) {
 		{"a reaction event never reaches a superuser", reactionToAlice, admin, false},
 		{"broadcast reaction events are dropped", broadcastReaction, alice, false},
 		{"broadcast reaction events are dropped for superusers", broadcastReaction, admin, false},
+		{"session events (IP addresses) never reach a browser", sessionCreated, alice, false},
+		{"session events never reach a superuser's browser", sessionCreated, admin, false},
+		{"session revocations never reach a browser", sessionRevoked, admin, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

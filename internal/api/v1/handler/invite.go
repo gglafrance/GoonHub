@@ -161,7 +161,7 @@ func (h *InviteHandler) Accept(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	token, err := h.auth.AuthService.StartSession(user)
+	token, err := h.auth.AuthService.StartSession(user, h.auth.AuthService.Client(c.ClientIP(), c.Request.Header))
 	if err != nil {
 		// The account exists: the user can still sign in with the login page
 		response.Error(c, apperrors.NewInternalError("account created, but signing in failed: sign in with your new account", err))
