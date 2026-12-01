@@ -306,6 +306,8 @@ func webhookEventsFromBus(ev SceneEvent, wantBus bool) []WebhookEvent {
 			phase = "unknown phase"
 		}
 		out = append(out, WebhookEvent{Type: WebhookEventJobsDeadLetter, Items: []WebhookItem{{Title: phase}}, Count: 1, Path: "/settings?tab=jobs&subtab=dlq"})
+	case WebhookEventTorrentCompleted, WebhookEventTorrentError, WebhookEventTorrentDiskGuard:
+		out = append(out, torrentWebhookEvents(ev)...)
 	}
 	if wantBus && ev.UserID == 0 {
 		out = append(out, webhookBusEvent(ev))

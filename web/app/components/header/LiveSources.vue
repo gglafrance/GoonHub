@@ -13,10 +13,33 @@ const messagesStore = useMessagesStore();
 const presenceStore = usePresenceStore();
 const togetherLobbies = useTogetherLobbiesStore();
 const navLayoutStore = useNavLayoutStore();
+const torrentsStore = useTorrentsStore();
 const whatsNewStore = useWhatsNewStore();
 const watchLater = useWatchLaterStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
+// qBittorrent integration state: the Torrents entry is hidden while it is disabled
+const canTorrents = computed(() => perms.has('torrents:view'));
+
+watch(
+    canTorrents,
+    (can) => {
+        if (can) torrentsStore.startStatus();
+        else torrentsStore.stopStatus();
+    },
+    { immediate: true },
+);
+
+// torrent toasts (completed, imported, errors, disk guard) while the integration is on
+const torrentToasts = useTorrentToastsStore();
+watch(
+    () => canTorrents.value && torrentsStore.enabled,
+    (on) => {
+        if (on) torrentToasts.start();
+        else torrentToasts.stop();
+    },
+    { immediate: true },
+);
 
 onMounted(() => {
     socialStore.start();
@@ -50,6 +73,8 @@ onBeforeUnmount(() => {
     presenceStore.stop();
     togetherLobbies.stop();
     navLayoutStore.stop();
+    torrentsStore.stopStatus();
+    torrentToasts.stop();
     whatsNewStore.stop();
     watchLater.stop();
 });
@@ -64,6 +89,7 @@ watch(
         navLayoutStore.refresh();
         whatsNewStore.refresh();
         if (canTogether.value) togetherLobbies.refresh();
+        torrentsStore.reconnected();
         if (watchLater.canUse) watchLater.refresh();
     },
 );
@@ -71,5 +97,6 @@ watch(
 
 <template>
     <MessagesToasts />
+    <TorrentsToasts v-if="canTorrents" />
     <WhatsNewModal />
 </template>

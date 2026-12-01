@@ -22,6 +22,8 @@ type RouterExtras struct {
 	Users middleware.UserLookup
 	// WebhookHandler serves /admin/webhooks (docs/WEBHOOKS.md); nil: no routes
 	WebhookHandler *handler.WebhookHandler
+	// TorrentHandler serves /torrents and /admin/torrents (docs/TORRENTS.md); nil: no routes
+	TorrentHandler *handler.TorrentHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

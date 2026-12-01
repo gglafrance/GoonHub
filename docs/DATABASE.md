@@ -25,8 +25,9 @@ This document provides a comprehensive reference of the GoonHub database schema.
 13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new))
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
-16. [Entity Relationship Diagram](#entity-relationship-diagram)
-17. [Key Patterns & Conventions](#key-patterns--conventions)
+16. [Torrents](#torrents)
+17. [Entity Relationship Diagram](#entity-relationship-diagram)
+18. [Key Patterns & Conventions](#key-patterns--conventions)
 
 ---
 
@@ -2442,6 +2443,367 @@ The last deliveries of each webhook (pruned to `webhooks.delivery_log_size` at e
 
 ---
 
+## Torrents
+
+qBittorrent integration (migration 125, `docs/TORRENTS.md`): its settings, the torrents known
+to GoonHub and their files. Migrations 126 to 129 are reserved for the torrent features (link,
+preview, ops, seed).
+
+### `qbittorrent_settings`
+
+The integration settings (singleton, created disabled by the migration). Written by
+`PUT /api/v1/admin/torrents/settings` (`core.TorrentSettingsService`), applied at once
+(`TorrentIntegration.Reload`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `enabled` | BOOLEAN | NO | FALSE | Integration on |
+| `base_url` | TEXT | NO | '' | WebUI URL (`http(s)://host:port`, no trailing slash) |
+| `username` | TEXT | NO | '' | WebUI user |
+| `password` | TEXT | NO | '' | WebUI password: write-only through the API, never returned nor logged; `GOONHUB_QBITTORRENT_PASSWORD` overrides it |
+| `poll_interval_ms` | INTEGER | NO | 2000 | `sync/maindata` poll interval (500 to 60000) |
+| `default_category` | TEXT | NO | 'goonhub' | Category of the torrents added through GoonHub ('' = none) |
+| `default_storage_path_id` | INTEGER | YES | NULL | FK to `storage_paths.id` (SET NULL): default target of new torrents (must be mapped) |
+| `path_mappings` | JSONB | NO | '[]' | `[{"qbit_path": "/downloads2", "storage_path_id": 3}]`: qBittorrent path roots to storage paths, longest prefix wins |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_qbittorrent_settings_singleton` (`id = 1`),
+`chk_qbittorrent_settings_poll` (500 to 60000), `chk_qbittorrent_settings_mappings`
+(`path_mappings` is an array).
+
+### `torrents`
+
+The torrents known to GoonHub. Rows are written by the sync worker (new torrents at once, the
+live columns of the changed ones every 10 s in batched upserts) and by the add flow; they are
+**never deleted** by the integration: a torrent that leaves qBittorrent keeps its row and its
+archive (`removed_from_client_at`, cleared if it comes back).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key (the id of the API) |
+| `torrent_id` | VARCHAR(40) | NO | - | qBittorrent id: the v1 info hash, or the v2 info hash truncated to 40 hex digits for torrents with a v2 part (pure v2 and hybrid) |
+| `info_hash_v1` | VARCHAR(40) | NO | '' | SHA-1 info hash (v1 and hybrid) |
+| `info_hash_v2` | VARCHAR(64) | NO | '' | SHA-256 info hash (v2 and hybrid) |
+| `name` | TEXT | NO | '' | Torrent name |
+| `metainfo` | BYTEA | YES | NULL | Archived `.torrent` (exported from qBittorrent; NULL until known for a magnet). Carries the passkeys: `torrents:trackers` only, never selected by the lists |
+| `comment` | TEXT | NO | '' | Comment of the `.torrent` |
+| `created_by` | TEXT | NO | '' | Creator program |
+| `creation_date` | TIMESTAMPTZ | YES | NULL | Creation date of the `.torrent` |
+| `is_private` | BOOLEAN | NO | FALSE | Private flag |
+| `piece_length` | BIGINT | NO | 0 | Piece length (bytes) |
+| `total_size` | BIGINT | NO | 0 | Size of the content (padding excluded) |
+| `file_count` | INTEGER | NO | 0 | Files (padding excluded) |
+| `tracker_host` | TEXT | NO | '' | Host of the main tracker, without scheme, port nor passkey |
+| `category` | TEXT | NO | '' | qBittorrent category |
+| `tags` | TEXT[] | NO | '{}' | qBittorrent tags |
+| `save_path` | TEXT | NO | '' | qBittorrent save path (container side) |
+| `storage_path_id` | INTEGER | YES | NULL | FK to `storage_paths.id` (SET NULL): the storage path the save path maps to |
+| `state` | VARCHAR(32) | NO | '' | qBittorrent state (`stoppedUP`, `downloading`...) |
+| `progress` | DOUBLE PRECISION | NO | 0 | 0 to 1 (wanted files) |
+| `ratio` | DOUBLE PRECISION | NO | 0 | Share ratio |
+| `uploaded`, `downloaded` | BIGINT | NO | 0 | Bytes (all time) |
+| `seeding_time` | BIGINT | NO | 0 | Seconds |
+| `completed_at` | TIMESTAMPTZ | YES | NULL | Completion (qBittorrent) |
+| `added_at` | TIMESTAMPTZ | YES | NULL | Added to qBittorrent |
+| `added_by_user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): who added it through GoonHub |
+| `last_synced_at` | TIMESTAMPTZ | YES | NULL | Last write of the live state |
+| `removed_from_client_at` | TIMESTAMPTZ | YES | NULL | When it left qBittorrent |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrents_info_hash_v1`, `idx_torrents_info_hash_v2` (partial, non-empty),
+`idx_torrents_storage_path_id`, `idx_torrents_present` (partial, `removed_from_client_at IS NULL`).
+
+**Constraints:** UNIQUE `uq_torrents_torrent_id`; CHECK `chk_torrents_progress` (0 to 1).
+
+### `torrent_files`
+
+The files of a torrent, by qBittorrent index (padding files excluded). Structure (offset,
+pieces, pieces root) from the archived `.torrent`, path, priority and progress from qBittorrent
+(the sync updates only what changed). The link columns are written by the link feature only.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `torrent_id` | BIGINT | NO | - | FK to `torrents.id` (CASCADE) |
+| `file_index` | INTEGER | NO | - | qBittorrent file index |
+| `path` | TEXT | NO | - | Path relative to the save path, `/` separated, as qBittorrent names it (includes the root folder of a multi-file torrent) |
+| `size` | BIGINT | NO | 0 | Bytes |
+| `offset` | BIGINT | NO | 0 | Offset in the v1 piece space (padding accounted for) |
+| `first_piece`, `last_piece` | INTEGER | NO | 0 | Pieces touched by the file |
+| `pieces_root` | VARCHAR(64) | YES | NULL | BEP 52 pieces root (hex), v2 and hybrid torrents |
+| `priority` | SMALLINT | NO | 1 | 0 (skip), 1, 6, 7 |
+| `progress` | DOUBLE PRECISION | NO | 0 | 0 to 1 |
+| `scene_id` | BIGINT | YES | NULL | FK to `scenes.id` (SET NULL): the scene of the file |
+| `link_method` | VARCHAR(16) | YES | NULL | `path`, `pieces`, `pieces_root`, `oshash`, `manual` |
+| `linked_at` | TIMESTAMPTZ | YES | NULL | When it was linked |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrent_files_scene_id` (partial, linked files), `idx_torrent_files_size`.
+
+**Constraints:** UNIQUE `uq_torrent_files_torrent_index` (`torrent_id`, `file_index`); CHECK
+`chk_torrent_files_link_method`, `chk_torrent_files_progress` (0 to 1).
+
+**Link columns (migration 126, link feature, written by `data.TorrentLinkRepository` only):**
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `link_level` | VARCHAR(16) | YES | NULL | Piece verification reached for the link: `sampled` (a few pieces), `full` (every piece lying in the file, or the whole v2 merkle root, or qBittorrent's own recheck after an adoption); NULL = not piece-verified |
+| `linked_path` | TEXT | YES | NULL | GoonHub path of the library file the link points at (the scene's file or one of its copies): the deletion sync finds the torrent file by it, also after the scene row is gone |
+| `link_checked_at` | TIMESTAMPTZ | YES | NULL | Last deep automatic match (oshash, pieces) that found nothing: the backfill skips the file unless asked to recheck |
+
+Indexes `idx_torrent_files_linked_path` (partial, non-null) and `idx_torrent_files_unlinked`
+(`torrent_id` where `scene_id IS NULL`); CHECK `chk_torrent_files_link_level`. Migration 126
+also adds `idx_scenes_file_hash` (partial, non-empty), `idx_scene_copies_size` and
+`idx_scene_copies_oshash` for the matching by size and oshash.
+
+### `torrent_link_settings`
+
+Settings of the link feature (singleton created by migration 126). Written by
+`PUT /api/v1/admin/torrents/link-settings` (`torrents:link`), cached 30 s by
+`core.TorrentLinkService`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `auto_link` | BOOLEAN | NO | TRUE | Link the files of new and changed torrents by path during the sync |
+| `auto_import` | BOOLEAN | NO | TRUE | Import completed torrent files into the library |
+| `import_extensions` | TEXT[] | NO | the scanner's video extensions | Extensions imported (lowercase, with the dot) |
+| `inheritance` | JSONB | NO | see below | `{category_as_tag, tags_as_tags, tag_prefix, tracker_rules: [{host, tags, studio}], comment_as_source_url, torrent_name: off/title/description}` (default: comment as source URL, torrent name as title) |
+| `deletion_sync` | VARCHAR(16) | NO | 'deselect' | `off`, `deselect`, `deselect_stop` |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_torrent_link_settings_singleton`, `chk_torrent_link_settings_deletion`,
+`chk_torrent_link_settings_inheritance` (an object).
+
+### `torrent_deselect_queue`
+
+Files to deselect (priority 0) in qBittorrent because GoonHub trashed or deleted the library
+file they are linked to. Processed every 30 s (and at once when something is queued) while the
+integration runs; retried with a backoff (1 min doubling up to 6 h) while qBittorrent is
+unreachable; dropped when the torrent left qBittorrent. Nothing is ever deleted in qBittorrent.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `torrent_id` | VARCHAR(40) | NO | - | qBittorrent id of the torrent |
+| `file_index` | INTEGER | NO | - | File index |
+| `scene_id` | BIGINT | YES | NULL | Informative, no foreign key (the scene may be gone) |
+| `reason` | VARCHAR(16) | NO | - | `trashed` or `deleted` |
+| `stop_when_empty` | BOOLEAN | NO | FALSE | Stop the torrent when no wanted file is left (`deselect_stop`) |
+| `attempts` | INTEGER | NO | 0 | Failed attempts |
+| `last_error` | TEXT | NO | '' | Last error |
+| `next_attempt_at` | TIMESTAMPTZ | NO | NOW() | When to try (again) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrent_deselect_queue_due` (`next_attempt_at`). **Constraints:** UNIQUE
+`uq_torrent_deselect_queue` (`torrent_id`, `file_index`).
+
+---
+
+### `torrent_ops_settings`
+
+Settings of the torrent ops feature (migration 128, `docs/TORRENTS.md` "Health, bulk actions,
+disk guard, throttling, notifications"; singleton, created by the migration). Written by
+`PUT /api/v1/admin/torrents/ops-settings` (`core.TorrentOpsSettingsService`) and by the
+throttling (its state).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `settings` | JSONB | NO | '{}' | `core.TorrentOpsConfig`: health intervals, disk reserve/refusal/auto-pick, disk guard thresholds, throttling limits, toasts; a missing key keeps its default |
+| `throttle_engaged` | BOOLEAN | NO | FALSE | GoonHub turned qBittorrent's alternative speed limits on (streams): only then does it turn them off, also after a restart |
+| `throttle_engaged_at` | TIMESTAMPTZ | YES | NULL | When it did |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change of the settings |
+
+**Constraints:** CHECK `chk_torrent_ops_settings_singleton` (`id = 1`),
+`chk_torrent_ops_settings_object` (`settings` is an object).
+
+The disk guard keeps no table: the torrents it stopped carry the qBittorrent tag
+`goonhub:disk-guard`.
+### Seeding, tracker history and RSS follows (migration 129)
+
+Seed feature (`docs/TORRENTS.md`, "Seeding policies, trackers and RSS"):
+`internal/data/torrent_seed_models.go`, `torrent_seed_repository.go`.
+
+#### `torrent_seeding_settings`
+
+Rotation settings, one row (`id = 1`, created by the migration, rotation off).
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `enabled` | BOOLEAN | FALSE | Rotation switch |
+| `interval_seconds` | INTEGER | 300 | Run interval (30 s to 1 day) |
+| `max_active` | INTEGER | 180 | Global cap of seeding torrents (every running complete torrent counts) |
+| `min_active_minutes` | INTEGER | 60 | A torrent the rotation started is not rotated out before |
+| `max_changes_per_run` | INTEGER | 50 | Starts and stops per run (1 to 5000) |
+| `managed_tag` | TEXT | `goonhub:seeding` | qBittorrent tag of the managed torrents (no comma) |
+| `tracker_check_minutes` | INTEGER | 15 | Interval of the tracker message reads |
+| `snapshot_retention_days`, `log_retention_days` | INTEGER | 365, 30 | Retention (1 to 3650) |
+| `updated_by` | BIGINT | NULL | FK `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NOW() | |
+
+#### `torrent_seeding_policies`
+
+One policy per tracker host; `tracker_host = ''` is the default policy (created by the
+migration, cannot be deleted). UNIQUE `uq_torrent_seeding_policies_host`; CHECK
+`chk_torrent_seeding_policies_values` (no negative value, `max_seeding_minutes >=
+min_seeding_minutes`).
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `id` | BIGSERIAL | auto | Primary key |
+| `tracker_host` | TEXT | - | Lower-case host, `''` for the default |
+| `enabled` | BOOLEAN | TRUE | FALSE: the rotation never touches the tracker's torrents |
+| `min_seeding_minutes` | INTEGER | 4320 | Hit-and-run minimum seeding time |
+| `target_ratio` | DOUBLE PRECISION | 1 | 0: none |
+| `max_seeding_minutes` | INTEGER | NULL | Stop once the targets are met and this is reached (NULL: never) |
+| `max_active` | INTEGER | 0 | Per-tracker cap (0: global cap only) |
+| `seed_satisfied` | BOOLEAN | TRUE | Keep seeding the torrents that met their targets on free slots |
+| `idle_minutes` | INTEGER | 360 | Rotate out managed torrents without upload for this long (0: never) |
+| `cooldown_minutes` | INTEGER | 1440 | Delay before a rotated-out torrent is started again |
+| `priority_order` | TEXT[] | `{hnr,ratio,leechers,oldest}` | Criteria inside a priority group (`core.SeedCriteria`) |
+| `exclude_categories`, `exclude_tags` | TEXT[] | `{}` | Never managed |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NOW() | |
+
+#### `torrent_seeding_states`
+
+Rotation state of a torrent (row created on the first action or toggle).
+
+| Column | Type | Default | Description |
+|--------|------|---------|-------------|
+| `torrent_id` | BIGINT | - | Primary key, FK `torrents.id` (CASCADE) |
+| `pinned` | BOOLEAN | FALSE | Always seeded (above the caps) |
+| `excluded` | BOOLEAN | FALSE | Never started nor stopped by the rotation |
+| `override` | VARCHAR(16) | `''` | `stopped` / `started`: the user stopped or started the managed torrent by hand; left alone until re-enabled |
+| `override_at` | TIMESTAMPTZ | NULL | |
+| `last_action`, `last_action_at` | VARCHAR(16), TIMESTAMPTZ | `''`, NULL | Last `start` / `stop` of the rotation (override detection, minimum active time) |
+| `rotated_out_at` | TIMESTAMPTZ | NULL | Last stop by the rotation (cooldown) |
+| `updated_at` | TIMESTAMPTZ | NOW() | |
+
+CHECK `chk_torrent_seeding_states_override`, `chk_torrent_seeding_states_action`.
+
+#### `torrent_seeding_log`
+
+Actions of the rotation and of the users on the seeding toggles. Bounded: older than
+`log_retention_days` deleted daily, and at most 20000 rows.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `torrent_id` | BIGINT | FK `torrents.id` (SET NULL) |
+| `torrent_name`, `tracker_host` | TEXT | Copied at the time of the action |
+| `action` | VARCHAR(16) | `start`, `stop`, `override`, `error` |
+| `reason` | TEXT | Planner reason code (`selected_hnr`, `global_cap`, `idle`...) or `user: pinned`... |
+| `user_id` | BIGINT | FK `users.id` (SET NULL); NULL for the scheduled rotation |
+| `created_at` | TIMESTAMPTZ | |
+
+**Indexes:** `idx_torrent_seeding_log_created` (`created_at DESC`),
+`idx_torrent_seeding_log_torrent` (partial, `torrent_id, created_at DESC`).
+
+#### `torrent_tracker_snapshots`
+
+Daily statistics per tracker host (the row of the day is rewritten every hour). PRIMARY KEY
+(`day`, `tracker_host`). Retention `snapshot_retention_days`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | UTC day |
+| `tracker_host` | TEXT | `''` for torrents without tracker |
+| `torrents`, `seeding`, `hnr_risk` | INTEGER | Counts (seeding now, below the minimum and not seeding) |
+| `total_size`, `uploaded`, `downloaded`, `seeding_time` | BIGINT | Sums (bytes, seconds) |
+| `updated_at` | TIMESTAMPTZ | |
+
+#### `torrent_rss_follows`
+
+"Follow a performer": the qBittorrent RSS rule kept in sync with an actor's name and aliases.
+UNIQUE `uq_torrent_rss_follows_actor` (one follow per actor), `uq_torrent_rss_follows_rule`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `actor_id` | BIGINT | FK `actors.id` (CASCADE) |
+| `rule_name` | TEXT | Name of the qBittorrent rule (stable when the actor is renamed) |
+| `synced_names` | TEXT[] | Names the rule was last built from |
+| `synced_at` | TIMESTAMPTZ | |
+| `sync_error` | TEXT | Last sync problem (`''` when fine), e.g. the rule was removed in qBittorrent |
+| `created_by` | BIGINT | FK `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | |
+
+---
+
+### `torrent_preview_settings`
+
+Settings of the torrent previews (migration 127, singleton created with the defaults, `docs/TORRENTS.md`
+"Previews"). Written by `PUT /api/v1/admin/torrents/preview-settings` (`core.TorrentPreviewService`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `peek_head_mib` | INTEGER | NO | 32 | Beginning of a video a peek downloads (1 to 1024) |
+| `peek_tail_mib` | INTEGER | NO | 8 | End of an MP4-family video a peek waits for (0 to 256), capped to qBittorrent's first/last pieces (1% of the file) |
+| `peek_frames` | INTEGER | NO | 6 | Frames extracted per peek (1 to 24) |
+| `max_concurrent_peeks` | INTEGER | NO | 2 | Peeks downloading or extracting at once (1 to 16) |
+| `peek_timeout_minutes` | INTEGER | NO | 30 | A peek without its pieces by then fails and is undone (1 to 1440) |
+| `cache_max_mib` | INTEGER | NO | 2048 | Bound of the resized image cache (64 to 1048576) |
+| `image_extensions` | TEXT[] | NO | jpg, jpeg, png, gif, webp, bmp, tif, tiff, avif, jfif, heic | Extensions treated as images (lower case, no dot) |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Constraints:** CHECK singleton and the ranges above.
+
+### `torrent_preview_states`
+
+What the previews changed on a torrent and must undo: the images first session (the priorities
+of the images it raised, the Add dialog selection) and the torrent-wide changes of the peeks.
+One row per torrent with preview activity, removed when the previews end.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `torrent_id` | BIGINT | NO | - | Primary key, FK to `torrents.id` (CASCADE) |
+| `images_active` | BOOLEAN | NO | FALSE | An images first session runs |
+| `images_mode` | VARCHAR(8) | NO | '' | `add` (Add dialog start mode), `fetch` (Fetch previews) |
+| `images_user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): who started it |
+| `images_started_at` | TIMESTAMPTZ | YES | NULL | |
+| `saved_priorities` | JSONB | NO | `{}` | `{"<file index>": priority}` of the images raised, restored by Done |
+| `wanted_indexes` | JSONB | YES | NULL | Add mode: the files ticked in the Add dialog, applied by Done |
+| `was_stopped` | BOOLEAN | NO | FALSE | A preview started the torrent: stopped again at the end when nothing else is wanted |
+| `sequential_before`, `first_last_before` | BOOLEAN | YES | NULL | Sequential download / first-last piece priority before the peeks changed them (NULL = untouched) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Constraints:** CHECK `chk_torrent_preview_states_mode`, `chk_torrent_preview_states_saved`
+(object).
+
+### `torrent_peeks`
+
+Video peeks: the beginning (and end) of a video downloaded to extract frames (cached in the
+preview cache directory, not in the database).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `torrent_id` | BIGINT | NO | - | FK to `torrents.id` (CASCADE) |
+| `file_index` | INTEGER | NO | - | qBittorrent file index |
+| `user_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): who asked |
+| `status` | VARCHAR(16) | NO | `queued` | `queued`, `downloading`, `extracting`, `ready`, `failed` |
+| `error` | TEXT | NO | '' | Why it failed |
+| `original_priority` | SMALLINT | NO | 0 | Priority of the file before the peek (set back) |
+| `raised` | BOOLEAN | NO | FALSE | The priority is raised and not set back yet (retried by the worker) |
+| `head_bytes`, `tail_bytes` | BIGINT | NO | 0 | Sizes awaited (from the settings) |
+| `frame_count` | INTEGER | NO | 0 | Frames extracted |
+| `started_at`, `finished_at` | TIMESTAMPTZ | YES | NULL | |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_torrent_peeks_active` (partial: running or raised, by `created_at`).
+
+**Constraints:** UNIQUE `uq_torrent_peeks_file` (`torrent_id`, `file_index`); CHECK
+`chk_torrent_peeks_status`.
+
+---
+
 ## Entity Relationship Diagram
 
 ```
@@ -2588,6 +2950,7 @@ Configuration tables use `id = 1` with CHECK constraint:
 - `app_settings`
 - `search_config`
 - `worker_settings`
+- `qbittorrent_settings`, `torrent_ops_settings`
 
 Use `INSERT ... ON CONFLICT DO UPDATE` or `UPDATE WHERE id = 1`.
 
@@ -2617,6 +2980,7 @@ Used for flexible, user-configurable data:
 - `saved_searches.filters` - Search filter parameters
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
 - `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
+- `torrent_ops_settings.settings` - Torrent health, disk guard, throttling and toast settings (`docs/TORRENTS.md`)
 
 ### Partial Indexes
 

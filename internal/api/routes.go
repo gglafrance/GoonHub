@@ -423,6 +423,11 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// qBittorrent integration (docs/TORRENTS.md)
+				if extras.TorrentHandler != nil {
+					extras.TorrentHandler.RegisterTorrentRoutes(protected)
+				}
+
 				// Audit log (docs/AUDIT_LOG.md): audit:view sees everything, audit:view_own one's
 				// own entries (the scope is applied by the handler)
 				if extras.AuditHandler != nil {

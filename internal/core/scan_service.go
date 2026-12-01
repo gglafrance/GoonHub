@@ -101,6 +101,9 @@ type ScanService struct {
 	indexer            SceneIndexer
 	// hashFile computes the oshash of a file (oshash.FromFile; replaced in tests)
 	hashFile func(path string) (string, error)
+	// torrentGuard skips the files of incomplete torrent downloads (docs/TORRENTS.md); nil =
+	// no guard
+	torrentGuard TorrentFileGuard
 
 	mu          sync.Mutex
 	currentScan *data.ScanHistory
@@ -136,6 +139,11 @@ func (s *ScanService) ListSceneCopies(sceneID uint) ([]data.SceneCopy, error) {
 		return nil, fmt.Errorf("failed to list scene copies: %w", err)
 	}
 	return copies, nil
+}
+
+// SetTorrentFileGuard sets the guard skipping the files of incomplete torrent downloads.
+func (s *ScanService) SetTorrentFileGuard(guard TorrentFileGuard) {
+	s.torrentGuard = guard
 }
 
 // SetIndexer sets the scene indexer for search index updates
@@ -536,6 +544,13 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 					zap.String("path", strings.ToValidUTF8(path, "?")),
 				)
 				scanErrors++
+				return nil
+			}
+
+			// A file of an incomplete torrent download never becomes a scene (it is picked up by
+			// a later scan once complete)
+			if s.torrentGuard != nil && s.torrentGuard.IsIncomplete(path) {
+				scenesSkipped++
 				return nil
 			}
 

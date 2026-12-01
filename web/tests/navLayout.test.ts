@@ -74,7 +74,7 @@ describe('default layout', () => {
         const r = resolveNavLayout(null, hasAll);
         expect(ids(r.top)).toEqual([['logo'], [], TODAY_TOP_RIGHT]);
         expect(ids(r.nav)).toEqual([
-            [...TODAY_NAV, 'folder:manage[triage,explorer,duplicates]'],
+            [...TODAY_NAV, 'folder:manage[triage,explorer,duplicates,torrents]'],
             [],
             [],
         ]);
@@ -100,7 +100,7 @@ describe('default layout', () => {
                 id: 'manage',
                 name: 'Manage',
                 icon: 'heroicons:wrench-screwdriver',
-                items: ['triage', 'explorer', 'duplicates'],
+                items: ['triage', 'explorer', 'duplicates', 'torrents'],
             },
         ]);
         expect(layout.bars.nav.left.at(-1)).toBe('folder:manage');
@@ -132,7 +132,7 @@ describe('permissions', () => {
         stored.bars.nav.right = ['folder:manage', 'triage'];
         expect(ids(resolveNavLayout(stored, hasOnly()).nav)[2]).toEqual(['triage']);
         expect(ids(resolveNavLayout(stored, hasAll).nav)[2]).toEqual([
-            'folder:manage[explorer,duplicates]',
+            'folder:manage[explorer,duplicates,torrents]',
             'triage',
         ]);
     });
@@ -221,10 +221,10 @@ describe('editor operations', () => {
         expect(hideNavItem(l, 'settings')).toBe(l);
         const hidden = hideNavItem(l, 'explorer');
         expect(hidden.hidden).toEqual(['explorer']);
-        expect(hidden.folders[0]!.items).toEqual(['triage', 'duplicates']);
+        expect(hidden.folders[0]!.items).toEqual(['triage', 'duplicates', 'torrents']);
         const shown = showNavItem(hidden, 'explorer');
         expect(shown.hidden).toEqual([]);
-        expect(shown.folders[0]!.items).toEqual(['triage', 'duplicates', 'explorer']);
+        expect(shown.folders[0]!.items).toEqual(['triage', 'duplicates', 'torrents', 'explorer']);
     });
 
     test('shift within a list, bounded', () => {

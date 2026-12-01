@@ -154,6 +154,19 @@ grant (superuser roles never get a grant row).
 | `porndb:use` | Admin | PornDB search and applying scene metadata | none |
 | `import:use` | Admin | Import API | none |
 | `stats:view_streams` | Admin | Stream statistics | none |
+| `torrents:view` | Torrents | Torrents pages (list, details, files, trackers as hosts, pieces, status), the scene Source tab, the `torrent:*` live events; the header entry. See `docs/TORRENTS.md` | moderator |
+| `torrents:add` | Torrents | Add dialog: add options, inspect, add `.torrent` files and magnet links | none |
+| `torrents:manage` | Torrents | Start/stop, recheck, reannounce, toggles, file priorities, category, tags, share limits, bulk actions, categories and tags management | none |
+| `torrents:delete` | Torrents | Remove torrents from qBittorrent, files kept | none |
+| `torrents:delete_files` | Torrents | Remove torrents WITH their files (needs `confirm: true` too, refused outside mapped writable storage paths) | none |
+| `torrents:link` | Torrents | Link and unlink scenes (Library tab), find matches, verify pieces, the backfill, adopt existing files ("Seed what I already have": the start mode of the Add dialog and the action on torrents with missing data), the link settings (auto link, auto import, metadata inheritance, deletion sync) | none |
+| `torrents:preview` | Torrents | Images-first mode, image gallery, video peek, discard peek data (confirmed; choosing the files to download from the gallery also needs `torrents:manage`, unless the user added the torrent in images first mode) | none |
+| `torrents:trackers` | Torrents | Full tracker URLs and magnet links, download of the archived `.torrent` (passkeys) | none |
+| `torrents:client_settings` | Torrents | Read and change the qBittorrent preferences (secrets write-only, WebUI connection keys locked) | none |
+| `torrents:integration` | Torrents | Settings > Torrents: toggle, connection, password (write-only), path mappings, defaults | none |
+| `torrents:policies` | Torrents | Seeding policies and rotation (Settings > Torrents > Seeding, dry run, run now, pin / exclude / re-enable a torrent in its Seeding tab); Settings > Torrents > Operations (health intervals, disk reserve and refusal, auto-pick, disk guard, stream-aware throttling, torrent toasts); starting the torrents the disk guard stopped. The tracker dashboard and the Seeding tab themselves need `torrents:view` | none |
+| `torrents:rss` | Torrents | RSS feeds, auto-download rules and performer follows (`/torrents/rss`, "Follow on RSS" on the actor page; feed URLs carry passkeys). Adding an article also needs `torrents:add` | none |
+| `torrents:health` | Torrents | Torrents > Health: checks, drill-down lists (the orphan files list also needs `files:view_paths`), repairs (deselect missing files, stop, recheck, reannounce, import), never a deletion | none |
 | `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
 | `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |
 | `audit:export` | Audit | CSV export of the audit entries one can see | none |
@@ -206,6 +219,12 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Torrents (`docs/TORRENTS.md`): the torrent payloads follow the same rules: sizes (torrent
+  and file sizes, downloaded/uploaded/left, transfer totals, the `sizes` of `torrent:updated`)
+  need `files:view_size`; paths (`save_path`, `storage_path_id`, local paths, storage path
+  paths of the add options, the paths of the qBittorrent properties) need `files:view_paths`.
+  Tracker URLs, magnet links and archived `.torrent` files need `torrents:trackers` (others
+  see the tracker host only). Secret qBittorrent preferences are never returned.
 - Smart playlists (`docs/SMART_PLAYLISTS.md`) are resolved for the viewer: rules on file sizes
   give nothing without `files:view_size` (and are not shown), the text query skips paths without
   `files:view_paths`, trashed scenes never appear, the scenes are redacted as in any playlist.
@@ -294,7 +313,8 @@ names are never sent). Announcements carry no file information.
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
 `goon2gether:use` for Together, `watch_later:use` for Watch later, `explorer:access` for Explorer, `duplicates:manage` for
-Duplicates) is left out of `GET /settings/navigation`, stripped from a saved layout, never offered
+Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
+out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
 
 ### Known limitations
@@ -336,6 +356,8 @@ in the editor and never shown, wherever the user put it.
   effect}]}` replaces the user's overrides (required, `[]` clears them; same validation as the
   role settings). Answers the updated `GET` view.
 - Existing user routes (`/admin/users...`) need `users:manage`.
+- `/torrents...` and `/admin/torrents...` (qBittorrent integration): the `torrents:*`
+  permission of each route, listed in `docs/TORRENTS.md` ("API").
 
 The rest of `/admin` needs the permission of its area (see the catalog). There is no
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.

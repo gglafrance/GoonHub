@@ -197,6 +197,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         permission: 'duplicates:manage',
         ...manage,
     },
+    {
+        id: 'torrents',
+        label: 'Torrents',
+        icon: 'heroicons:arrow-down-tray',
+        to: '/torrents',
+        permission: 'torrents:view',
+        ...manage,
+    },
 ];
 
 /** Folders of the default layout: the former "Manage" menu. */
@@ -230,6 +238,30 @@ export function navItemAllowed(
     has: (permission: PermissionName) => boolean,
 ): boolean {
     return !item.permission || has(item.permission);
+}
+
+/** Features that can be turned off server side, hiding the items of their permission. */
+export type NavFeature = 'torrents';
+
+/** The feature of a permission, when its items are hidden while that feature is off. */
+export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {
+    // the Torrents entry while the qBittorrent integration is disabled (docs/TORRENTS.md)
+    'torrents:view': 'torrents',
+};
+
+/**
+ * Permission check of the header: like `has`, but a permission whose feature is off counts as
+ * missing, so its items are not shown (the layout editor keeps the plain check: the item can
+ * still be placed).
+ */
+export function navPermissionCheck(
+    has: (permission: PermissionName) => boolean,
+    featureOn: (feature: NavFeature) => boolean,
+): (permission: PermissionName) => boolean {
+    return (permission) => {
+        const feature = NAV_FEATURE_PERMISSIONS[permission];
+        return has(permission) && (!feature || featureOn(feature));
+    };
 }
 
 /** The folder id of a zone entry, or null for an item entry. */

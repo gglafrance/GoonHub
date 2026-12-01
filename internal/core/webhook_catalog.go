@@ -44,6 +44,10 @@ const (
 	WebhookEventPublicLobby     = "together.public_lobby"
 	WebhookEventAuditAction     = "audit.action"
 	WebhookEventBusEvent        = "bus.event"
+	// qBittorrent integration (docs/TORRENTS.md): torrent_webhooks.go
+	WebhookEventTorrentCompleted = "torrents.completed"
+	WebhookEventTorrentError     = "torrents.error"
+	WebhookEventTorrentDiskGuard = "torrents.disk_guard"
 )
 
 // WebhookEventCategory groups the event types in the picker.
@@ -58,6 +62,7 @@ var WebhookEventCategories = []WebhookEventCategory{
 	{"processing", "Processing"},
 	{"security", "Security"},
 	{"community", "Community"},
+	{"torrents", "Torrents"},
 	{"system", "System"},
 	{"advanced", "Advanced"},
 }
@@ -225,6 +230,9 @@ var webhookEventList = []WebhookEventType{
 			return WebhookEvent{Type: WebhookEventPublicLobby, Title: "alice opened a public lobby: Friday night", Path: "/together"}
 		},
 	},
+	torrentWebhookCompleted,
+	torrentWebhookError,
+	torrentWebhookDiskGuard,
 	{
 		Key: WebhookEventAuditAction, Category: "advanced", Label: "Audit log actions",
 		Description: "Entries of the audit log: pick action keys and/or categories (docs/AUDIT_LOG.md), or a minimum severity",
@@ -299,6 +307,10 @@ var webhookBusSources = map[string]string{
 	"scan:cancelled":   WebhookEventScanFinished,
 	"scene:failed":     WebhookEventJobsFailed,
 	"scene:dlq_added":  WebhookEventJobsDeadLetter,
+	// qBittorrent integration
+	TorrentCompletedEvent: WebhookEventTorrentCompleted,
+	TorrentErrorEvent:     WebhookEventTorrentError,
+	TorrentDiskGuardEvent: WebhookEventTorrentDiskGuard,
 }
 
 // webhookSeverityRank orders the severities (filters).

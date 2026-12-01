@@ -51,6 +51,7 @@ type Server struct {
 	presenceService   *core.PresenceService
 	messageService    *core.MessageService
 	trashCleanup      *core.TrashCleanupWorker
+	torrents          *core.TorrentIntegration
 	audit             *core.AuditService
 	webhooks          *core.WebhookService
 	sessions          *core.SessionService
@@ -61,6 +62,12 @@ type Server struct {
 // times are saved at shutdown).
 func (s *Server) SetPresence(p *core.PresenceService) {
 	s.presenceService = p
+}
+
+// SetTorrents gives the server the qBittorrent integration (started with the server when
+// enabled in the settings, stopped at shutdown; docs/TORRENTS.md).
+func (s *Server) SetTorrents(t *core.TorrentIntegration) {
+	s.torrents = t
 }
 
 // SetTrashCleanup gives the server the worker purging the expired trash (it runs while the
@@ -267,6 +274,9 @@ func (s *Server) Start() error {
 	}
 
 	// Permanently delete the scenes kept in the trash longer than the retention
+	if s.torrents != nil {
+		s.torrents.Start()
+	}
 	if s.trashCleanup != nil {
 		s.trashCleanup.Start()
 	}
@@ -390,6 +400,9 @@ func (s *Server) Start() error {
 		s.duplicateService.StopDeletionCleanupTicker()
 	}
 
+	if s.torrents != nil {
+		s.torrents.Stop()
+	}
 	if s.trashCleanup != nil {
 		s.trashCleanup.Stop()
 		s.logger.Info("Trash cleanup worker stopped")

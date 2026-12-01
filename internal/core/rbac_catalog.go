@@ -89,6 +89,23 @@ const (
 	PermAppearanceManageDefault = "appearance:manage_default"
 )
 
+// Torrent permissions (docs/TORRENTS.md): the qBittorrent integration.
+const (
+	PermTorrentsView           = "torrents:view"
+	PermTorrentsAdd            = "torrents:add"
+	PermTorrentsManage         = "torrents:manage"
+	PermTorrentsDelete         = "torrents:delete"
+	PermTorrentsDeleteFiles    = "torrents:delete_files"
+	PermTorrentsLink           = "torrents:link"
+	PermTorrentsPreview        = "torrents:preview"
+	PermTorrentsTrackers       = "torrents:trackers"
+	PermTorrentsClientSettings = "torrents:client_settings"
+	PermTorrentsIntegration    = "torrents:integration"
+	PermTorrentsPolicies       = "torrents:policies"
+	PermTorrentsRSS            = "torrents:rss"
+	PermTorrentsHealth         = "torrents:health"
+)
+
 // What's new permissions (docs/WHATS_NEW.md).
 const (
 	PermAnnouncementsPublish = "announcements:publish"
@@ -114,6 +131,7 @@ const (
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
+	PermGroupTorrents   = "Torrents"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -204,6 +222,19 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPornDBUse, Group: PermGroupAdmin, Description: "PornDB search and applying scene metadata"},
 	{Name: PermImportUse, Group: PermGroupAdmin, Description: "Import API"},
 	{Name: PermStatsViewStreams, Group: PermGroupAdmin, Description: "Stream statistics"},
+	{Name: PermTorrentsView, Group: PermGroupTorrents, Description: "See the Torrents pages: list, details, files, states, the scene Source tab", GrantRoles: []string{"moderator"}},
+	{Name: PermTorrentsAdd, Group: PermGroupTorrents, Description: "Add .torrent files and magnet links"},
+	{Name: PermTorrentsManage, Group: PermGroupTorrents, Description: "Start, stop, recheck, reannounce, file selection, category, tags, share limits, bulk actions"},
+	{Name: PermTorrentsDelete, Group: PermGroupTorrents, Description: "Remove torrents from qBittorrent (files kept)"},
+	{Name: PermTorrentsDeleteFiles, Group: PermGroupTorrents, Description: "Remove torrents WITH their files from disk (explicit confirmation)"},
+	{Name: PermTorrentsLink, Group: PermGroupTorrents, Description: "Link and unlink scenes, run linking and import jobs, adopt existing files"},
+	{Name: PermTorrentsPreview, Group: PermGroupTorrents, Description: "Images-first mode, image gallery, video peek, discard preview data"},
+	{Name: PermTorrentsTrackers, Group: PermGroupTorrents, Description: "See tracker URLs and download the archived .torrent files (they contain passkeys)"},
+	{Name: PermTorrentsClientSettings, Group: PermGroupTorrents, Description: "Read and change the qBittorrent preferences"},
+	{Name: PermTorrentsIntegration, Group: PermGroupTorrents, Description: "GoonHub integration settings: toggle, connection, path mappings, defaults"},
+	{Name: PermTorrentsPolicies, Group: PermGroupTorrents, Description: "Seeding policies, disk space guard, stream-aware throttling"},
+	{Name: PermTorrentsRSS, Group: PermGroupTorrents, Description: "RSS feeds and auto-download rules (feed URLs contain passkeys)"},
+	{Name: PermTorrentsHealth, Group: PermGroupTorrents, Description: "Torrent health dashboard and repair actions"},
 	{Name: PermAuditView, Group: PermGroupAudit, Description: "Audit log: every user's actions, sign-ins and system entries (Settings > Audit log)"},
 	{Name: PermAuditViewOwn, Group: PermGroupAudit, Description: "Audit log: one's own actions and sign-ins only", GrantRoles: []string{"user", "moderator"}},
 	{Name: PermAuditExport, Group: PermGroupAudit, Description: "Export the audit log entries one can see as CSV"},

@@ -57,6 +57,7 @@ the user on every device. Editor: Settings > Navigation.
 | `watch_later` (live badge: items in the queue, `docs/WATCH_LATER.md`) | both | yes | | `watch_later:use` |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
+| `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |
 
 Required items cannot be hidden (nobody can lock themselves out of the settings or the
 logout). Items with a popover anchored to their button (job status, presence) stay in a bar.

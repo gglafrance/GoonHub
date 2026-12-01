@@ -93,21 +93,21 @@ func (h *JobHandler) ListJobs(c *gin.Context) {
 		"retention":    h.jobHistoryService.GetRetention(),
 		"pool_config":  poolConfig,
 		"queue_status": gin.H{
-			"metadata_queued":            queueStatus.MetadataQueued,
-			"thumbnail_queued":           queueStatus.ThumbnailQueued,
-			"sprites_queued":             queueStatus.SpritesQueued,
+			"metadata_queued":             queueStatus.MetadataQueued,
+			"thumbnail_queued":            queueStatus.ThumbnailQueued,
+			"sprites_queued":              queueStatus.SpritesQueued,
 			"animated_thumbnails_queued":  queueStatus.AnimatedThumbnailsQueued,
-			"fingerprint_queued":         queueStatus.FingerprintQueued,
-			"metadata_running":           queueStatus.MetadataActive,
-			"thumbnail_running":          queueStatus.ThumbnailActive,
-			"sprites_running":            queueStatus.SpritesActive,
+			"fingerprint_queued":          queueStatus.FingerprintQueued,
+			"metadata_running":            queueStatus.MetadataActive,
+			"thumbnail_running":           queueStatus.ThumbnailActive,
+			"sprites_running":             queueStatus.SpritesActive,
 			"animated_thumbnails_running": queueStatus.AnimatedThumbnailsActive,
-			"fingerprint_running":        queueStatus.FingerprintActive,
-			"metadata_pending":           pendingByPhase["metadata"],
-			"thumbnail_pending":          pendingByPhase["thumbnail"],
-			"sprites_pending":            pendingByPhase["sprites"],
+			"fingerprint_running":         queueStatus.FingerprintActive,
+			"metadata_pending":            pendingByPhase["metadata"],
+			"thumbnail_pending":           pendingByPhase["thumbnail"],
+			"sprites_pending":             pendingByPhase["sprites"],
 			"animated_thumbnails_pending": pendingByPhase["animated_thumbnails"],
-			"fingerprint_pending":        pendingByPhase["fingerprint"],
+			"fingerprint_pending":         pendingByPhase["fingerprint"],
 		},
 	})
 }
@@ -198,7 +198,7 @@ func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":   fmt.Sprintf("Bulk %s phase triggered (%s mode)", req.Phase, req.Mode),
+		"message":         fmt.Sprintf("Bulk %s phase triggered (%s mode)", req.Phase, req.Mode),
 		"submitted":       result.Submitted,
 		"skipped":         result.Skipped,
 		"skipped_failing": result.SkippedFailing,

@@ -53,6 +53,14 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_profile_repository.go -package=mocks goonhub/internal/data ProfileRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_presence_repository.go -package=mocks goonhub/internal/data PresenceRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_message_repository.go -package=mocks goonhub/internal/data MessageRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_repository.go -package=mocks goonhub/internal/data TorrentRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_link_repository.go -package=mocks goonhub/internal/data TorrentLinkRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_qbittorrent_settings_repository.go -package=mocks goonhub/internal/data QBittorrentSettingsRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_qbittorrent_client.go -package=mocks goonhub/internal/infrastructure/qbittorrent Client
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_ops_repository.go -package=mocks goonhub/internal/data TorrentOpsRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_seed_repository.go -package=mocks goonhub/internal/data TorrentSeedRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_rss_follow_repository.go -package=mocks goonhub/internal/data TorrentRSSFollowRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_preview_repository.go -package=mocks goonhub/internal/data TorrentPreviewRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_audit_repository.go -package=mocks goonhub/internal/data AuditRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_webhook_repository.go -package=mocks goonhub/internal/data WebhookRepository
 

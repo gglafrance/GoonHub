@@ -10,13 +10,15 @@ import (
 // for the same video from the same client count as a single logical stream.
 // Thread-safe for concurrent access.
 type StreamLimiter struct {
-	maxGlobal  int
-	maxPerIP   int
+	maxGlobal int
+	maxPerIP  int
 
 	mu          sync.Mutex
 	streams     map[streamKey]*streamEntry
 	ipCounts    map[string]int
 	globalCount int
+	// lastActivity is the last Acquire or Release (stream-aware torrent throttling)
+	lastActivity time.Time
 
 	// Cleanup configuration
 	staleTimeout    time.Duration
@@ -79,6 +81,7 @@ func (sl *StreamLimiter) Acquire(ip string, sceneID uint) bool {
 	defer sl.mu.Unlock()
 
 	key := streamKey{ip: ip, sceneID: sceneID}
+	sl.lastActivity = time.Now()
 
 	if entry, exists := sl.streams[key]; exists {
 		// Same scene from same IP — piggyback on existing slot
@@ -113,6 +116,7 @@ func (sl *StreamLimiter) Release(ip string, sceneID uint) {
 	if !exists {
 		return
 	}
+	sl.lastActivity = time.Now()
 
 	entry.refCount--
 	if entry.refCount <= 0 {
@@ -123,6 +127,15 @@ func (sl *StreamLimiter) Release(ip string, sceneID uint) {
 			delete(sl.ipCounts, ip)
 		}
 	}
+}
+
+// StreamActivity returns the logical streams being served and the time of the last stream
+// request (start or end of one): a player fetching ranges is idle between two requests, so
+// "streaming" is "active > 0 or a request recently" (core.TorrentThrottleService).
+func (sl *StreamLimiter) StreamActivity() (int, time.Time) {
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	return sl.globalCount, sl.lastActivity
 }
 
 // Stats returns current stream statistics.

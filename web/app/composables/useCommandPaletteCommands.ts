@@ -140,6 +140,15 @@ export function useCommandPaletteCommands() {
                 hint: 'Admin',
             },
             {
+                id: 'page:/torrents',
+                group: 'pages',
+                label: 'Torrents',
+                icon: 'heroicons:arrow-down-tray',
+                to: '/torrents',
+                keywords: ['qbittorrent', 'downloads', 'seeding'],
+                permissions: ['torrents:view'],
+            },
+            {
                 id: 'page:/whats-new',
                 group: 'pages',
                 label: "What's new",

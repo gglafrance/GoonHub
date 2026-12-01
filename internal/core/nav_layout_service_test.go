@@ -35,7 +35,7 @@ func todayHeader() data.NavLayout {
 				Right:  []string{},
 			},
 		},
-		Folders: []data.NavFolder{{ID: "manage", Name: "Manage", Icon: "heroicons:wrench-screwdriver", Items: []string{"triage", "explorer", "duplicates"}}},
+		Folders: []data.NavFolder{{ID: "manage", Name: "Manage", Icon: "heroicons:wrench-screwdriver", Items: []string{"triage", "explorer", "duplicates", "torrents"}}},
 		Hidden:  []string{},
 	}
 }
