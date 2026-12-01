@@ -101,7 +101,7 @@ const tabClass = `relative flex min-w-0 flex-1 flex-col items-center justify-cen
                     <span
                         v-if="menuBadge && !menuOpen"
                         class="bg-lava absolute -top-0.5 -right-1 h-2 w-2 rounded-full
-                            shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                            shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
                         aria-hidden="true"
                     />
                 </span>

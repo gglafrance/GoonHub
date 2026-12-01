@@ -55,6 +55,8 @@ type PatchSettingsRequest struct {
 	ContentWidth             *string                       `json:"content_width"`
 	WatchLaterAutoRemove     *bool                         `json:"watch_later_auto_remove"`
 	WatchLaterAddPosition    *string                       `json:"watch_later_add_position"`
+	Theme                    *string                       `json:"theme"`
+	AccentColor              *string                       `json:"accent_color"`
 }
 
 // requiredKeys lists the keys a nested object must contain, and the requirements of its own

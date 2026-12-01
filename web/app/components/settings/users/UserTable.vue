@@ -21,7 +21,7 @@ const users = ref<AdminUser[]>([]);
 const page = 1;
 const limit = 20;
 
-type ModalKind = 'create' | 'role' | 'permissions' | 'password' | 'delete';
+type ModalKind = 'create' | 'role' | 'permissions' | 'password' | 'sessions' | 'delete';
 const modal = ref<ModalKind | null>(null);
 const target = ref<AdminUser | null>(null);
 
@@ -126,6 +126,7 @@ const handleShareMarkers = async (user: AdminUser, share: boolean) => {
                         @edit-role="open('role', u)"
                         @permissions="open('permissions', u)"
                         @reset-password="open('password', u)"
+                        @sessions="open('sessions', u)"
                         @delete="open('delete', u)"
                     />
                 </tbody>
@@ -157,7 +158,13 @@ const handleShareMarkers = async (user: AdminUser, share: boolean) => {
             :visible="modal === 'password'"
             :user="target"
             @close="close"
-            @reset="done('Password reset successfully', false)"
+            @reset="done('Password reset. The user was signed out of every session.', false)"
+        />
+        <SettingsUsersUserSessionsModal
+            :visible="modal === 'sessions'"
+            :user="target"
+            @close="close"
+            @revoked="emit('message', $event)"
         />
         <SettingsUserDeleteModal
             :visible="modal === 'delete'"

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"goonhub/internal/api/middleware"
 	"goonhub/internal/apperrors"
 	"goonhub/internal/together"
 
@@ -65,6 +66,21 @@ func (h *TogetherHandler) Socket(c *gin.Context) {
 
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
+	// a revoked session loses its socket (and cannot reconnect: the auth middleware refuses
+	// the handshake)
+	if h.sessions != nil {
+		if payload, err := middleware.GetUserFromContext(c); err == nil {
+			revoked, release := h.sessions.Watch(payload.SessionID)
+			defer release()
+			go func() {
+				select {
+				case <-revoked:
+					cancel()
+				case <-ctx.Done():
+				}
+			}()
+		}
+	}
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)

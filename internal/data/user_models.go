@@ -141,14 +141,21 @@ type UserSettings struct {
 	AmbientGlow bool `gorm:"not null" json:"ambient_glow"`
 	// ContentWidth: maximum width of the scene list pages, default (today's width), wide or full
 	// (edge to edge); the grids get more columns when it is wider
-	ContentWidth string `gorm:"size:10;not null;default:'default'" json:"content_width"`
 	// WatchLaterAutoRemove: an item leaves the watch later queue once watched to the end (on by
 	// default; off, it is marked watched). No gorm default so that false is written when the row
 	// is created (the column defaults to true).
 	WatchLaterAutoRemove bool `gorm:"not null" json:"watch_later_auto_remove"`
 	// WatchLaterAddPosition: where new items go in the watch later queue, top or bottom
 	WatchLaterAddPosition string `gorm:"size:10;not null;default:'bottom'" json:"watch_later_add_position"`
+	ContentWidth          string `gorm:"size:10;not null;default:'default'" json:"content_width"`
 	MaxItemsPerPage       int    `gorm:"-" json:"max_items_per_page"`
+	// Theme: color theme of the app (core.AppearanceThemes), "" follows the instance default
+	// (docs/THEMES.md, migration 120)
+	Theme string `gorm:"size:32;not null;default:''" json:"theme"`
+	// AccentColor: accent color "#rrggbb", "" follows the instance default
+	AccentColor string `gorm:"size:7;not null;default:''" json:"accent_color"`
+	// Appearance is the theme and accent the user gets (computed, not stored)
+	Appearance *AppearanceView `gorm:"-" json:"appearance,omitempty"`
 }
 
 // HomepageConfig represents the user's homepage layout configuration

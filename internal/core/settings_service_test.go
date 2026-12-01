@@ -183,7 +183,7 @@ func TestChangePassword_Success(t *testing.T) {
 		return nil
 	})
 
-	err := svc.ChangePassword(5, "oldpass", "newpass")
+	err := svc.ChangePassword(5, "oldpass", "newpass", "")
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestChangePassword_WrongCurrent(t *testing.T) {
 
 	userRepo.EXPECT().GetByID(uint(5)).Return(user, nil)
 
-	err := svc.ChangePassword(5, "wrongpass", "newpass")
+	err := svc.ChangePassword(5, "wrongpass", "newpass", "")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -211,7 +211,7 @@ func TestChangePassword_UserNotFound(t *testing.T) {
 
 	userRepo.EXPECT().GetByID(uint(99)).Return(nil, fmt.Errorf("record not found"))
 
-	err := svc.ChangePassword(99, "old", "new")
+	err := svc.ChangePassword(99, "old", "new", "")
 	if err == nil {
 		t.Fatal("expected error")
 	}

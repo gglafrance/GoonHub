@@ -53,6 +53,6 @@ const emit = defineEmits<{
     padding: 2px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
-    background: rgba(5, 5, 5, 0.6);
+    background: color-mix(in srgb, var(--color-void) 60%, transparent);
 }
 </style>

@@ -747,8 +747,8 @@ definePageMeta({
 /* Each layer is its own compositor layer: the crossfade only changes its opacity, the blurred
    gradients are painted once per colour change */
 .player-glow-layer {
-    --glow-color-primary: rgb(255, 77, 77);
-    --glow-color-secondary: rgb(255, 45, 45);
+    --glow-color-primary: var(--color-lava);
+    --glow-color-secondary: var(--color-ember);
     --glow-opacity: 1;
     position: absolute;
     inset: 0;

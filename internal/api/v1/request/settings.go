@@ -150,6 +150,10 @@ type UpdateAllSettingsRequest struct {
 	// where new items go (top or bottom); nil keeps the current value
 	WatchLaterAutoRemove  *bool   `json:"watch_later_auto_remove"`
 	WatchLaterAddPosition *string `json:"watch_later_add_position"`
+	// Theme: a theme id or "" (instance default), nil keeps the current value
+	Theme *string `json:"theme"`
+	// AccentColor: "#rrggbb" or "" (instance default), nil keeps the current value
+	AccentColor *string `json:"accent_color"`
 }
 
 // SceneListViewRequest is the grid/table view per scene list page and the table columns.

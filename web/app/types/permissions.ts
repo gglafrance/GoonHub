@@ -44,7 +44,20 @@ export type PermissionName =
     | 'goon2gether:moderate'
     | 'emotes:manage'
     | 'watch_later:use'
-    | 'watch_later:markers';
+    | 'watch_later:markers'
+    | 'appearance:customize'
+    | 'appearance:custom_accent'
+    | 'appearance:manage_default'
+    | 'sessions:view_own'
+    | 'sessions:revoke_own'
+    | 'sessions:view_all'
+    | 'sessions:revoke_all'
+    | 'sessions:revoke_everyone'
+    | 'invites:create'
+    | 'invites:manage_all'
+    | 'invites:grant_roles'
+    | 'invites:grant_permissions'
+    | 'invites:bypass_limits';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */
 export interface MyPermissionsResponse {

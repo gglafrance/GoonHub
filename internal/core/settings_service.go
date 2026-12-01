@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"goonhub/internal/data"
 	"slices"
@@ -110,6 +111,18 @@ type SettingsService struct {
 	logger       *zap.Logger
 	// writeMu serializes the read-modify-write updates of the settings rows
 	writeMu sync.Mutex
+	// sessions signs the other devices out after a password change (nil: not tracked)
+	sessions SessionRevoker
+}
+
+// SessionRevoker ends the sessions of a user (SessionService, docs/SESSIONS.md).
+type SessionRevoker interface {
+	RevokeUserSessions(ctx context.Context, userID uint, keepSessionID, reason string, by uint) (int, error)
+}
+
+// SetSessions sets the sessions to revoke when a user changes their password.
+func (s *SettingsService) SetSessions(sessions SessionRevoker) {
+	s.sessions = sessions
 }
 
 func NewSettingsService(settingsRepo data.UserSettingsRepository, userRepo data.UserRepository, logger *zap.Logger) *SettingsService {
@@ -262,7 +275,9 @@ func (s *SettingsService) validateSectionConfig(section *data.HomepageSection) e
 	return nil
 }
 
-func (s *SettingsService) ChangePassword(userID uint, currentPassword, newPassword string) error {
+// ChangePassword changes a user's password, then signs out their other sessions (every
+// session but keepSessionID, the one of the request).
+func (s *SettingsService) ChangePassword(userID uint, currentPassword, newPassword, keepSessionID string) error {
 	user, err := s.userRepo.GetByID(userID)
 	if err != nil {
 		return fmt.Errorf("failed to find user: %w", err)
@@ -282,6 +297,12 @@ func (s *SettingsService) ChangePassword(userID uint, currentPassword, newPasswo
 	}
 
 	s.logger.Info("Password changed", zap.Uint("user_id", userID))
+	if s.sessions != nil {
+		if _, err := s.sessions.RevokeUserSessions(context.Background(), userID, keepSessionID, SessionRevokePasswordChanged, userID); err != nil {
+			s.logger.Error("Failed to sign out the other sessions after a password change", zap.Uint("user_id", userID), zap.Error(err))
+			return fmt.Errorf("password changed, but the other sessions could not be signed out")
+		}
+	}
 	return nil
 }
 

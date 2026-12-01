@@ -192,7 +192,8 @@ func AuthMiddleware(authService *core.AuthService, resolver AccessResolver) gin.
 			return
 		}
 
-		payload, err := authService.ValidateToken(token)
+		// the token's session must be active (docs/SESSIONS.md); its activity is recorded
+		payload, err := authService.ValidateRequest(c.Request.Context(), token, authService.Client(c.ClientIP(), c.Request.Header))
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
 			c.Abort()
