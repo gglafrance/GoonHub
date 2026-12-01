@@ -12,7 +12,9 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_explorer_repository.go -package=mocks goonhub/internal/data ExplorerRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_revoked_token_repository.go -package=mocks goonhub/internal/data RevokedTokenRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_user_settings_repository.go -package=mocks goonhub/internal/data UserSettingsRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_watch_later_repository.go -package=mocks goonhub/internal/data WatchLaterRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_nav_layout_repository.go -package=mocks goonhub/internal/data NavLayoutRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_whats_new_repository.go -package=mocks goonhub/internal/data WhatsNewRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_instance_appearance_repository.go -package=mocks goonhub/internal/data InstanceAppearanceRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_role_repository.go -package=mocks goonhub/internal/data RoleRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_permission_repository.go -package=mocks goonhub/internal/data PermissionRepository
@@ -54,6 +56,8 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_torrent_repository.go -package=mocks goonhub/internal/data TorrentRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_qbittorrent_settings_repository.go -package=mocks goonhub/internal/data QBittorrentSettingsRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_qbittorrent_client.go -package=mocks goonhub/internal/infrastructure/qbittorrent Client
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_audit_repository.go -package=mocks goonhub/internal/data AuditRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_webhook_repository.go -package=mocks goonhub/internal/data WebhookRepository
 
 test: mocks
 	go test ./...

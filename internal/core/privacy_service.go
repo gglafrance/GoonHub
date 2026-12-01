@@ -324,22 +324,10 @@ func (s *PrivacyService) GetSettings(ctx context.Context, userID uint) (*Privacy
 // UpdateSettings applies some privacy choices of a user and returns the new settings.
 // Unknown items, audiences or policies are refused (validation error) and nothing changes.
 func (s *PrivacyService) UpdateSettings(ctx context.Context, userID uint, in UpdatePrivacyInput) (*PrivacySettings, error) {
-	set := make(map[string]string)
-	var reset []string
-	for key, value := range in.Items {
-		if _, ok := privacyItemByKey(key); !ok {
-			return nil, apperrors.NewValidationErrorWithField("items", fmt.Sprintf("unknown privacy item %q", key))
-		}
-		if value == PrivacyAudienceDefault {
-			reset = append(reset, key)
-			continue
-		}
-		if !Audience(value).Valid() {
-			return nil, apperrors.NewValidationErrorWithField("items", fmt.Sprintf("unknown audience %q for %s", value, key))
-		}
-		set[key] = value
+	set, reset, err := ValidatePrivacyChanges(in.Items)
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(reset)
 	if in.FriendRequestPolicy != nil && !validFriendRequestPolicy(*in.FriendRequestPolicy) {
 		return nil, apperrors.NewValidationErrorWithField("friend_request_policy", fmt.Sprintf("unknown friend request policy %q", *in.FriendRequestPolicy))
 	}
@@ -347,12 +335,7 @@ func (s *PrivacyService) UpdateSettings(ctx context.Context, userID uint, in Upd
 		if err := s.repo.SaveSettings(ctx, userID, set, reset); err != nil {
 			return nil, err
 		}
-		changed := append([]string(nil), reset...)
-		for key := range set {
-			changed = append(changed, key)
-		}
-		sort.Strings(changed)
-		s.notifyChange(userID, changed)
+		s.notifyChange(userID, changedPrivacyItems(set, reset))
 	}
 	if in.FriendRequestPolicy != nil {
 		if err := s.social.SetFriendRequestPolicy(ctx, userID, *in.FriendRequestPolicy); err != nil {
@@ -383,6 +366,65 @@ func loadRelationships(ctx context.Context, repo data.SocialRepository, viewerID
 	}
 	for _, row := range rows {
 		out[row.UserID] = relationshipFrom(row)
+	}
+	return out, nil
+}
+
+// ValidatePrivacyChanges checks privacy choices (item key -> audience or
+// PrivacyAudienceDefault) and splits them into the audiences to set and the items to reset
+// (sorted). Unknown items or audiences are a validation error.
+func ValidatePrivacyChanges(items map[string]string) (map[string]string, []string, error) {
+	set := make(map[string]string)
+	var reset []string
+	for key, value := range items {
+		if _, ok := privacyItemByKey(key); !ok {
+			return nil, nil, apperrors.NewValidationErrorWithField("items", fmt.Sprintf("unknown privacy item %q", key))
+		}
+		if value == PrivacyAudienceDefault {
+			reset = append(reset, key)
+			continue
+		}
+		if !Audience(value).Valid() {
+			return nil, nil, apperrors.NewValidationErrorWithField("items", fmt.Sprintf("unknown audience %q for %s", value, key))
+		}
+		set[key] = value
+	}
+	sort.Strings(reset)
+	return set, reset, nil
+}
+
+// changedPrivacyItems lists the keys of the items set or reset, sorted.
+func changedPrivacyItems(set map[string]string, reset []string) []string {
+	changed := append([]string(nil), reset...)
+	for key := range set {
+		changed = append(changed, key)
+	}
+	sort.Strings(changed)
+	return changed
+}
+
+// EffectiveAudiences returns the audience of every catalog item of an owner, with unsaved
+// choices applied (overrides: item -> audience or PrivacyAudienceDefault, already
+// validated), for the owner's preview of their profile as an audience sees it.
+func (s *PrivacyService) EffectiveAudiences(ctx context.Context, ownerID uint, overrides map[string]string) (map[string]Audience, error) {
+	rows, err := s.repo.ListSettings(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	stored := make(map[string]string, len(rows))
+	for _, row := range rows {
+		stored[row.Item] = row.Audience
+	}
+	for key, value := range overrides {
+		if value == PrivacyAudienceDefault {
+			delete(stored, key)
+		} else {
+			stored[key] = value
+		}
+	}
+	out := make(map[string]Audience, len(PrivacyCatalog))
+	for _, item := range PrivacyCatalog {
+		out[item.Key] = effectiveAudience(item, stored[item.Key])
 	}
 	return out, nil
 }

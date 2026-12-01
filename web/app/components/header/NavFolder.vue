@@ -26,7 +26,13 @@ const active = computed(() =>
         props.items.map((i) => ({ to: routeFor(i) ?? undefined })),
     ),
 );
-const hasBadge = computed(() => props.items.some((i) => badge(i.id) !== null));
+// A dot when an item inside has a badge to act on (not the quiet counts like Watch later)
+const hasBadge = computed(() =>
+    props.items.some((i) => {
+        const b = badge(i.id);
+        return b !== null && !b.quiet;
+    }),
+);
 
 function itemEls(): HTMLElement[] {
     return Array.from(panelRef.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);

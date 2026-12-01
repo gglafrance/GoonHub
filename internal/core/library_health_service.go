@@ -106,6 +106,9 @@ type LibraryHealthService struct {
 	// statFile looks at a file without opening it (os.Stat; replaced in tests)
 	statFile func(name string) (fs.FileInfo, error)
 
+	// onFinished is told when a task ends (webhooks)
+	onFinished func(check data.LibraryHealthCheck)
+
 	mu      sync.Mutex
 	current *data.LibraryHealthCheck
 	cancel  context.CancelFunc
@@ -133,6 +136,12 @@ func NewLibraryHealthService(
 		logger:       logger.With(zap.String("component", "library_health")),
 		statFile:     os.Stat,
 	}
+}
+
+// SetOnTaskFinished sets the hook told when a task ends (the Discord webhooks report the
+// problems found, docs/WEBHOOKS.md).
+func (s *LibraryHealthService) SetOnTaskFinished(fn func(check data.LibraryHealthCheck)) {
+	s.onFinished = fn
 }
 
 // SetIndexer sets the search indexer used to re-index scenes whose size was fixed.
@@ -631,6 +640,9 @@ func (s *LibraryHealthService) finishCheck(check *data.LibraryHealthCheck, statu
 
 	if err := s.repo.FinishCheck(&snapshot); err != nil {
 		s.logger.Error("Failed to save library health task result", zap.Uint("check_id", check.ID), zap.Error(err))
+	}
+	if s.onFinished != nil {
+		s.onFinished(snapshot)
 	}
 	s.logger.Info("Library health task finished",
 		zap.Uint("check_id", snapshot.ID),

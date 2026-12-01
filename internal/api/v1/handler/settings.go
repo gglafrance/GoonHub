@@ -18,6 +18,8 @@ type SettingsHandler struct {
 	MaxItemsPerPage int
 	// NavLayout serves the header layout routes (/settings/navigation, settings_navigation.go)
 	NavLayout *core.NavLayoutService
+	// WhatsNew serves the What's new routes (/whats-new, /announcements, whats_new.go)
+	WhatsNew *core.WhatsNewService
 	// Appearance resolves the theme and accent of the settings responses and serves the
 	// appearance routes (settings_appearance.go); nil leaves the appearance out
 	Appearance *core.AppearanceService
@@ -233,7 +235,10 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithScrubberMode(req.ScrubberMode),
 		core.WithScrubberWheel(req.ScrubberWheel),
 		core.WithAmbientGlow(req.AmbientGlow),
+		core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen),
 		core.WithContentWidth(req.ContentWidth),
+		core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove),
+		core.WithWatchLaterAddPosition(req.WatchLaterAddPosition),
 		core.WithAppearance(req.Theme, req.AccentColor),
 	)
 	if err != nil {
@@ -366,8 +371,17 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	if req.AmbientGlow != nil {
 		opts = append(opts, core.WithAmbientGlow(req.AmbientGlow))
 	}
+	if req.WhatsNewAutoOpen != nil {
+		opts = append(opts, core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen))
+	}
 	if req.ContentWidth != nil {
 		opts = append(opts, core.WithContentWidth(req.ContentWidth))
+	}
+	if req.WatchLaterAutoRemove != nil {
+		opts = append(opts, core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove))
+	}
+	if req.WatchLaterAddPosition != nil {
+		opts = append(opts, core.WithWatchLaterAddPosition(req.WatchLaterAddPosition))
 	}
 	if req.Theme != nil || req.AccentColor != nil {
 		opts = append(opts, core.WithAppearance(req.Theme, req.AccentColor))

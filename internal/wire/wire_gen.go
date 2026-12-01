@@ -13,6 +13,7 @@ import (
 	"goonhub/internal/api"
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/handler"
+	"goonhub/internal/changelog"
 	"goonhub/internal/config"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
@@ -110,7 +111,13 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	navLayoutService := provideNavLayoutService(navLayoutRepository, eventBus, logger)
 	instanceAppearanceRepository := provideInstanceAppearanceRepository(db)
 	appearanceService := provideAppearanceService(instanceAppearanceRepository, eventBus, logger)
-	settingsHandler := provideSettingsHandler(settingsService, navLayoutService, appearanceService, configConfig)
+	whatsNewRepository := provideWhatsNewRepository(db)
+	changelog, err := provideChangelog()
+	if err != nil {
+		return nil, err
+	}
+	whatsNewService := provideWhatsNewService(whatsNewRepository, userSettingsRepository, changelog, eventBus, logger)
+	settingsHandler := provideSettingsHandler(settingsService, navLayoutService, appearanceService, whatsNewService, configConfig)
 	adminService := provideAdminService(userRepository, roleRepository, rbacService, sessionService, logger)
 	inviteRepository := provideInviteRepository(db)
 	socialRepository := provideSocialRepository(db)
@@ -151,7 +158,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	watchHistoryService := provideWatchHistoryService(watchHistoryRepository, sceneRepository, searchService, logger)
 	replayHeatmapRepository := provideReplayHeatmapRepository(db)
 	replayHeatmapService := provideReplayHeatmapService(replayHeatmapRepository, sceneRepository, userSettingsRepository, logger)
-	watchHistoryHandler := provideWatchHistoryHandler(watchHistoryService, replayHeatmapService, markerService, interactionRepository, tagRepository, actorRepository)
+	watchLaterRepository := provideWatchLaterRepository(db)
+	watchLaterService := provideWatchLaterService(watchLaterRepository, sceneRepository, userSettingsRepository, eventBus, configConfig, logger)
+	watchHistoryHandler := provideWatchHistoryHandler(watchHistoryService, replayHeatmapService, markerService, interactionRepository, tagRepository, actorRepository, watchLaterService)
 	storagePathService := provideStoragePathService(storagePathRepository, logger)
 	storagePathHandler := provideStoragePathHandler(storagePathService)
 	scanHistoryRepository := provideScanHistoryRepository(db)
@@ -172,8 +181,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	savedSearchService := provideSavedSearchService(savedSearchRepository, logger)
 	savedSearchHandler := provideSavedSearchHandler(savedSearchService)
 	playlistRepository := providePlaylistRepository(db)
-	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, configConfig, logger)
-	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, logger)
+	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, searchService, configConfig, logger)
+	auditRepository := provideAuditRepository(db)
+	auditService := provideAuditService(auditRepository, configConfig, eventBus, logger)
+	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, auditService, logger)
 	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, rbacService, logger)
 	homepageHandler := provideHomepageHandler(homepageService)
 	markerHandler := provideMarkerHandler(markerService, markerLabelRepository, tagRepository, db, configConfig, logger)
@@ -198,9 +209,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	}
 	workerHandler := provideWorkerHandler(service, logger)
 	lobbyRepository := provideLobbyRepository(db)
+	rouletteRepository := provideRouletteRepository(db)
 	emoteRepository := provideEmoteRepository(db)
 	emoteService := provideEmoteService(emoteRepository, configConfig, logger)
-	hub := provideTogetherHub(configConfig, lobbyRepository, sceneRepository, rbacService, emoteService, eventBus, logger)
+	hub := provideTogetherHub(configConfig, lobbyRepository, sceneRepository, rouletteRepository, rbacService, emoteService, eventBus, logger)
 	togetherHandler := provideTogetherHandler(configConfig, hub, emoteService, sessionService, logger)
 	socialHandler := provideSocialHandler(socialService, privacyService, configConfig)
 	profileRepository := provideProfileRepository(db)
@@ -210,20 +222,26 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	lobbyInvites := provideLobbyInvites(configConfig, hub)
 	messageService := provideMessageService(messageRepository, socialRepository, socialService, rbacService, lobbyInvites, emoteService, eventBus, configConfig, logger)
 	messageHandler := provideMessageHandler(messageService, configConfig)
+	watchLaterHandler := provideWatchLaterHandler(watchLaterService)
 	inviteHandler := provideInviteHandler(inviteService, authHandler, configConfig, logger)
+	ipRateLimiter := provideRateLimiter(configConfig)
+	ogMiddleware := provideOGMiddleware(sceneRepository, actorRepository, studioRepository, playlistRepository, shareLinkRepository, appSettingsRepository, logger)
+	auditHandler := provideAuditHandler(auditService, configConfig)
+	webhookRepository := provideWebhookRepository(db)
+	webhookService := provideWebhookService(webhookRepository, configConfig, eventBus, auditService, storagePathService, matchingService, libraryHealthService, service, logger)
+	webhookHandler := provideWebhookHandler(webhookService)
 	torrentService := provideTorrentService(torrentIntegration, torrentRepository, storagePathRepository, logger)
 	torrentAddService := provideTorrentAddService(torrentIntegration, torrentRepository, storagePathRepository, logger)
 	torrentSettingsService := provideTorrentSettingsService(qBittorrentSettingsRepository, storagePathRepository, torrentIntegration, logger)
 	torrentClientSettingsService := provideTorrentClientSettingsService(torrentIntegration, logger)
 	v := provideTorrentRouteModules()
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
-	ipRateLimiter := provideRateLimiter(configConfig)
-	ogMiddleware := provideOGMiddleware(sceneRepository, actorRepository, studioRepository, playlistRepository, shareLinkRepository, appSettingsRepository, logger)
-	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, inviteHandler, torrentHandler, authService, rbacService, ipRateLimiter, ogMiddleware)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, userRepository, configConfig)
+	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
-	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, sessionService, torrentIntegration)
+	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration)
 	return serverServer, nil
 }
 
@@ -378,6 +396,10 @@ func provideNavLayoutRepository(db *gorm.DB) data.NavLayoutRepository {
 	return data.NewNavLayoutRepository(db)
 }
 
+func provideWhatsNewRepository(db *gorm.DB) data.WhatsNewRepository {
+	return data.NewWhatsNewRepository(db)
+}
+
 func provideInstanceAppearanceRepository(db *gorm.DB) data.InstanceAppearanceRepository {
 	return data.NewInstanceAppearanceRepository(db)
 }
@@ -442,6 +464,20 @@ func provideAuthService(userRepo data.UserRepository, revokedRepo data.RevokedTo
 
 func provideUserService(userRepo data.UserRepository, logger *logging.Logger) *core.UserService {
 	return core.NewUserService(userRepo, logger.Logger)
+}
+
+// provideChangelog parses the What's new changelog embedded in the binary (docs/WHATS_NEW.md);
+// an invalid changelog stops the startup (a test checks it before).
+func provideChangelog() (*changelog.Changelog, error) {
+	cl, err := changelog.Load()
+	if err != nil {
+		return nil, fmt.Errorf("invalid What's new changelog: %w", err)
+	}
+	return cl, nil
+}
+
+func provideWhatsNewService(repo data.WhatsNewRepository, settingsRepo data.UserSettingsRepository, cl *changelog.Changelog, eventBus *core.EventBus, logger *logging.Logger) *core.WhatsNewService {
+	return core.NewWhatsNewService(repo, settingsRepo, cl, eventBus, logger.Logger)
 }
 
 func provideNavLayoutService(repo data.NavLayoutRepository, eventBus *core.EventBus, logger *logging.Logger) *core.NavLayoutService {
@@ -664,8 +700,11 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
-	return core.NewPlaylistService(repo, sceneRepo, tagRepo, cfg.Playlists, logger.Logger)
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+	svc := core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
+
+	svc.SetSmartSearcher(searchService)
+	return svc
 }
 
 // provideShareService creates the share links; links can share a marker range (read through
@@ -709,10 +748,12 @@ func provideSceneFingerprintIndex(matchingService *core.MatchingService) core.Sc
 	return matchingService
 }
 
-func provideDuplicateService(dupGroupRepo data.DuplicateGroupRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, interactionRepo data.InteractionRepository, sceneService *core.SceneService, dupConfigRepo data.DuplicationConfigRepository, markerService *core.MarkerService, logger *logging.Logger) *core.DuplicateService {
+func provideDuplicateService(dupGroupRepo data.DuplicateGroupRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, interactionRepo data.InteractionRepository, sceneService *core.SceneService, dupConfigRepo data.DuplicationConfigRepository, markerService *core.MarkerService, audit *core.AuditService, logger *logging.Logger) *core.DuplicateService {
 	svc := core.NewDuplicateService(dupGroupRepo, sceneRepo, tagRepo, actorRepo, markerRepo, interactionRepo, sceneService, logger.Logger)
 	svc.SetConfigRepo(dupConfigRepo)
 	svc.SetMarkerService(markerService)
+
+	svc.SetAuditor(audit)
 	return svc
 }
 
@@ -758,10 +799,11 @@ func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBAC
 	return h
 }
 
-func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, appearanceService *core.AppearanceService, cfg *config.Config) *handler.SettingsHandler {
+func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, appearanceService *core.AppearanceService, whatsNewService *core.WhatsNewService, cfg *config.Config) *handler.SettingsHandler {
 	h := handler.NewSettingsHandler(settingsService, cfg.Pagination.MaxItemsPerPage)
 	h.NavLayout = navLayoutService
 	h.Appearance = appearanceService
+	h.WhatsNew = whatsNewService
 	return h
 }
 
@@ -797,8 +839,10 @@ func provideSearchHandler(searchService *core.SearchService, searchConfigRepo da
 	return handler.NewSearchHandler(searchService, searchConfigRepo)
 }
 
-func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository) *handler.WatchHistoryHandler {
-	return handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
+func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, watchLater *core.WatchLaterService) *handler.WatchHistoryHandler {
+	h := handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
+	h.WatchLater = watchLater
+	return h
 }
 
 func provideJobHandler(jobHistoryService *core.JobHistoryService, processingService *core.SceneProcessingService, jobQueueFeeder *core.JobQueueFeeder, failures *core.SceneFailureService) *handler.JobHandler {
@@ -960,6 +1004,18 @@ func provideMessageHandler(messages *core.MessageService, cfg *config.Config) *h
 	return handler.NewMessageHandler(messages, cfg.Pagination.MaxItemsPerPage)
 }
 
+func provideWatchLaterRepository(db *gorm.DB) data.WatchLaterRepository {
+	return data.NewWatchLaterRepository(db)
+}
+
+func provideWatchLaterService(repo data.WatchLaterRepository, sceneRepo data.SceneRepository, settingsRepo data.UserSettingsRepository, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.WatchLaterService {
+	return core.NewWatchLaterService(repo, sceneRepo, settingsRepo, eventBus, cfg.WatchLater.MaxItems, logger.Logger)
+}
+
+func provideWatchLaterHandler(service *core.WatchLaterService) *handler.WatchLaterHandler {
+	return handler.NewWatchLaterHandler(service)
+}
+
 func provideInviteRepository(db *gorm.DB) data.InviteRepository {
 	return data.NewInviteRepository(db)
 }
@@ -1044,12 +1100,13 @@ func provideRouter(
 	profileHandler *handler.ProfileHandler,
 	presenceHandler *handler.PresenceHandler,
 	messageHandler *handler.MessageHandler,
+	watchLaterHandler *handler.WatchLaterHandler,
 	inviteHandler *handler.InviteHandler,
-	torrentHandler *handler.TorrentHandler,
 	authService *core.AuthService,
 	rbacService *core.RBACService,
 	rateLimiter *middleware.IPRateLimiter,
 	ogMiddleware *middleware.OGMiddleware,
+	extras api.RouterExtras,
 ) *gin.Engine {
 	return api.NewRouter(
 		logger, cfg,
@@ -1058,7 +1115,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, inviteHandler, torrentHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware, extras,
 	)
 }
 
@@ -1105,6 +1162,8 @@ func provideServer(
 	presenceService *core.PresenceService,
 	messageService *core.MessageService,
 	trashCleanup *core.TrashCleanupWorker,
+	audit *core.AuditService,
+	webhooks *core.WebhookService,
 	sessions *core.SessionService,
 	torrents *core.TorrentIntegration,
 ) *server.Server {
@@ -1119,12 +1178,86 @@ func provideServer(
 	srv.SetMessages(messageService)
 	srv.SetTrashCleanup(trashCleanup)
 	srv.SetTorrents(torrents)
+	srv.SetAudit(audit)
+	srv.SetWebhooks(webhooks)
 	srv.SetSessions(sessions)
 	return srv
 }
 
-func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.SceneRepository, appSettingsRepo data.AppSettingsRepository, logger *logging.Logger) *core.TrashCleanupWorker {
-	return core.NewTrashCleanupWorker(sceneService, sceneRepo, appSettingsRepo, logger.Logger)
+func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.SceneRepository, appSettingsRepo data.AppSettingsRepository, audit *core.AuditService, logger *logging.Logger) *core.TrashCleanupWorker {
+	w := core.NewTrashCleanupWorker(sceneService, sceneRepo, appSettingsRepo, logger.Logger)
+
+	w.SetAuditor(audit)
+	return w
+}
+
+func provideWebhookRepository(db *gorm.DB) data.WebhookRepository {
+	return data.NewWebhookRepository(db)
+}
+
+// provideWebhookService creates the Discord webhooks, fed by the audit log, the event bus and
+// the hooks of the matching (duplicates found) and library health (problems found) services;
+// it polls the remote workers and the free disk space. Started and stopped by the server.
+func provideWebhookService(repo data.WebhookRepository, cfg *config.Config, eventBus *core.EventBus, audit *core.AuditService, storagePathService *core.StoragePathService, matchingService *core.MatchingService, healthService *core.LibraryHealthService, workerService *workers.Service, logger *logging.Logger) *core.WebhookService {
+	svc := core.NewWebhookService(repo, cfg.Webhooks, eventBus, audit, logger.Logger)
+	svc.SetStorage(storagePathService)
+	if matchingService != nil {
+		matchingService.SetOnDuplicatesFound(svc.DuplicatesFound)
+	}
+	if healthService != nil {
+		healthService.SetOnTaskFinished(svc.HealthCheckFinished)
+	}
+	if workerService != nil && cfg.Workers.Enabled {
+		svc.SetWorkerLister(func() ([]core.WebhookWorkerStatus, error) {
+			list, err := workerService.ListWorkers()
+			if err != nil {
+				return nil, err
+			}
+			out := make([]core.WebhookWorkerStatus, len(list))
+			for i, w := range list {
+				out[i] = core.WebhookWorkerStatus{ID: w.ID, Name: w.Name, Status: w.Status}
+			}
+			return out, nil
+		})
+	}
+	return svc
+}
+
+func provideWebhookHandler(webhooks *core.WebhookService) *handler.WebhookHandler {
+	return handler.NewWebhookHandler(webhooks)
+}
+
+func provideAuditRepository(db *gorm.DB) data.AuditRepository {
+	return data.NewAuditRepository(db)
+}
+
+// provideAuditService creates the audit log. Its writer, retention purge and scan listener
+// run while the server runs (started and flushed by the server).
+func provideAuditService(repo data.AuditRepository, cfg *config.Config, eventBus *core.EventBus, logger *logging.Logger) *core.AuditService {
+	return core.NewAuditService(repo, cfg.Audit, eventBus, logger.Logger)
+}
+
+func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.AuditHandler {
+	return handler.NewAuditHandler(audit, cfg.Pagination.MaxItemsPerPage)
+}
+
+// provideRouterExtras gives the router the audit middleware, its routes and the account
+// lookup of the sign-in entries.
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+	return api.RouterExtras{
+		TorrentHandler: torrentHandler,
+		Audit:          audit,
+		AuditConfig:    cfg.Audit,
+		AuditHandler:   auditHandler,
+		WebhookHandler: webhookHandler,
+		Users: func(username string) (uint, string, bool) {
+			u, err := userRepo.GetByUsername(username)
+			if err != nil || u == nil {
+				return 0, "", false
+			}
+			return u.ID, u.Username, true
+		},
+	}
 }
 
 func provideWorkerRepository(db *gorm.DB) data.WorkerRepository {
@@ -1228,13 +1361,18 @@ func provideEmoteRepository(db *gorm.DB) data.EmoteRepository {
 	return data.NewEmoteRepository(db)
 }
 
+func provideRouletteRepository(db *gorm.DB) data.RouletteRepository {
+	return data.NewRouletteRepository(db)
+}
+
 func provideEmoteService(repo data.EmoteRepository, cfg *config.Config, logger *logging.Logger) *together.EmoteService {
 	return together.NewEmoteService(repo, cfg.Goon2gether, logger.Logger)
 }
 
-func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
+func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rouletteRepo data.RouletteRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
 	hub := together.NewHub(cfg.Goon2gether, lobbyRepo, sceneRepo, rbacService, logger.Logger)
 	hub.SetEmotes(emotes)
+	hub.SetRoulette(rouletteRepo)
 	emotes.OnChange(hub.BroadcastEmotesChanged)
 
 	hub.OnPublicCountChange(func(count int64) {

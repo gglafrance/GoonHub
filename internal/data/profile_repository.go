@@ -27,6 +27,9 @@ type ProfileRepository interface {
 	// SaveTabs stores the tabs (nil = back to the default tabs: the older layout is cleared
 	// too).
 	SaveTabs(ctx context.Context, userID uint, tabs ProfileTabs) error
+	// SaveEditor writes the changes of one save of the profile editor (identity, tabs,
+	// showcases, banner, avatar removal, privacy settings) in one transaction.
+	SaveEditor(ctx context.Context, userID uint, changes ProfileEditorChanges) error
 
 	// Custom lists of a user (oldest first)
 	Lists(ctx context.Context, userID uint) ([]ProfileList, error)
@@ -73,8 +76,10 @@ type ProfileRepository interface {
 	TopTags(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
 	TopActors(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
 	TopStudios(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
-	// PublicPlaylists returns the user's public playlists, last updated first, and their count.
-	PublicPlaylists(ctx context.Context, userID uint, limit int) ([]ProfilePlaylist, int64, error)
+	// VisiblePlaylists returns the playlists of the user that the viewer can see (all of them
+	// for the user, else those whose audience the viewer is in, PlaylistVisibleSQL), last
+	// updated first, and their count.
+	VisiblePlaylists(ctx context.Context, userID, viewerID uint, limit int) ([]ProfilePlaylist, int64, error)
 	// RatingSummary returns the user's ratings per half-star bucket (non-empty ones,
 	// ascending) and their average, over live scenes.
 	RatingSummary(ctx context.Context, userID uint) (*ProfileRatingSummary, error)
@@ -165,15 +170,7 @@ func (r *ProfileRepositoryImpl) FavoriteMarkerIDs(ctx context.Context, userID ui
 // replaceShowcase replaces the rows of a showcase table in one transaction.
 func (r *ProfileRepositoryImpl) replaceShowcase(ctx context.Context, table, column string, userID uint, ids []uint) error {
 	return r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`DELETE FROM `+table+` WHERE user_id = ?`, userID).Error; err != nil {
-			return err
-		}
-		for i, id := range ids {
-			if err := tx.Exec(`INSERT INTO `+table+` (user_id, `+column+`, position) VALUES (?, ?, ?)`, userID, id, i).Error; err != nil {
-				return err
-			}
-		}
-		return nil
+		return replaceShowcaseTx(tx, table, column, userID, ids)
 	})
 }
 
@@ -381,22 +378,25 @@ func (r *ProfileRepositoryImpl) TopStudios(ctx context.Context, userID uint, sin
 		GROUP BY st.id, st.uuid, st.name ORDER BY views DESC, st.name LIMIT ?`, userID, since, limit)
 }
 
-func (r *ProfileRepositoryImpl) PublicPlaylists(ctx context.Context, userID uint, limit int) ([]ProfilePlaylist, int64, error) {
+func (r *ProfileRepositoryImpl) VisiblePlaylists(ctx context.Context, userID, viewerID uint, limit int) ([]ProfilePlaylist, int64, error) {
+	visible, args := PlaylistVisibleSQL("p", viewerID, true)
+	where := "p.user_id = ? AND " + visible
+	whereArgs := append([]any{userID}, args...)
 	var total int64
-	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM playlists WHERE user_id = ? AND visibility = 'public'`, userID).Scan(&total).Error; err != nil {
+	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM playlists p WHERE `+where, whereArgs...).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var rows []ProfilePlaylist
 	err := r.DB.WithContext(ctx).Raw(`
-		SELECT p.uuid::text AS uuid, p.name, p.updated_at,
+		SELECT p.uuid::text AS uuid, p.name, p.kind, p.updated_at,
 			(SELECT COUNT(*) FROM playlist_scenes ps JOIN scenes s ON s.id = ps.scene_id AND `+liveSceneSQL("s")+`
 			  WHERE ps.playlist_id = p.id) AS scene_count,
 			(SELECT ps.scene_id FROM playlist_scenes ps JOIN scenes s ON s.id = ps.scene_id AND `+liveSceneSQL("s")+`
 			  WHERE ps.playlist_id = p.id ORDER BY ps.position, ps.id LIMIT 1) AS cover_scene_id
 		FROM playlists p
-		WHERE p.user_id = ? AND p.visibility = 'public'
+		WHERE `+where+`
 		ORDER BY p.updated_at DESC, p.id DESC
-		LIMIT ?`, userID, limit).Scan(&rows).Error
+		LIMIT ?`, append(whereArgs, limit)...).Scan(&rows).Error
 	if err != nil {
 		return nil, 0, err
 	}

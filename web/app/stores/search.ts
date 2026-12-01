@@ -532,8 +532,12 @@ export const usePickerSearchStore = defineStore('search-picker', searchStoreSetu
 /** Criteria editor of the profile custom lists (components/profile/edit): isolated too. */
 export const useProfileListSearchStore = defineStore('search-profile-list', searchStoreSetup);
 
+/** The rule builder of the smart playlists (docs/SMART_PLAYLISTS.md), never in the URL. */
+export const useSmartPlaylistSearchStore = defineStore('search-smart-playlist', searchStoreSetup);
+
 /** Any search store instance (they only differ by their id). */
 export type SearchStore =
     | ReturnType<typeof useSearchStore>
     | ReturnType<typeof usePickerSearchStore>
-    | ReturnType<typeof useProfileListSearchStore>;
+    | ReturnType<typeof useProfileListSearchStore>
+    | ReturnType<typeof useSmartPlaylistSearchStore>;

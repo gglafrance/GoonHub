@@ -139,7 +139,7 @@ may not see the item, the card is "not available" with a reason (`not_found`, `t
 |---|---|---|---|---|---|
 | `scene` | `attachment_scene_id` (+ `attachment_time_s`) | `scenes:view`, the scene exists and is not trashed | `scenes:view`, the scene is neither trashed nor deleted | title, duration, thumbnail, "From m:ss" | `/watch/:id` (`?t=` the shared time) |
 | `marker` | `attachment_marker_id` | `scenes:view`, a marker they see (`VisibleMarkersSQL`: their own or shared by its owner) | `scenes:view`, its scene is neither trashed nor deleted | label, scene title, range, thumbnail | `/watch/:scene?t=start&end=end` (the watch page loops the range) |
-| `playlist` | `attachment_playlist_id` | `scenes:view`, their own playlist or a public one | `scenes:view`; their own, or a public one with `playlists:view_public` | name, owner, item count, first thumbnail | `/playlists/:uuid` |
+| `playlist` | `attachment_playlist_id` | `scenes:view`, a playlist they see: their own, or one they are in the audience of with `playlists:view_public` (`docs/PLAYLISTS.md`) | `scenes:view`; their own, or one they are in the audience of (public, friends, mutuals, followers, shared by name) with `playlists:view_public`, else "private" | name, owner, item count, first thumbnail | `/playlists/:uuid` |
 | `lobby` | `attachment_lobby_uuid` | `goon2gether:use`, a member of the lobby | `goon2gether:use`, the lobby exists, the reader is a member or can join (below) | name, online count, host, playing title (needs `scenes:view`) | "Join" |
 
 - A **shared marker is shown to the recipient even when its owner does not share their markers**

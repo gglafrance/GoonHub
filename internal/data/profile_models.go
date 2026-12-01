@@ -122,8 +122,10 @@ type ProfileTopEntry struct {
 
 // ProfilePlaylist is a public playlist of a user, as shown by the playlists block.
 type ProfilePlaylist struct {
-	UUID         string    `gorm:"column:uuid"`
-	Name         string    `gorm:"column:name"`
+	UUID string `gorm:"column:uuid"`
+	Name string `gorm:"column:name"`
+	// Kind: a smart playlist has no stored scenes (SceneCount 0, no cover)
+	Kind         string    `gorm:"column:kind"`
 	SceneCount   int64     `gorm:"column:scene_count"`
 	CoverSceneID *uint     `gorm:"column:cover_scene_id"`
 	UpdatedAt    time.Time `gorm:"column:updated_at"`

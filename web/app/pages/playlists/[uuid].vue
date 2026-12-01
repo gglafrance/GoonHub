@@ -19,11 +19,17 @@ const { backTo } = useNavOrigin();
 
 const showEditModal = ref(false);
 const showDeleteConfirm = ref(false);
+// Duplicate and unpublish (docs/PLAYLISTS.md)
+const playlistsApi = useApiPlaylists();
+const actionError = ref('');
+const actionBusy = ref(false);
 
 const pageTitle = computed(() => store.currentPlaylist?.name || 'Playlist');
 
-// A playlist holds scenes or markers (docs/MARKER_PLAYLISTS.md); playback works on its items
+// A playlist holds scenes or markers (docs/MARKER_PLAYLISTS.md), or rules resolved to scenes
+// for the viewer (smart, docs/SMART_PLAYLISTS.md); playback works on its items
 const isMarkers = computed(() => store.currentPlaylist?.kind === 'markers');
+const isSmart = computed(() => store.currentPlaylist?.kind === 'smart');
 const items = computed(() =>
     store.currentPlaylist ? playlistQueueItems(store.currentPlaylist) : [],
 );
@@ -102,6 +108,43 @@ const handleDelete = async () => {
         router.push('/playlists');
     }
 };
+
+const handleDuplicate = async () => {
+    if (!store.currentPlaylist || actionBusy.value) return;
+    actionBusy.value = true;
+    actionError.value = '';
+    try {
+        const copy = await playlistsApi.duplicatePlaylist(store.currentPlaylist.uuid);
+        router.push(`/playlists/${copy.uuid}`);
+    } catch (e: unknown) {
+        actionError.value = e instanceof Error ? e.message : 'Failed to duplicate the playlist';
+    } finally {
+        actionBusy.value = false;
+    }
+};
+
+const handleUnpublish = async () => {
+    if (!store.currentPlaylist || actionBusy.value) return;
+    actionBusy.value = true;
+    actionError.value = '';
+    try {
+        await playlistsApi.unpublishPlaylist(store.currentPlaylist.uuid);
+        // Unpublished: the owner's private playlist, which the moderator no longer sees
+        router.push('/playlists?owner=public');
+    } catch (e: unknown) {
+        actionError.value = e instanceof Error ? e.message : 'Failed to unpublish the playlist';
+    } finally {
+        actionBusy.value = false;
+    }
+};
+
+// Send to friends: someone else's playlist the user sees, or their own once shared with
+// someone (each recipient's card says "private" when they are not in its audience)
+const canSend = computed(() => {
+    const p = store.currentPlaylist;
+    if (!p) return false;
+    return !isOwner.value || p.visibility !== 'private' || (p.shared_with?.length ?? 0) > 0;
+});
 
 const handleRemoveScene = async (sceneId: number) => {
     if (!store.currentPlaylist) return;
@@ -185,6 +228,15 @@ const handleShuffle = () => {
                 @edit="handleEdit"
                 @delete="showDeleteConfirm = true"
                 @toggle-like="handleToggleLike"
+                @duplicate="handleDuplicate"
+                @unpublish="handleUnpublish"
+            />
+            <ErrorAlert v-if="actionError" :message="actionError" class="mb-4" />
+            <PlaylistSmartRulesSummary
+                v-if="isSmart"
+                :playlist="store.currentPlaylist"
+                :is-owner="isOwner"
+                @reshuffled="store.loadPlaylist(uuid)"
             />
 
             <!-- Action bar -->
@@ -226,9 +278,9 @@ const handleShuffle = () => {
                     <Icon name="heroicons:arrows-right-left" size="14" />
                     Shuffle
                 </button>
-                <!-- Send to friends: only a public playlist can be seen by them -->
+                <!-- Send to friends: each recipient sees it only if they are in its audience -->
                 <ShareButton
-                    v-if="store.currentPlaylist.visibility === 'public'"
+                    v-if="canSend"
                     :subject="{
                         kind: 'playlist',
                         uuid: store.currentPlaylist.uuid,
@@ -263,7 +315,7 @@ const handleShuffle = () => {
             <PlaylistSceneList
                 v-else
                 :scenes="store.currentPlaylist.scenes"
-                :is-owner="isOwner"
+                :is-owner="isOwner && !isSmart"
                 :playlist-uuid="uuid"
                 @remove="handleRemoveScene"
                 @remove-many="handleRemoveScenes"

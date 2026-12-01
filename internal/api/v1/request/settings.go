@@ -144,8 +144,14 @@ type UpdateAllSettingsRequest struct {
 	ScrubberWheel *bool `json:"scrubber_wheel"`
 	// AmbientGlow: blurred glow behind the watch page player, nil keeps the current value
 	AmbientGlow *bool `json:"ambient_glow"`
+	// WhatsNewAutoOpen: the What's new window opens on its own, nil keeps the current value
+	WhatsNewAutoOpen *bool `json:"whats_new_auto_open"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
+	// Watch later queue (docs/WATCH_LATER.md): remove an item once watched to the end, and
+	// where new items go (top or bottom); nil keeps the current value
+	WatchLaterAutoRemove  *bool   `json:"watch_later_auto_remove"`
+	WatchLaterAddPosition *string `json:"watch_later_add_position"`
 	// Theme: a theme id or "" (instance default), nil keeps the current value
 	Theme *string `json:"theme"`
 	// AccentColor: "#rrggbb" or "" (instance default), nil keeps the current value

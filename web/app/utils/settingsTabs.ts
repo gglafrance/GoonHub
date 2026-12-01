@@ -14,6 +14,7 @@ export type SettingsTabId =
     | 'tags'
     | 'marker-labels'
     | 'parsing-rules'
+    | 'audit'
     | 'users'
     | 'jobs'
     | 'storage'
@@ -22,7 +23,9 @@ export type SettingsTabId =
     | 'health'
     | 'trash'
     | 'emotes'
-    | 'torrents';
+    | 'torrents'
+    | 'announcements'
+    | 'webhooks';
 
 export interface SettingsSubTabConfig {
     id: string;
@@ -72,6 +75,13 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         permissions: ['marker_labels:manage'],
     },
     { id: 'parsing-rules', label: 'Parsing Rules', icon: 'heroicons:funnel' },
+    {
+        // Everyone's actions with audit:view, one's own with audit:view_own (docs/AUDIT_LOG.md)
+        id: 'audit',
+        label: 'Audit log',
+        icon: 'heroicons:clipboard-document-list',
+        permissions: ['audit:view', 'audit:view_own'],
+    },
     {
         id: 'users',
         label: 'Users',
@@ -160,6 +170,21 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
             { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
         ],
+    },
+    {
+        id: 'announcements',
+        label: 'Announcements',
+        icon: 'heroicons:megaphone',
+        admin: true,
+        permissions: ['announcements:publish', 'announcements:manage'],
+    },
+    {
+        // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
+        id: 'webhooks',
+        label: 'Webhooks',
+        icon: 'heroicons:bell-alert',
+        admin: true,
+        permissions: ['webhooks:view', 'webhooks:manage'],
     },
 ];
 

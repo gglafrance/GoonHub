@@ -25,6 +25,7 @@ type TrashCleanupWorker struct {
 	sceneService    *SceneService
 	sceneRepo       data.SceneRepository
 	appSettingsRepo data.AppSettingsRepository
+	audit           AuditRecorder
 	logger          *zap.Logger
 	stopCh          chan struct{}
 	stopOnce        sync.Once
@@ -47,6 +48,12 @@ func NewTrashCleanupWorker(
 		stopCh:          make(chan struct{}),
 		done:            make(chan struct{}),
 	}
+}
+
+// SetAuditor records each purge run in the audit log (one entry per run that deleted or
+// failed to delete something).
+func (w *TrashCleanupWorker) SetAuditor(a AuditRecorder) {
+	w.audit = a
 }
 
 // Start purges the expired trash now, then every trashCleanupInterval until Stop.
@@ -125,6 +132,8 @@ func (w *TrashCleanupWorker) cleanup() {
 	)
 
 	deleted := 0
+	var run trashPurgeRun
+	defer func() { w.recordRun(&run, retentionDays, len(expiredScenes)) }()
 	for _, scene := range expiredScenes {
 		select {
 		case <-w.stopCh:
@@ -132,6 +141,7 @@ func (w *TrashCleanupWorker) cleanup() {
 				zap.Int("deleted", deleted),
 				zap.Int("total_expired", len(expiredScenes)),
 			)
+			run.interrupted = true
 			return
 		default:
 		}
@@ -141,9 +151,13 @@ func (w *TrashCleanupWorker) cleanup() {
 				zap.String("title", scene.Title),
 				zap.Error(err),
 			)
+			run.failedIDs = append(run.failedIDs, scene.ID)
 			continue
 		}
 		deleted++
+		run.deletedIDs = append(run.deletedIDs, scene.ID)
+		run.titles = append(run.titles, scene.Title)
+		run.bytes += scene.Size
 		w.logger.Info("Permanently deleted expired scene",
 			zap.Uint("scene_id", scene.ID),
 			zap.String("title", scene.Title),
@@ -155,4 +169,43 @@ func (w *TrashCleanupWorker) cleanup() {
 		zap.Int("deleted", deleted),
 		zap.Int("total_expired", len(expiredScenes)),
 	)
+}
+
+// trashPurgeRun is what one purge did (audit log).
+type trashPurgeRun struct {
+	deletedIDs  []uint
+	titles      []string
+	failedIDs   []uint
+	bytes       int64
+	interrupted bool
+}
+
+// trashPurgeTitlesKept bounds the titles kept in the audit entry of a run.
+const trashPurgeTitlesKept = 20
+
+// recordRun writes the audit entry of a purge run that deleted or failed something.
+func (w *TrashCleanupWorker) recordRun(run *trashPurgeRun, retentionDays, expired int) {
+	if w.audit == nil || (len(run.deletedIDs) == 0 && len(run.failedIDs) == 0) {
+		return
+	}
+	titles := run.titles
+	if len(titles) > trashPurgeTitlesKept {
+		titles = titles[:trashPurgeTitlesKept]
+	}
+	w.audit.Record(AuditRecord{
+		Action:       AuditActionTrashAutoPurge,
+		ResourceType: "scene",
+		Failed:       len(run.failedIDs) > 0 && len(run.deletedIDs) == 0,
+		Details: map[string]any{
+			"deleted":        len(run.deletedIDs),
+			"scene_ids":      run.deletedIDs,
+			"titles":         titles,
+			"failed":         len(run.failedIDs),
+			"failed_ids":     run.failedIDs,
+			"size_bytes":     run.bytes,
+			"expired":        expired,
+			"retention_days": retentionDays,
+			"interrupted":    run.interrupted,
+		},
+	})
 }

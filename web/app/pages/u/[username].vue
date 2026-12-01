@@ -4,8 +4,9 @@ import type { Relationship, SocialListKind } from '~/types/social';
 
 // Profile page (orchestrator, docs/PROFILES.md): the header, the tabs (the profile, the list
 // tabs and the custom tabs; the child pages in pages/u/[username]/), the relation lists, and for
-// the owner the edit mode (?edit=1). The profile is loaded with the sections of the tab of the
-// route and passed to the child pages as a prop.
+// the owner the edit mode (?edit=1): the profile editor in place of the page (ProfileEditorRoot,
+// "Editor"). The profile is loaded with the sections of the tab of the route and passed to the
+// child pages as a prop.
 const route = useRoute();
 const router = useRouter();
 const api = useApiProfiles();
@@ -93,6 +94,12 @@ onMounted(load);
         >
             {{ error }}
         </div>
+        <ProfileEditorRoot
+            v-else-if="profile && editing"
+            :profile="profile"
+            @saved="load"
+            @exit="toggleEdit"
+        />
         <template v-else-if="profile">
             <ProfileHeader
                 :profile="profile"
@@ -101,7 +108,6 @@ onMounted(load);
                 @open="openList"
                 @edit="toggleEdit"
             />
-            <ProfileEditPanel v-if="editing" @changed="load" />
             <template v-if="profile.visibility.profile">
                 <ProfileTabs :profile="profile" />
                 <NuxtPage :profile="profile" :owner="owner" />

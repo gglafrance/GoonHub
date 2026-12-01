@@ -139,10 +139,19 @@ type UserSettings struct {
 	// AmbientGlow: blurred glow in the video colours behind the watch page player, on by default.
 	// No gorm default so that false is written when the row is created (the column defaults to true).
 	AmbientGlow bool `gorm:"not null" json:"ambient_glow"`
+	// WhatsNewAutoOpen: the What's new window opens on its own when there are unread entries
+	// (off: only the unread dot). On by default, no gorm default (like AmbientGlow).
+	WhatsNewAutoOpen bool `gorm:"not null" json:"whats_new_auto_open"`
 	// ContentWidth: maximum width of the scene list pages, default (today's width), wide or full
 	// (edge to edge); the grids get more columns when it is wider
-	ContentWidth    string `gorm:"size:10;not null;default:'default'" json:"content_width"`
-	MaxItemsPerPage int    `gorm:"-" json:"max_items_per_page"`
+	// WatchLaterAutoRemove: an item leaves the watch later queue once watched to the end (on by
+	// default; off, it is marked watched). No gorm default so that false is written when the row
+	// is created (the column defaults to true).
+	WatchLaterAutoRemove bool `gorm:"not null" json:"watch_later_auto_remove"`
+	// WatchLaterAddPosition: where new items go in the watch later queue, top or bottom
+	WatchLaterAddPosition string `gorm:"size:10;not null;default:'bottom'" json:"watch_later_add_position"`
+	ContentWidth          string `gorm:"size:10;not null;default:'default'" json:"content_width"`
+	MaxItemsPerPage       int    `gorm:"-" json:"max_items_per_page"`
 	// Theme: color theme of the app (core.AppearanceThemes), "" follows the instance default
 	// (docs/THEMES.md, migration 120)
 	Theme string `gorm:"size:32;not null;default:''" json:"theme"`

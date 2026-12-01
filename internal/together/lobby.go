@@ -149,6 +149,9 @@ type lobby struct {
 	// reactions on chat messages (not the floating reactions)
 	chatReactionLimiters map[uint]*rate.Limiter
 
+	// the roulette (roulette.go), in memory only
+	roulette rouletteState
+
 	closed   bool // deleted: no longer usable
 	unloaded bool // dropped from memory: load it again
 }
@@ -171,6 +174,7 @@ func newLobby(h *Hub, row data.Lobby, members []data.LobbyMember, items []data.L
 		syncSeq:          1,
 
 		chatReactionLimiters: make(map[uint]*rate.Limiter),
+		roulette:             newRouletteState(h.cfg.Roulette),
 	}
 	// Nobody connected since last_active_at (restart, reload): the empty close counts from it
 	if !row.LastActiveAt.IsZero() && row.LastActiveAt.Before(now) {
@@ -368,7 +372,7 @@ func (l *lobby) hasAnonymous() bool {
 			return true
 		}
 	}
-	return false
+	return l.rouletteAnonymous()
 }
 
 func (l *lobby) memberList(full bool) []Member {
@@ -443,6 +447,7 @@ func (l *lobby) welcome(c *Client) welcomeMsg {
 			ChatMaxReactionKinds:    cfg.ChatMaxReactionKinds,
 			ChatMaxReactionsPerUser: cfg.ChatMaxReactionsPerUser,
 			HistoryMax:              max(cfg.HistoryMax, 0),
+			Roulette:                l.hub.clientRouletteConfig(),
 		},
 		Lobby:       l.info(),
 		Members:     l.memberList(full),
@@ -452,6 +457,7 @@ func (l *lobby) welcome(c *Client) welcomeMsg {
 		Chat:        chat,
 		ClosingAt:   closingAt,
 		History:     l.historyList(full),
+		Roulette:    l.rouletteSnapshot(full),
 	}
 }
 

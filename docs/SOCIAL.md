@@ -95,7 +95,7 @@ audience.
 | `liked` | Profile | friends | the liked videos (block and Likes list) |
 | `ratings` | Profile | friends | the ratings chart and the rated videos with their rating (block and Ratings list) |
 | `jizz` | Profile | friends | the videos the user came to, their O count and dates (block and Jizz list). Sensitive: "Only me" keeps it to oneself |
-| `playlists` | Profile | public | the public playlists listed on the profile |
+| `playlists` | Profile | public | the playlists listed on the profile (each one is still only shown to its own audience, `docs/PLAYLISTS.md`) |
 | `friends_list` | Connections | public | the friends list (and its count) |
 | `followers_list` | Connections | public | followers and following lists (and their counts) |
 | `online_status` | Presence | friends | whether the user is online, away or offline, and their last seen (`docs/PRESENCE.md`) |

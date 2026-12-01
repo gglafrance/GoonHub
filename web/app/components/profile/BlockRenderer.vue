@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { Component } from 'vue';
-import type { ProfileBlock, ProfileCustomListPayload } from '~/types/profile';
+import type {
+    ProfileBlock,
+    ProfileCustomListPayload,
+    ProfilePlaylistsPayload,
+} from '~/types/profile';
 
 // Renders a profile block with components/profile/blocks/<PascalType>.vue inside its frame.
 // Block component contract: props { block, owner }. Locked blocks (the owner's "private"
@@ -18,6 +22,12 @@ const seeAll = computed(() => {
         const id = (props.block.widget as ProfileCustomListPayload | undefined)?.list_id;
         return id
             ? { to: `/u/${encodeURIComponent(username)}/lists/${id}`, label: 'Browse' }
+            : null;
+    }
+    if (props.block.type === 'playlists') {
+        const ownerId = (props.block.widget as ProfilePlaylistsPayload | undefined)?.owner_id;
+        return ownerId
+            ? { to: `/playlists?owner=user&user_id=${ownerId}`, label: 'See all' }
             : null;
     }
     const list = PROFILE_BLOCK_LISTS[props.block.type];

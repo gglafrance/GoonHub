@@ -1,6 +1,7 @@
 import type { HomepageConfig } from './homepage';
 import type { ParsingRulesSettings } from './parsing-rules';
 import type { DateFormat } from '~/utils/dateFormat';
+import type { WatchLaterAddPosition } from './watchLater';
 
 export interface SortPreferences {
     actors: string;
@@ -80,7 +81,13 @@ export interface UserSettings {
     scrubber_wheel: boolean;
     // blurred glow in the video colours behind the watch page player (on by default)
     ambient_glow: boolean;
+    // the What's new window opens on its own after an update (off: only the unread dot)
+    whats_new_auto_open: boolean;
     content_width: ContentWidth;
+    // Watch later (docs/WATCH_LATER.md): remove an item once watched to the end (on by
+    // default), and where new items go
+    watch_later_auto_remove: boolean;
+    watch_later_add_position: WatchLaterAddPosition;
     max_items_per_page: number;
     // color theme (utils/themes.ts) and accent "#rrggbb"; '' follows the instance default
     theme: string;

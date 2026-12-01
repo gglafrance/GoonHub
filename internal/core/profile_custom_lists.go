@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
-	"time"
 	"unicode/utf8"
 
 	"goonhub/internal/apperrors"
@@ -114,61 +112,9 @@ func customListError(field, msg string) error {
 }
 
 // validateListFilters checks the criteria of a list (the owner needs files:view_size for size
-// criteria, like a saved search) and returns them cleaned.
+// criteria, like a saved search) and returns them cleaned (validateSceneFilters).
 func validateListFilters(f data.Filters, owner ProfileViewer) (data.Filters, error) {
-	f.Query = strings.TrimSpace(f.Query)
-	if utf8.RuneCountInString(f.Query) > customListQueryMax {
-		return f, customListError("filters.query", fmt.Sprintf("at most %d characters", customListQueryMax))
-	}
-	switch f.MatchType {
-	case "", "broad", "strict", "frequency":
-	default:
-		return f, customListError("filters.match_type", "unknown match type")
-	}
-	for name, values := range map[string][]string{
-		"selected_tags": f.SelectedTags, "selected_actors": f.SelectedActors,
-		"source_sites": f.SourceSites, "selected_marker_labels": f.MarkerLabels,
-	} {
-		if len(values) > customListValuesMax {
-			return f, customListError("filters."+name, fmt.Sprintf("at most %d values", customListValuesMax))
-		}
-		for _, v := range values {
-			if v == "" || utf8.RuneCountInString(v) > 255 {
-				return f, customListError("filters."+name, "invalid value")
-			}
-		}
-	}
-	if utf8.RuneCountInString(f.Studio) > 255 {
-		return f, customListError("filters.studio", "too long")
-	}
-	if _, ok := resolutionHeights[f.Resolution]; f.Resolution != "" && !ok {
-		return f, customListError("filters.resolution", "unknown resolution")
-	}
-	for name, v := range map[string]*int{"min_duration": f.MinDuration, "max_duration": f.MaxDuration, "min_size": f.MinSize,
-		"max_size": f.MaxSize, "min_jizz_count": f.MinJizzCount, "max_jizz_count": f.MaxJizzCount} {
-		if v != nil && (*v < 0 || *v > 1_000_000_000) {
-			return f, customListError("filters."+name, "out of range")
-		}
-	}
-	for name, v := range map[string]*float64{"min_rating": f.MinRating, "max_rating": f.MaxRating} {
-		if v != nil && (*v < 0 || *v > ProfileRatingMax) {
-			return f, customListError("filters."+name, "a rating is between 0 and 5")
-		}
-	}
-	for name, v := range map[string]string{"min_date": f.MinDate, "max_date": f.MaxDate} {
-		if v != "" {
-			if _, err := time.Parse("2006-01-02", v); err != nil {
-				return f, customListError("filters."+name, "a date is YYYY-MM-DD")
-			}
-		}
-	}
-	if !profileListSorts[f.Sort] {
-		return f, customListError("filters.sort", fmt.Sprintf("unknown sort %q", f.Sort))
-	}
-	if SavedSearchUsesSize(f) && !owner.Has(PermFilesViewSize) {
-		return f, apperrors.NewForbiddenError("size criteria need the files:view_size permission")
-	}
-	return f, nil
+	return validateSceneFilters(f, owner)
 }
 
 // resolutionHeights maps the resolution filter to heights (as the scene search does).
@@ -219,69 +165,9 @@ func listVisibleTo(viewer ProfileViewer, rel Relationship, visible map[string]bo
 }
 
 // searchParams maps criteria to the search, run with the owner's interactions and the viewer's
-// file permissions. ok is false when the criteria name tags that do not exist (nothing can
-// match: dropping them would widen the list).
+// file permissions (sceneSearchParamsFromFilters).
 func (s *ProfileService) searchParams(f data.Filters, ownerID uint, viewer ProfileViewer, page, limit int) (data.SceneSearchParams, bool, error) {
-	if !viewer.Has(PermFilesViewSize) {
-		f = WithoutSizeFilters(f)
-	}
-	strategy := "last"
-	switch f.MatchType {
-	case "strict":
-		strategy = "all"
-	case "frequency":
-		strategy = "frequency"
-	}
-	sortOrder := f.Sort
-	if sortOrder == "" {
-		sortOrder = "created_at_desc"
-	}
-	p := data.SceneSearchParams{
-		Page: page, Limit: limit, Query: f.Query, Studio: f.Studio, Sort: sortOrder, UserID: ownerID,
-		MatchingStrategy: strategy, HideFilePaths: !viewer.Has(PermFilesViewPaths),
-		HasActors: f.HasActors, HasTags: f.HasTags, HasStudio: f.HasStudio, HasSource: f.HasSource,
-		SourceSites: NormalizeSourceSites(f.SourceSites), Watched: f.Watched, Rated: f.Rated, HasMarkers: f.HasMarkers,
-		Liked: f.Liked, MarkerLabels: f.MarkerLabels, Actors: f.SelectedActors,
-	}
-	deref := func(v *int) int {
-		if v == nil {
-			return 0
-		}
-		return *v
-	}
-	p.MinDuration, p.MaxDuration = deref(f.MinDuration), deref(f.MaxDuration)
-	p.MinSizeMB, p.MaxSizeMB = deref(f.MinSize), deref(f.MaxSize)
-	p.MinJizzCount, p.MaxJizzCount = deref(f.MinJizzCount), deref(f.MaxJizzCount)
-	if f.MinRating != nil {
-		p.MinRating = *f.MinRating
-	}
-	if f.MaxRating != nil {
-		p.MaxRating = *f.MaxRating
-	}
-	if t, err := time.Parse("2006-01-02", f.MinDate); err == nil {
-		p.MinDate = &t
-	}
-	if t, err := time.Parse("2006-01-02", f.MaxDate); err == nil {
-		end := t.Add(24*time.Hour - time.Second)
-		p.MaxDate = &end
-	}
-	if h, ok := resolutionHeights[f.Resolution]; ok {
-		p.MinHeight, p.MaxHeight = h[0], h[1]
-	}
-	if len(f.SelectedTags) > 0 {
-		if s.tags == nil {
-			return p, false, nil
-		}
-		ids, err := s.tags.GetIDsByNames(f.SelectedTags)
-		if err != nil {
-			return p, false, fmt.Errorf("failed to resolve the tags: %w", err)
-		}
-		if len(ids) == 0 {
-			return p, false, nil
-		}
-		p.TagIDs = ids
-	}
-	return p, true, nil
+	return sceneSearchParamsFromFilters(f, ownerID, viewer, s.tags, page, limit)
 }
 
 // runList runs the criteria of a list of ownerID for a viewer (already allowed to see it).

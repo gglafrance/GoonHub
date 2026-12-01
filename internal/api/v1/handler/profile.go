@@ -18,8 +18,9 @@ import (
 )
 
 // ProfileHandler serves the profile pages (docs/PROFILES.md). Every route needs a signed-in
-// user; editing one's own profile needs nothing more, the routes that pick scenes or markers
-// need scenes:view (route middleware). Privacy is checked by the service for every viewer.
+// user; editing one's own profile needs the profiles:* permissions, the routes that pick scenes
+// or markers need scenes:view (route middleware, or the service for the editor save). Privacy
+// is checked by the service for every viewer.
 type ProfileHandler struct {
 	profiles        *core.ProfileService
 	maxItemsPerPage int
@@ -51,14 +52,20 @@ func (h *ProfileHandler) viewer(c *gin.Context) (core.ProfileViewer, bool) {
 	return core.ProfileViewer{UserID: id, Access: middleware.GetAccess(c)}, true
 }
 
-// GetProfile is GET /profiles/users/:username?tab=: the profile as the viewer sees it, with
-// the content of a tab (id or custom tab slug; the profile tab by default).
+// GetProfile is GET /profiles/users/:username?tab=&view_as=: the profile as the viewer sees
+// it, with the content of a tab (id or custom tab slug; the profile tab by default). view_as
+// (self, public, followers, mutuals, friends) previews it as that audience: owner only (403).
 func (h *ProfileHandler) GetProfile(c *gin.Context) {
 	viewer, ok := h.viewer(c)
 	if !ok {
 		return
 	}
-	view, err := h.profiles.Get(c.Request.Context(), viewer, c.Param("username"), c.Query("tab"))
+	viewAs, err := core.ParseProfileViewAs(c.Query("view_as"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	view, err := h.profiles.GetWith(c.Request.Context(), viewer, c.Param("username"), core.ProfileGetOptions{Tab: c.Query("tab"), ViewAs: viewAs})
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -271,8 +278,8 @@ func (h *ProfileHandler) SetMyBanner(c *gin.Context) {
 	}
 	switch req.Type {
 	case data.ProfileBannerScene:
-		if !middleware.HasPermission(c, core.PermScenesView) {
-			response.Error(c, apperrors.NewForbiddenError("a scene banner needs the scenes:view permission"))
+		if !middleware.HasPermission(c, core.PermScenesView) || !middleware.HasPermission(c, core.PermProfilesEdit) {
+			response.Error(c, apperrors.NewForbiddenError("a scene banner needs the scenes:view and profiles:edit permissions"))
 			return
 		}
 		if req.SceneID == 0 {

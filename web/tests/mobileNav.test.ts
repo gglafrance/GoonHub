@@ -26,7 +26,13 @@ describe('buildMobileNav', () => {
         expect(ids(nav.quick)).toEqual(['command_palette', 'job_status', 'messages']);
         expect(ids(nav.tabs)).toEqual(['search', 'markers', 'playlists']);
         expect(nav.sections.map((s) => s.key)).toEqual(['pages', 'folder:manage']);
-        expect(ids(nav.sections[0]!.items)).toEqual(['together', 'history', 'actors', 'studios']);
+        expect(ids(nav.sections[0]!.items)).toEqual([
+            'watch_later',
+            'together',
+            'history',
+            'actors',
+            'studios',
+        ]);
         expect(nav.sections[1]!.title).toBe('Manage');
         expect(ids(nav.sections[1]!.items)).toEqual([
             'triage',
@@ -37,7 +43,7 @@ describe('buildMobileNav', () => {
         // messages is a quick icon, not a row; shortcuts are keyboard only
         expect(ids(nav.social)).toEqual(['friends', 'presence']);
         expect(ids(nav.toggles)).toEqual(['safe_mode', 'preview_sound']);
-        expect(ids(nav.account)).toEqual(['settings', 'logout']);
+        expect(ids(nav.account)).toEqual(['whats_new', 'settings', 'logout']);
         expect(nav.profile).toBe(true);
         const all = [
             nav.quick,
@@ -77,7 +83,7 @@ describe('buildMobileNav', () => {
         layout = hideNavItem(layout, 'safe_mode');
         const nav = build(layout);
         expect(ids(nav.quick)).toEqual(['job_status']);
-        expect(ids(nav.tabs)).toEqual(['markers', 'playlists', 'together']);
+        expect(ids(nav.tabs)).toEqual(['markers', 'playlists', 'watch_later']);
         expect(ids(nav.toggles)).toEqual(['preview_sound']);
         expect(ids(nav.social)).toEqual(['friends', 'presence']);
     });
@@ -86,7 +92,8 @@ describe('buildMobileNav', () => {
         let layout = defaultNavLayout();
         layout = createNavFolder(layout, 'Browse', 'heroicons:star', { bar: 'nav', zone: 'left' });
         const folderId = layout.folders.find((f) => f.name === 'Browse')!.id;
-        for (const id of ['search', 'markers', 'playlists', 'together', 'history', 'actors']) {
+        const moved = ['search', 'markers', 'playlists', 'watch_later', 'together', 'history'];
+        for (const id of [...moved, 'actors']) {
             layout = moveNavEntry(layout, id, { kind: 'folder', folderId });
         }
         // the new folder is after Manage in the nav row: then its pages come after Manage's
@@ -104,7 +111,13 @@ describe('buildMobileNav', () => {
         expect(ids(nav.tabs)).toEqual(['studios', 'search', 'markers']);
         const browse = nav.sections.find((s) => s.title === 'Browse')!;
         expect(browse.icon).toBe('heroicons:star');
-        expect(ids(browse.items)).toEqual(['playlists', 'together', 'history', 'actors']);
+        expect(ids(browse.items)).toEqual([
+            'playlists',
+            'watch_later',
+            'together',
+            'history',
+            'actors',
+        ]);
         expect(nav.sections.find((s) => s.key === 'pages')).toBeUndefined();
     });
 

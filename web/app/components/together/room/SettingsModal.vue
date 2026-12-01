@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type RouletteSettings from '~/components/together/roulette/Settings.vue';
 import type { LobbyInfo, LobbyVisibility } from '~/types/together';
 
 // Lobby settings (host): sent over the socket, the server answers with the new `lobby`.
@@ -11,7 +12,8 @@ const emit = defineEmits<{
     close: [];
 }>();
 
-const { socket } = useInjectedTogetherRoom();
+const { socket, rouletteOn } = useInjectedTogetherRoom();
+const rouletteSettings = ref<InstanceType<typeof RouletteSettings> | null>(null);
 
 const name = ref('');
 const visibility = ref<LobbyVisibility>('private');
@@ -55,6 +57,7 @@ const save = () => {
         error.value = 'Not connected';
         return;
     }
+    rouletteSettings.value?.apply();
     emit('close');
 };
 </script>
@@ -68,7 +71,8 @@ const save = () => {
             @keydown.esc="emit('close')"
         >
             <div
-                class="border-border bg-panel mx-4 w-full max-w-md rounded-xl border p-5 shadow-2xl"
+                class="border-border bg-panel mx-4 max-h-[90svh] w-full max-w-md overflow-y-auto
+                    rounded-xl border p-5 shadow-2xl"
             >
                 <h3 class="mb-4 text-sm font-semibold text-white">Lobby settings</h3>
                 <TogetherLobbySettingsFields
@@ -79,6 +83,7 @@ const save = () => {
                     v-model:wait-for-all="waitForAll"
                     v-model:max-members="maxMembers"
                 />
+                <TogetherRouletteSettings v-if="rouletteOn" ref="rouletteSettings" class="mt-4" />
                 <p v-if="error" class="text-lava mt-3 text-[11px]">{{ error }}</p>
                 <div class="mt-5 flex justify-end gap-2">
                     <button

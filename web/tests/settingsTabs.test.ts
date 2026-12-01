@@ -41,6 +41,27 @@ describe('visibleSettingsTabs', () => {
         ]);
     });
 
+    test('the audit log needs audit:view or audit:view_own (not an admin tab)', () => {
+        for (const perm of ['audit:view', 'audit:view_own'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view', perm));
+            expect(ids(tabs)).toContain('audit');
+            expect(tabs.find((t) => t.id === 'audit')?.admin).toBeUndefined();
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('audit:export'))),
+        ).not.toContain('audit');
+    });
+
+    test('the webhooks tab is an admin tab for webhooks:view or webhooks:manage', () => {
+        for (const perm of ['webhooks:view', 'webhooks:manage'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions(perm));
+            expect(tabs.find((t) => t.id === 'webhooks')?.admin).toBe(true);
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('webhooks');
+    });
+
     test('appearance needs appearance:customize or appearance:manage_default', () => {
         for (const perm of ['appearance:customize', 'appearance:manage_default'] as const) {
             const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view', perm));
@@ -96,6 +117,16 @@ describe('visibleSettingsTabs', () => {
         expect(ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('emotes:manage')))).toContain(
             'emotes',
         );
+    });
+
+    test('the announcements tab needs announcements:publish or announcements:manage', () => {
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('announcements');
+        for (const p of ['announcements:publish', 'announcements:manage'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions(p));
+            expect(tabs.find((t) => t.id === 'announcements')?.admin).toBe(true);
+        }
     });
 
     test('every permission shows every tab', () => {

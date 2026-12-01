@@ -31,6 +31,17 @@ const showSaveModal = ref(false);
 const showMobileFilters = ref(false);
 const currentFilters = computed(() => searchStore.getCurrentFilters());
 
+// "Smart playlist": a smart playlist with these filters (docs/SMART_PLAYLISTS.md)
+const perms = useMyPermissions();
+const playlistStore = usePlaylistStore();
+const canSmart = computed(
+    () => perms.has('playlists:smart_create') && perms.has('playlists:create'),
+);
+const createSmartPlaylist = () => {
+    playlistStore.smartDraft = searchStore.getCurrentFilters();
+    router.push('/playlists/smart/new');
+};
+
 // Active filter count for mobile button badge
 const activeFilterCount = computed(() => {
     let count = 0;
@@ -239,6 +250,19 @@ const handleSearchSaved = (_search: SavedSearch) => {
             >
                 <Icon name="heroicons:bookmark" size="14" />
                 <span class="hidden sm:inline">Save</span>
+            </button>
+
+            <!-- Smart playlist from this search -->
+            <button
+                v-if="searchStore.hasActiveFilters && canSmart"
+                class="border-border bg-surface hover:border-lava/40 hover:bg-lava/10 flex h-10
+                    shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium
+                    text-white transition-all sm:py-2"
+                title="Create a smart playlist from this search: it keeps itself up to date"
+                @click="createSmartPlaylist"
+            >
+                <Icon name="heroicons:sparkles" size="14" />
+                <span class="hidden sm:inline">Smart playlist</span>
             </button>
         </div>
 

@@ -24,6 +24,7 @@ type Config struct {
 	Streaming     StreamingConfig     `mapstructure:"streaming"`
 	Pagination    PaginationConfig    `mapstructure:"pagination"`
 	Playlists     PlaylistsConfig     `mapstructure:"playlists"`
+	WatchLater    WatchLaterConfig    `mapstructure:"watch_later"`
 	Sharing       SharingConfig       `mapstructure:"sharing"`
 	Duplication   DuplicationConfig   `mapstructure:"duplication"`
 	ClickHouse    ClickHouseConfig    `mapstructure:"clickhouse"`
@@ -34,6 +35,8 @@ type Config struct {
 	Presence      PresenceConfig      `mapstructure:"presence"`
 	Profiles      ProfilesConfig      `mapstructure:"profiles"`
 	Messages      MessagesConfig      `mapstructure:"messages"`
+	Audit         AuditConfig         `mapstructure:"audit"`
+	Webhooks      WebhooksConfig      `mapstructure:"webhooks"`
 	Invites       InvitesConfig       `mapstructure:"invites"`
 	QBittorrent   QBittorrentConfig   `mapstructure:"qbittorrent"`
 }
@@ -44,6 +47,40 @@ type QBittorrentConfig struct {
 	// Password of the WebUI user, overriding the one stored in the settings
 	// (GOONHUB_QBITTORRENT_PASSWORD). Never logged nor returned.
 	Password string `mapstructure:"password"`
+}
+
+// WebhooksConfig configures the Discord webhooks (docs/WEBHOOKS.md).
+type WebhooksConfig struct {
+	Enabled              bool          `mapstructure:"enabled"`                // false: nothing is sent (the webhooks stay editable)
+	PublicBaseURL        string        `mapstructure:"public_base_url"`        // e.g. "https://goonhub.example.com": links and thumbnails in the messages ("" = none)
+	AllowedHosts         []string      `mapstructure:"allowed_hosts"`          // hosts a webhook URL may point to (Discord's)
+	MaxWebhooks          int           `mapstructure:"max_webhooks"`           // webhooks that can be created
+	QueueSize            int           `mapstructure:"queue_size"`             // messages waiting per webhook; when full new ones are dropped
+	MaxAttempts          int           `mapstructure:"max_attempts"`           // tries of a message on a server or network error
+	InitialBackoff       time.Duration `mapstructure:"initial_backoff"`        // wait before the first retry (doubled each time)
+	MaxBackoff           time.Duration `mapstructure:"max_backoff"`            // longest wait between tries (and longest rate limit wait)
+	RequestTimeout       time.Duration `mapstructure:"request_timeout"`        // one HTTP call to Discord
+	DisableAfter         int           `mapstructure:"disable_after"`          // consecutive 404/401 answers (webhook deleted) before it is turned off
+	DeliveryLogSize      int           `mapstructure:"delivery_log_size"`      // deliveries kept per webhook
+	DefaultDigestMinutes int           `mapstructure:"default_digest_minutes"` // digest window of a new webhook
+	MonitorInterval      time.Duration `mapstructure:"monitor_interval"`       // how often the remote workers and the free disk space are checked
+	LowDiskPercent       float64       `mapstructure:"low_disk_percent"`       // a storage path with less free space than this (percent) is reported
+	IncludeThumbnails    bool          `mapstructure:"include_thumbnails"`     // thumbnails in the new scenes digest (needs public_base_url)
+}
+
+// AuditConfig configures the audit log (docs/AUDIT_LOG.md).
+type AuditConfig struct {
+	Enabled            bool          `mapstructure:"enabled"`              // false: nothing is recorded (the log stays readable)
+	RetentionDays      int           `mapstructure:"retention_days"`       // entries older than this are deleted (0 = kept forever)
+	PurgeInterval      time.Duration `mapstructure:"purge_interval"`       // how often the retention purge runs
+	PurgeBatchSize     int           `mapstructure:"purge_batch_size"`     // rows deleted per statement by the purge
+	QueueSize          int           `mapstructure:"queue_size"`           // entries waiting for the writer; when full new entries are dropped (and counted in the log)
+	BatchSize          int           `mapstructure:"batch_size"`           // entries written per insert
+	FlushInterval      time.Duration `mapstructure:"flush_interval"`       // longest wait before a partial batch is written
+	ExcludeRoutes      []string      `mapstructure:"exclude_routes"`       // more routes not recorded, "METHOD /api/v1/pattern" (e.g. "POST /api/v1/saved-searches")
+	IncludeRoutes      []string      `mapstructure:"include_routes"`       // routes excluded by default but recorded anyway (same form)
+	RecordLoginSuccess bool          `mapstructure:"record_login_success"` // record successful sign-ins (failures and lockouts are always recorded)
+	ExportMaxRows      int           `mapstructure:"export_max_rows"`      // most rows of one CSV export
 }
 
 // InvitesConfig configures the invitation links to create accounts (docs/INVITES.md).
@@ -158,6 +195,31 @@ type Goon2getherConfig struct {
 	// History of the played items (docs/GOON2GETHER.md "History"): entries kept per lobby (0: off)
 	HistoryMax     int           `mapstructure:"history_max"`
 	HistoryMinPlay time.Duration `mapstructure:"history_min_play"` // a skipped item played less than this is not recorded
+
+	// Roulette: a random scene drawn from the shared tastes of the members (docs/GOON2GETHER.md "Roulette")
+	Roulette Goon2getherRouletteConfig `mapstructure:"roulette"`
+}
+
+// Goon2getherRouletteConfig bounds the Goon2gether roulette (docs/GOON2GETHER.md "Roulette").
+type Goon2getherRouletteConfig struct {
+	Enabled        bool          `mapstructure:"enabled"`
+	RevealDuration time.Duration `mapstructure:"reveal_duration"` // reveal animation, before the veto window
+	VetoWindow     time.Duration `mapstructure:"veto_window"`     // default veto window of a lobby
+	VetoWindowMin  time.Duration `mapstructure:"veto_window_min"` // shortest window a host may set
+	VetoWindowMax  time.Duration `mapstructure:"veto_window_max"` // longest window a host may set
+	MaxVetoes      int           `mapstructure:"max_vetoes"`      // most vetoes per member a host may set
+	DefaultVetoes  int           `mapstructure:"default_vetoes"`  // vetoes per member of a new lobby
+	CandidatePool  int           `mapstructure:"candidate_pool"`  // best scored candidates a draw picks from
+	CandidateLimit int           `mapstructure:"candidate_limit"` // candidates read and scored per spin
+	TasteScenes    int           `mapstructure:"taste_scenes"`    // liked or highly rated scenes read per member
+	TasteTags      int           `mapstructure:"taste_tags"`      // tags kept per member taste
+	TasteActors    int           `mapstructure:"taste_actors"`    // actors kept per member taste
+	SharedMin      int           `mapstructure:"shared_min"`      // shared tags and actors under which the union of the tastes is used
+	LikedRating    float64       `mapstructure:"liked_rating"`    // a rating at least this counts as liked
+	ExcludeRecent  int           `mapstructure:"exclude_recent"`  // newest history entries whose scenes are not drawn
+	MaxDraws       int           `mapstructure:"max_draws"`       // most draws (first draw and redraws) per round
+	SpinCooldown   time.Duration `mapstructure:"spin_cooldown"`   // shortest time between two spins of a lobby
+	ReelSize       int           `mapstructure:"reel_size"`       // thumbnails of the reveal reel
 }
 
 type WorkersConfig struct {
@@ -226,6 +288,15 @@ type PlaylistsConfig struct {
 	// MarkerDefaultDuration is how long, in seconds, a marker without an end plays in a marker
 	// playlist before the next one.
 	MarkerDefaultDuration int `mapstructure:"marker_default_duration"`
+	// SmartMaxItems is the most scenes a smart playlist lists (its own limit can only be
+	// lower; docs/SMART_PLAYLISTS.md).
+	SmartMaxItems int `mapstructure:"smart_max_items"`
+}
+
+// WatchLaterConfig configures the watch later queues (docs/WATCH_LATER.md).
+type WatchLaterConfig struct {
+	// MaxItems is the most items (scenes and markers) a user's queue holds (0 = no limit).
+	MaxItems int `mapstructure:"max_items"`
 }
 
 type StreamingConfig struct {
@@ -517,6 +588,8 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("pagination.max_items_per_page", 100)
 	v.SetDefault("playlists.max_markers", 1000)
 	v.SetDefault("playlists.marker_default_duration", 30)
+	v.SetDefault("playlists.smart_max_items", 500)
+	v.SetDefault("watch_later.max_items", 1000)
 	v.SetDefault("sharing.base_url", "")
 	v.SetDefault("sharing.port", "")
 
@@ -558,6 +631,32 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("messages.max_reactions_per_user", 10)
 	v.SetDefault("messages.reaction_rate_per_minute", 60)
 	v.SetDefault("messages.reaction_rate_burst", 20)
+	v.SetDefault("audit.enabled", true)
+	v.SetDefault("audit.retention_days", 365)
+	v.SetDefault("audit.purge_interval", 6*time.Hour)
+	v.SetDefault("audit.purge_batch_size", 5000)
+	v.SetDefault("audit.queue_size", 4096)
+	v.SetDefault("audit.batch_size", 200)
+	v.SetDefault("audit.flush_interval", time.Second)
+	v.SetDefault("audit.exclude_routes", []string{})
+	v.SetDefault("audit.include_routes", []string{})
+	v.SetDefault("audit.record_login_success", true)
+	v.SetDefault("audit.export_max_rows", 100000)
+	v.SetDefault("webhooks.enabled", true)
+	v.SetDefault("webhooks.public_base_url", "")
+	v.SetDefault("webhooks.allowed_hosts", []string{"discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com"})
+	v.SetDefault("webhooks.max_webhooks", 20)
+	v.SetDefault("webhooks.queue_size", 200)
+	v.SetDefault("webhooks.max_attempts", 5)
+	v.SetDefault("webhooks.initial_backoff", 2*time.Second)
+	v.SetDefault("webhooks.max_backoff", 5*time.Minute)
+	v.SetDefault("webhooks.request_timeout", 10*time.Second)
+	v.SetDefault("webhooks.disable_after", 3)
+	v.SetDefault("webhooks.delivery_log_size", 50)
+	v.SetDefault("webhooks.default_digest_minutes", 10)
+	v.SetDefault("webhooks.monitor_interval", time.Minute)
+	v.SetDefault("webhooks.low_disk_percent", 5.0)
+	v.SetDefault("webhooks.include_thumbnails", true)
 	v.SetDefault("presence.disconnect_grace", 30*time.Second)
 	v.SetDefault("presence.idle_after", 5*time.Minute)
 	v.SetDefault("presence.heartbeat_interval", 60*time.Second)
@@ -591,6 +690,24 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("goon2gether.chat_max_reactions_per_user", 10)
 	v.SetDefault("goon2gether.history_max", 100)
 	v.SetDefault("goon2gether.history_min_play", 3*time.Second)
+	v.SetDefault("goon2gether.roulette.enabled", true)
+	v.SetDefault("goon2gether.roulette.reveal_duration", 4*time.Second)
+	v.SetDefault("goon2gether.roulette.veto_window", 10*time.Second)
+	v.SetDefault("goon2gether.roulette.veto_window_min", 3*time.Second)
+	v.SetDefault("goon2gether.roulette.veto_window_max", 30*time.Second)
+	v.SetDefault("goon2gether.roulette.max_vetoes", 3)
+	v.SetDefault("goon2gether.roulette.default_vetoes", 1)
+	v.SetDefault("goon2gether.roulette.candidate_pool", 40)
+	v.SetDefault("goon2gether.roulette.candidate_limit", 300)
+	v.SetDefault("goon2gether.roulette.taste_scenes", 200)
+	v.SetDefault("goon2gether.roulette.taste_tags", 30)
+	v.SetDefault("goon2gether.roulette.taste_actors", 30)
+	v.SetDefault("goon2gether.roulette.shared_min", 3)
+	v.SetDefault("goon2gether.roulette.liked_rating", 4.0)
+	v.SetDefault("goon2gether.roulette.exclude_recent", 50)
+	v.SetDefault("goon2gether.roulette.max_draws", 20)
+	v.SetDefault("goon2gether.roulette.spin_cooldown", 3*time.Second)
+	v.SetDefault("goon2gether.roulette.reel_size", 12)
 	v.SetDefault("goon2gether.rate_window", 10*time.Second)
 	v.SetDefault("goon2gether.drift_threshold", 0.75)
 	v.SetDefault("goon2gether.drift_nudge", true)

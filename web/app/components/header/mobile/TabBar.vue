@@ -20,10 +20,14 @@ const menuActive = computed(
         menuOpen.value || mobileMenuPages(props.nav).some((to) => isNavItemActive(route.path, to)),
 );
 
-// A dot on Menu when an item inside has a badge (unread messages, requests, public lobbies)
+// A dot on Menu when an item inside has a badge (unread messages, requests, public lobbies,
+// unread What's new; not the quiet counts like Watch later)
 const menuBadge = computed(() =>
-    [...props.nav.sections.flatMap((s) => s.items), ...props.nav.social].some(
-        (i) => badge(i.id) !== null,
+    [...props.nav.sections.flatMap((s) => s.items), ...props.nav.social, ...props.nav.account].some(
+        (i) => {
+            const b = badge(i.id);
+            return b !== null && !b.quiet;
+        },
     ),
 );
 
@@ -73,9 +77,12 @@ const tabClass = `relative flex min-w-0 flex-1 flex-col items-center justify-cen
                     <Icon :name="item.icon" size="22" />
                     <span
                         v-if="badge(item.id)"
-                        class="bg-lava absolute -top-1 -right-2.5 flex h-3.5 min-w-3.5 items-center
+                        class="absolute -top-1 -right-2.5 flex h-3.5 min-w-3.5 items-center
                             justify-center rounded-full px-1 font-mono text-[9px] leading-none
-                            font-semibold text-white"
+                            font-semibold"
+                        :class="
+                            badge(item.id)!.quiet ? 'bg-white/15 text-white' : 'bg-lava text-white'
+                        "
                     >
                         {{ badge(item.id)!.text }}
                     </span>

@@ -55,24 +55,35 @@ func (r *PlaylistRepositoryImpl) Delete(id uint) error {
 
 func (r *PlaylistRepositoryImpl) List(params PlaylistListParams) ([]Playlist, int64, error) {
 	query := r.DB.Model(&Playlist{}).Preload("User")
+	viewer := params.UserID
 
-	// Owner filter
+	// Scope: every scope but "me" only holds playlists the viewer can see
+	visible, visibleArgs := PlaylistVisibleSQL("playlists", viewer, params.CanViewOthers)
 	switch params.Owner {
-	case "me":
-		query = query.Where("user_id = ?", params.UserID)
+	case PlaylistScopeMine:
+		query = query.Where("playlists.user_id = ?", viewer)
+	case PlaylistScopeLiked:
+		query = query.Where(visible, visibleArgs...).
+			Where("playlists.id IN (SELECT playlist_id FROM playlist_likes WHERE user_id = ?)", viewer)
+	case PlaylistScopeShared:
+		if !params.CanViewOthers {
+			query = query.Where("FALSE")
+			break
+		}
+		others, args := PlaylistOthersVisibleSQL("playlists", viewer)
+		query = query.Where("playlists.user_id <> ?", viewer).Where(others, args...).
+			Where("(playlists.visibility <> 'public' OR "+playlistRelatedOwnerSQL("playlists")+")", viewer, viewer, viewer)
+	case PlaylistScopePublic:
+		query = query.Where("playlists.visibility = 'public'").Where(visible, visibleArgs...)
+	case PlaylistScopeUser:
+		query = query.Where("playlists.user_id = ?", params.OwnerID).Where(visible, visibleArgs...)
 	default:
-		// "all": own playlists + public from others
-		query = query.Where("(user_id = ? OR visibility = 'public')", params.UserID)
+		query = query.Where(visible, visibleArgs...)
 	}
 
 	// Visibility filter
 	if params.Visibility != "" {
-		if params.Visibility == "private" {
-			// Only own private playlists
-			query = query.Where("user_id = ? AND visibility = 'private'", params.UserID)
-		} else {
-			query = query.Where("visibility = ?", params.Visibility)
-		}
+		query = query.Where("playlists.visibility = ?", params.Visibility)
 	}
 
 	// Kind filter
@@ -112,6 +123,8 @@ func (r *PlaylistRepositoryImpl) List(params PlaylistListParams) ([]Playlist, in
 		query = query.Order("name DESC")
 	case "updated_at_desc":
 		query = query.Order("updated_at DESC")
+	case "like_count_desc":
+		query = query.Order("(SELECT COUNT(*) FROM playlist_likes pl WHERE pl.playlist_id = playlists.id) DESC, playlists.created_at DESC")
 	case "scene_count_desc":
 		// Items of either kind: scenes or markers
 		query = query.Select("playlists.*, (SELECT COUNT(*) FROM playlist_scenes WHERE playlist_scenes.playlist_id = playlists.id) + (SELECT COUNT(*) FROM playlist_markers WHERE playlist_markers.playlist_id = playlists.id) as scene_count_sort").
@@ -472,4 +485,85 @@ func (r *PlaylistRepositoryImpl) GetLikeInfoMultiple(userID uint, playlistIDs []
 		likes[row.PlaylistID] = PlaylistLikeInfo{LikeCount: row.LikeCount, IsLiked: row.IsLiked}
 	}
 	return likes, nil
+}
+
+func (r *PlaylistRepositoryImpl) VisibleTo(viewerID uint, playlistIDs []uint) (map[uint]bool, error) {
+	out := make(map[uint]bool, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return out, nil
+	}
+	cond, args := PlaylistOthersVisibleSQL("p", viewerID)
+	var ids []uint
+	err := r.DB.Raw("SELECT p.id FROM playlists p WHERE p.id IN ? AND "+cond,
+		append([]any{playlistIDs}, args...)...).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+func (r *PlaylistRepositoryImpl) ListUserShares(playlistID uint) ([]PlaylistShareUser, error) {
+	var users []PlaylistShareUser
+	err := r.DB.Raw(`
+		SELECT u.id, u.username
+		FROM playlist_user_shares pus
+		JOIN users u ON u.id = pus.user_id
+		WHERE pus.playlist_id = ?
+		ORDER BY LOWER(u.username), u.id`, playlistID).Scan(&users).Error
+	if err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+func (r *PlaylistRepositoryImpl) SetUserShares(playlistID uint, userIDs []uint) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("playlist_id = ?", playlistID).Delete(&PlaylistUserShare{}).Error; err != nil {
+			return err
+		}
+		if len(userIDs) == 0 {
+			return nil
+		}
+		rows := make([]PlaylistUserShare, len(userIDs))
+		now := time.Now()
+		for i, id := range userIDs {
+			rows[i] = PlaylistUserShare{PlaylistID: playlistID, UserID: id, CreatedAt: now}
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+	})
+}
+
+func (r *PlaylistRepositoryImpl) Duplicate(sourceID uint, dst *Playlist, markerIDs []uint) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(dst).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO playlist_tags (playlist_id, tag_id)
+			SELECT ?, tag_id FROM playlist_tags WHERE playlist_id = ?`, dst.ID, sourceID).Error; err != nil {
+			return err
+		}
+		if dst.Kind == PlaylistKindMarkers {
+			if len(markerIDs) == 0 {
+				return nil
+			}
+			now := time.Now()
+			rows := make([]PlaylistMarker, len(markerIDs))
+			for i, id := range markerIDs {
+				rows[i] = PlaylistMarker{PlaylistID: dst.ID, MarkerID: id, Position: i, AddedAt: now}
+			}
+			return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+		}
+		if dst.Kind != PlaylistKindScenes {
+			return nil
+		}
+		// The scenes that are neither trashed nor deleted, in order, renumbered from 0
+		return tx.Exec(`INSERT INTO playlist_scenes (playlist_id, scene_id, position, added_at)
+			SELECT ?, ps.scene_id, (ROW_NUMBER() OVER (ORDER BY ps.position, ps.id)) - 1, NOW()
+			FROM playlist_scenes ps
+			JOIN scenes s ON s.id = ps.scene_id
+			WHERE ps.playlist_id = ? AND s.deleted_at IS NULL AND s.trashed_at IS NULL`, dst.ID, sourceID).Error
+	})
 }

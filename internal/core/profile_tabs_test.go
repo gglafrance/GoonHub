@@ -267,23 +267,23 @@ func TestSetTabsChecksTheLists(t *testing.T) {
 	tabs := validTabs()
 	tabs[1].Sections[0].Columns[0] = []data.ProfileBlockConfig{{ID: "cl", Type: customListBlockType, Visible: true, Config: map[string]any{"list_id": 9.0}}}
 	e.repo.EXPECT().ListsByIDs(gomock.Any(), uint(5), []uint{9}).Return(nil, nil)
-	if _, err := e.svc.SetTabs(ctx, 5, tabs); !apperrors.IsValidation(err) {
+	if _, err := e.svc.SetTabs(ctx, ProfileViewer{UserID: 5, Access: NewUserAccess(5, "user", false, PermProfilesLayout, PermProfilesCustomTabs)}, tabs); !apperrors.IsValidation(err) {
 		t.Fatalf("someone else's list: %v", err)
 	}
 	tabs = validTabs()
 	tabs[1].Sections[0].Columns[0] = []data.ProfileBlockConfig{{ID: "cl", Type: customListBlockType, Visible: true}}
-	if _, err := e.svc.SetTabs(ctx, 5, tabs); !apperrors.IsValidation(err) {
+	if _, err := e.svc.SetTabs(ctx, ProfileViewer{UserID: 5, Access: NewUserAccess(5, "user", false, PermProfilesLayout, PermProfilesCustomTabs)}, tabs); !apperrors.IsValidation(err) {
 		t.Fatalf("no list: %v", err)
 	}
 	tabs = validTabs()
 	tabs[1].Sections[0].Columns[0] = []data.ProfileBlockConfig{{ID: "cl", Type: customListBlockType, Visible: true, Config: map[string]any{"list_id": 9.0}}}
 	e.repo.EXPECT().ListsByIDs(gomock.Any(), uint(5), []uint{9}).Return([]data.ProfileList{{ID: 9, UserID: 5}}, nil)
 	e.repo.EXPECT().SaveTabs(gomock.Any(), uint(5), gomock.Any()).Return(nil)
-	if _, err := e.svc.SetTabs(ctx, 5, tabs); err != nil {
+	if _, err := e.svc.SetTabs(ctx, ProfileViewer{UserID: 5, Access: NewUserAccess(5, "user", false, PermProfilesLayout, PermProfilesCustomTabs)}, tabs); err != nil {
 		t.Fatal(err)
 	}
 	e.repo.EXPECT().SaveTabs(gomock.Any(), uint(5), data.ProfileTabs(nil)).Return(nil)
-	if out, err := e.svc.SetTabs(ctx, 5, nil); err != nil || tabIDs(out) != "profile,likes,ratings,jizz" {
+	if out, err := e.svc.SetTabs(ctx, ProfileViewer{UserID: 5, Access: NewUserAccess(5, "user", false, PermProfilesLayout, PermProfilesCustomTabs)}, nil); err != nil || tabIDs(out) != "profile,likes,ratings,jizz" {
 		t.Fatalf("reset: %v %v", out, err)
 	}
 }

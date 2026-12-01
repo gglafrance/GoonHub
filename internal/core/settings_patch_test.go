@@ -48,6 +48,7 @@ func storedSettings() *data.UserSettings {
 		ScrubberMode:             "centered",
 		ScrubberWheel:            true,
 		AmbientGlow:              true,
+		WhatsNewAutoOpen:         true,
 		ContentWidth:             "wide",
 	}
 }
@@ -64,6 +65,7 @@ func TestUpdateSettings_AbsentFieldsUntouched(t *testing.T) {
 		{"scrubber mode", WithScrubberMode(&free), func(s *data.UserSettings) { s.ScrubberMode = "free" }},
 		{"scrubber wheel", WithScrubberWheel(&off), func(s *data.UserSettings) { s.ScrubberWheel = false }},
 		{"ambient glow", WithAmbientGlow(&off), func(s *data.UserSettings) { s.AmbientGlow = false }},
+		{"whats new auto open", WithWhatsNewAutoOpen(&off), func(s *data.UserSettings) { s.WhatsNewAutoOpen = false }},
 		{"content width", WithContentWidth(ptr(ContentWidthFull)), func(s *data.UserSettings) { s.ContentWidth = "full" }},
 		{"infinite scroll", WithInfiniteScroll(&off), func(s *data.UserSettings) { s.InfiniteScroll = false }},
 		{"grid density", WithGridDensity("large"), func(s *data.UserSettings) { s.GridDensity = "large" }},

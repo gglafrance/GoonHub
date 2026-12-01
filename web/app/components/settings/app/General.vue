@@ -23,6 +23,13 @@ const appMarkerThumbnailCycling = computed({
     },
 });
 
+const appWhatsNewAutoOpen = computed({
+    get: () => settingsStore.draft?.whats_new_auto_open ?? true,
+    set: (v) => {
+        if (settingsStore.draft) settingsStore.draft.whats_new_auto_open = v;
+    },
+});
+
 const appAdvancedMarkerFilters = computed({
     get: () => settingsStore.draft?.advanced_marker_filters ?? false,
     set: (v) => {
@@ -248,6 +255,18 @@ const appShowPageSizeSelector = computed({
                     </p>
                 </div>
                 <UiToggle v-model="appAdvancedMarkerFilters" />
+            </div>
+
+            <!-- What's new window -->
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <label class="text-sm font-medium text-white"> What's New After Updates </label>
+                    <p class="text-dim mt-0.5 text-xs">
+                        Open the What's new window on its own when there is something new; off, only
+                        a dot shows on the What's new entry
+                    </p>
+                </div>
+                <UiToggle v-model="appWhatsNewAutoOpen" />
             </div>
         </div>
     </div>

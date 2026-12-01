@@ -1,0 +1,102 @@
+package api
+
+import (
+	"net/http"
+	"testing"
+
+	"goonhub/internal/api/middleware"
+	"goonhub/internal/api/v1/handler"
+	"goonhub/internal/config"
+	"goonhub/internal/core"
+	"goonhub/internal/infrastructure/logging"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+)
+
+// registeredRoutes registers every route (nil handlers: never called) and returns the
+// "METHOD /pattern" keys.
+func registeredRoutes(t *testing.T) map[string]bool {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	extras := RouterExtras{
+		Audit:          core.NewAuditService(nil, config.AuditConfig{Enabled: true}, nil, zap.NewNop()),
+		AuditConfig:    config.AuditConfig{Enabled: true},
+		AuditHandler:   &handler.AuditHandler{},
+		WebhookHandler: &handler.WebhookHandler{},
+	}
+	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
+	// are registered)
+	// auth and settings handlers with their optional parts (sessions, appearance) so their
+	// routes are registered too
+	authH := &handler.AuthHandler{Sessions: &handler.SessionHandler{}}
+	settingsH := &handler.SettingsHandler{Appearance: &core.AppearanceService{}}
+	RegisterRoutes(r,
+		nil, authH, settingsH, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil,
+		&handler.WorkerHandler{}, nil, nil, &handler.TogetherHandler{}, nil, &handler.MessageHandler{},
+		&handler.WatchLaterHandler{}, &handler.InviteHandler{},
+		nil, nil, &logging.Logger{Logger: zap.NewNop()}, middleware.NewIPRateLimiter(1, 1), extras)
+	out := map[string]bool{}
+	for _, ri := range r.Routes() {
+		out[middleware.AuditRouteKey(ri.Method, ri.Path)] = true
+	}
+	return out
+}
+
+// Every catalog route and exclusion is a registered route (a renamed route would silently
+// fall back to a generic entry), and every action is in the core action catalog.
+func TestAuditRouteCatalogMatchesRoutes(t *testing.T) {
+	routes := registeredRoutes(t)
+	for key, spec := range auditRoutes {
+		if !routes[key] {
+			t.Errorf("audit catalog route %q is not registered", key)
+		}
+		if _, ok := core.LookupAuditAction(spec.Action); !ok {
+			t.Errorf("audit catalog route %q: action %q missing from the core catalog", key, spec.Action)
+		}
+		if spec.IDParam != "" && spec.IDsField != "" {
+			t.Errorf("audit catalog route %q: both IDParam and IDsField", key)
+		}
+	}
+	for _, key := range auditExcludedRoutes {
+		if !routes[key] {
+			t.Errorf("excluded route %q is not registered", key)
+		}
+		if _, ok := auditRoutes[key]; ok {
+			t.Errorf("route %q is both in the catalog and excluded", key)
+		}
+	}
+	for _, key := range []string{"GET /api/v1/audit", "GET /api/v1/audit/facets", "GET /api/v1/audit/export", "GET /api/v1/audit/:id"} {
+		if !routes[key] {
+			t.Errorf("audit route %q not registered", key)
+		}
+	}
+}
+
+// The sensitive deletions of media files all have an explicit catalog entry.
+func TestAuditCatalogCoversMediaDeletions(t *testing.T) {
+	for _, key := range []string{
+		http.MethodDelete + " " + v1 + "/admin/trash/:id",
+		http.MethodPost + " " + v1 + "/admin/trash/delete-bulk",
+		http.MethodDelete + " " + v1 + "/admin/trash",
+		http.MethodDelete + " " + v1 + "/explorer/bulk/scenes",
+		http.MethodPost + " " + v1 + "/admin/duplicates/copies/:id/delete-file",
+		http.MethodPost + " " + v1 + "/admin/duplicates/copies/delete-files-bulk",
+		http.MethodPost + " " + v1 + "/admin/duplicates/copies/scenes/:id/keep",
+		http.MethodPost + " " + v1 + "/admin/duplicates/:id/resolve",
+	} {
+		spec, ok := auditRoutes[key]
+		if !ok {
+			t.Errorf("%s missing from the audit catalog", key)
+			continue
+		}
+		a, _ := core.LookupAuditAction(spec.Action)
+		if a.Severity != "critical" && a.Severity != "warning" {
+			t.Errorf("%s: severity %s", key, a.Severity)
+		}
+	}
+}
