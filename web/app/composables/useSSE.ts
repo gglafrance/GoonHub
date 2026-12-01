@@ -64,6 +64,8 @@ const LISTENER_EVENT_TYPES: readonly string[] = [
     ...TOGETHER_SSE_EVENTS,
     ...MESSAGE_SSE_EVENTS,
     NAV_LAYOUT_SSE_EVENT,
+    APPEARANCE_DEFAULT_SSE_EVENT,
+    APPEARANCE_SSE_EVENT,
 ];
 
 export interface SSEListenerEvent {

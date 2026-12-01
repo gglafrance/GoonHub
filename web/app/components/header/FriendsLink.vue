@@ -25,7 +25,7 @@ const title = computed(() =>
             v-if="badge"
             class="bg-lava absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center
                 rounded-full px-1 font-mono text-[9px] leading-none font-semibold text-white
-                shadow-[0_0_8px_rgba(255,77,77,0.6)]"
+                shadow-[0_0_8px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
         >
             {{ badge }}
         </span>

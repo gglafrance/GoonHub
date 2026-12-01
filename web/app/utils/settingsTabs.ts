@@ -8,6 +8,7 @@ export type SettingsTabId =
     | 'privacy'
     | 'player'
     | 'app'
+    | 'appearance'
     | 'homepage'
     | 'navigation'
     | 'tags'
@@ -53,6 +54,12 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             { id: 'search', label: 'Search', permissions: ['settings:manage'] },
             { id: 'advanced', label: 'Advanced', permissions: ['settings:manage'] },
         ],
+    },
+    {
+        id: 'appearance',
+        label: 'Appearance',
+        icon: 'heroicons:swatch',
+        permissions: ['appearance:customize', 'appearance:manage_default'],
     },
     { id: 'homepage', label: 'Homepage', icon: 'heroicons:home' },
     { id: 'navigation', label: 'Navigation', icon: 'heroicons:bars-3' },

@@ -47,6 +47,13 @@ const (
 	permUsersDeleteLegacy  = "users:delete"
 )
 
+// Appearance permissions (docs/THEMES.md).
+const (
+	PermAppearanceCustomize     = "appearance:customize"
+	PermAppearanceCustomAccent  = "appearance:custom_accent"
+	PermAppearanceManageDefault = "appearance:manage_default"
+)
+
 // Permission groups (shown by the UI).
 const (
 	PermGroupScenes     = "Scenes"
@@ -58,6 +65,7 @@ const (
 	PermGroupProcessing = "Processing"
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
+	PermGroupAppearance = "Appearance"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -102,6 +110,9 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceCustomize, Group: PermGroupAppearance, Description: "Choose one's own theme and a preset accent color", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceCustomAccent, Group: PermGroupAppearance, Description: "Pick any accent color with the color picker (with appearance:customize)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermAppearanceManageDefault, Group: PermGroupAppearance, Description: "Set the instance default theme and accent color (accounts without their own, login page)", GrantFrom: PermSettingsManage},
 	{Name: PermFilesViewSize, Group: PermGroupFileInfo, Description: "File sizes, size filters and sorts, selection and library totals, biggest file", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewPaths, Group: PermGroupFileInfo, Description: "Stored paths, original file names, storage paths, copies of a scene", GrantRoles: []string{"moderator"}},
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},

@@ -146,6 +146,10 @@ type UpdateAllSettingsRequest struct {
 	AmbientGlow *bool `json:"ambient_glow"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
+	// Theme: a theme id or "" (instance default), nil keeps the current value
+	Theme *string `json:"theme"`
+	// AccentColor: "#rrggbb" or "" (instance default), nil keeps the current value
+	AccentColor *string `json:"accent_color"`
 }
 
 // SceneListViewRequest is the grid/table view per scene list page and the table columns.

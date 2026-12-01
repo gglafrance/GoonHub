@@ -102,7 +102,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	settingsService := provideSettingsService(userSettingsRepository, userRepository, logger)
 	navLayoutRepository := provideNavLayoutRepository(db)
 	navLayoutService := provideNavLayoutService(navLayoutRepository, eventBus, logger)
-	settingsHandler := provideSettingsHandler(settingsService, navLayoutService, configConfig)
+	instanceAppearanceRepository := provideInstanceAppearanceRepository(db)
+	appearanceService := provideAppearanceService(instanceAppearanceRepository, eventBus, logger)
+	settingsHandler := provideSettingsHandler(settingsService, navLayoutService, appearanceService, configConfig)
 	roleRepository := provideRoleRepository(db)
 	permissionRepository := providePermissionRepository(db)
 	rbacService := provideRBACService(roleRepository, permissionRepository, userRepository, logger)
@@ -319,7 +321,7 @@ func provideSearchConfigRepository(db *gorm.DB) data.SearchConfigRepository {
 }
 
 func provideAppSettingsRepository(db *gorm.DB) data.AppSettingsRepository {
-	// Cached: read on hot paths, written only through this repository (Upsert clears it)
+
 	return data.NewCachedAppSettingsRepository(data.NewAppSettingsRepository(db))
 }
 
@@ -353,6 +355,10 @@ func providePrivacyRepository(db *gorm.DB) data.PrivacyRepository {
 
 func provideNavLayoutRepository(db *gorm.DB) data.NavLayoutRepository {
 	return data.NewNavLayoutRepository(db)
+}
+
+func provideInstanceAppearanceRepository(db *gorm.DB) data.InstanceAppearanceRepository {
+	return data.NewInstanceAppearanceRepository(db)
 }
 
 func providePresenceRepository(db *gorm.DB) data.PresenceRepository {
@@ -401,6 +407,10 @@ func provideUserService(userRepo data.UserRepository, logger *logging.Logger) *c
 
 func provideNavLayoutService(repo data.NavLayoutRepository, eventBus *core.EventBus, logger *logging.Logger) *core.NavLayoutService {
 	return core.NewNavLayoutService(repo, eventBus, logger.Logger)
+}
+
+func provideAppearanceService(repo data.InstanceAppearanceRepository, eventBus *core.EventBus, logger *logging.Logger) *core.AppearanceService {
+	return core.NewAppearanceService(repo, eventBus, logger.Logger)
 }
 
 func provideSettingsService(settingsRepo data.UserSettingsRepository, userRepo data.UserRepository, logger *logging.Logger) *core.SettingsService {
@@ -698,9 +708,10 @@ func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBAC
 	return handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
 }
 
-func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, cfg *config.Config) *handler.SettingsHandler {
+func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, appearanceService *core.AppearanceService, cfg *config.Config) *handler.SettingsHandler {
 	h := handler.NewSettingsHandler(settingsService, cfg.Pagination.MaxItemsPerPage)
 	h.NavLayout = navLayoutService
+	h.Appearance = appearanceService
 	return h
 }
 

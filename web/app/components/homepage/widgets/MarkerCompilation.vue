@@ -199,7 +199,7 @@ onMounted(() => {
                         <div class="flex items-center gap-1.5">
                             <span
                                 class="h-2 w-2 shrink-0 rounded-full"
-                                :style="{ backgroundColor: current.color || '#FF4D4D' }"
+                                :style="{ backgroundColor: current.color || 'var(--color-lava)' }"
                             />
                             <span class="truncate text-xs font-semibold text-white">
                                 {{ current.label || 'No label' }}

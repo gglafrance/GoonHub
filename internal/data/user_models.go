@@ -143,6 +143,13 @@ type UserSettings struct {
 	// (edge to edge); the grids get more columns when it is wider
 	ContentWidth    string `gorm:"size:10;not null;default:'default'" json:"content_width"`
 	MaxItemsPerPage int    `gorm:"-" json:"max_items_per_page"`
+	// Theme: color theme of the app (core.AppearanceThemes), "" follows the instance default
+	// (docs/THEMES.md, migration 120)
+	Theme string `gorm:"size:32;not null;default:''" json:"theme"`
+	// AccentColor: accent color "#rrggbb", "" follows the instance default
+	AccentColor string `gorm:"size:7;not null;default:''" json:"accent_color"`
+	// Appearance is the theme and accent the user gets (computed, not stored)
+	Appearance *AppearanceView `gorm:"-" json:"appearance,omitempty"`
 }
 
 // HomepageConfig represents the user's homepage layout configuration

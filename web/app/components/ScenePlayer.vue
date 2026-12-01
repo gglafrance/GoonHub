@@ -929,7 +929,7 @@ onBeforeUnmount(() => {
     position: relative;
     width: 100%;
     margin: 0 auto;
-    background: #050505;
+    background: var(--color-void);
     overflow: hidden;
 }
 
@@ -964,15 +964,15 @@ onBeforeUnmount(() => {
 
 :deep(.video-js) {
     font-family: 'Inter', system-ui, sans-serif;
-    --primary-color: #ff4d4d;
+    --primary-color: var(--color-lava);
     --text-color: #ffffff;
 }
 
 /* Big Play Button */
 :deep(.vjs-big-play-button) {
-    background: rgba(255, 77, 77, 0.15);
+    background: color-mix(in srgb, var(--color-lava) 15%, transparent);
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 77, 77, 0.4);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 40%, transparent);
     border-radius: 50%;
     width: 72px;
     height: 72px;
@@ -981,28 +981,28 @@ onBeforeUnmount(() => {
     margin-top: -36px;
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow:
-        0 0 40px rgba(255, 77, 77, 0.2),
-        inset 0 0 20px rgba(255, 77, 77, 0.1);
+        0 0 40px color-mix(in srgb, var(--color-lava) 20%, transparent),
+        inset 0 0 20px color-mix(in srgb, var(--color-lava) 10%, transparent);
 }
 
 :deep(.vjs-big-play-button:hover) {
-    background: rgba(255, 77, 77, 0.25);
-    border-color: rgba(255, 77, 77, 0.6);
+    background: color-mix(in srgb, var(--color-lava) 25%, transparent);
+    border-color: color-mix(in srgb, var(--color-lava) 60%, transparent);
     transform: scale(1.08);
     box-shadow:
-        0 0 60px rgba(255, 77, 77, 0.35),
-        inset 0 0 30px rgba(255, 77, 77, 0.15);
+        0 0 60px color-mix(in srgb, var(--color-lava) 35%, transparent),
+        inset 0 0 30px color-mix(in srgb, var(--color-lava) 15%, transparent);
 }
 
 :deep(.vjs-big-play-button .vjs-icon-placeholder::before) {
     font-size: 36px;
-    color: #ff4d4d;
-    filter: drop-shadow(0 0 8px rgba(255, 77, 77, 0.5));
+    color: var(--color-lava);
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--color-lava) 50%, transparent));
 }
 
 :deep(.video-js:hover .vjs-big-play-button, .video-js .vjs-big-play-button:focus) {
-    border-color: rgba(255, 77, 77, 0.6);
-    background-color: rgba(255, 77, 77, 0.1);
+    border-color: color-mix(in srgb, var(--color-lava) 60%, transparent);
+    background-color: color-mix(in srgb, var(--color-lava) 10%, transparent);
     transform: scale(1.05);
     transition: all 0.15s ease;
 }
@@ -1071,8 +1071,8 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-play-control:hover) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.12);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 :deep(.vjs-play-control .vjs-icon-placeholder::before) {
@@ -1169,8 +1169,8 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-play-progress) {
-    background: linear-gradient(90deg, #ff4d4d, #ff6b6b);
-    box-shadow: 0 0 12px rgba(255, 77, 77, 0.4);
+    background: linear-gradient(90deg, var(--color-lava), var(--color-lava-glow));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--color-lava) 40%, transparent);
 }
 
 :deep(.vjs-play-progress::before) {
@@ -1184,7 +1184,7 @@ onBeforeUnmount(() => {
     background: #ffffff;
     border-radius: 50%;
     box-shadow:
-        0 0 8px rgba(255, 77, 77, 0.6),
+        0 0 8px color-mix(in srgb, var(--color-lava) 60%, transparent),
         0 2px 4px rgba(0, 0, 0, 0.3);
     transition: transform 0.15s ease;
 }
@@ -1219,7 +1219,7 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-playback-rate:hover .vjs-playback-rate-value) {
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 
 :deep(.vjs-menu) {
@@ -1250,13 +1250,13 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-menu-item:hover) {
-    background: rgba(255, 77, 77, 0.15);
+    background: color-mix(in srgb, var(--color-lava) 15%, transparent);
     color: #ffffff;
 }
 
 :deep(.vjs-menu-item.vjs-selected) {
-    background: rgba(255, 77, 77, 0.2);
-    color: #ff4d4d;
+    background: color-mix(in srgb, var(--color-lava) 20%, transparent);
+    color: var(--color-lava);
 }
 
 /* PiP, Theater Mode, and Fullscreen */
@@ -1285,8 +1285,8 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-theater-mode-control:hover) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.12);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 :deep(.vjs-scrubber-toggle-control) {
@@ -1304,17 +1304,17 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-scrubber-toggle-control:hover) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.12);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 :deep(.vjs-scrubber-toggle-control.vjs-scrubber-toggle-active) {
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 
 :deep(.vjs-fullscreen-control:hover) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.12);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 /* Playlist Prev/Next Buttons */
@@ -1330,8 +1330,8 @@ onBeforeUnmount(() => {
 
 :deep(.vjs-playlist-prev-control:hover),
 :deep(.vjs-playlist-next-control:hover) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.12);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 :deep(.vjs-playlist-next-control) {
@@ -1369,14 +1369,14 @@ onBeforeUnmount(() => {
     bottom: 100%;
     margin-bottom: 20px;
     pointer-events: none;
-    border: 1px solid rgba(255, 77, 77, 0.3);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 30%, transparent);
     border-radius: 8px;
     overflow: hidden;
     box-shadow:
         0 8px 32px rgba(0, 0, 0, 0.6),
-        0 0 20px rgba(255, 77, 77, 0.1);
+        0 0 20px color-mix(in srgb, var(--color-lava) 10%, transparent);
     z-index: 10;
-    background: #0a0a0a;
+    background: var(--color-surface);
 }
 
 :deep(.vjs-thumb-preview img) {
@@ -1405,7 +1405,7 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 0;
     height: 100%;
-    background-color: var(--marker-color, #ff4d4d);
+    background-color: var(--marker-color, var(--color-lava));
     opacity: 0.35;
     pointer-events: none;
 }
@@ -1452,7 +1452,7 @@ onBeforeUnmount(() => {
     margin-bottom: 20px;
     background: rgba(8, 8, 8, 0.95);
     backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 77, 77, 0.3);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 30%, transparent);
     border-radius: 10px;
     overflow: hidden;
     width: 280px;
@@ -1463,7 +1463,7 @@ onBeforeUnmount(() => {
     z-index: 20;
     box-shadow:
         0 8px 32px rgba(0, 0, 0, 0.6),
-        0 0 20px rgba(255, 77, 77, 0.1);
+        0 0 20px color-mix(in srgb, var(--color-lava) 10%, transparent);
 }
 
 :deep(.vjs-marker-tick:hover .vjs-marker-tooltip) {
@@ -1481,7 +1481,11 @@ onBeforeUnmount(() => {
 :deep(.vjs-marker-tooltip-placeholder) {
     width: 280px;
     height: 158px;
-    background: linear-gradient(135deg, rgba(255, 77, 77, 0.08) 0%, rgba(255, 77, 77, 0.03) 100%);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--color-lava) 8%, transparent) 0%,
+        color-mix(in srgb, var(--color-lava) 3%, transparent) 100%
+    );
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1554,11 +1558,11 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-loading-spinner::before) {
-    border-color: rgba(255, 77, 77, 0.3);
+    border-color: color-mix(in srgb, var(--color-lava) 30%, transparent);
 }
 
 :deep(.vjs-loading-spinner::after) {
-    border-top-color: #ff4d4d;
+    border-top-color: var(--color-lava);
 }
 
 /* ========================================
@@ -1568,13 +1572,13 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 0;
     height: 100%;
-    background: rgba(255, 77, 77, 0.2);
-    border-left: 2px solid rgba(255, 77, 77, 0.8);
-    border-right: 2px solid rgba(255, 77, 77, 0.8);
+    background: color-mix(in srgb, var(--color-lava) 20%, transparent);
+    border-left: 2px solid color-mix(in srgb, var(--color-lava) 80%, transparent);
+    border-right: 2px solid color-mix(in srgb, var(--color-lava) 80%, transparent);
     border-radius: 2px;
     pointer-events: none;
     z-index: 4;
-    box-shadow: 0 0 8px rgba(255, 77, 77, 0.15);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-lava) 15%, transparent);
 }
 
 :deep(.vjs-ab-loop-marker) {
@@ -1611,31 +1615,31 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-ab-loop-time:hover) {
-    border-color: rgba(255, 77, 77, 0.3);
-    background: rgba(255, 77, 77, 0.08);
+    border-color: color-mix(in srgb, var(--color-lava) 30%, transparent);
+    background: color-mix(in srgb, var(--color-lava) 8%, transparent);
 }
 
 :deep(.vjs-ab-loop-time.vjs-ab-loop-time-active) {
-    border-color: rgba(255, 77, 77, 0.3);
-    background: rgba(255, 77, 77, 0.08);
+    border-color: color-mix(in srgb, var(--color-lava) 30%, transparent);
+    background: color-mix(in srgb, var(--color-lava) 8%, transparent);
 }
 
 :deep(.vjs-ab-loop-time.vjs-ab-loop-time-active:hover) {
-    border-color: rgba(255, 77, 77, 0.5);
-    background: rgba(255, 77, 77, 0.12);
+    border-color: color-mix(in srgb, var(--color-lava) 50%, transparent);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 :deep(.vjs-ab-loop-label) {
     font-family: 'Inter', system-ui, sans-serif;
     font-size: 10px;
     font-weight: 700;
-    color: rgba(255, 77, 77, 0.7);
+    color: color-mix(in srgb, var(--color-lava) 70%, transparent);
     line-height: 1;
     flex-shrink: 0;
 }
 
 :deep(.vjs-ab-loop-time-active .vjs-ab-loop-label) {
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 
 :deep(.vjs-ab-loop-value) {
@@ -1669,17 +1673,17 @@ onBeforeUnmount(() => {
 }
 
 :deep(.vjs-ab-loop-toggle:hover) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.12);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 12%, transparent);
 }
 
 :deep(.vjs-ab-loop-toggle.vjs-ab-loop-enabled) {
-    color: #ff4d4d;
-    background: rgba(255, 77, 77, 0.15);
+    color: var(--color-lava);
+    background: color-mix(in srgb, var(--color-lava) 15%, transparent);
 }
 
 :deep(.vjs-ab-loop-toggle.vjs-ab-loop-enabled:hover) {
-    background: rgba(255, 77, 77, 0.25);
+    background: color-mix(in srgb, var(--color-lava) 25%, transparent);
 }
 
 /* ========================================

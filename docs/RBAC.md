@@ -107,6 +107,9 @@ grant (superuser roles never get a grant row).
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
 | `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
+| `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
+| `appearance:custom_accent` | Appearance | Any accent color (color picker, hex code), not only the presets; needs `appearance:customize` too. A stored custom color without it falls back to the default accent | `user`, from `scenes:view` |
+| `appearance:manage_default` | Appearance | Set the instance default theme and accent (`PUT /admin/appearance`): accounts without their own choice, login page | from `settings:manage` |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -214,6 +217,13 @@ signed-in user (picking scenes or markers needs `scenes:view`). Their blocks com
 owner's privacy decides whether a block is sent, the viewer's permissions whether it can be
 (`scenes:view` for the blocks showing scenes or markers, `playlists:view_public` for the
 playlists), and the scenes are redacted with the viewer's file visibility.
+
+Themes (`docs/THEMES.md`): the instance default is public (`GET /appearance`, the login page
+needs it) and carries only a theme id and a color; a user's appearance is only served to them
+(`GET /settings`, `GET /settings/appearance`). A `theme` or `accent_color` equal to the stored
+value is not a change: a client sending back the settings it read is not refused. The
+`appearance:default` live event (theme and accent of the new default) goes to every user;
+`settings:appearance` is targeted.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,

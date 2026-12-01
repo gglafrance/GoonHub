@@ -132,7 +132,7 @@ const scrubThumbStyle = computed(() => {
     height: 120px;
     margin: -60px 0 0 -60px;
     border-radius: 50%;
-    background: rgba(255, 77, 77, 0.25);
+    background: color-mix(in srgb, var(--color-lava) 25%, transparent);
     animation: vjs-gesture-ripple 0.55s ease-out forwards;
 }
 
@@ -200,8 +200,8 @@ const scrubThumbStyle = computed(() => {
     left: 0;
     right: 0;
     border-radius: 2px;
-    background: linear-gradient(0deg, #ff4d4d, #ff6b6b);
-    box-shadow: 0 0 8px rgba(255, 77, 77, 0.5);
+    background: linear-gradient(0deg, var(--color-lava), var(--color-lava-glow));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-lava) 50%, transparent);
 }
 
 .vjs-gesture-level-value {
@@ -233,10 +233,10 @@ const scrubThumbStyle = computed(() => {
 }
 
 .vjs-gesture-thumb {
-    border: 1px solid rgba(255, 77, 77, 0.3);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 30%, transparent);
     border-radius: 8px;
     background-repeat: no-repeat;
-    background-color: #0a0a0a;
+    background-color: var(--color-surface);
 }
 
 .vjs-gesture-scrub-time {
@@ -250,7 +250,7 @@ const scrubThumbStyle = computed(() => {
     padding: 0 6px 2px;
     font-family: 'JetBrains Mono', 'SF Mono', monospace;
     font-size: 10px;
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 
 .vjs-gesture-speed {
@@ -261,6 +261,6 @@ const scrubThumbStyle = computed(() => {
     font-family: 'JetBrains Mono', 'SF Mono', monospace;
     font-size: 12px;
     font-weight: 600;
-    color: #ff4d4d;
+    color: var(--color-lava);
 }
 </style>

@@ -22,7 +22,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
-13. [Application Settings](#application-settings)
+13. [Application Settings](#application-settings) (and [Appearance](#appearance))
 14. [Entity Relationship Diagram](#entity-relationship-diagram)
 15. [Key Patterns & Conventions](#key-patterns--conventions)
 
@@ -2076,6 +2076,43 @@ Meilisearch configuration (singleton table).
 
 **Constraints:**
 - CHECK `id = 1` (singleton enforcement)
+
+---
+
+## Appearance
+
+Per-account color theme and accent color, and the instance default (migration 120,
+`docs/THEMES.md`). The colors themselves live in the frontend (`web/app/utils/themes.ts`); the
+database only stores ids and accent colors.
+
+**Columns of `user_settings`:**
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `theme` | VARCHAR(32) | NO | '' | Theme id (`deep-space`, `oled`, `graphite`, `ember`, `contrast`, validated by `core.AppearanceThemes`); '' follows the instance default. An unknown id is read as the default |
+| `accent_color` | VARCHAR(7) | NO | '' | Accent color `#rrggbb` (lower case); '' follows the instance default |
+
+**Constraints:** CHECK `chk_user_settings_accent_color`: `accent_color = '' OR accent_color ~ '^#[0-9a-f]{6}$'`.
+
+### `instance_appearance`
+
+The instance default theme and accent (singleton): what the accounts that did not pick their own
+get, and the login page. Created with Deep Space and Lava (today's look).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key (always 1) |
+| `theme` | VARCHAR(32) | NO | 'deep-space' | Theme id |
+| `accent_color` | VARCHAR(7) | NO | '#ff4d4d' | Accent color `#rrggbb` (lower case) |
+| `updated_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): the admin who set it |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_instance_appearance_singleton` (`id = 1`),
+`chk_instance_appearance_theme` (`theme <> ''`), `chk_instance_appearance_accent_color`
+(`accent_color ~ '^#[0-9a-f]{6}$'`).
+
+The server keeps the row in memory (`core.AppearanceService`): it is read on every settings load
+and only changes through `PUT /api/v1/admin/appearance`.
 
 ---
 

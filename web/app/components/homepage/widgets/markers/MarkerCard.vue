@@ -84,7 +84,7 @@ onBeforeUnmount(() => observer?.disconnect());
             <div class="flex items-center gap-1.5">
                 <span
                     class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    :style="{ backgroundColor: marker.color || '#FF4D4D' }"
+                    :style="{ backgroundColor: marker.color || 'var(--color-lava)' }"
                 />
                 <span class="truncate text-[11px] font-medium text-white">
                     {{ marker.label || 'No label' }}

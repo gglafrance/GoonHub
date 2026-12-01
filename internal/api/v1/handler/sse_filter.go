@@ -53,6 +53,8 @@ var sseEventRules = map[string]sseEventRule{
 	"jobs:bulk_cancelled":   {require: core.PermJobsViewStatus, fields: map[string][]string{"phases": nil, "pending_cancelled": nil, "queued_skipped": nil, "running_cancelled": nil}},
 	// Goon2gether: number of public lobbies (nav badge), no personal data
 	"together:public_count": {require: core.PermTogetherUse, fields: map[string][]string{"count": nil}},
+	// Instance default theme and accent changed (docs/THEMES.md): public, like GET /appearance
+	core.AppearanceDefaultEvent: {fields: map[string][]string{"theme": nil, "accent_color": nil}},
 }
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one

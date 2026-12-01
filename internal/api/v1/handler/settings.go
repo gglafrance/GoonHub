@@ -18,6 +18,9 @@ type SettingsHandler struct {
 	MaxItemsPerPage int
 	// NavLayout serves the header layout routes (/settings/navigation, settings_navigation.go)
 	NavLayout *core.NavLayoutService
+	// Appearance resolves the theme and accent of the settings responses and serves the
+	// appearance routes (settings_appearance.go); nil leaves the appearance out
+	Appearance *core.AppearanceService
 }
 
 func NewSettingsHandler(settingsService *core.SettingsService, maxItemsPerPage int) *SettingsHandler {
@@ -41,7 +44,7 @@ func (h *SettingsHandler) GetSettings(c *gin.Context) {
 	}
 
 	settings.MaxItemsPerPage = h.MaxItemsPerPage
-	c.JSON(http.StatusOK, settingsForUser(c, settings))
+	c.JSON(http.StatusOK, h.settingsResponse(c, settings))
 }
 
 func (h *SettingsHandler) ChangePassword(c *gin.Context) {
@@ -176,6 +179,11 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		return
 	}
 
+	if err := h.checkAppearanceChange(c, userPayload.UserID, req.Theme, req.AccentColor); err != nil {
+		response.Error(c, err)
+		return
+	}
+
 	// Cap videos per page to admin-configured maximum
 	if req.VideosPerPage > h.MaxItemsPerPage {
 		req.VideosPerPage = h.MaxItemsPerPage
@@ -225,14 +233,16 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithScrubberWheel(req.ScrubberWheel),
 		core.WithAmbientGlow(req.AmbientGlow),
 		core.WithContentWidth(req.ContentWidth),
+		core.WithAppearance(req.Theme, req.AccentColor),
 	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.notifyAppearanceChanged(userPayload.UserID, req.Theme, req.AccentColor)
 
 	settings.MaxItemsPerPage = h.MaxItemsPerPage
-	c.JSON(http.StatusOK, settingsForUser(c, settings))
+	c.JSON(http.StatusOK, h.settingsResponse(c, settings))
 }
 
 // PatchSettings updates only the settings present in the body (PATCH /settings) and returns
@@ -262,15 +272,20 @@ func (h *SettingsHandler) PatchSettings(c *gin.Context) {
 	if refuseSizeSorts(c, req.DefaultSortOrder, patchHomepage, patchPrefs) {
 		return
 	}
+	if err := h.checkAppearanceChange(c, userPayload.UserID, req.Theme, req.AccentColor); err != nil {
+		response.Error(c, err)
+		return
+	}
 
 	settings, err := h.SettingsService.UpdateSettings(userPayload.UserID, h.patchOptions(req)...)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	h.notifyAppearanceChanged(userPayload.UserID, req.Theme, req.AccentColor)
 
 	settings.MaxItemsPerPage = h.MaxItemsPerPage
-	c.JSON(http.StatusOK, settingsForUser(c, settings))
+	c.JSON(http.StatusOK, h.settingsResponse(c, settings))
 }
 
 // patchOptions maps the fields present in a PATCH body to the settings options, which validate
@@ -352,6 +367,9 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.ContentWidth != nil {
 		opts = append(opts, core.WithContentWidth(req.ContentWidth))
+	}
+	if req.Theme != nil || req.AccentColor != nil {
+		opts = append(opts, core.WithAppearance(req.Theme, req.AccentColor))
 	}
 	return opts
 }
