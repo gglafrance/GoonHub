@@ -8,6 +8,8 @@ const props = defineProps<{
     entryCount: number;
     // the user's ratings / likes / jizz counts, by scene id (card badges)
     cardData?: HistoryCardData;
+    // how many of the cards to render for now (the page renders the list in chunks)
+    limit?: number;
 }>();
 
 const { formatDuration } = useFormatter();
@@ -23,6 +25,11 @@ const getProgress = (entry: WatchHistoryEntry) => {
 const { sceneGridClass, sceneGridStyle } = useGridDensity();
 
 const validEntries = computed(() => props.entries.filter((e) => e.scene));
+const shownEntries = computed(() =>
+    props.limit === undefined || props.limit >= validEntries.value.length
+        ? validEntries.value
+        : validEntries.value.slice(0, props.limit),
+);
 </script>
 
 <template>
@@ -38,24 +45,29 @@ const validEntries = computed(() => props.entries.filter((e) => e.scene));
         </div>
 
         <div class="scene-grid grid justify-center" :class="sceneGridClass" :style="sceneGridStyle">
-            <SceneCard
-                v-for="entry in validEntries"
+            <HistoryLazyCard
+                v-for="entry in shownEntries"
                 :key="entry.watch.id"
-                :scene="entry.scene!"
-                :progress="getProgress(entry)"
-                :completed="entry.watch.completed"
-                :rating="cardData?.ratings?.[entry.scene!.id]"
-                :liked="cardData?.likes?.[entry.scene!.id]"
-                :jizz-count="cardData?.jizz_counts?.[entry.scene!.id]"
-                fluid
+                v-slot="{ layoutOnly }"
             >
-                <template #footer>
-                    <NuxtTime :datetime="new Date(entry.watch.watched_at)" relative />
-                    <span v-if="!entry.watch.completed && entry.watch.last_position > 0">
-                        {{ formatDuration(entry.watch.last_position) }}
-                    </span>
-                </template>
-            </SceneCard>
+                <SceneCard
+                    :scene="entry.scene!"
+                    :progress="getProgress(entry)"
+                    :completed="entry.watch.completed"
+                    :rating="cardData?.ratings?.[entry.scene!.id]"
+                    :liked="cardData?.likes?.[entry.scene!.id]"
+                    :jizz-count="cardData?.jizz_counts?.[entry.scene!.id]"
+                    fluid
+                    :layout-only="layoutOnly"
+                >
+                    <template #footer>
+                        <NuxtTime :datetime="new Date(entry.watch.watched_at)" relative />
+                        <span v-if="!entry.watch.completed && entry.watch.last_position > 0">
+                            {{ formatDuration(entry.watch.last_position) }}
+                        </span>
+                    </template>
+                </SceneCard>
+            </HistoryLazyCard>
         </div>
     </div>
 </template>

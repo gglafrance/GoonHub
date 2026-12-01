@@ -25,9 +25,10 @@ const rangeMode = useUrlQueryRef<'preset' | 'custom'>('mode', 'preset', (raw) =>
 );
 const customSince = useUrlString('since');
 const customUntil = useUrlString('until');
-const entries = ref<WatchHistoryEntry[]>([]);
+// Replaced as a whole, never mutated: no deep reactivity on the up to 2000 entries
+const entries = shallowRef<WatchHistoryEntry[]>([]);
 // the user's ratings / likes / jizz counts of the listed scenes, for the card badges
-const cardData = ref<HistoryCardData>({});
+const cardData = shallowRef<HistoryCardData>({});
 const isLoading = ref(true);
 
 const totalScenes = computed(() => {
@@ -87,6 +88,17 @@ const dateGroups = computed<DateGroup[]>(() => {
     }));
 });
 
+// The cards render in order, in chunks (the first ones at once), and only the ones near the
+// viewport stay mounted (HistoryLazyCard): the page is the same, without a long freeze and a
+// huge DOM for a long history
+provideNearViewport(1);
+const cardCounts = computed(() =>
+    dateGroups.value.map((g) => g.entries.filter((e) => e.scene).length),
+);
+const totalCards = computed(() => cardCounts.value.reduce((sum, n) => sum + n, 0));
+const progressive = useProgressiveCount(totalCards, { initial: 48, chunk: 24 });
+const groupLimits = computed(() => groupRenderLimits(cardCounts.value, progressive.limit.value));
+
 const chartCounts = computed<ChartActivityCount[]>(() =>
     dateGroups.value.map((g) => ({ dateKey: g.dateKey, count: g.entries.length })),
 );
@@ -109,10 +121,12 @@ const loadData = async () => {
             );
             entries.value = historyData.entries || [];
             cardData.value = historyCardData(historyData);
+            progressive.reset();
         } else {
             const historyData = await getUserWatchHistoryByDateRange(rangeDays.value, 2000);
             entries.value = historyData.entries || [];
             cardData.value = historyCardData(historyData);
+            progressive.reset();
         }
     } catch {
         entries.value = [];
@@ -122,7 +136,13 @@ const loadData = async () => {
     }
 };
 
-const scrollToDate = (dateKey: string) => {
+const scrollToDate = async (dateKey: string) => {
+    // a day not rendered yet: render the list down to it first
+    const index = dateGroups.value.findIndex((g) => g.dateKey === dateKey);
+    if (index >= 0 && groupLimits.value[index] === null) {
+        progressive.ensure(groupOffset(cardCounts.value, index) + cardCounts.value[index]!);
+        await nextTick();
+    }
     const el = document.getElementById('date-' + dateKey);
     if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
@@ -213,15 +233,17 @@ definePageMeta({
 
             <!-- Date-grouped History -->
             <div v-else class="space-y-8">
-                <HistoryDateSection
-                    v-for="group in dateGroups"
-                    :key="group.dateKey"
-                    :date-key="group.dateKey"
-                    :date-label="group.date"
-                    :entries="group.entries"
-                    :entry-count="group.entries.length"
-                    :card-data="cardData"
-                />
+                <template v-for="(group, index) in dateGroups" :key="group.dateKey">
+                    <HistoryDateSection
+                        v-if="groupLimits[index] !== null"
+                        :date-key="group.dateKey"
+                        :date-label="group.date"
+                        :entries="group.entries"
+                        :entry-count="group.entries.length"
+                        :card-data="cardData"
+                        :limit="groupLimits[index] ?? undefined"
+                    />
+                </template>
             </div>
         </div>
     </div>
