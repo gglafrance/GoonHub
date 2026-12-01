@@ -47,8 +47,8 @@ async function save() {
                 : Math.round(Number(maxHours.value) * 60),
         idle_minutes: Math.round(Number(idleHours.value) * 60),
         cooldown_minutes: Math.round(Number(cooldownHours.value) * 60),
-        exclude_categories: splitList(categories.value),
-        exclude_tags: splitList(tags.value),
+        exclude_categories: splitSeedingList(categories.value),
+        exclude_tags: splitSeedingList(tags.value),
     };
     try {
         if (props.policyId === null) await api.createPolicy(body);

@@ -24,7 +24,7 @@ const { formatSize } = useFormatter();
 const discarding = ref<TorrentPreviewVideo | null>(null);
 
 function toggle(index: number) {
-    if (props.canSelect) emit('update:selected', toggleIndexes(props.selected, [index]));
+    if (props.canSelect) emit('update:selected', togglePreviewIndexes(props.selected, [index]));
 }
 
 function confirmDiscard() {

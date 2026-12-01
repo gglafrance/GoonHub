@@ -89,7 +89,7 @@ export function newPolicyFrom(
 }
 
 /** Splits a comma separated list ("a, b,,c" -> ["a", "b", "c"]). */
-export function splitList(text: string): string[] {
+export function splitSeedingList(text: string): string[] {
     return text
         .split(',')
         .map((s) => s.trim())

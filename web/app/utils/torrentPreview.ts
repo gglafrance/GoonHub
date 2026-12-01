@@ -61,7 +61,7 @@ export function videosOfImages(images: readonly TorrentPreviewImage[]): number[]
 }
 
 /** Adds (or removes when every one is there) indexes to a selection; returns a new set. */
-export function toggleIndexes(selection: ReadonlySet<number>, indexes: readonly number[]) {
+export function togglePreviewIndexes(selection: ReadonlySet<number>, indexes: readonly number[]) {
     const next = new Set(selection);
     const all = indexes.length > 0 && indexes.every((i) => next.has(i));
     for (const i of indexes) {

@@ -5,7 +5,7 @@ import {
     newPolicyFrom,
     progressToward,
     seedReasonLabel,
-    splitList,
+    splitSeedingList,
     trackerSeries,
 } from '../app/utils/torrentSeeding';
 import type { TorrentSeedingPolicy, TrackerHistoryPoint } from '../app/types/torrentSeeding';
@@ -35,7 +35,7 @@ describe('seeding helpers', () => {
     });
 
     test('lists', () => {
-        expect(splitList(' a, b,, c ')).toEqual(['a', 'b', 'c']);
+        expect(splitSeedingList(' a, b,, c ')).toEqual(['a', 'b', 'c']);
     });
 
     test('a new policy copies the default one, without its cap', () => {

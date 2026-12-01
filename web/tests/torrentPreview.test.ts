@@ -6,7 +6,7 @@ import {
     peekRunning,
     peekTone,
     sameSelection,
-    toggleIndexes,
+    togglePreviewIndexes,
     torrentImageUrl,
     torrentPeekFrameUrl,
     videosOfImages,
@@ -58,11 +58,11 @@ describe('torrent previews', () => {
         expect(
             videosOfImages([img(1, true, 7), img(2, true, 3), img(3, true, 7), img(4, true)]),
         ).toEqual([3, 7]);
-        const sel = toggleIndexes(new Set([1]), [3, 7]);
+        const sel = togglePreviewIndexes(new Set([1]), [3, 7]);
         expect([...sel].sort()).toEqual([1, 3, 7]);
         // every one already there: removed
-        expect([...toggleIndexes(sel, [3, 7])]).toEqual([1]);
-        expect(toggleIndexes(new Set([1]), []).size).toBe(1);
+        expect([...togglePreviewIndexes(sel, [3, 7])]).toEqual([1]);
+        expect(togglePreviewIndexes(new Set([1]), []).size).toBe(1);
         expect(sameSelection(new Set([1, 2]), [2, 1])).toBe(true);
         expect(sameSelection(new Set([1, 2]), [1])).toBe(false);
     });

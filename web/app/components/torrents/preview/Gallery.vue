@@ -27,7 +27,7 @@ function open(imageIndex: number) {
 
 function toggleVideos(indexes: number[]) {
     if (!props.canSelect || !indexes.length) return;
-    emit('update:selected', toggleIndexes(props.selected, indexes));
+    emit('update:selected', togglePreviewIndexes(props.selected, indexes));
 }
 </script>
 
