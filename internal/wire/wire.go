@@ -46,6 +46,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// User & Auth Repositories
 		provideUserRepository,
 		provideRevokedTokenRepository,
+		provideSessionRepository,
 		provideUserSettingsRepository,
 		provideRoleRepository,
 		providePermissionRepository,
@@ -112,6 +113,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		providePrivacyRepository,
 		providePresenceRepository,
 		provideNavLayoutRepository,
+		provideInstanceAppearanceRepository,
 		provideMessageRepository,
 
 		// Remote Worker Repositories
@@ -121,6 +123,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// Goon2gether Repositories
 		provideLobbyRepository,
 		provideEmoteRepository,
+		provideRouletteRepository,
 
 		// ============================================================
 		// EXTERNAL SERVICES
@@ -136,10 +139,12 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideEventBus,
 
 		// Auth & User Services
+		provideSessionService,
 		provideAuthService,
 		provideUserService,
 		provideSettingsService,
 		provideNavLayoutService,
+		provideAppearanceService,
 		provideRBACService,
 		provideAdminService,
 
@@ -303,6 +308,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideProfileHandler,
 		providePresenceHandler,
 		provideMessageHandler,
+		provideInviteRepository,
+		provideInviteService,
+		provideInviteHandler,
 
 		// ============================================================
 		// ROUTER & SERVER
@@ -327,6 +335,10 @@ func provideUserRepository(db *gorm.DB) data.UserRepository {
 
 func provideRevokedTokenRepository(db *gorm.DB) data.RevokedTokenRepository {
 	return data.NewRevokedTokenRepository(db)
+}
+
+func provideSessionRepository(db *gorm.DB) data.SessionRepository {
+	return data.NewSessionRepository(db)
 }
 
 func provideUserSettingsRepository(db *gorm.DB) data.UserSettingsRepository {
@@ -474,6 +486,10 @@ func provideNavLayoutRepository(db *gorm.DB) data.NavLayoutRepository {
 	return data.NewNavLayoutRepository(db)
 }
 
+func provideInstanceAppearanceRepository(db *gorm.DB) data.InstanceAppearanceRepository {
+	return data.NewInstanceAppearanceRepository(db)
+}
+
 func providePresenceRepository(db *gorm.DB) data.PresenceRepository {
 	return data.NewPresenceRepository(db)
 }
@@ -517,13 +533,31 @@ func provideEventBus(logger *logging.Logger) *core.EventBus {
 
 // --- Auth & User Services ---
 
-func provideAuthService(userRepo data.UserRepository, revokedRepo data.RevokedTokenRepository, cfg *config.Config, logger *logging.Logger) (*core.AuthService, error) {
-	return core.NewAuthService(
+// provideSessionService tracks one session per token (docs/SESSIONS.md).
+func provideSessionService(repo data.SessionRepository, revokedRepo data.RevokedTokenRepository, userRepo data.UserRepository, rbac *core.RBACService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.SessionService {
+	sc := cfg.Auth.Sessions
+	return core.NewSessionService(repo, revokedRepo, userRepo, rbac, eventBus, core.SessionConfig{
+		TouchInterval:   sc.TouchInterval,
+		CacheTTL:        sc.CacheTTL,
+		Retention:       sc.Retention,
+		CleanupInterval: sc.CleanupInterval,
+		FlushInterval:   sc.FlushInterval,
+		CountryHeader:   sc.CountryHeader,
+	}, logger.Logger)
+}
+
+func provideAuthService(userRepo data.UserRepository, revokedRepo data.RevokedTokenRepository, sessions *core.SessionService, cfg *config.Config, logger *logging.Logger) (*core.AuthService, error) {
+	svc, err := core.NewAuthService(
 		userRepo, revokedRepo,
 		cfg.Auth.PasetoSecret, cfg.Auth.TokenDuration,
 		cfg.Auth.LockoutThreshold, cfg.Auth.LockoutDuration,
 		logger.Logger,
 	)
+	if err != nil {
+		return nil, err
+	}
+	svc.SetSessions(sessions)
+	return svc, nil
 }
 
 func provideUserService(userRepo data.UserRepository, logger *logging.Logger) *core.UserService {
@@ -534,8 +568,14 @@ func provideNavLayoutService(repo data.NavLayoutRepository, eventBus *core.Event
 	return core.NewNavLayoutService(repo, eventBus, logger.Logger)
 }
 
-func provideSettingsService(settingsRepo data.UserSettingsRepository, userRepo data.UserRepository, logger *logging.Logger) *core.SettingsService {
-	return core.NewSettingsService(settingsRepo, userRepo, logger.Logger)
+func provideAppearanceService(repo data.InstanceAppearanceRepository, eventBus *core.EventBus, logger *logging.Logger) *core.AppearanceService {
+	return core.NewAppearanceService(repo, eventBus, logger.Logger)
+}
+
+func provideSettingsService(settingsRepo data.UserSettingsRepository, userRepo data.UserRepository, sessions *core.SessionService, logger *logging.Logger) *core.SettingsService {
+	svc := core.NewSettingsService(settingsRepo, userRepo, logger.Logger)
+	svc.SetSessions(sessions)
+	return svc
 }
 
 func provideRBACService(roleRepo data.RoleRepository, permRepo data.PermissionRepository, userRepo data.UserRepository, logger *logging.Logger) *core.RBACService {
@@ -550,8 +590,10 @@ func provideRBACService(roleRepo data.RoleRepository, permRepo data.PermissionRe
 	return svc
 }
 
-func provideAdminService(userRepo data.UserRepository, roleRepo data.RoleRepository, rbac *core.RBACService, logger *logging.Logger) *core.AdminService {
-	return core.NewAdminService(userRepo, roleRepo, rbac, logger.Logger)
+func provideAdminService(userRepo data.UserRepository, roleRepo data.RoleRepository, rbac *core.RBACService, sessions *core.SessionService, logger *logging.Logger) *core.AdminService {
+	svc := core.NewAdminService(userRepo, roleRepo, rbac, logger.Logger)
+	svc.SetSessions(sessions)
+	return svc
 }
 
 // --- Scene & Content Services ---
@@ -844,21 +886,26 @@ func provideOGMiddleware(sceneRepo data.SceneRepository, actorRepo data.ActorRep
 
 // --- Auth & User Handlers ---
 
-func provideAuthHandler(authService *core.AuthService, userService *core.UserService, cfg *config.Config) *handler.AuthHandler {
+func provideAuthHandler(authService *core.AuthService, userService *core.UserService, sessions *core.SessionService, cfg *config.Config) *handler.AuthHandler {
 	secureCookies := cfg.Environment == "production"
 	if cfg.Server.SecureCookies != nil {
 		secureCookies = *cfg.Server.SecureCookies
 	}
-	return handler.NewAuthHandlerWithConfig(authService, userService, cfg.Auth.TokenDuration, secureCookies)
+	h := handler.NewAuthHandlerWithConfig(authService, userService, cfg.Auth.TokenDuration, secureCookies)
+	h.Sessions = handler.NewSessionHandler(sessions, secureCookies)
+	return h
 }
 
-func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository) *handler.AdminHandler {
-	return handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
+func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository, invites *core.InviteService) *handler.AdminHandler {
+	h := handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
+	h.Invites = invites
+	return h
 }
 
-func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, cfg *config.Config) *handler.SettingsHandler {
+func provideSettingsHandler(settingsService *core.SettingsService, navLayoutService *core.NavLayoutService, appearanceService *core.AppearanceService, cfg *config.Config) *handler.SettingsHandler {
 	h := handler.NewSettingsHandler(settingsService, cfg.Pagination.MaxItemsPerPage)
 	h.NavLayout = navLayoutService
+	h.Appearance = appearanceService
 	return h
 }
 
@@ -928,9 +975,10 @@ func provideRetryConfigHandler(retryConfigRepo data.RetryConfigRepository, retry
 
 // --- Real-time & Storage Handlers ---
 
-func provideSSEHandler(eventBus *core.EventBus, authService *core.AuthService, jobStatusService *core.JobStatusService, rbacService *core.RBACService, presence *core.PresenceService, logger *logging.Logger) *handler.SSEHandler {
+func provideSSEHandler(eventBus *core.EventBus, authService *core.AuthService, jobStatusService *core.JobStatusService, rbacService *core.RBACService, presence *core.PresenceService, sessions *core.SessionService, logger *logging.Logger) *handler.SSEHandler {
 	h := handler.NewSSEHandler(eventBus, authService, jobStatusService, rbacService, logger.Logger)
 	h.SetPresence(presence)
+	h.SetSessions(sessions)
 	return h
 }
 
@@ -1070,6 +1118,29 @@ func provideMessageHandler(messages *core.MessageService, cfg *config.Config) *h
 	return handler.NewMessageHandler(messages, cfg.Pagination.MaxItemsPerPage)
 }
 
+// --- Invites (docs/INVITES.md) ---
+
+func provideInviteRepository(db *gorm.DB) data.InviteRepository {
+	return data.NewInviteRepository(db)
+}
+
+func provideInviteService(repo data.InviteRepository, rbacService *core.RBACService, social *core.SocialService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.InviteService {
+	return core.NewInviteService(repo, rbacService, social, eventBus, cfg.Invites, logger.Logger)
+}
+
+func provideInviteHandler(invites *core.InviteService, authHandler *handler.AuthHandler, cfg *config.Config, logger *logging.Logger) *handler.InviteHandler {
+	perMinute := cfg.Invites.RatePerMinute
+	if perMinute <= 0 {
+		perMinute = 10
+	}
+	burst := cfg.Invites.RateBurst
+	if burst <= 0 {
+		burst = 5
+	}
+	limiter := middleware.NewIPRateLimiter(rate.Every(time.Minute/time.Duration(perMinute)), burst)
+	return handler.NewInviteHandler(invites, authHandler, limiter, logger.Logger, cfg.Pagination.MaxItemsPerPage)
+}
+
 // --- Library Health ---
 
 func provideLibraryHealthRepository(db *gorm.DB) data.LibraryHealthRepository {
@@ -1139,6 +1210,7 @@ func provideRouter(
 	profileHandler *handler.ProfileHandler,
 	presenceHandler *handler.PresenceHandler,
 	messageHandler *handler.MessageHandler,
+	inviteHandler *handler.InviteHandler,
 	authService *core.AuthService,
 	rbacService *core.RBACService,
 	rateLimiter *middleware.IPRateLimiter,
@@ -1151,7 +1223,7 @@ func provideRouter(
 		dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler,
 		actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler,
 		explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler,
-		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, authService, rbacService, rateLimiter, ogMiddleware,
+		playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, inviteHandler, authService, rbacService, rateLimiter, ogMiddleware,
 	)
 }
 
@@ -1198,6 +1270,7 @@ func provideServer(
 	presenceService *core.PresenceService,
 	messageService *core.MessageService,
 	trashCleanup *core.TrashCleanupWorker,
+	sessions *core.SessionService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1209,6 +1282,7 @@ func provideServer(
 	srv.SetPresence(presenceService)
 	srv.SetMessages(messageService)
 	srv.SetTrashCleanup(trashCleanup)
+	srv.SetSessions(sessions)
 	return srv
 }
 
@@ -1325,13 +1399,18 @@ func provideEmoteRepository(db *gorm.DB) data.EmoteRepository {
 	return data.NewEmoteRepository(db)
 }
 
+func provideRouletteRepository(db *gorm.DB) data.RouletteRepository {
+	return data.NewRouletteRepository(db)
+}
+
 func provideEmoteService(repo data.EmoteRepository, cfg *config.Config, logger *logging.Logger) *together.EmoteService {
 	return together.NewEmoteService(repo, cfg.Goon2gether, logger.Logger)
 }
 
-func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
+func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, sceneRepo data.SceneRepository, rouletteRepo data.RouletteRepository, rbacService *core.RBACService, emotes *together.EmoteService, eventBus *core.EventBus, logger *logging.Logger) *together.Hub {
 	hub := together.NewHub(cfg.Goon2gether, lobbyRepo, sceneRepo, rbacService, logger.Logger)
 	hub.SetEmotes(emotes)
+	hub.SetRoulette(rouletteRepo)
 	emotes.OnChange(hub.BroadcastEmotesChanged)
 	// The nav badge of the lobby browser (broadcast, filtered to goon2gether:use)
 	hub.OnPublicCountChange(func(count int64) {
@@ -1341,9 +1420,11 @@ func provideTogetherHub(cfg *config.Config, lobbyRepo data.LobbyRepository, scen
 }
 
 // provideTogetherHandler is nil when Goon2gether is disabled (no routes).
-func provideTogetherHandler(cfg *config.Config, hub *together.Hub, emotes *together.EmoteService, logger *logging.Logger) *handler.TogetherHandler {
+func provideTogetherHandler(cfg *config.Config, hub *together.Hub, emotes *together.EmoteService, sessions *core.SessionService, logger *logging.Logger) *handler.TogetherHandler {
 	if !cfg.Goon2gether.Enabled {
 		return nil
 	}
-	return handler.NewTogetherHandler(hub, emotes, handler.OriginPatterns(cfg.Server.AllowedOrigins), logger.Logger)
+	h := handler.NewTogetherHandler(hub, emotes, handler.OriginPatterns(cfg.Server.AllowedOrigins), logger.Logger)
+	h.SetSessions(sessions)
+	return h
 }

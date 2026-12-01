@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
     -webkit-user-select: none;
     cursor: grab;
     touch-action: pan-y;
-    background: rgba(5, 5, 5, 0.5);
+    background: color-mix(in srgb, var(--color-void) 50%, transparent);
 }
 
 .scrubber-centered--dragging {
@@ -368,8 +368,8 @@ onBeforeUnmount(() => {
     left: calc(50% - 1px);
     bottom: 0;
     width: 2px;
-    background: #ff4d4d;
-    box-shadow: 0 0 6px rgba(255, 77, 77, 0.8);
+    background: var(--color-lava);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--color-lava) 80%, transparent);
     pointer-events: none;
     z-index: 2;
 }
@@ -379,10 +379,10 @@ onBeforeUnmount(() => {
     left: 50%;
     transform: translateX(-50%);
     padding: 0 4px;
-    border: 1px solid rgba(255, 77, 77, 0.5);
+    border: 1px solid color-mix(in srgb, var(--color-lava) 50%, transparent);
     border-radius: 4px;
-    background: rgba(5, 5, 5, 0.85);
-    color: #ff4d4d;
+    background: color-mix(in srgb, var(--color-void) 85%, transparent);
+    color: var(--color-lava);
     font-family: var(--font-mono);
     font-size: 9px;
     line-height: 13px;

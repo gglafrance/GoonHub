@@ -42,11 +42,26 @@ export type PermissionName =
     | 'goon2gether:use'
     | 'goon2gether:host'
     | 'goon2gether:moderate'
-    | 'emotes:manage'
     | 'profiles:edit'
     | 'profiles:customize_layout'
     | 'profiles:custom_tabs'
-    | 'profiles:upload_images';
+    | 'profiles:upload_images'
+    | 'goon2gether:roulette_spin'
+    | 'goon2gether:roulette_veto'
+    | 'emotes:manage'
+    | 'appearance:customize'
+    | 'appearance:custom_accent'
+    | 'appearance:manage_default'
+    | 'sessions:view_own'
+    | 'sessions:revoke_own'
+    | 'sessions:view_all'
+    | 'sessions:revoke_all'
+    | 'sessions:revoke_everyone'
+    | 'invites:create'
+    | 'invites:manage_all'
+    | 'invites:grant_roles'
+    | 'invites:grant_permissions'
+    | 'invites:bypass_limits';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */
 export interface MyPermissionsResponse {

@@ -84,7 +84,8 @@ function onDrop(e: DragEvent) {
         <template v-for="(entry, i) in entries" :key="entry">
             <span
                 v-if="overIndex === i"
-                class="bg-lava h-6 w-0.5 rounded-full shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+                class="bg-lava h-6 w-0.5 rounded-full
+                    shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
             />
             <SettingsNavigationFolderBlock
                 v-if="navFolderRefId(entry) !== null"
@@ -95,7 +96,8 @@ function onDrop(e: DragEvent) {
         </template>
         <span
             v-if="overIndex === entries.length"
-            class="bg-lava h-6 w-0.5 rounded-full shadow-[0_0_6px_rgba(255,77,77,0.6)]"
+            class="bg-lava h-6 w-0.5 rounded-full
+                shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
         />
         <span
             v-if="entries.length === 0 && overIndex === null"

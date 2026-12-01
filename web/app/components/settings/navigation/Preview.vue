@@ -39,7 +39,7 @@ onBeforeUnmount(() => observer?.disconnect());
         <p class="text-dim mb-3 text-[11px]">Your header with the changes below.</p>
         <div
             ref="frame"
-            class="border-border overflow-hidden rounded-lg border bg-[#050505]"
+            class="border-border bg-void overflow-hidden rounded-lg border"
             :style="height !== null ? { height: `${height}px` } : undefined"
         >
             <div
