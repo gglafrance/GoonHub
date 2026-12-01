@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -102,5 +103,43 @@ func TestGetHomepageData_SelectsTabAndFetchesWidgets(t *testing.T) {
 	}
 	if resp.ActiveTabID != "home" || len(resp.Sections) != 0 {
 		t.Fatalf("unknown tab must fall back to the default tab: %+v", resp)
+	}
+}
+
+func TestGetHomepageData_KeepsSectionOrderWhenFetchedConcurrently(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	settingsRepo := mocks.NewMockUserSettingsRepository(ctrl)
+	settingsService := NewSettingsService(settingsRepo, nil, zap.NewNop())
+	svc := NewHomepageService(settingsService, nil, nil, nil, nil, nil, nil, nil, nil, nil, zap.NewNop())
+
+	// Stored out of order, one disabled, one failing (unknown type: kept as an empty section)
+	var sections []data.HomepageSection
+	for i := 11; i >= 0; i-- {
+		sectionType := "text_block"
+		if i == 5 {
+			sectionType = "no_such_widget"
+		}
+		sec := homepageTestSection(fmt.Sprintf("s%02d", i), sectionType)
+		sec.Order = i
+		sec.Enabled = i != 7
+		sections = append(sections, sec)
+	}
+	cfg := data.HomepageConfig{Tabs: []data.HomepageTab{{ID: "home", Name: "Home", Sections: sections}}, DefaultTabID: "home"}
+	settingsRepo.EXPECT().GetByUserID(uint(1)).Return(&data.UserSettings{HomepageConfig: cfg}, nil)
+
+	resp, err := svc.GetHomepageData(1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, sec := range resp.Sections {
+		got = append(got, sec.Section.ID)
+		if sec.Section.Type == "no_such_widget" && (sec.Scenes == nil || len(sec.Scenes) != 0 || sec.Widget != nil) {
+			t.Fatalf("a failing section must come back empty: %+v", sec)
+		}
+	}
+	want := []string{"s00", "s01", "s02", "s03", "s04", "s05", "s06", "s08", "s09", "s10", "s11"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("sections %v, want %v", got, want)
 	}
 }

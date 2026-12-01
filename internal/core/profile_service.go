@@ -345,6 +345,13 @@ func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username
 		return view, nil
 	}
 	view.Tab = current.ID
+	// The blocks are laid out first, then the shown ones are fetched a few at a time (they are
+	// independent) and their data set in both the sections and the flat list
+	type blockFetch struct {
+		section, column, index, block int
+		req                           ProfileBlockRequest
+	}
+	var fetches []blockFetch
 	for _, sec := range current.Sections {
 		sv := ProfileSectionView{ID: sec.ID, Template: sec.Template, Columns: make([][]ProfileBlockView, len(sec.Columns))}
 		for ci, col := range sec.Columns {
@@ -364,13 +371,9 @@ func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username
 					if st.list != nil {
 						req.ListFigures = effectiveListFigures(*st.list, values.String("figures"), visible)
 					}
-					blockData, err := spec.Fetch(ctx, &s.deps, req)
-					if err != nil {
-						s.logger.Warn("profile block failed", zap.String("block", spec.Type), zap.Uint("owner_id", ownerID), zap.Error(err))
-						bv.Failed = true
-					} else {
-						bv.Data = blockData
-					}
+					fetches = append(fetches, blockFetch{
+						section: len(view.Sections), column: ci, index: len(sv.Columns[ci]), block: len(view.Blocks), req: req,
+					})
 				}
 				sv.Columns[ci] = append(sv.Columns[ci], bv)
 				view.Blocks = append(view.Blocks, bv)
@@ -378,6 +381,19 @@ func (s *ProfileService) Get(ctx context.Context, viewer ProfileViewer, username
 		}
 		view.Sections = append(view.Sections, sv)
 	}
+	runBounded(len(fetches), pageFetchConcurrency, func(i int) {
+		f := fetches[i]
+		bv := view.Blocks[f.block]
+		blockData, err := bv.Spec.Fetch(ctx, &s.deps, f.req)
+		if err != nil {
+			s.logger.Warn("profile block failed", zap.String("block", bv.Spec.Type), zap.Uint("owner_id", ownerID), zap.Error(err))
+			bv.Failed = true
+		} else {
+			bv.Data = blockData
+		}
+		view.Blocks[f.block] = bv
+		view.Sections[f.section].Columns[f.column][f.index] = bv
+	})
 	return view, nil
 }
 
