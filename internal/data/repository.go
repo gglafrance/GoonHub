@@ -2,6 +2,7 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/lib/pq"
@@ -111,6 +112,9 @@ type SceneRepository interface {
 	List(page, limit int) ([]Scene, int64, error)
 	GetByID(id uint) (*Scene, error)
 	GetByIDs(ids []uint) ([]Scene, error)
+	// AllExist reports whether every given scene exists and is neither trashed nor deleted (as
+	// GetByIDs returning one scene per ID), reading only their IDs.
+	AllExist(ids []uint) (bool, error)
 	GetAll() ([]Scene, error)
 	GetAllWithStoragePath() ([]Scene, error)
 	GetAllStoredPathSet() (map[string]struct{}, error)
@@ -139,6 +143,9 @@ type SceneRepository interface {
 	GetBySizeAndFilename(size int64, filename string) (*Scene, error)
 	BulkUpdateStudio(sceneIDs []uint, studio string) error
 	UpdateActors(id uint, actors []string) error
+	// UpdateActorsBatch does UpdateActors for several scenes (in order) in one transaction:
+	// one commit instead of one per scene. Nothing is written when it fails.
+	UpdateActorsBatch(updates []SceneActorNames) error
 	UpdateOriginAndType(id uint, origin, sceneType string) error
 
 	// Trash management
@@ -228,6 +235,21 @@ func (r *SceneRepositoryImpl) GetByIDs(ids []uint) ([]Scene, error) {
 	}
 
 	return result, nil
+}
+
+func (r *SceneRepositoryImpl) AllExist(ids []uint) (bool, error) {
+	unique := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		unique[id] = struct{}{}
+	}
+	if len(unique) == 0 {
+		return true, nil
+	}
+	var count int64
+	if err := r.DB.Model(&Scene{}).Where("id IN ? AND trashed_at IS NULL", ids).Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count == int64(len(unique)), nil
 }
 
 func (r *SceneRepositoryImpl) GetAll() ([]Scene, error) {
@@ -520,6 +542,26 @@ func (r *SceneRepositoryImpl) BulkUpdateStudio(sceneIDs []uint, studio string) e
 		return nil
 	}
 	return r.DB.Model(&Scene{}).Where("id IN ?", sceneIDs).Update("studio", studio).Error
+}
+
+// SceneActorNames is the denormalized actor names of a scene (scenes.actors).
+type SceneActorNames struct {
+	SceneID uint
+	Actors  []string
+}
+
+func (r *SceneRepositoryImpl) UpdateActorsBatch(updates []SceneActorNames) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		for _, u := range updates {
+			if err := tx.Model(&Scene{}).Where("id = ?", u.SceneID).Update("actors", pq.StringArray(u.Actors)).Error; err != nil {
+				return fmt.Errorf("failed to update the actors of scene %d: %w", u.SceneID, err)
+			}
+		}
+		return nil
+	})
 }
 
 func (r *SceneRepositoryImpl) UpdateActors(id uint, actors []string) error {

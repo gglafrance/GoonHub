@@ -147,6 +147,21 @@ func (mr *MockWatchHistoryRepositoryMockRecorder) ListUserHistoryByTimeRange(use
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserHistoryByTimeRange", reflect.TypeOf((*MockWatchHistoryRepository)(nil).ListUserHistoryByTimeRange), userID, since, until, limit)
 }
 
+// ListUserLatestWatches mocks base method.
+func (m *MockWatchHistoryRepository) ListUserLatestWatches(userID uint, limit int) ([]data.UserSceneWatch, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUserLatestWatches", userID, limit)
+	ret0, _ := ret[0].([]data.UserSceneWatch)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUserLatestWatches indicates an expected call of ListUserLatestWatches.
+func (mr *MockWatchHistoryRepositoryMockRecorder) ListUserLatestWatches(userID, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserLatestWatches", reflect.TypeOf((*MockWatchHistoryRepository)(nil).ListUserLatestWatches), userID, limit)
+}
+
 // RecordWatch mocks base method.
 func (m *MockWatchHistoryRepository) RecordWatch(userID, sceneID uint, duration, position int, completed bool) error {
 	m.ctrl.T.Helper()

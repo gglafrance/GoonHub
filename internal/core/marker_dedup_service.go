@@ -8,6 +8,7 @@ import (
 	"goonhub/internal/data"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // markerDedupMaxDetails caps the merges listed in a MarkerDedupResult (the counts cover all).
@@ -154,13 +155,48 @@ func dedupMarker(m data.MarkerWithTags) MarkerDedupMarker {
 // kept scene of a duplicate group): the old files, made at the old time, are removed first.
 // Markers deleted meanwhile are skipped.
 func (s *MarkerService) QueueMarkerThumbnails(markerIDs []uint) {
+	if len(markerIDs) == 0 {
+		return
+	}
+	// The markers and their scenes, read in two queries
+	markers, err := s.markerRepo.GetByIDs(markerIDs)
+	if err != nil {
+		s.logger.Warn("failed to get markers for thumbnails", zap.Int("count", len(markerIDs)), zap.Error(err))
+		return
+	}
+	markerByID := make(map[uint]*data.UserSceneMarker, len(markers))
+	var sceneIDs []uint
+	seenScene := make(map[uint]bool)
+	for i := range markers {
+		markerByID[markers[i].ID] = &markers[i]
+		if !seenScene[markers[i].SceneID] {
+			seenScene[markers[i].SceneID] = true
+			sceneIDs = append(sceneIDs, markers[i].SceneID)
+		}
+	}
+	sceneByID := make(map[uint]*data.Scene, len(sceneIDs))
+	var scenesErr error
+	if len(sceneIDs) > 0 {
+		scenes, err := s.sceneRepo.GetByIDs(sceneIDs)
+		if err != nil {
+			scenesErr = err
+		}
+		for i := range scenes {
+			sceneByID[scenes[i].ID] = &scenes[i]
+		}
+	}
+
 	for _, id := range markerIDs {
-		marker, err := s.markerRepo.GetByID(id)
-		if err != nil || marker == nil {
+		marker, ok := markerByID[id]
+		if !ok {
 			continue
 		}
-		scene, err := s.sceneRepo.GetByID(marker.SceneID)
-		if err != nil {
+		scene, ok := sceneByID[marker.SceneID]
+		if !ok {
+			err := scenesErr
+			if err == nil {
+				err = gorm.ErrRecordNotFound
+			}
 			s.logger.Warn("failed to get scene for marker thumbnail", zap.Uint("markerID", id), zap.Error(err))
 			continue
 		}

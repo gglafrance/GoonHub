@@ -473,7 +473,7 @@ func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.Home
 func (s *HomepageService) fetchContinueWatchingSection(userID uint, section data.HomepageSection) (*HomepageSectionData, error) {
 	// Get scenes with resume positions (not completed)
 	// Fetch more than needed to filter for incomplete watches
-	watches, _, err := s.watchHistoryRepo.ListUserHistory(userID, 1, section.Limit*3)
+	watches, err := s.watchHistoryRepo.ListUserLatestWatches(userID, section.Limit*3)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get watch history: %w", err)
 	}

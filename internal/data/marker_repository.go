@@ -13,6 +13,8 @@ import (
 type MarkerRepository interface {
 	Create(marker *UserSceneMarker) error
 	GetByID(id uint) (*UserSceneMarker, error)
+	// GetByIDs returns the markers found among ids, in no particular order.
+	GetByIDs(ids []uint) ([]UserSceneMarker, error)
 	// GetByUserAndScene returns the markers of a scene that the user sees (VisibleMarkersSQL):
 	// their own and the shared ones.
 	GetByUserAndScene(userID, sceneID uint) ([]UserSceneMarker, error)
@@ -96,6 +98,17 @@ func (r *MarkerRepositoryImpl) GetByID(id uint) (*UserSceneMarker, error) {
 		return nil, err
 	}
 	return &marker, nil
+}
+
+func (r *MarkerRepositoryImpl) GetByIDs(ids []uint) ([]UserSceneMarker, error) {
+	markers := []UserSceneMarker{}
+	if len(ids) == 0 {
+		return markers, nil
+	}
+	if err := r.DB.Where("id IN ?", ids).Find(&markers).Error; err != nil {
+		return nil, err
+	}
+	return markers, nil
 }
 
 func (r *MarkerRepositoryImpl) GetByUserAndScene(userID, sceneID uint) ([]UserSceneMarker, error) {
