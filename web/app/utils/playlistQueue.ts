@@ -149,3 +149,36 @@ export function markerPlaylistFilter(
     if (params.seed && Number.isFinite(seed)) filter.seed = seed;
     return filter;
 }
+
+/**
+ * The order index after `current` in a play order of `length` items: the next one, the first
+ * one again at the end when looping (with more than one item), else null.
+ */
+export function nextOrderIndex(current: number, length: number, loop: boolean): number | null {
+    if (current < length - 1) return current + 1;
+    return loop && length > 1 ? 0 : null;
+}
+
+/**
+ * Key of the item at order index `current`: `order` maps order indexes to item indexes (null:
+ * the playlist order).
+ */
+export function itemKeyAt(
+    items: readonly Pick<PlaylistQueueItem, 'key'>[],
+    order: readonly number[] | null,
+    current: number,
+): string | null {
+    const itemIndex = order ? order[current] : current;
+    return itemIndex === undefined ? null : (items[itemIndex]?.key ?? null);
+}
+
+/** Order index of the item `key` (-1 when it is not there anymore). */
+export function orderIndexOfKey(
+    items: readonly Pick<PlaylistQueueItem, 'key'>[],
+    order: readonly number[],
+    key: string | null,
+): number {
+    if (!key) return -1;
+    const itemIndex = items.findIndex((i) => i.key === key);
+    return itemIndex < 0 ? -1 : order.indexOf(itemIndex);
+}

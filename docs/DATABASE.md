@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Watch Later](#watch-later))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later))
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -160,6 +160,7 @@ Per-user application preferences.
 | `ambient_glow` | BOOLEAN | NO | true | Blurred glow in the video colours behind the watch page player; off, the glow is not computed nor rendered (migration 109) |
 | `watch_later_auto_remove` | BOOLEAN | NO | true | An item leaves the Watch later queue once watched to the end; off, it is marked watched (`watch_later_items.watched_at`) (migration 116) |
 | `watch_later_add_position` | VARCHAR(10) | NO | 'bottom' | Where new Watch later items go: `top` or `bottom` (migration 116) |
+| `playlist_view` | VARCHAR(10) | NO | 'player' | View the playlist page opens in: `player`, `gallery`, `list` or `compact` (migration 124, `docs/PLAYLISTS.md` "Views") |
 | `whats_new_auto_open` | BOOLEAN | NO | true | The What's new window opens on its own after an update when something is unread; off, only the dot (migration 119, `docs/WHATS_NEW.md`) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
@@ -199,6 +200,7 @@ Per-user application preferences.
 - CHECK `chk_user_settings_scrubber_mode`: `scrubber_mode IN ('free', 'centered')`
 - CHECK `chk_user_settings_content_width`: `content_width IN ('default', 'wide', 'full')`
 - CHECK `chk_user_settings_watch_later_add_position`: `watch_later_add_position IN ('top', 'bottom')`
+- CHECK `chk_user_settings_playlist_view`: `playlist_view IN ('player', 'gallery', 'list', 'compact')`
 - FK to `users(id)` ON DELETE CASCADE
 
 ---
@@ -669,7 +671,7 @@ playlist (its audience, shares by name): migration 114, `docs/PLAYLISTS.md`.
 | `visibility` | VARCHAR(20) | NO | 'private' | Audience: `private`, `friends`, `mutuals`, `followers` or `public` (every user; migration 114, before: `private` or `public`) |
 | `kind` | VARCHAR(20) | NO | 'scenes' | `scenes` or `markers` (migration 096), or `smart` (migration 115) |
 | `smart_filters` | JSONB | YES | NULL | Rules of a smart playlist: the JSON of `saved_searches.filters`, sort included (migration 115) |
-| `smart_limit` | INT | YES | NULL | Most scenes a smart playlist lists (NULL: `playlists.smart_max_items`) |
+| `smart_limit` | INT | YES | NULL | Most scenes a smart playlist lists (NULL: the server cap, `app_settings.smart_playlist_max_items` or `playlists.smart_max_items`) |
 | `smart_seed` | BIGINT | NO | 0 | Seed of the random sort of a smart playlist |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
@@ -821,6 +823,23 @@ Playlists of kind `smart` (migration 115, `docs/SMART_PLAYLISTS.md`) store rules
 the scene search when read, for the viewer. Their likes, progress, tags and shares use the usual
 playlist tables. Migration 115 down deletes the smart playlists (and, by cascade, their likes,
 progress, tags and shares) and drops the columns.
+
+---
+
+## Playlist Views
+
+Migration 124 (`docs/PLAYLISTS.md` "Views", `docs/SMART_PLAYLISTS.md` "Cap"):
+
+- `user_settings.playlist_view` (VARCHAR(10), NOT NULL, default `'player'`, CHECK
+  `chk_user_settings_playlist_view`): the view the playlist page opens in for the account. The
+  migration sets `compact` for the accounts whose `scene_list_view.pages.playlist` was `table`
+  (the compact view is that table), `player` for the others.
+- `app_settings.smart_playlist_max_items` (INTEGER, NULL, CHECK
+  `chk_app_settings_smart_playlist_max_items`: NULL or 1 to 100000): the cap of the smart
+  playlists set by an administrator; NULL keeps the config value `playlists.smart_max_items`.
+
+Down drops both columns (the accounts' views and the admin cap are lost, the config value
+applies again).
 
 ---
 
@@ -2236,10 +2255,12 @@ Global application settings (singleton table).
 | `trash_retention_days` | INTEGER | NO | 7 | Days before trash auto-delete |
 | `serve_og_metadata` | BOOLEAN | NO | true | Serve OpenGraph tags to link preview crawlers |
 | `transcoding_enabled` | BOOLEAN | NO | true | Convert scenes browsers can't play (AVI, MKV, HEVC, ...) on the fly with ffmpeg (migration 076) |
+| `smart_playlist_max_items` | INTEGER | YES | NULL | Most scenes a smart playlist lists, set in Settings > App > Advanced; NULL: the config value `playlists.smart_max_items` (migration 124) |
 | `updated_at` | TIMESTAMPTZ | YES | NOW() | Last update timestamp |
 
 **Constraints:**
 - CHECK `id = 1` (singleton enforcement)
+- CHECK `chk_app_settings_smart_playlist_max_items`: `smart_playlist_max_items IS NULL OR smart_playlist_max_items BETWEEN 1 AND 100000`
 
 ---
 

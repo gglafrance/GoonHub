@@ -152,6 +152,8 @@ type UpdateAllSettingsRequest struct {
 	// where new items go (top or bottom); nil keeps the current value
 	WatchLaterAutoRemove  *bool   `json:"watch_later_auto_remove"`
 	WatchLaterAddPosition *string `json:"watch_later_add_position"`
+	// PlaylistView: the default view of the playlist page, nil keeps the current value
+	PlaylistView *string `json:"playlist_view"`
 	// Theme: a theme id or "" (instance default), nil keeps the current value
 	Theme *string `json:"theme"`
 	// AccentColor: "#rrggbb" or "" (instance default), nil keeps the current value

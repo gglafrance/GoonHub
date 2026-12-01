@@ -6,6 +6,8 @@
 //         always shown while the scene is queued
 //   icon: over a marker card; row: in a marker row (watch page Markers tab); bar: a labelled
 //   button (watch page bar)
+// The template is one v-if chain at the root (no wrapping <template>): the component renders a
+// single element, so a class given by the parent (its position on the card) applies to it.
 const props = withDefaults(
     defineProps<{
         sceneId?: number;
@@ -47,79 +49,76 @@ const onMousedown = (event: MouseEvent) => {
 </script>
 
 <template>
-    <template v-if="allowed">
-        <button
-            v-if="variant === 'card'"
-            type="button"
-            class="flex h-5 w-5 items-center justify-center rounded border transition-all"
-            :class="
-                queued
-                    ? 'bg-lava border-lava text-white'
-                    : `bg-void/60 pointer-events-none border-white/30 text-white/70 opacity-0
-                        backdrop-blur-sm group-hover:pointer-events-auto group-hover:opacity-100
-                        hover:border-white/50 hover:text-white focus-visible:pointer-events-auto
-                        focus-visible:opacity-100`
-            "
-            :title="label"
-            :aria-label="label"
-            :aria-pressed="queued"
-            :disabled="busy"
-            @mousedown="onMousedown"
-            @click="toggle"
-        >
-            <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="12" />
-        </button>
-        <button
-            v-else-if="variant === 'icon'"
-            type="button"
-            class="flex h-6 w-6 items-center justify-center rounded backdrop-blur-sm
-                transition-colors"
-            :class="
-                queued
-                    ? 'bg-lava/90 hover:bg-lava text-white'
-                    : 'hover:bg-lava/80 bg-black/70 text-white/90'
-            "
-            :title="label"
-            :aria-label="label"
-            :aria-pressed="queued"
-            :disabled="busy"
-            @click="toggle"
-        >
-            <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="13" />
-        </button>
-        <button
-            v-else-if="variant === 'row'"
-            type="button"
-            class="hover:bg-surface-hover flex shrink-0 items-center justify-center rounded p-1.5
-                transition-all focus-visible:opacity-100"
-            :class="
-                queued ? 'text-lava' : 'text-dim opacity-0 group-hover:opacity-100 hover:text-white'
-            "
-            :title="label"
-            :aria-label="label"
-            :aria-pressed="queued"
-            :disabled="busy"
-            @click="toggle"
-        >
-            <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="12" />
-        </button>
-        <button
-            v-else
-            type="button"
-            class="flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-[11px]
-                font-medium transition-all"
-            :class="
-                queued
-                    ? 'border-lava/40 bg-lava/10 text-lava hover:bg-lava/20'
-                    : 'border-border bg-panel text-dim hover:border-lava/30 hover:text-lava'
-            "
-            :title="`${label} (W)`"
-            :aria-pressed="queued"
-            :disabled="busy"
-            @click="toggle"
-        >
-            <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="12" />
-            <span class="hidden sm:inline">{{ queued ? 'In Watch later' : 'Watch later' }}</span>
-        </button>
-    </template>
+    <button
+        v-if="allowed && variant === 'card'"
+        type="button"
+        class="flex h-5 w-5 items-center justify-center rounded border transition-all"
+        :class="
+            queued
+                ? 'bg-lava border-lava text-white'
+                : `bg-void/60 pointer-events-none border-white/30 text-white/70 opacity-0
+                    backdrop-blur-sm group-hover:pointer-events-auto group-hover:opacity-100
+                    hover:border-white/50 hover:text-white focus-visible:pointer-events-auto
+                    focus-visible:opacity-100`
+        "
+        :title="label"
+        :aria-label="label"
+        :aria-pressed="queued"
+        :disabled="busy"
+        @mousedown="onMousedown"
+        @click="toggle"
+    >
+        <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="12" />
+    </button>
+    <button
+        v-else-if="allowed && variant === 'icon'"
+        type="button"
+        class="flex h-6 w-6 items-center justify-center rounded backdrop-blur-sm transition-colors"
+        :class="
+            queued
+                ? 'bg-lava/90 hover:bg-lava text-white'
+                : 'hover:bg-lava/80 bg-black/70 text-white/90'
+        "
+        :title="label"
+        :aria-label="label"
+        :aria-pressed="queued"
+        :disabled="busy"
+        @click="toggle"
+    >
+        <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="13" />
+    </button>
+    <button
+        v-else-if="allowed && variant === 'row'"
+        type="button"
+        class="hover:bg-surface-hover flex shrink-0 items-center justify-center rounded p-1.5
+            transition-all focus-visible:opacity-100"
+        :class="
+            queued ? 'text-lava' : 'text-dim opacity-0 group-hover:opacity-100 hover:text-white'
+        "
+        :title="label"
+        :aria-label="label"
+        :aria-pressed="queued"
+        :disabled="busy"
+        @click="toggle"
+    >
+        <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="12" />
+    </button>
+    <button
+        v-else-if="allowed"
+        type="button"
+        class="flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium
+            transition-all"
+        :class="
+            queued
+                ? 'border-lava/40 bg-lava/10 text-lava hover:bg-lava/20'
+                : 'border-border bg-panel text-dim hover:border-lava/30 hover:text-lava'
+        "
+        :title="`${label} (W)`"
+        :aria-pressed="queued"
+        :disabled="busy"
+        @click="toggle"
+    >
+        <Icon :name="queued ? 'heroicons:clock-solid' : 'heroicons:clock'" size="12" />
+        <span class="hidden sm:inline">{{ queued ? 'In Watch later' : 'Watch later' }}</span>
+    </button>
 </template>

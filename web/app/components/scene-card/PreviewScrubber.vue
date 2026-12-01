@@ -9,6 +9,8 @@ const props = defineProps<{
     duration: number;
     version?: string;
     noNavigate?: boolean;
+    /** Query of the watch page opened (a playlist's: playlist, pos), `t` added */
+    query?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -74,7 +76,10 @@ const handleClick = (event: MouseEvent) => {
     if (props.noNavigate) return;
     event.preventDefault();
     event.stopPropagation();
-    router.push(`/watch/${props.sceneId}?t=${Math.floor(time.value)}`);
+    router.push({
+        path: `/watch/${props.sceneId}`,
+        query: { ...props.query, t: String(Math.floor(time.value)) },
+    });
 };
 
 onBeforeUnmount(() => setActive(false));

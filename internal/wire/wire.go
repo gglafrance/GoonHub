@@ -865,10 +865,12 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, appSettingsRepo data.AppSettingsRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
 	svc := core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
-	// Smart playlists are resolved by the scene search (docs/SMART_PLAYLISTS.md)
+	// Smart playlists are resolved by the scene search (docs/SMART_PLAYLISTS.md), up to the
+	// cap of the admin settings
 	svc.SetSmartSearcher(searchService)
+	svc.SetAppSettings(appSettingsRepo)
 	return svc
 }
 
@@ -976,9 +978,10 @@ func provideAuthHandler(authService *core.AuthService, userService *core.UserSer
 	return h
 }
 
-func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository, invites *core.InviteService) *handler.AdminHandler {
+func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository, invites *core.InviteService, playlistService *core.PlaylistService) *handler.AdminHandler {
 	h := handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
 	h.Invites = invites
+	h.SmartPlaylists = playlistService
 	return h
 }
 
@@ -1098,8 +1101,11 @@ func provideMarkerHandler(markerService *core.MarkerService, labelRepo data.Mark
 	return h
 }
 
-func providePlaylistHandler(service *core.PlaylistService, cfg *config.Config) *handler.PlaylistHandler {
-	return handler.NewPlaylistHandler(service, cfg.Pagination.MaxItemsPerPage)
+func providePlaylistHandler(service *core.PlaylistService, interactionRepo data.InteractionRepository, cfg *config.Config) *handler.PlaylistHandler {
+	h := handler.NewPlaylistHandler(service, cfg.Pagination.MaxItemsPerPage)
+	// The playlist page marks the scenes the viewer watched to the end
+	h.Watched = interactionRepo
+	return h
 }
 
 func provideImportService(

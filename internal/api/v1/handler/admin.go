@@ -23,6 +23,15 @@ type AdminHandler struct {
 	AppSettingsRepo data.AppSettingsRepository
 	// Invites tells who invited each account in the user list (nil: not shown)
 	Invites InvitedByLookup
+	// SmartPlaylists gives the cap of the smart playlists shown with the app settings (nil: not
+	// shown, core.PlaylistService)
+	SmartPlaylists SmartPlaylistLimiter
+}
+
+// SmartPlaylistLimiter returns the cap of the smart playlists and where it comes from
+// (docs/SMART_PLAYLISTS.md).
+type SmartPlaylistLimiter interface {
+	SmartLimits() core.SmartPlaylistLimits
 }
 
 // InvitedByLookup returns who invited the given accounts (core.InviteService, docs/INVITES.md).
@@ -271,6 +280,22 @@ const (
 	maxTrashRetentionDays = 3650
 )
 
+// appSettingsResponse is the app settings with, for the admin form, the cap of the smart
+// playlists applied now and its default (the setting itself is smart_playlist_max_items).
+type appSettingsResponse struct {
+	*data.AppSettingsRecord
+	SmartPlaylistLimits *core.SmartPlaylistLimits `json:"smart_playlist_limits,omitempty"`
+}
+
+func (h *AdminHandler) appSettingsResponse(settings *data.AppSettingsRecord) appSettingsResponse {
+	resp := appSettingsResponse{AppSettingsRecord: settings}
+	if h.SmartPlaylists != nil {
+		limits := h.SmartPlaylists.SmartLimits()
+		resp.SmartPlaylistLimits = &limits
+	}
+	return resp
+}
+
 func (h *AdminHandler) GetAppSettings(c *gin.Context) {
 	settings, err := h.AppSettingsRepo.Get()
 	if err != nil {
@@ -278,7 +303,7 @@ func (h *AdminHandler) GetAppSettings(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, settings)
+	c.JSON(http.StatusOK, h.appSettingsResponse(settings))
 }
 
 func (h *AdminHandler) UpdateAppSettings(c *gin.Context) {
@@ -299,6 +324,12 @@ func (h *AdminHandler) UpdateAppSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("trash_retention_days must be between %d and %d", minTrashRetentionDays, maxTrashRetentionDays)})
 		return
 	}
+	// The cap of the smart playlists (null: back to the config default); each smart playlist
+	// read resolves up to that many scenes
+	if v := req.SmartPlaylistMaxItems; v != nil && (*v < core.MinSmartPlaylistMaxItems || *v > core.MaxSmartPlaylistMaxItems) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("smart_playlist_max_items must be between %d and %d", core.MinSmartPlaylistMaxItems, core.MaxSmartPlaylistMaxItems)})
+		return
+	}
 
 	if err := h.AppSettingsRepo.Upsert(&req); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update app settings"})
@@ -311,5 +342,5 @@ func (h *AdminHandler) UpdateAppSettings(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, updated)
+	c.JSON(http.StatusOK, h.appSettingsResponse(updated))
 }

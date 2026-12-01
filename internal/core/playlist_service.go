@@ -29,9 +29,12 @@ type PlaylistService struct {
 	social data.SocialRepository
 	// searcher resolves the smart playlists (SetSmartSearcher)
 	searcher SmartPlaylistSearcher
-	// smartMax is the most scenes a smart playlist lists (playlists.smart_max_items)
+	// smartMax is the default cap of the smart playlists (playlists.smart_max_items), used when
+	// the admin setting is not set (SmartLimits)
 	smartMax int
-	logger   *zap.Logger
+	// appSettings holds the admin cap of the smart playlists (SetAppSettings, nil: none)
+	appSettings SmartMaxItemsSettings
+	logger      *zap.Logger
 	// maxMarkers is the size limit of a marker playlist (0 = none)
 	maxMarkers int
 	// markerDefaultDuration is the play length of a marker without an end, in seconds

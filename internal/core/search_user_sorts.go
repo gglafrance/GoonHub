@@ -95,6 +95,15 @@ func (s *SearchService) userSortKeys(params data.SceneSearchParams, ids []uint) 
 
 // handleUserSort orders all matching IDs by the user's interaction, then paginates.
 func (s *SearchService) handleUserSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
+	page, err := s.userSortPage(allIDs, params)
+	if err != nil {
+		return nil, err
+	}
+	return s.scenesOfPage(page)
+}
+
+// userSortPage is the page of IDs of handleUserSort.
+func (s *SearchService) userSortPage(allIDs []uint, params data.SceneSearchParams) (*SearchIDsResult, error) {
 	keys, err := s.userSortKeys(params, allIDs)
 	if err != nil {
 		return nil, err
@@ -110,16 +119,7 @@ func (s *SearchService) handleUserSort(allIDs []uint, params data.SceneSearchPar
 	if limit < 1 {
 		limit = 20
 	}
-	offset := (page - 1) * limit
-	if offset >= len(ordered) {
-		return &SearchResult{Scenes: []data.Scene{}, Total: total}, nil
-	}
-	end := min(offset+limit, len(ordered))
-	scenes, err := s.sceneRepo.GetByIDs(ordered[offset:end])
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
-	}
-	return &SearchResult{Scenes: scenes, Total: total}, nil
+	return &SearchIDsResult{IDs: pageOf(ordered, page, limit), Total: total}, nil
 }
 
 // orderByKeys sorts ids by their key (missing keys last), ties by ascending id.

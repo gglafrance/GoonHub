@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { seededShuffle } from '~/composables/usePlaylistPlayer';
+import type { PlaylistViewMode } from '~/types/playlist';
+import type { PlaylistPlayCommand } from '~/utils/playlistView';
 
+// Playlist page: the hero (cover, owner, counts, Play all / Shuffle / Resume, actions) and the
+// items in one of four views (docs/PLAYLISTS.md, "Views"): Player (the player with the queue),
+// Gallery, List (reorder by dragging) and Compact (the scene table, or the marker rows).
 definePageMeta({ middleware: 'auth' });
 
 const route = useRoute();
 const router = useRouter();
 const store = usePlaylistStore();
 const authStore = useAuthStore();
-const { formatDuration } = useFormatter();
 
 const uuid = computed(() => route.params.uuid as string);
 const isOwner = computed(
@@ -27,21 +30,25 @@ const actionBusy = ref(false);
 const pageTitle = computed(() => store.currentPlaylist?.name || 'Playlist');
 
 // A playlist holds scenes or markers (docs/MARKER_PLAYLISTS.md), or rules resolved to scenes
-// for the viewer (smart, docs/SMART_PLAYLISTS.md); playback works on its items
+// for the viewer (smart, docs/SMART_PLAYLISTS.md); the views work on its items
 const isMarkers = computed(() => store.currentPlaylist?.kind === 'markers');
 const isSmart = computed(() => store.currentPlaylist?.kind === 'smart');
-const items = computed(() =>
-    store.currentPlaylist ? playlistQueueItems(store.currentPlaylist) : [],
+const viewItems = computed(() =>
+    store.currentPlaylist ? playlistViewItems(store.currentPlaylist) : [],
 );
+const queueItems = computed(() => viewItems.value.map((v) => v.item));
+// The items are edited by their owner, the rules decide those of a smart playlist
+const editable = computed(() => isOwner.value && !isSmart.value);
+
+const { mode, setMode } = usePlaylistViewMode(uuid);
 
 useHead({ title: pageTitle });
 
 const seoDescription = computed(() => {
     const p = store.currentPlaylist;
     if (!p) return 'View playlist';
-    const count = items.value.length;
     const word = p.kind === 'markers' ? 'markers' : 'scenes';
-    return `${count} ${word} in ${p.name}`;
+    return `${viewItems.value.length} ${word} in ${p.name}`;
 });
 
 useSeoMeta({
@@ -59,32 +66,45 @@ watch(uuid, (newUuid) => {
     store.loadPlaylist(newUuid);
 });
 
-// Resume button: the last item played (scene or marker) and the time in its scene
-const resumeData = computed(() => {
-    if (!store.currentPlaylist) return null;
-    const target = playlistResumeTarget(store.currentPlaylist);
-    if (!target) return null;
-    return {
-        sceneId: target.item.sceneId,
-        positionS: target.startAt,
-        index: target.index,
-        item: target.item,
-        title: target.item.title,
-    };
-});
+// Resume: the last item played (scene or marker) and the time in its scene
+const resumeTarget = computed(() =>
+    store.currentPlaylist ? playlistResumeTarget(store.currentPlaylist) : null,
+);
+const resumeInfo = computed(() =>
+    resumeTarget.value
+        ? { title: resumeTarget.value.item.title, positionS: resumeTarget.value.startAt }
+        : null,
+);
 
+// Play all, Shuffle, Resume and "Play here" play in the Player view
+let commandId = 0;
+const playCommand = ref<PlaylistPlayCommand | null>(null);
+const play = (cmd: Omit<PlaylistPlayCommand, 'id'>) => {
+    if (!viewItems.value.length) return;
+    playCommand.value = { ...cmd, id: ++commandId };
+    if (mode.value !== 'player') setMode('player');
+    if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+const handlePlayAll = () => play({ kind: 'all' });
+const handleShuffle = () => play({ kind: 'shuffle' });
+const handlePlayItem = (index: number) => play({ kind: 'item', index });
 const handleResume = () => {
-    if (!resumeData.value) return;
-    router.push({
-        path: `/watch/${resumeData.value.sceneId}`,
-        query: playlistItemQuery(
-            uuid.value,
-            resumeData.value.item,
-            resumeData.value.index,
-            0,
-            resumeData.value.positionS,
-        ),
-    });
+    const target = resumeTarget.value;
+    if (target) play({ kind: 'resume', index: target.index, startAt: target.startAt });
+};
+
+const handleViewChange = (next: PlaylistViewMode) => {
+    // A command already run must not run again when the Player view mounts later
+    playCommand.value = null;
+    setMode(next);
+};
+
+// The player marks a scene watched to the end at once (the server records it too)
+const handleWatched = (sceneId: number) => {
+    const p = store.currentPlaylist;
+    if (!p) return;
+    const ids = p.watched_scene_ids ?? [];
+    if (!ids.includes(sceneId)) p.watched_scene_ids = [...ids, sceneId];
 };
 
 const handleToggleLike = async () => {
@@ -92,13 +112,9 @@ const handleToggleLike = async () => {
     await store.toggleLike(store.currentPlaylist.uuid);
 };
 
-const handleEdit = () => {
-    showEditModal.value = true;
-};
-
 const handleUpdated = () => {
     showEditModal.value = false;
-    store.loadPlaylist(uuid.value);
+    store.loadPlaylist(uuid.value, true);
 };
 
 const handleDelete = async () => {
@@ -109,100 +125,59 @@ const handleDelete = async () => {
     }
 };
 
-const handleDuplicate = async () => {
+const runAction = async (action: () => Promise<void>, failure: string) => {
     if (!store.currentPlaylist || actionBusy.value) return;
     actionBusy.value = true;
     actionError.value = '';
     try {
-        const copy = await playlistsApi.duplicatePlaylist(store.currentPlaylist.uuid);
-        router.push(`/playlists/${copy.uuid}`);
+        await action();
     } catch (e: unknown) {
-        actionError.value = e instanceof Error ? e.message : 'Failed to duplicate the playlist';
+        actionError.value = e instanceof Error ? e.message : failure;
     } finally {
         actionBusy.value = false;
     }
 };
 
-const handleUnpublish = async () => {
-    if (!store.currentPlaylist || actionBusy.value) return;
-    actionBusy.value = true;
-    actionError.value = '';
-    try {
-        await playlistsApi.unpublishPlaylist(store.currentPlaylist.uuid);
+const handleDuplicate = () =>
+    runAction(async () => {
+        const copy = await playlistsApi.duplicatePlaylist(uuid.value);
+        router.push(`/playlists/${copy.uuid}`);
+    }, 'Failed to duplicate the playlist');
+
+const handleUnpublish = () =>
+    runAction(async () => {
+        await playlistsApi.unpublishPlaylist(uuid.value);
         // Unpublished: the owner's private playlist, which the moderator no longer sees
         router.push('/playlists?owner=public');
-    } catch (e: unknown) {
-        actionError.value = e instanceof Error ? e.message : 'Failed to unpublish the playlist';
-    } finally {
-        actionBusy.value = false;
-    }
+    }, 'Failed to unpublish the playlist');
+
+// Owner edits: one item (List view) or many (Compact view selection), and the order
+const handleRemove = async (ids: number[]) => {
+    if (!store.currentPlaylist || !ids.length) return;
+    if (isMarkers.value) await store.removeMarkers(uuid.value, ids);
+    else if (ids.length === 1) await store.removeScene(uuid.value, ids[0]!);
+    else await store.removeScenes(uuid.value, ids);
 };
 
-// Send to friends: someone else's playlist the user sees, or their own once shared with
-// someone (each recipient's card says "private" when they are not in its audience)
-const canSend = computed(() => {
-    const p = store.currentPlaylist;
-    if (!p) return false;
-    return !isOwner.value || p.visibility !== 'private' || (p.shared_with?.length ?? 0) > 0;
-});
-
-const handleRemoveScene = async (sceneId: number) => {
+const handleReorder = async (ids: number[]) => {
     if (!store.currentPlaylist) return;
-    await store.removeScene(store.currentPlaylist.uuid, sceneId);
+    if (isMarkers.value) await store.reorderMarkers(uuid.value, ids);
+    else await store.reorderScenes(uuid.value, ids);
 };
 
-const handleRemoveScenes = async (sceneIds: number[]) => {
-    if (!store.currentPlaylist) return;
-    await store.removeScenes(store.currentPlaylist.uuid, sceneIds);
-};
-
-const handleReorder = async (sceneIds: number[]) => {
-    if (!store.currentPlaylist) return;
-    await store.reorderScenes(store.currentPlaylist.uuid, sceneIds);
-};
-
-const handleRemoveMarkers = async (markerIds: number[]) => {
-    if (!store.currentPlaylist) return;
-    await store.removeMarkers(store.currentPlaylist.uuid, markerIds);
-};
-
-const handleReorderMarkers = async (markerIds: number[]) => {
-    if (!store.currentPlaylist) return;
-    await store.reorderMarkers(store.currentPlaylist.uuid, markerIds);
-};
-
-const handlePlay = (index: number) => {
-    const item = items.value[index];
+// Compact view rows open the watch page in the playlist
+const handleOpen = (index: number) => {
+    const item = queueItems.value[index];
     if (!item) return;
     router.push({
         path: `/watch/${item.sceneId}`,
         query: playlistItemQuery(uuid.value, item, index),
     });
 };
-
-const handlePlayAll = () => {
-    if (!items.value.length) return;
-    handlePlay(0);
-};
-
-const handleShuffle = () => {
-    if (!items.value.length) return;
-    const seed = Math.floor(Math.random() * 0xffffffff);
-    const order = seededShuffle(items.value.length, seed);
-    const firstIndex = order[0];
-    if (firstIndex === undefined) return;
-    const first = items.value[firstIndex];
-    if (!first) return;
-    router.push({
-        path: `/watch/${first.sceneId}`,
-        query: playlistItemQuery(uuid.value, first, 0, seed),
-    });
-};
 </script>
 
 <template>
-    <div class="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-        <!-- Back button -->
+    <div class="mx-auto px-4 py-6 sm:px-6" :class="mode === 'player' ? 'max-w-415' : 'max-w-7xl'">
         <button
             class="text-dim mb-4 inline-flex items-center gap-1 text-xs transition-colors
                 hover:text-white"
@@ -212,118 +187,112 @@ const handleShuffle = () => {
             Back to Playlists
         </button>
 
-        <!-- Loading -->
         <div v-if="store.isLoadingDetail" class="flex justify-center py-16">
             <LoadingSpinner />
         </div>
 
-        <!-- Error -->
         <ErrorAlert v-else-if="store.detailError" :message="store.detailError" />
 
-        <!-- Content -->
         <template v-else-if="store.currentPlaylist">
             <PlaylistHeader
                 :playlist="store.currentPlaylist"
+                :items="queueItems"
                 :is-owner="isOwner"
-                @edit="handleEdit"
+                :busy="actionBusy"
+                :resume="resumeInfo"
+                @play-all="handlePlayAll"
+                @shuffle="handleShuffle"
+                @resume="handleResume"
+                @edit="showEditModal = true"
                 @delete="showDeleteConfirm = true"
                 @toggle-like="handleToggleLike"
                 @duplicate="handleDuplicate"
                 @unpublish="handleUnpublish"
-            />
+            >
+                <template #toolbar>
+                    <div class="flex min-w-0 items-center gap-2">
+                        <SceneTableColumnPicker
+                            v-if="mode === 'compact' && !isMarkers && viewItems.length > 0"
+                            :hidden-columns="['rating']"
+                        />
+                        <span v-else class="text-dim hidden text-[11px] sm:inline">
+                            {{ PLAYLIST_VIEW_OPTIONS.find((o) => o.value === mode)?.hint ?? '' }}
+                        </span>
+                    </div>
+                    <PlaylistViewSwitcher
+                        :model-value="mode"
+                        @update:model-value="handleViewChange"
+                    />
+                </template>
+            </PlaylistHeader>
+
             <ErrorAlert v-if="actionError" :message="actionError" class="mb-4" />
             <PlaylistSmartRulesSummary
                 v-if="isSmart"
                 :playlist="store.currentPlaylist"
                 :is-owner="isOwner"
-                @reshuffled="store.loadPlaylist(uuid)"
+                @reshuffled="store.loadPlaylist(uuid, true)"
             />
 
-            <!-- Action bar -->
-            <div class="mb-6 flex flex-wrap gap-2">
-                <button
-                    :disabled="items.length === 0"
-                    class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-4 py-2
-                        text-xs font-semibold text-white transition-all disabled:cursor-not-allowed
-                        disabled:opacity-40"
-                    @click="handlePlayAll"
-                >
-                    <Icon name="heroicons:play-solid" size="14" />
-                    Play All
-                </button>
-                <button
-                    v-if="resumeData"
-                    class="border-border bg-surface text-dim hover:border-border-hover
-                        hover:bg-elevated flex items-center gap-1.5 rounded-lg border px-3 py-2
-                        text-xs font-medium transition-all hover:text-white"
-                    @click="handleResume"
-                >
-                    <Icon name="heroicons:play-pause" size="14" />
-                    Resume
-                    <span class="max-w-32 truncate opacity-60">
-                        {{ resumeData.title }}
-                    </span>
-                    <span class="font-mono opacity-50">
-                        {{ formatDuration(Math.floor(resumeData.positionS)) }}
-                    </span>
-                </button>
-                <button
-                    :disabled="items.length === 0"
-                    class="border-border bg-surface text-dim hover:border-border-hover
-                        hover:bg-elevated flex items-center gap-1.5 rounded-lg border px-3 py-2
-                        text-xs font-medium transition-all hover:text-white
-                        disabled:cursor-not-allowed disabled:opacity-40"
-                    @click="handleShuffle"
-                >
-                    <Icon name="heroicons:arrows-right-left" size="14" />
-                    Shuffle
-                </button>
-                <!-- Send to friends: each recipient sees it only if they are in its audience -->
-                <ShareButton
-                    v-if="canSend"
-                    :subject="{
-                        kind: 'playlist',
-                        uuid: store.currentPlaylist.uuid,
-                        name: store.currentPlaylist.name,
-                    }"
-                    label="Send to friends"
+            <!-- Empty -->
+            <div
+                v-if="viewItems.length === 0"
+                class="border-border flex h-40 flex-col items-center justify-center rounded-xl
+                    border border-dashed text-center"
+            >
+                <Icon
+                    :name="isMarkers ? 'heroicons:bookmark' : 'heroicons:film'"
+                    size="24"
+                    class="text-dim mb-2"
                 />
-
-                <!-- List / table -->
-                <SceneTableViewControls
-                    v-if="!isMarkers && store.currentPlaylist.scenes.length > 0"
-                    class="ml-auto"
-                    page="playlist"
-                    grid-label="List"
-                    grid-icon="heroicons:list-bullet"
-                    :hidden-columns="['rating', 'actors']"
-                />
+                <p class="text-dim text-sm">
+                    {{ isMarkers ? 'No markers in this playlist' : 'No videos in this playlist' }}
+                </p>
+                <p v-if="isMarkers" class="text-dim mt-1 text-[11px]">
+                    Add markers from the Markers pages or the Markers tab of a scene
+                </p>
             </div>
 
-            <!-- Marker list (marker playlists) -->
-            <PlaylistMarkerList
-                v-if="isMarkers"
-                :markers="store.currentPlaylist.markers"
-                :is-owner="isOwner"
-                @remove="(id: number) => handleRemoveMarkers([id])"
-                @remove-many="handleRemoveMarkers"
-                @reorder="handleReorderMarkers"
-                @play="handlePlay"
+            <PlaylistViewPlayer
+                v-else-if="mode === 'player'"
+                :playlist="store.currentPlaylist"
+                :items="viewItems"
+                :command="playCommand"
+                @watched="handleWatched"
             />
-
-            <!-- Scene list -->
-            <PlaylistSceneList
-                v-else
-                :scenes="store.currentPlaylist.scenes"
-                :is-owner="isOwner && !isSmart"
-                :playlist-uuid="uuid"
-                @remove="handleRemoveScene"
-                @remove-many="handleRemoveScenes"
+            <PlaylistViewGallery v-else-if="mode === 'gallery'" :uuid="uuid" :items="viewItems" />
+            <PlaylistViewList
+                v-else-if="mode === 'list'"
+                :uuid="uuid"
+                :items="viewItems"
+                :editable="editable"
+                @play="handlePlayItem"
                 @reorder="handleReorder"
-                @play="handlePlay"
+                @remove="(id: number) => handleRemove([id])"
             />
+            <template v-else>
+                <PlaylistMarkerList
+                    v-if="isMarkers"
+                    :markers="store.currentPlaylist.markers"
+                    :is-owner="isOwner"
+                    @remove="(id: number) => handleRemove([id])"
+                    @remove-many="handleRemove"
+                    @reorder="handleReorder"
+                    @play="handleOpen"
+                />
+                <PlaylistSceneList
+                    v-else
+                    table
+                    :scenes="store.currentPlaylist.scenes"
+                    :is-owner="editable"
+                    :playlist-uuid="uuid"
+                    @remove="(id: number) => handleRemove([id])"
+                    @remove-many="handleRemove"
+                    @reorder="handleReorder"
+                    @play="handleOpen"
+                />
+            </template>
 
-            <!-- Edit Modal -->
             <PlaylistEditModal
                 :visible="showEditModal"
                 :playlist="store.currentPlaylist"
@@ -331,7 +300,6 @@ const handleShuffle = () => {
                 @updated="handleUpdated"
             />
 
-            <!-- Delete Confirmation -->
             <Teleport to="body">
                 <div
                     v-if="showDeleteConfirm"

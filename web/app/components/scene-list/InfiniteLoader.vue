@@ -6,7 +6,11 @@ const props = defineProps<{
     loading: boolean;
     /** Total number of scenes, for the end message */
     total: number;
+    /** What the list holds, for the messages (default "scene") */
+    noun?: string;
 }>();
+
+const word = computed(() => props.noun ?? 'scene');
 
 const emit = defineEmits<{
     loadMore: [];
@@ -52,7 +56,7 @@ watch(
 
 <template>
     <div ref="sentinel" class="flex min-h-16 items-center justify-center py-6">
-        <LoadingSpinner v-if="loading" label="Loading more scenes..." />
+        <LoadingSpinner v-if="loading" :label="`Loading more ${word}s...`" />
         <button
             v-else-if="hasMore"
             type="button"
@@ -63,7 +67,7 @@ watch(
             Load more
         </button>
         <p v-else-if="total > 0" class="text-dim text-[11px]">
-            End of the list ({{ total }} scene{{ total !== 1 ? 's' : '' }})
+            End of the list ({{ total }} {{ word }}{{ total !== 1 ? 's' : '' }})
         </p>
     </div>
     <SceneListBackToTop />

@@ -148,13 +148,49 @@ playlists that the viewer sees, each by its own visibility, and links to the ful
 does not hide the playlists themselves (they stay in the Shared and Public tabs of the viewers
 in their audience).
 
+## Views
+
+The playlist page (`pages/playlists/[uuid].vue`) opens on a hero (`components/playlist/Header.vue`:
+the first thumbnail blurred as a backdrop, a cover mosaic of the first four thumbnails, the name,
+the owner with their avatar and a link to their profile, the audience badge, the item count and
+total duration, Play all / Shuffle / Resume, and `hero/Actions.vue`: like, send to friends,
+duplicate, unpublish, edit, delete). Under it the items show in one of four views, for scene,
+marker and smart playlists alike (`utils/playlistView.ts`, tests in
+`web/tests/playlistView.test.ts`):
+
+| View | What it shows |
+|---|---|
+| `player` | A large player (`playlist/player/Stage.vue`: the usual `ScenePlayer`, remounted per scene, with the `usePlaylistItemPlayback` of the watch page: marker playlists play their ranges, the resume point is saved) and the queue alongside (`playlist/player/Queue.vue`, below the player on phones and in theater mode): position, thumbnail, title, duration or range, the item playing highlighted and kept in view, watched scenes marked. Auto-advance (the user setting), shuffle, loop, previous/next (buttons, the player buttons, Shift+N / Shift+P), a click plays an item, "Watch page" opens the item on the full watch page in the playlist. The play order is `usePlaylistPlayer` (shared with the watch page: `setPlaylist`, `loop`). Nothing plays until the user asks; then the next items play on their own. The queue renders only the rows in view (fixed row height). |
+| `gallery` | Big cards with the item number: the usual scene card (card template, preview video and scrubber on hover, file info only with the `files:view_*` permissions), and for markers a big thumbnail playing the animated clip on hover. A card opens the watch page in the playlist. |
+| `list` | Rich rows (YouTube playlist page style): position, thumbnail, title, studio and actors (or the scene of the marker), duration or range, added date, watched mark, and actions: play here, Watch later, and for the owner (not on smart playlists) move (also by dragging the row, `useDragReorder`) and remove. |
+| `compact` | Dense rows for big playlists: the scene table (`SceneTable`, its columns from the column picker of the toolbar) for scenes, the marker rows for markers, with the select mode and bulk removal for the owner. |
+
+Which view a playlist opens in: the `?view=` of the link (written when the user picks a view, so
+it survives Back, a reload and a shared link), else the last view used on that playlist in this
+browser (localStorage `goonhub:playlist-views`, the 200 most recent playlists), else the
+default of the account (`user_settings.playlist_view`, Settings > App > Display, "Playlist
+Page"; migration 124), else `player`. The view switcher (`playlist/ViewSwitcher.vue`) is a
+radio group: arrow keys, Home and End move between the views; on phones only the icons show.
+
+Play all, Shuffle, Resume and "Play here" switch to the Player view and play there. Large
+playlists stay light: the gallery, the list and the table render by steps
+(`useIncrementalList` with the infinite scroll loader), thumbnails load lazily and preview
+videos only on hover. Edits made on the page (reorder, remove, rules) reload the playlist in
+place (`store.loadPlaylist(uuid, true)`), so the player keeps playing the same item.
+
+The playlist detail carries what the views need: the actor names of each scene (from the scene
+row, no extra query), `watched_scene_ids` (the scenes of the playlist, or of its markers, that
+the viewer watched to the end; looked up in batches of 5000, best effort) and, for markers,
+`has_animated_thumbnail`.
+
 ## UI
 
 - `pages/playlists/index.vue`: tabs (`utils/playlistVisibility.ts`, `PLAYLIST_SCOPE_TABS`), the
   scope, visibility, kind, sort, tags, search and page in the URL.
 - `components/playlist/VisibilityPicker.vue`: the audiences the user may choose (and the
   current one); `SharePicker.vue`: the friends to share with by name (edit dialog).
-- `components/playlist/Header.vue`: audience badge, like (disabled without `playlists:like`),
-  Duplicate, Unpublish; the owner sees who it is shared with by name.
+- `components/playlist/Header.vue` (hero, see "Views") and `hero/Actions.vue`: audience badge,
+  like (disabled without `playlists:like`), Duplicate, Unpublish; the owner sees who it is
+  shared with by name.
 - "Send to friends" (Share dialog) is offered for other users' playlists and for one's own once
   it is not private or shared by name.

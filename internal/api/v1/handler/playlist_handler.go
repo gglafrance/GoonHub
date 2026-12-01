@@ -18,6 +18,8 @@ import (
 type PlaylistHandler struct {
 	Service         *core.PlaylistService
 	MaxItemsPerPage int
+	// Watched marks the scenes of a playlist the viewer watched to the end (nil: none marked)
+	Watched WatchedSceneLookup
 }
 
 func NewPlaylistHandler(service *core.PlaylistService, maxItemsPerPage int) *PlaylistHandler {
@@ -120,7 +122,9 @@ func (h *PlaylistHandler) GetByUUID(c *gin.Context) {
 		return
 	}
 
-	response.OK(c, response.NewPlaylistDetailResponse(detail, fileVisibility(c)))
+	resp := response.NewPlaylistDetailResponse(detail, fileVisibility(c))
+	resp.WatchedSceneIDs = watchedSceneIDs(h.Watched, viewer.UserID, detail)
+	response.OK(c, resp)
 }
 
 func (h *PlaylistHandler) Create(c *gin.Context) {

@@ -295,6 +295,8 @@ export const useApiAdmin = () => {
         serve_og_metadata: boolean;
         trash_retention_days: number;
         transcoding_enabled: boolean;
+        // cap of the smart playlists (docs/SMART_PLAYLISTS.md), null: the config default
+        smart_playlist_max_items?: number | null;
     }) => {
         const response = await fetch('/api/v1/admin/app-settings', {
             method: 'PUT',

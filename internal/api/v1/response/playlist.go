@@ -81,6 +81,8 @@ type PlaylistDetailResponse struct {
 	SharedWith []PlaylistShareUserResponse `json:"shared_with,omitempty"`
 	// Smart: the rules of a smart playlist (its scenes are resolved for the viewer)
 	Smart *core.SmartPlaylistInfo `json:"smart,omitempty"`
+	// WatchedSceneIDs: the scenes of the playlist (of its markers) the viewer watched to the end
+	WatchedSceneIDs []uint `json:"watched_scene_ids"`
 }
 
 // NewPlaylistListItemResponse converts a service PlaylistListItem to an API response
@@ -148,9 +150,15 @@ func NewPlaylistListResponse(items []core.PlaylistListItem) []PlaylistListItemRe
 func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) PlaylistDetailResponse {
 	scenes := make([]PlaylistSceneEntryResponse, len(detail.Scenes))
 	for i, entry := range detail.Scenes {
+		item := ToSceneListItemWithFields(entry.Scene, SceneModelFields, vis)
+		// Actor names from the scene row (kept in sync with the scene's actors): the list view
+		// of the playlist page shows them, without a query per scene
+		if len(entry.Scene.Actors) > 0 {
+			item.Actors = []string(entry.Scene.Actors)
+		}
 		scenes[i] = PlaylistSceneEntryResponse{
 			Position: entry.Position,
-			Scene:    ToSceneListItemWithFields(entry.Scene, SceneModelFields, vis),
+			Scene:    item,
 			AddedAt:  entry.AddedAt,
 		}
 	}
@@ -182,6 +190,7 @@ func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) 
 		Resume:                   resume,
 		SharedWith:               sharedWith,
 		Smart:                    detail.Smart,
+		WatchedSceneIDs:          []uint{},
 	}
 }
 

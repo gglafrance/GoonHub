@@ -6,6 +6,8 @@ const props = defineProps<{
     scenes: PlaylistSceneEntry[];
     isOwner: boolean;
     playlistUuid: string;
+    /** The Compact view of the playlist page: always the table */
+    table?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -17,9 +19,17 @@ const emit = defineEmits<{
 
 const { formatDuration, formatSize } = useFormatter();
 
-// List or table (Settings > table columns; no rating nor actors in playlists)
-const { isTable } = useSceneListView('playlist');
-const tableScenes = computed(() => props.scenes.map((s) => s.scene));
+// Table (Compact view, Settings > table columns; no rating in playlists) or rows; the table is
+// rendered by steps for big playlists
+const listView = useSceneListView('playlist');
+const isTable = computed(() => props.table ?? listView.isTable.value);
+const sceneCount = computed(() => props.scenes.length);
+const {
+    limit: tableLimit,
+    hasMore: tableHasMore,
+    more: tableMore,
+} = useIncrementalList(sceneCount, 100);
+const tableScenes = computed(() => props.scenes.slice(0, tableLimit.value).map((s) => s.scene));
 const tableRowLink = (scene: SceneListItem, index: number) => ({
     path: `/watch/${scene.id}`,
     query: { playlist: props.playlistUuid, pos: String(index) },
@@ -153,7 +163,7 @@ const moveScene = (index: number, direction: 'up' | 'down') => {
         <template v-if="isTable && scenes.length > 0">
             <SceneTable
                 :scenes="tableScenes"
-                :hidden-columns="['rating', 'actors']"
+                :hidden-columns="['rating']"
                 :selectable="selectMode"
                 :is-scene-selected="(id: number) => selectedIds.has(id)"
                 :row-link="tableRowLink"
@@ -194,6 +204,14 @@ const moveScene = (index: number, direction: 'up' | 'down') => {
                     </div>
                 </template>
             </SceneTable>
+            <SceneListInfiniteLoader
+                v-if="scenes.length > 100"
+                :has-more="tableHasMore"
+                :loading="false"
+                :total="scenes.length"
+                noun="video"
+                @load-more="tableMore"
+            />
         </template>
 
         <!-- Scene rows -->

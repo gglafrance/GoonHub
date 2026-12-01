@@ -40,6 +40,8 @@ export const usePlaylistPlayer = () => {
     const currentIndex = ref(0);
     const isShuffled = ref(false);
     const shuffleOrder = ref<number[]>([]);
+    // Loop: the last item is followed by the first (the playlist page player)
+    const loop = ref(false);
     const showCountdown = ref(false);
     const countdownRemaining = ref(0);
     const isLoading = ref(false);
@@ -80,13 +82,20 @@ export const usePlaylistPlayer = () => {
         return items.value[idx] ?? null;
     };
 
+    // Order index after the current one (the first one again at the end when looping)
+    const nextIndex = computed<number | null>(() =>
+        nextOrderIndex(currentIndex.value, effectiveOrder.value.length, loop.value),
+    );
+
     const currentItem = computed<PlaylistQueueItem | null>(() => itemAt(currentIndex.value));
-    const nextItem = computed<PlaylistQueueItem | null>(() => itemAt(currentIndex.value + 1));
+    const nextItem = computed<PlaylistQueueItem | null>(() =>
+        nextIndex.value === null ? null : itemAt(nextIndex.value),
+    );
     const previousItem = computed<PlaylistQueueItem | null>(() =>
         currentIndex.value > 0 ? itemAt(currentIndex.value - 1) : null,
     );
 
-    const hasNext = computed(() => currentIndex.value < effectiveOrder.value.length - 1);
+    const hasNext = computed(() => nextIndex.value !== null);
     const hasPrevious = computed(() => currentIndex.value > 0);
 
     const autoAdvanceMode = computed<PlaylistAutoAdvance>(
@@ -110,6 +119,42 @@ export const usePlaylistPlayer = () => {
         }
     };
 
+    // Items of the playlist as of the last setPlaylist: the current index points into them
+    // until the next call, even when the playlist object was edited in place meanwhile
+    let snapshot: PlaylistQueueItem[] = [];
+
+    /**
+     * Plays a playlist already loaded (the playlist page); call it again each time its items
+     * change. A new version of the same playlist (reordered, items removed) keeps the item being
+     * played when it is still there, and the shuffle (redrawn when the item count changed).
+     */
+    const setPlaylist = (detail: PlaylistDetail) => {
+        const previous = playlist.value;
+        const prevOrder =
+            isShuffled.value && shuffleOrder.value.length === snapshot.length
+                ? shuffleOrder.value
+                : null;
+        const keepKey = itemKeyAt(snapshot, prevOrder, currentIndex.value);
+        const next = playlistQueueItems(detail);
+        snapshot = next;
+        queue.value = null;
+        playlist.value = detail;
+        if (!previous || previous.uuid !== detail.uuid) {
+            currentIndex.value = 0;
+            isShuffled.value = false;
+            shuffleOrder.value = [];
+            return;
+        }
+        if (isShuffled.value && shuffleOrder.value.length !== next.length) {
+            shuffleOrder.value = seededShuffle(next.length, shuffleSeed.value || 1);
+        }
+        const orderIndex = orderIndexOfKey(next, effectiveOrder.value, keepKey);
+        currentIndex.value =
+            orderIndex >= 0
+                ? orderIndex
+                : Math.min(currentIndex.value, Math.max(0, next.length - 1));
+    };
+
     /** Plays a queue that is not a playlist (Watch later), from startIndex. */
     const loadQueue = (
         next: { header: PlayQueueHeader; items: PlaylistQueueItem[] },
@@ -123,8 +168,8 @@ export const usePlaylistPlayer = () => {
     };
 
     const goToNext = (): PlaylistQueueItem | null => {
-        if (!hasNext.value) return null;
-        currentIndex.value++;
+        if (nextIndex.value === null) return null;
+        currentIndex.value = nextIndex.value;
         cancelCountdown();
         return currentItem.value;
     };
@@ -240,6 +285,7 @@ export const usePlaylistPlayer = () => {
     return {
         playlist,
         header,
+        loop,
         hasQueue,
         currentIndex,
         isShuffled,
@@ -256,6 +302,7 @@ export const usePlaylistPlayer = () => {
         hasPrevious,
         effectiveOrder,
         loadPlaylist,
+        setPlaylist,
         loadQueue,
         goToNext,
         goToPrevious,

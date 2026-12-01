@@ -145,6 +145,14 @@ func TestPlaylistMarkerRepository(t *testing.T) {
 		if rows[1].MarkerUserID != sharer.ID || rows[1].SceneTitle != "A" || rows[1].SceneDuration != 600 {
 			t.Fatalf("row = %+v", rows[1])
 		}
+		// The animated clip of a marker (the playlist page gallery plays it on hover)
+		if err := db.Model(&UserSceneMarker{}).Where("id = ?", shared.ID).Update("animated_thumbnail_path", "clip.mp4").Error; err != nil {
+			t.Fatalf("animated thumbnail: %v", err)
+		}
+		rows, err = repo.GetPlaylistMarkers(playlist.ID)
+		if err != nil || rows[1].AnimatedThumbnailPath != "clip.mp4" || rows[0].AnimatedThumbnailPath != "" {
+			t.Fatalf("animated thumbnails = %q %q, %v", rows[0].AnimatedThumbnailPath, rows[1].AnimatedThumbnailPath, err)
+		}
 	})
 
 	t.Run("reorder", func(t *testing.T) {

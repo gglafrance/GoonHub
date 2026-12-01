@@ -68,8 +68,9 @@ const limit = defineModel<string | number>('limit', { required: true });
                     transition-all focus:ring-1 focus:outline-none"
             />
             <p class="text-dim mt-1.5 text-[10px]">
-                The playlist updates itself: new videos that match join it, the sort decides the
-                order. Random keeps the same order until you reshuffle.
+                Up to {{ maxItems.toLocaleString('en-US') }} videos on this server (set by an
+                administrator). The playlist updates itself: new videos that match join it, the sort
+                decides the order. Random keeps the same order until you reshuffle.
             </p>
         </div>
     </div>
