@@ -607,6 +607,9 @@ func (s *TorrentService) Metainfo(ctx context.Context, id uint) ([]byte, string,
 		if lt == nil {
 			return nil, "", apperrors.NewNotFoundError("archived torrent", id)
 		}
+		if exportIsExpensive(lt.Info) {
+			return nil, "", apperrors.ErrTorrentUnsafe("exporting a v2 or hybrid torrent makes qBittorrent rebuild its merkle trees on its main thread, which freezes it for minutes: GoonHub does not export it (export it from qBittorrent itself if needed)")
+		}
 		raw, err = client.ExportTorrent(ctx, lt.ID())
 		if err != nil {
 			return nil, "", mapClientError(err)

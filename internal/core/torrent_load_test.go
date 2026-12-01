@@ -439,3 +439,42 @@ func TestTorrentStatusReportsLoad(t *testing.T) {
 		t.Fatal("WaitResponsive when responsive")
 	}
 }
+
+// A v2 or hybrid torrent is never exported from qBittorrent: rebuilding its merkle trees
+// freezes qBittorrent's main thread for minutes (measured in production).
+func TestTorrentSyncNeverExportsV2Torrents(t *testing.T) {
+	rawV1, metaV1 := buildTestTorrent(t, "One", torrentmeta.BuildFile{Path: "a.mp4", Data: make([]byte, 30000)})
+	const v2ID = "abababababababababababababababababababab"
+	env := newTorrentTestEnv(t, func(env *torrentTestEnv) {
+		env.fake.AddTorrent(qbittorrent.TorrentInfo{Hash: metaV1.ID(), Name: "One", SavePath: "/downloads", ContentPath: "/downloads/One",
+			Progress: 1, State: qbittorrent.StateStoppedUP, Size: metaV1.TotalSize, TotalSize: metaV1.TotalSize, HasMetadata: true}, liveFilesOf(metaV1, 1), nil)
+		env.fake.SetMetainfo(metaV1.ID(), rawV1)
+		env.fake.AddTorrent(qbittorrent.TorrentInfo{Hash: v2ID, InfohashV2: v2ID + "abababababababababababab", Name: "Two", SavePath: "/downloads",
+			ContentPath: "/downloads/Two.mp4", Progress: 1, State: qbittorrent.StateStoppedUP, Size: 10, TotalSize: 10, HasMetadata: true},
+			[]qbittorrent.TorrentFile{{Name: "Two.mp4", Size: 10, Progress: 1, Priority: 1}}, nil)
+	})
+	waitFor(t, "both structures stored", func() bool {
+		for _, id := range []string{metaV1.ID(), v2ID} {
+			row, err := env.repo.GetByTorrentID(id)
+			if err != nil {
+				return false
+			}
+			if fs, _ := env.repo.ListFiles(row.ID); len(fs) == 0 {
+				return false
+			}
+		}
+		return true
+	})
+	for _, c := range env.fake.CallsTo("torrents/export") {
+		if c.Form.Get("hash") == v2ID {
+			t.Fatal("a v2 torrent was exported")
+		}
+	}
+	row, _ := env.repo.GetByTorrentID(metaV1.ID())
+	if raw, _ := env.repo.GetMetainfo(row.ID); raw == nil {
+		t.Fatal("the v1 torrent was not archived")
+	}
+	if !exportIsExpensive(qbittorrent.TorrentInfo{InfohashV2: "x"}) || exportIsExpensive(qbittorrent.TorrentInfo{}) {
+		t.Fatal("exportIsExpensive")
+	}
+}

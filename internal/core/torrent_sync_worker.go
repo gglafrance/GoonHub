@@ -736,10 +736,13 @@ func (w *TorrentSyncWorker) persistFiles(ctx context.Context, lt *LiveTorrent, o
 	hash := lt.ID()
 	if !w.structureSaved[hash] {
 		var meta *torrentmeta.Torrent
+		v2Skipped := false
 		if at, failed := w.exportFailedAt[hash]; !failed || time.Since(at) >= torrentExportRetry {
 			var err error
 			meta, err = w.ensureArchive(ctx, lt)
-			if err != nil {
+			if errors.Is(err, errV2ExportSkipped) {
+				v2Skipped = true
+			} else if err != nil {
 				w.exportFailedAt[hash] = time.Now()
 				w.logger.Debug("Torrent archive not available", zap.String("torrent_id", hash), zap.Error(err))
 			} else {
@@ -751,7 +754,8 @@ func (w *TorrentSyncWorker) persistFiles(ctx context.Context, lt *LiveTorrent, o
 			w.logger.Error("Failed to save torrent files", zap.String("torrent_id", hash), zap.Error(err))
 			return
 		}
-		w.structureSaved[hash] = meta != nil
+		// a v2 or hybrid torrent keeps the structure read from torrents/files (no archive)
+		w.structureSaved[hash] = meta != nil || v2Skipped
 		return
 	}
 	oldByIndex := make(map[int]qbittorrent.TorrentFile, len(oldFiles))
@@ -771,13 +775,17 @@ func (w *TorrentSyncWorker) persistFiles(ctx context.Context, lt *LiveTorrent, o
 }
 
 // ensureArchive returns the parsed archived .torrent of a torrent, exporting it from
-// qBittorrent and archiving it when the database has none.
+// qBittorrent and archiving it when the database has none. A v2 or hybrid torrent is never
+// exported automatically (errV2ExportSkipped): see exportIsExpensive.
 func (w *TorrentSyncWorker) ensureArchive(ctx context.Context, lt *LiveTorrent) (*torrentmeta.Torrent, error) {
 	raw, err := w.ti.torrentRepo.GetMetainfo(lt.DBID)
 	if err != nil {
 		return nil, err
 	}
 	if raw == nil {
+		if exportIsExpensive(lt.Info) {
+			return nil, errV2ExportSkipped
+		}
 		raw, err = w.client.ExportTorrent(ctx, lt.ID())
 		if err != nil {
 			return nil, err
@@ -792,6 +800,18 @@ func (w *TorrentSyncWorker) ensureArchive(ctx context.Context, lt *LiveTorrent) 
 		return meta, nil
 	}
 	return torrentmeta.Parse(raw)
+}
+
+// errV2ExportSkipped: the .torrent of a v2 or hybrid torrent is not exported from
+// qBittorrent (exportIsExpensive); its files come from torrents/files only.
+var errV2ExportSkipped = errors.New("v2 or hybrid torrent: not exported from qBittorrent")
+
+// exportIsExpensive reports whether exporting the .torrent of a torrent from qBittorrent
+// would freeze it: for a v2 or hybrid torrent (a v2 info hash), qBittorrent 5 rebuilds the
+// merkle trees (SHA-256 of every piece layer) on its main thread, measured in production as
+// minutes of 100% CPU during which the WebAPI and the WebUI answer nothing.
+func exportIsExpensive(info qbittorrent.TorrentInfo) bool {
+	return info.InfohashV2 != ""
 }
 
 // metaInfoOf is what the archive of a parsed .torrent tells.
