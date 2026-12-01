@@ -1342,6 +1342,7 @@ Processing job records for the worker pool system.
 - `idx_job_history_started_at` on `started_at`
 - `idx_job_history_status` on `status`
 - `idx_job_history_next_retry` on `next_retry_at` WHERE next_retry_at IS NOT NULL AND status = 'failed'
+- `idx_job_history_failed_completed` on `completed_at` INCLUDE `phase` WHERE status = 'failed' (recent failures of the job status header, latest failed jobs; migration 113)
 - `idx_job_history_pending_poll` on `(phase, priority DESC, created_at ASC)` WHERE status = 'pending'
 - `idx_job_history_scene_phase_active` UNIQUE on `(scene_id, phase)` WHERE status IN ('pending', 'running')
 - `idx_job_history_remote_lease_expiry` on `lease_expires_at` WHERE status = 'running' AND worker_id IS NOT NULL (expiry sweep)
@@ -2213,6 +2214,7 @@ Performance optimization for common query patterns:
 - `idx_scenes_trashed_at` WHERE trashed_at IS NOT NULL
 - `idx_job_history_pending_poll` WHERE status = 'pending'
 - `idx_job_history_scene_phase_active` WHERE status IN ('pending', 'running')
+- `idx_job_history_failed_completed` WHERE status = 'failed'
 
 ### Job Queue Pattern
 

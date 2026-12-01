@@ -126,7 +126,12 @@ type SceneRepository interface {
 	UpdateProcessingStatus(id uint, status string, errorMsg string) error
 	UpdateIsCorrupted(id uint, isCorrupted bool) error
 	GetPendingProcessing() ([]Scene, error)
+	// GetScenesNeedingPhase returns the scenes a "missing" run of the phase queues a job for,
+	// with only the columns job creation reads (id, title, duration).
 	GetScenesNeedingPhase(phase string) ([]Scene, error)
+	// GetAllJobTargets returns every scene not in the trash, like GetAll, with only the columns
+	// job creation reads (id, title, duration).
+	GetAllJobTargets() ([]Scene, error)
 	Delete(id uint) error
 	UpdateDetails(id uint, title, description string, releaseDate *time.Time) error
 	UpdateSceneMetadata(id uint, title, description, studio string, releaseDate *time.Time, porndbSceneID string) error
@@ -317,7 +322,19 @@ func (r *SceneRepositoryImpl) GetScenesNeedingPhase(phase string) ([]Scene, erro
 		return nil, nil
 	}
 	var scenes []Scene
-	if err := query.Find(&scenes).Error; err != nil {
+	if err := query.Select(jobTargetColumns).Find(&scenes).Error; err != nil {
+		return nil, err
+	}
+	return scenes, nil
+}
+
+// jobTargetColumns are the scene columns job creation reads: loading full rows of the whole
+// library for a bulk run costs far more than the jobs themselves.
+const jobTargetColumns = "scenes.id, scenes.title, scenes.duration"
+
+func (r *SceneRepositoryImpl) GetAllJobTargets() ([]Scene, error) {
+	var scenes []Scene
+	if err := r.DB.Model(&Scene{}).Select(jobTargetColumns).Where("trashed_at IS NULL").Find(&scenes).Error; err != nil {
 		return nil, err
 	}
 	return scenes, nil

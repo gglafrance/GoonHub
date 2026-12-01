@@ -63,6 +63,12 @@ type JobQueueFeeder struct {
 	remoteOnly      map[string]bool
 	remoteCanceller RemoteJobCanceller
 
+	// pendingHint is the result of the last pending-jobs probe (one query for every phase per
+	// poll): an idle phase skips its claim transaction. A hint is only trusted while fresh.
+	hintMu      sync.Mutex
+	pendingHint map[string]bool
+	hintAt      time.Time
+
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -129,10 +135,16 @@ func (f *JobQueueFeeder) Start() {
 	if f.duplicationEnabled {
 		phases = append(phases, "fingerprint")
 	}
+	// One ticker for all the phases: each poll probes in one query which phases have pending
+	// jobs, then wakes every phase feeder (they still run in parallel).
+	triggers := make(map[string]chan struct{}, len(phases))
 	for _, phase := range phases {
+		triggers[phase] = make(chan struct{}, 1)
 		f.wg.Add(1)
-		go f.runFeeder(phase)
+		go f.runFeeder(phase, triggers[phase])
 	}
+	f.wg.Add(1)
+	go f.runPoller(phases, triggers)
 	if f.planner != nil {
 		f.wg.Add(1)
 		go f.runScheduleLoop()
@@ -194,8 +206,9 @@ func (f *JobQueueFeeder) recoverOrphanedJobs() {
 	}
 }
 
-// runFeeder is the main loop for a single phase feeder
-func (f *JobQueueFeeder) runFeeder(phase string) {
+// runPoller ticks every poll interval: it probes the pending jobs of the phases, then wakes the
+// phase feeders. Like a ticker, a feeder still busy with the previous poll gets one wake-up.
+func (f *JobQueueFeeder) runPoller(phases []string, triggers map[string]chan struct{}) {
 	defer f.wg.Done()
 
 	ticker := time.NewTicker(f.pollInterval)
@@ -206,9 +219,56 @@ func (f *JobQueueFeeder) runFeeder(phase string) {
 		case <-f.ctx.Done():
 			return
 		case <-ticker.C:
+			f.probePending(phases)
+			for _, phase := range phases {
+				select {
+				case triggers[phase] <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}
+}
+
+// runFeeder is the main loop for a single phase feeder
+func (f *JobQueueFeeder) runFeeder(phase string, trigger <-chan struct{}) {
+	defer f.wg.Done()
+
+	for {
+		select {
+		case <-f.ctx.Done():
+			return
+		case <-trigger:
 			f.feedPhase(phase)
 		}
 	}
+}
+
+// probePending records which phases have pending jobs (on error, no hint: every phase claims).
+func (f *JobQueueFeeder) probePending(phases []string) {
+	pending, err := f.repo.PendingPhases(phases)
+	f.hintMu.Lock()
+	defer f.hintMu.Unlock()
+	if err != nil {
+		f.logger.Warn("Failed to probe the pending jobs, claiming in every phase", zap.Error(err))
+		f.pendingHint = nil
+		return
+	}
+	f.pendingHint = pending
+	f.hintAt = f.now()
+}
+
+// mayHavePending tells whether a claim for the phase can find a job: false only when the last
+// probe, made at most a quarter of the poll interval ago (the same poll), found none. A job
+// created after the probe is claimed at the next poll, as it would be had it been created just
+// after the claim.
+func (f *JobQueueFeeder) mayHavePending(phase string) bool {
+	f.hintMu.Lock()
+	defer f.hintMu.Unlock()
+	if f.pendingHint == nil || f.now().Sub(f.hintAt) > f.pollInterval/4 {
+		return true
+	}
+	return f.pendingHint[phase]
 }
 
 // runScheduleLoop re-evaluates the job schedule periodically
@@ -350,6 +410,11 @@ func (f *JobQueueFeeder) feedPhase(phase string) {
 	// Calculate how many jobs to claim
 	spaceAvailable := threshold - currentQueued
 	claimLimit := min(spaceAvailable, f.batchSize)
+
+	// Nothing pending in the phase at this poll: no claim transaction
+	if !f.mayHavePending(phase) {
+		return
+	}
 
 	// Claim pending jobs from DB
 	claimedJobs, err := f.repo.ClaimPendingJobs(phase, claimLimit, claimOpts)
