@@ -46,6 +46,8 @@ const (
 	PermAuditView          = "audit:view"
 	PermAuditViewOwn       = "audit:view_own"
 	PermAuditExport        = "audit:export"
+	PermWebhooksView       = "webhooks:view"
+	PermWebhooksManage     = "webhooks:manage"
 	permUsersCreateLegacy  = "users:create"
 	permUsersDeleteLegacy  = "users:delete"
 )
@@ -62,6 +64,7 @@ const (
 	PermGroupAdmin      = "Admin"
 	PermGroupTogether   = "Goon2gether"
 	PermGroupAudit      = "Audit"
+	PermGroupWebhooks   = "Webhooks"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -126,6 +129,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermAuditView, Group: PermGroupAudit, Description: "Audit log: every user's actions, sign-ins and system entries (Settings > Audit log)"},
 	{Name: PermAuditViewOwn, Group: PermGroupAudit, Description: "Audit log: one's own actions and sign-ins only", GrantRoles: []string{"user", "moderator"}},
 	{Name: PermAuditExport, Group: PermGroupAudit, Description: "Export the audit log entries one can see as CSV"},
+	{Name: PermWebhooksView, Group: PermGroupWebhooks, Description: "See the Discord webhooks (URLs masked), their events and delivery log, preview messages (Settings > Webhooks)"},
+	{Name: PermWebhooksManage, Group: PermGroupWebhooks, Description: "Create, edit, enable, delete and test the Discord webhooks"},
 }
 
 // DeprecatedPermissions are kept in the table but not shown nor checked anymore (folded

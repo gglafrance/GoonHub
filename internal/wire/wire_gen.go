@@ -203,12 +203,15 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	ipRateLimiter := provideRateLimiter(configConfig)
 	ogMiddleware := provideOGMiddleware(sceneRepository, actorRepository, studioRepository, playlistRepository, shareLinkRepository, appSettingsRepository, logger)
 	auditHandler := provideAuditHandler(auditService, configConfig)
-	routerExtras := provideRouterExtras(auditService, auditHandler, userRepository, configConfig)
+	webhookRepository := provideWebhookRepository(db)
+	webhookService := provideWebhookService(webhookRepository, configConfig, eventBus, auditService, storagePathService, matchingService, libraryHealthService, service, logger)
+	webhookHandler := provideWebhookHandler(webhookService)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService)
 	return serverServer, nil
 }
 
@@ -1028,6 +1031,7 @@ func provideServer(
 	messageService *core.MessageService,
 	trashCleanup *core.TrashCleanupWorker,
 	audit *core.AuditService,
+	webhooks *core.WebhookService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1040,6 +1044,7 @@ func provideServer(
 	srv.SetMessages(messageService)
 	srv.SetTrashCleanup(trashCleanup)
 	srv.SetAudit(audit)
+	srv.SetWebhooks(webhooks)
 	return srv
 }
 
@@ -1048,6 +1053,42 @@ func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.S
 
 	w.SetAuditor(audit)
 	return w
+}
+
+func provideWebhookRepository(db *gorm.DB) data.WebhookRepository {
+	return data.NewWebhookRepository(db)
+}
+
+// provideWebhookService creates the Discord webhooks, fed by the audit log, the event bus and
+// the hooks of the matching (duplicates found) and library health (problems found) services;
+// it polls the remote workers and the free disk space. Started and stopped by the server.
+func provideWebhookService(repo data.WebhookRepository, cfg *config.Config, eventBus *core.EventBus, audit *core.AuditService, storagePathService *core.StoragePathService, matchingService *core.MatchingService, healthService *core.LibraryHealthService, workerService *workers.Service, logger *logging.Logger) *core.WebhookService {
+	svc := core.NewWebhookService(repo, cfg.Webhooks, eventBus, audit, logger.Logger)
+	svc.SetStorage(storagePathService)
+	if matchingService != nil {
+		matchingService.SetOnDuplicatesFound(svc.DuplicatesFound)
+	}
+	if healthService != nil {
+		healthService.SetOnTaskFinished(svc.HealthCheckFinished)
+	}
+	if workerService != nil && cfg.Workers.Enabled {
+		svc.SetWorkerLister(func() ([]core.WebhookWorkerStatus, error) {
+			list, err := workerService.ListWorkers()
+			if err != nil {
+				return nil, err
+			}
+			out := make([]core.WebhookWorkerStatus, len(list))
+			for i, w := range list {
+				out[i] = core.WebhookWorkerStatus{ID: w.ID, Name: w.Name, Status: w.Status}
+			}
+			return out, nil
+		})
+	}
+	return svc
+}
+
+func provideWebhookHandler(webhooks *core.WebhookService) *handler.WebhookHandler {
+	return handler.NewWebhookHandler(webhooks)
 }
 
 func provideAuditRepository(db *gorm.DB) data.AuditRepository {
@@ -1066,11 +1107,12 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
-		Audit:        audit,
-		AuditConfig:  cfg.Audit,
-		AuditHandler: auditHandler,
+		Audit:          audit,
+		AuditConfig:    cfg.Audit,
+		AuditHandler:   auditHandler,
+		WebhookHandler: webhookHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

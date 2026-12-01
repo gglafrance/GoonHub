@@ -42,6 +42,20 @@ func (eb *EventBus) Subscribe() (string, <-chan SceneEvent) {
 	return eb.SubscribeUser(0)
 }
 
+// SubscribeBuffered opens a stream that belongs to no user with a larger buffer, for the
+// internal consumers that must not miss bursts (e.g. the scenes added by a scan batch).
+func (eb *EventBus) SubscribeBuffered(size int) (string, <-chan SceneEvent) {
+	eb.mu.Lock()
+	defer eb.mu.Unlock()
+	if size < 1 {
+		size = 50
+	}
+	id := uuid.New().String()
+	ch := make(chan SceneEvent, size)
+	eb.subscribers[id] = eventSubscriber{ch: ch}
+	return id, ch
+}
+
 // SubscribeUser opens a stream of a user: it receives the broadcast events and the events
 // targeted at that user (PublishToUser).
 func (eb *EventBus) SubscribeUser(userID uint) (string, <-chan SceneEvent) {

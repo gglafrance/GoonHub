@@ -52,6 +52,16 @@ describe('visibleSettingsTabs', () => {
         ).not.toContain('audit');
     });
 
+    test('the webhooks tab is an admin tab for webhooks:view or webhooks:manage', () => {
+        for (const perm of ['webhooks:view', 'webhooks:manage'] as const) {
+            const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions(perm));
+            expect(tabs.find((t) => t.id === 'webhooks')?.admin).toBe(true);
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('webhooks');
+    });
+
     test('marker labels need marker_labels:manage (not an admin tab)', () => {
         const tabs = visibleSettingsTabs(
             SETTINGS_TABS,

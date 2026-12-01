@@ -116,6 +116,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 
 		// Audit Log Repository
 		provideAuditRepository,
+		provideWebhookRepository,
 
 		// Remote Worker Repositories
 		provideWorkerRepository,
@@ -138,8 +139,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// Event Bus (used by many services)
 		provideEventBus,
 
-		// Audit log (docs/AUDIT_LOG.md)
+		// Audit log (docs/AUDIT_LOG.md) and Discord webhooks (docs/WEBHOOKS.md)
 		provideAuditService,
+		provideWebhookService,
 
 		// Auth & User Services
 		provideAuthService,
@@ -312,6 +314,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 
 		// Audit Log Handler and router extras
 		provideAuditHandler,
+		provideWebhookHandler,
 		provideRouterExtras,
 
 		// ============================================================
@@ -1212,6 +1215,7 @@ func provideServer(
 	messageService *core.MessageService,
 	trashCleanup *core.TrashCleanupWorker,
 	audit *core.AuditService,
+	webhooks *core.WebhookService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1224,6 +1228,7 @@ func provideServer(
 	srv.SetMessages(messageService)
 	srv.SetTrashCleanup(trashCleanup)
 	srv.SetAudit(audit)
+	srv.SetWebhooks(webhooks)
 	return srv
 }
 
@@ -1232,6 +1237,46 @@ func provideTrashCleanupWorker(sceneService *core.SceneService, sceneRepo data.S
 	// One audit entry per purge run (count, scene IDs, size)
 	w.SetAuditor(audit)
 	return w
+}
+
+// ============================================================================
+// DISCORD WEBHOOKS (docs/WEBHOOKS.md)
+// ============================================================================
+
+func provideWebhookRepository(db *gorm.DB) data.WebhookRepository {
+	return data.NewWebhookRepository(db)
+}
+
+// provideWebhookService creates the Discord webhooks, fed by the audit log, the event bus and
+// the hooks of the matching (duplicates found) and library health (problems found) services;
+// it polls the remote workers and the free disk space. Started and stopped by the server.
+func provideWebhookService(repo data.WebhookRepository, cfg *config.Config, eventBus *core.EventBus, audit *core.AuditService, storagePathService *core.StoragePathService, matchingService *core.MatchingService, healthService *core.LibraryHealthService, workerService *workers.Service, logger *logging.Logger) *core.WebhookService {
+	svc := core.NewWebhookService(repo, cfg.Webhooks, eventBus, audit, logger.Logger)
+	svc.SetStorage(storagePathService)
+	if matchingService != nil {
+		matchingService.SetOnDuplicatesFound(svc.DuplicatesFound)
+	}
+	if healthService != nil {
+		healthService.SetOnTaskFinished(svc.HealthCheckFinished)
+	}
+	if workerService != nil && cfg.Workers.Enabled {
+		svc.SetWorkerLister(func() ([]core.WebhookWorkerStatus, error) {
+			list, err := workerService.ListWorkers()
+			if err != nil {
+				return nil, err
+			}
+			out := make([]core.WebhookWorkerStatus, len(list))
+			for i, w := range list {
+				out[i] = core.WebhookWorkerStatus{ID: w.ID, Name: w.Name, Status: w.Status}
+			}
+			return out, nil
+		})
+	}
+	return svc
+}
+
+func provideWebhookHandler(webhooks *core.WebhookService) *handler.WebhookHandler {
+	return handler.NewWebhookHandler(webhooks)
 }
 
 // ============================================================================
@@ -1254,11 +1299,12 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
-		Audit:        audit,
-		AuditConfig:  cfg.Audit,
-		AuditHandler: auditHandler,
+		Audit:          audit,
+		AuditConfig:    cfg.Audit,
+		AuditHandler:   auditHandler,
+		WebhookHandler: webhookHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

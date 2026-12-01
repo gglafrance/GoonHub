@@ -529,6 +529,7 @@ definePageMeta({
                 <SettingsTrash v-if="activeTab === 'trash'" />
                 <SettingsEmotes v-if="activeTab === 'emotes'" />
                 <SettingsAudit v-if="activeTab === 'audit'" />
+                <SettingsWebhooks v-if="activeTab === 'webhooks'" />
             </div>
         </main>
 

@@ -175,6 +175,12 @@ var auditRoutes = map[string]auditRoute{
 	// Profile (one's own page; social relations and messages are never recorded)
 	"PATCH " + v1 + "/profiles/me": {Action: "profile.update"},
 
+	// Discord webhooks (the URL is never recorded)
+	"POST " + v1 + "/admin/webhooks":          {Action: "webhook.create", Fields: []string{"name", "enabled", "events"}},
+	"PUT " + v1 + "/admin/webhooks/:id":       {Action: "webhook.update", Resource: "webhook", IDParam: "id", Fields: []string{"name", "enabled", "events"}},
+	"DELETE " + v1 + "/admin/webhooks/:id":    {Action: "webhook.delete", Resource: "webhook", IDParam: "id"},
+	"POST " + v1 + "/admin/webhooks/:id/test": {Action: "webhook.test", Resource: "webhook", IDParam: "id"},
+
 	// Audit log export (a read, recorded on purpose)
 	"GET " + v1 + "/audit/export": {Action: "audit.export"},
 }
@@ -212,6 +218,7 @@ var auditExcludedRoutes = []string{
 	"PUT " + v1 + "/marker-filters/:uuid",
 	"DELETE " + v1 + "/marker-filters/:uuid",
 	// Read-only POSTs
+	"POST " + v1 + "/admin/webhooks/preview",
 	"POST " + v1 + "/explorer/folder/scene-ids",
 	"POST " + v1 + "/explorer/search",
 	"POST " + v1 + "/explorer/scenes/match-info",

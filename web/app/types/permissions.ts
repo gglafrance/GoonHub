@@ -45,7 +45,9 @@ export type PermissionName =
     | 'emotes:manage'
     | 'audit:view'
     | 'audit:view_own'
-    | 'audit:export';
+    | 'audit:export'
+    | 'webhooks:view'
+    | 'webhooks:manage';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */
 export interface MyPermissionsResponse {

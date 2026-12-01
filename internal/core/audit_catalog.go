@@ -42,6 +42,7 @@ const (
 	AuditActionSystemStarted   = "system.started"
 	AuditActionAuditPurge      = "audit.retention_purge"
 	auditActionDropped         = "audit.entries_dropped"
+	AuditActionWebhookDisabled = "webhook.auto_disabled"
 	// Generic entries of the API routes missing from the route catalog
 	AuditActionAPICreate = "api.create"
 	AuditActionAPIUpdate = "api.update"
@@ -73,6 +74,7 @@ var AuditCategories = []AuditCategory{
 	{"together", "Goon2gether"},
 	{"profile", "Profiles"},
 	{"audit", "Audit log"},
+	{"webhook", "Webhooks"},
 	{"system", "System"},
 	{"api", "Other requests"},
 }
@@ -235,6 +237,13 @@ var auditActionList = []AuditAction{
 	{"together.emote_delete", "together", "Deleted an emote", sevInfo},
 	{"profile.update", "profile", "Changed their profile", sevInfo},
 
+	// Webhooks (docs/WEBHOOKS.md)
+	{"webhook.create", "webhook", "Created a webhook", sevNotice},
+	{"webhook.update", "webhook", "Changed a webhook", sevNotice},
+	{"webhook.delete", "webhook", "Deleted a webhook", sevNotice},
+	{"webhook.test", "webhook", "Sent a webhook test message", sevInfo},
+	{AuditActionWebhookDisabled, "webhook", "Webhook turned off: Discord says it no longer exists", sevWarning},
+
 	// Audit log and system
 	{"audit.export", "audit", "Exported the audit log", sevNotice},
 	{AuditActionAuditPurge, "audit", "Audit log retention purge", sevInfo},
@@ -292,6 +301,7 @@ func ValidAuditSeverity(s string) bool {
 var auditLinkableResources = map[string]bool{
 	"scene": true, "user": true, "tag": true, "actor": true, "studio": true, "playlist": true,
 	"duplicate_group": true, "storage_path": true, "role": true, "marker_label": true, "worker": true,
+	"webhook": true,
 }
 
 // AuditResourceLinkable reports whether entries of the resource type can link to it.

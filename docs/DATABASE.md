@@ -24,8 +24,9 @@ This document provides a comprehensive reference of the GoonHub database schema.
 12. [Goon2gether](#goon2gether)
 13. [Application Settings](#application-settings)
 14. [Audit Log](#audit-log)
-15. [Entity Relationship Diagram](#entity-relationship-diagram)
-16. [Key Patterns & Conventions](#key-patterns--conventions)
+15. [Webhooks](#webhooks)
+16. [Entity Relationship Diagram](#entity-relationship-diagram)
+17. [Key Patterns & Conventions](#key-patterns--conventions)
 
 ---
 
@@ -2120,6 +2121,57 @@ purge, date range), `idx_audit_log_actor_created` (`actor_user_id, created_at DE
 
 ---
 
+## Webhooks
+
+Discord webhooks (migration 123, `docs/WEBHOOKS.md`).
+
+### `webhooks`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `name` | VARCHAR(100) | NO | - | Display name |
+| `kind` | VARCHAR(16) | NO | 'discord' | `discord` (CHECK) |
+| `url` | TEXT | NO | - | Webhook URL with its token: a secret, never returned by the API nor logged |
+| `enabled` | BOOLEAN | NO | TRUE | Off: nothing is sent |
+| `events` | JSONB | NO | '[]' | Selected event types (array, CHECK) |
+| `filters` | JSONB | NO | '{}' | Per event type: `only_failures`, `min_count`, `min_severity`, `actions`, `categories`, `types` (object, CHECK) |
+| `mention` | VARCHAR(100) | NO | '' | `<@&role>`, `<@user>`, `@here`, `@everyone` |
+| `username`, `avatar_url` | VARCHAR | NO | '' | Message look overrides |
+| `digest_minutes` | INTEGER | NO | 10 | Digest window, 1-1440 (CHECK) |
+| `created_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+| `disabled_reason` | VARCHAR(255) | NO | '' | Why it was turned off automatically (404/401 from Discord) |
+| `disabled_at` | TIMESTAMPTZ | YES | NULL | When |
+| `consecutive_failures` | INTEGER | NO | 0 | Failed deliveries in a row (reset by a success) |
+| `last_success_at`, `last_failure_at` | TIMESTAMPTZ | YES | NULL | Last delivery results |
+
+**Constraints:** CHECK `chk_webhooks_kind`, `chk_webhooks_events`, `chk_webhooks_filters`,
+`chk_webhooks_digest_minutes`.
+
+### `webhook_deliveries`
+
+The last deliveries of each webhook (pruned to `webhooks.delivery_log_size` at each insert).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `webhook_id` | BIGINT | NO | - | FK to `webhooks.id` (CASCADE) |
+| `event_type` | VARCHAR(100) | NO | - | Event type (`test` for a test message) |
+| `title` | VARCHAR(255) | NO | '' | Embed title |
+| `status` | VARCHAR(16) | NO | - | `success` or `failed` (CHECK) |
+| `http_status` | SMALLINT | YES | NULL | Last answer of Discord |
+| `attempts` | SMALLINT | NO | 1 | Tries (rate limit waits not counted) |
+| `error` | VARCHAR(500) | NO | '' | What went wrong (never the URL) |
+| `duration_ms` | INTEGER | NO | 0 | Time spent, waits included |
+| `test` | BOOLEAN | NO | FALSE | Sent by "Send test" |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_webhook_deliveries_webhook` (`webhook_id, id DESC`). **Constraints:** CHECK
+`chk_webhook_deliveries_status`.
+
+---
+
 ## Entity Relationship Diagram
 
 ```
@@ -2292,6 +2344,7 @@ Used for flexible, user-configurable data:
 - `user_settings.homepage_config` - Homepage section configuration
 - `user_nav_layouts.layout` - Header bars layout (`docs/NAVIGATION.md`)
 - `saved_searches.filters` - Search filter parameters
+- `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
 
 ### Partial Indexes
 

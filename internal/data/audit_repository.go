@@ -239,6 +239,7 @@ var auditSettingsPaths = map[string]struct{ table, tab string }{
 	"role":         {"roles", "users"},
 	"marker_label": {"marker_labels", "marker-labels"},
 	"worker":       {"workers", "workers"},
+	"webhook":      {"webhooks", "webhooks"},
 }
 
 func (r *AuditRepositoryImpl) ResourceRefs(ctx context.Context, resourceType string, ids []string) (map[string]AuditResourceRef, error) {
