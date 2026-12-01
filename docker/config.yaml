@@ -130,6 +130,16 @@ social:                       # docs/SOCIAL.md (0 = unlimited)
   follows_per_hour: 60          # follows a user can make per hour
   max_pending_requests: 50      # pending outgoing friend requests per user
 
+invites:                        # docs/INVITES.md (invitation links to create accounts)
+  enabled: true                 # false: no invite can be created nor used
+  default_role: user            # role given when the invite does not choose one
+  default_expiry: 168h          # expiry proposed by the create form (0 = never)
+  max_expiry: 720h              # longest expiry without invites:bypass_limits (0 = no limit)
+  max_uses: 25                  # most uses of one invite without invites:bypass_limits (0 = no limit)
+  max_active_per_user: 20       # usable invites per user without invites:bypass_limits (0 = no limit)
+  rate_per_minute: 10           # public invite endpoints, per IP
+  rate_burst: 5
+
 profiles:                       # docs/PROFILES.md
   image_dir: "/app/data/metadata/profiles"  # avatars and banners (GoonHub data, never a media directory)
   max_upload_bytes: 8388608     # largest avatar or banner upload (8 MB)

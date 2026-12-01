@@ -269,6 +269,22 @@ func (s *AuthService) LoginFrom(username, password string, client SessionClient)
 	return token, user, nil
 }
 
+// StartSession issues a session token for a user who just proved who they are another way
+// than a password login (an account created through an invite, docs/INVITES.md) and records
+// the login time.
+// The session is tracked like a login's (docs/SESSIONS.md).
+func (s *AuthService) StartSession(user *data.User, client SessionClient) (string, error) {
+	token, err := s.generateToken(user, client)
+	if err != nil {
+		s.logger.Error("Failed to generate token", zap.Error(err))
+		return "", fmt.Errorf("failed to generate token")
+	}
+	if err := s.repo.UpdateLastLogin(user.ID); err != nil {
+		s.logger.Warn("Failed to update last login time", zap.Uint("user_id", user.ID), zap.Error(err))
+	}
+	return token, nil
+}
+
 // StartLockoutCleanup starts a background goroutine to clean up old lockout entries
 func (s *AuthService) StartLockoutCleanup(interval time.Duration, done <-chan struct{}) {
 	go func() {

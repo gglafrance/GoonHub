@@ -6,6 +6,13 @@ export interface AdminUser {
     share_markers: boolean;
     created_at: string;
     last_login_at: string | null;
+    // The account was created through an invite (docs/INVITES.md); inviter_id null once the
+    // inviter was deleted, invite_id null once the invite was deleted
+    invited_by?: {
+        inviter_id: number | null;
+        inviter_username: string;
+        invite_id: number | null;
+    };
 }
 
 export interface AdminUsersResponse {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"sort"
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
@@ -127,4 +128,29 @@ func (s *RBACService) CheckManageableUser(actor *UserAccess, target *data.User, 
 		return apperrors.NewForbiddenError("only a superuser can manage a superuser account")
 	}
 	return nil
+}
+
+// GrantableRoles returns the roles an actor may assign (user creation, invites), by name: for
+// a non-superuser actor, not a superuser role and within the actor's permissions; every role
+// for a superuser actor.
+func (s *RBACService) GrantableRoles(actor *UserAccess) []data.Role {
+	if actor == nil {
+		return nil
+	}
+	g := s.currentGraph()
+	out := make([]data.Role, 0, len(g.roles))
+	for id, role := range g.roles {
+		if !actor.Superuser && (role.IsSuperuser || g.exceedingPermission(id, actor) != "") {
+			continue
+		}
+		out = append(out, role)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// RoleExists reports whether a role of that name exists.
+func (s *RBACService) RoleExists(name string) bool {
+	_, ok := s.currentGraph().roleByName[name]
+	return ok
 }

@@ -112,6 +112,11 @@ grant (superuser roles never get a grant row).
 | `sessions:view_all` | Sessions | Every user's sessions, with their IP addresses (Settings > Users) | none |
 | `sessions:revoke_all` | Sessions | Sign out a session of any user, or all of a user's sessions (not a superuser account's, unless superuser) | none |
 | `sessions:revoke_everyone` | Sessions | "Sign out everyone" (confirmed; keeps one's own session and, for a non-superuser, the superuser accounts) | none |
+| `invites:create` | Invites | Create invitation links and see, revoke and delete one's own (Settings > Users > Invites, `docs/INVITES.md`). The invite gives the default role (`invites.default_role`) unless `invites:grant_roles`; the delegation rules apply to what it gives | moderator |
+| `invites:manage_all` | Invites | See, revoke and delete every user's invites and the accounts created through them; receive the `invite:redeemed` live event | none |
+| `invites:grant_roles` | Invites | Choose the role an invite gives, among the roles one may assign (delegation) | none |
+| `invites:grant_permissions` | Invites | Add permission overrides to an invite: `allow` only for permissions one holds, `deny` any | none |
+| `invites:bypass_limits` | Invites | Create invites beyond `invites.max_uses`, `invites.max_expiry` (unlimited uses, no expiry) and `invites.max_active_per_user` | none |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
@@ -200,7 +205,9 @@ a field added later stays private until it is listed. An unknown event type is s
 data. Superusers get every event as is. Notable rules: `scan:*` need `storage:manage`; job
 events need `jobs:view_status`; `fingerprint_type` of `scene:fingerprint_complete` needs
 `files:view_technical`; the `error` of `scene:failed` needs `files:view_technical` and
-`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`.
+`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
+(account created through an invite) needs `invites:manage_all` (the inviter gets their own copy,
+targeted at them).
 
 ### Social privacy
 
@@ -268,6 +275,11 @@ in the editor and never shown, wherever the user put it.
 
 The rest of `/admin` needs the permission of its area (see the catalog). There is no
 role-name check anymore: `RequireRole("admin")` is gone, a superuser passes every check.
+
+The `/invites` routes need `invites:create` or `invites:manage_all` (creating one needs
+`invites:create`; revoking and deleting someone else's invite needs `invites:manage_all`, else
+`404`). The public `/invite-links/:code` routes need no session (`docs/INVITES.md`). An invite
+stops working when its creator loses `invites:create` or what it gives (checked at sign-up).
 
 The `/social` routes need a signed-in user; those creating a relation need `social:use`
 (`docs/SOCIAL.md`).

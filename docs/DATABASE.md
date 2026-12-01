@@ -13,7 +13,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 1. [Core Tables](#core-tables)
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
-4. [Sharing](#sharing)
+4. [Sharing](#sharing) (and [Invites](#invites))
 5. [Playlists](#playlists)
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
@@ -592,6 +592,55 @@ Shareable links for scenes with configurable visibility and expiration.
 - CHECK `chk_share_links_start` (`start_s >= 0`), `chk_share_links_range` (`end_s > start_s`, needs a start)
 - FK to `scenes(id)` ON DELETE CASCADE
 - FK to `users(id)` ON DELETE CASCADE
+
+---
+
+## Invites
+
+Invitation links to create accounts (migration 118, `docs/INVITES.md`).
+
+### `invites`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `code_hash` | VARCHAR(64) | NO | - | SHA-256 (hex) of the code; the code itself is only shown at creation |
+| `code_prefix` | VARCHAR(8) | NO | - | First 6 characters of the code, to tell the invites apart in the lists |
+| `created_by` | BIGINT | NO | - | FK to `users.id` (CASCADE): the inviter |
+| `role` | VARCHAR(50) | YES | - | FK to `roles.name` (ON UPDATE CASCADE, ON DELETE SET NULL): role of the accounts; NULL once the role was deleted (the invite no longer works) |
+| `permissions` | JSONB | NO | `'[]'` | Permission overrides given to the accounts: `[{"permission": "<name>", "effect": "allow"\|"deny"}]` (by name; unknown names skipped at redemption) |
+| `max_uses` | INTEGER | YES | NULL | Accounts the invite can create (NULL = unlimited) |
+| `uses` | INTEGER | NO | 0 | Accounts created so far |
+| `expires_at` | TIMESTAMPTZ | YES | NULL | Expiry (NULL = never) |
+| `note` | VARCHAR(200) | YES | NULL | Private note of the inviter |
+| `username` | VARCHAR(64) | YES | NULL | Username preset for the (single) account |
+| `auto_friend` | BOOLEAN | NO | TRUE | The inviter and each new account become friends |
+| `revoked_at` | TIMESTAMPTZ | YES | NULL | Revocation time (NULL = not revoked) |
+| `revoked_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_invites_code_hash` UNIQUE on `code_hash`, `idx_invites_created_by` on `(created_by, created_at DESC)`, `idx_invites_created_at` on `created_at DESC`.
+
+**Constraints:**
+- CHECK `chk_invites_max_uses` (`max_uses > 0` when set)
+- CHECK `chk_invites_uses` (`uses >= 0` and `uses <= max_uses` when limited): the last guard against an over-use
+- CHECK `chk_invites_username_single_use` (a preset username needs `max_uses = 1`)
+- CHECK `chk_invites_permissions` (`permissions` is a JSON array)
+
+A redemption locks the invite row (`SELECT ... FOR UPDATE`), checks it (revoked, used up, expired, no role), creates the user and its overrides, increments `uses` and records the redemption in one transaction: concurrent sign-ups on the last use are serialized, only one succeeds.
+
+### `invite_redemptions`
+
+The account created through an invite (one row per account).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `user_id` | BIGINT | NO | - | Primary key, FK to `users.id` (CASCADE): the new account |
+| `invite_id` | BIGINT | YES | - | FK to `invites.id` (SET NULL): deleting the invite keeps who invited |
+| `inviter_id` | BIGINT | YES | - | FK to `users.id` (SET NULL) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_invite_redemptions_invite_id`, `idx_invite_redemptions_inviter_id`.
 
 ---
 
@@ -2283,7 +2332,7 @@ Internal references still use BIGSERIAL `id` for performance.
 
 ### Foreign Key Cascade Rules
 
-- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
+- User-owned data: `ON DELETE CASCADE` (settings, sessions, header layouts, invites (of their creator) and invite redemptions, interactions, markers, share_links, playlists, follows, friendships, friend requests, privacy settings, presence, conversation participants, message reactions)
 - Messages: `ON DELETE SET NULL` on the sender and the shared items (the other side keeps the history and the card says "not available")
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)

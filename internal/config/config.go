@@ -34,6 +34,19 @@ type Config struct {
 	Presence      PresenceConfig      `mapstructure:"presence"`
 	Profiles      ProfilesConfig      `mapstructure:"profiles"`
 	Messages      MessagesConfig      `mapstructure:"messages"`
+	Invites       InvitesConfig       `mapstructure:"invites"`
+}
+
+// InvitesConfig configures the invitation links to create accounts (docs/INVITES.md).
+type InvitesConfig struct {
+	Enabled          bool          `mapstructure:"enabled"`             // false: no invite can be created nor used (the public page says so)
+	DefaultRole      string        `mapstructure:"default_role"`        // role of the accounts created through an invite that does not choose one
+	DefaultExpiry    time.Duration `mapstructure:"default_expiry"`      // expiry proposed by the create form (0 = never)
+	MaxExpiry        time.Duration `mapstructure:"max_expiry"`          // longest expiry without invites:bypass_limits (0 = no limit, "never" allowed)
+	MaxUses          int           `mapstructure:"max_uses"`            // most uses of one invite without invites:bypass_limits (0 = no limit, "unlimited" allowed)
+	MaxActivePerUser int           `mapstructure:"max_active_per_user"` // usable invites a user can have at once without invites:bypass_limits (0 = no limit)
+	RatePerMinute    int           `mapstructure:"rate_per_minute"`     // requests per minute and IP on the public invite endpoints
+	RateBurst        int           `mapstructure:"rate_burst"`          // requests at once before the rate applies
 }
 
 // MessagesConfig configures the messages between users and the shares (docs/MESSAGES.md).
@@ -501,6 +514,14 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("social.friend_requests_per_hour", 30)
 	v.SetDefault("social.follows_per_hour", 60)
 	v.SetDefault("social.max_pending_requests", 50)
+	v.SetDefault("invites.enabled", true)
+	v.SetDefault("invites.default_role", "user")
+	v.SetDefault("invites.default_expiry", 7*24*time.Hour)
+	v.SetDefault("invites.max_expiry", 30*24*time.Hour)
+	v.SetDefault("invites.max_uses", 25)
+	v.SetDefault("invites.max_active_per_user", 20)
+	v.SetDefault("invites.rate_per_minute", 10)
+	v.SetDefault("invites.rate_burst", 5)
 	v.SetDefault("profiles.image_dir", "./data/metadata/profiles")
 	v.SetDefault("profiles.max_upload_bytes", 8*1024*1024)
 	v.SetDefault("profiles.max_image_pixels", 25_000_000)

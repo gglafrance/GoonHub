@@ -53,6 +53,9 @@ var sseEventRules = map[string]sseEventRule{
 	"jobs:bulk_cancelled":   {require: core.PermJobsViewStatus, fields: map[string][]string{"phases": nil, "pending_cancelled": nil, "queued_skipped": nil, "running_cancelled": nil}},
 	// Goon2gether: number of public lobbies (nav badge), no personal data
 	"together:public_count": {require: core.PermTogetherUse, fields: map[string][]string{"count": nil}},
+	// Account created through an invite (docs/INVITES.md): the invite managers get it; the
+	// inviter gets their own copy targeted at them
+	core.EventInviteRedeemed: {require: core.PermInvitesManageAll, fields: map[string][]string{"invite_id": nil, "user_id": nil, "username": nil, "role": nil, "inviter_id": nil, "inviter_username": nil}},
 }
 
 // sseTargetedPrefixes are the event families that are always personal (targeted at one
