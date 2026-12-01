@@ -24,8 +24,11 @@ const playlistShuffleSeed = computed(() => {
     const s = route.query.shuffle as string | undefined;
     return s ? parseInt(s, 10) : 0;
 });
-const isPlaylistMode = computed(() => !!playlistUuid.value);
+// Watch later mode (?queue=watch-later, docs/WATCH_LATER.md): the queue plays like a playlist
+const isWatchLaterMode = computed(() => isWatchLaterQuery(route.query));
+const isPlaylistMode = computed(() => !!playlistUuid.value || isWatchLaterMode.value);
 const playlistPlayer = usePlaylistPlayer();
+const watchLater = useWatchLaterStore();
 
 // Centralized data loading with priority tiers
 const watchPageData = useWatchPageData(sceneId);
@@ -86,6 +89,10 @@ useScenePlayerShortcuts({
     scene: scene,
     onTheaterModeToggle: () => settingsStore.toggleTheaterMode(),
     onABLoopToggle: () => playerRef.value?.abLoop?.toggle(),
+    onWatchLaterToggle: () => {
+        if (scene.value && watchLater.canUse)
+            watchLater.toggleScene(scene.value.id).catch(() => {});
+    },
     suspended: quickMarkerOpen,
 });
 
@@ -177,6 +184,11 @@ async function loadPage() {
         if (playlistShuffleSeed.value) {
             playlistPlayer.shuffleWithSeed(playlistShuffleSeed.value, playlistPos.value);
         }
+    } else if (
+        isWatchLaterMode.value &&
+        playlistPlayer.header.value?.to !== WATCH_LATER_HEADER.to
+    ) {
+        await loadWatchLaterQueue();
     }
 
     // Check for timestamp query parameter (e.g., ?t=120)
@@ -192,16 +204,42 @@ async function loadPage() {
     }
 }
 
+// The Watch later queue, loaded once when its play mode opens (items watched meanwhile stay in
+// the play order until the page is left)
+async function loadWatchLaterQueue() {
+    try {
+        const list = await useApiWatchLater().fetchWatchLater();
+        playlistPlayer.loadQueue(
+            { header: WATCH_LATER_HEADER, items: watchLaterQueueItems(list.items) },
+            playlistPos.value,
+        );
+        if (playlistShuffleSeed.value) {
+            playlistPlayer.shuffleWithSeed(playlistShuffleSeed.value, playlistPos.value);
+        }
+    } catch {
+        // the scene still plays, without the queue panels
+    }
+}
+
 // Playlist navigation helpers: a scene plays from its start, a marker from its start time
 const navigateToPlaylistScene = (entry: PlaylistQueueItem | null, index: number) => {
-    if (!entry || !playlistUuid.value) return;
-    const query = playlistItemQuery(
-        playlistUuid.value,
-        entry,
-        index,
-        playlistPlayer.shuffleSeed.value,
-    );
+    if (!entry) return;
+    const seed = playlistPlayer.shuffleSeed.value;
+    let query: Record<string, string>;
+    if (playlistUuid.value) query = playlistItemQuery(playlistUuid.value, entry, index, seed);
+    else if (isWatchLaterMode.value) query = watchLaterItemQuery(entry, index, seed);
+    else return;
     router.push({ path: `/watch/${entry.sceneId}`, query });
+};
+
+// A queued marker played to its end leaves Watch later (or is marked watched, user setting);
+// queued scenes are handled by the server when their watch completes
+const finishWatchLaterMarker = () => {
+    const item = playlistPlayer.currentItem.value;
+    if (!isWatchLaterMode.value || !item?.markerId) return;
+    useApiWatchLater()
+        .markWatchLaterMarkerWatched(item.markerId)
+        .catch(() => {});
 };
 
 // Register callback for countdown-triggered navigation
@@ -214,7 +252,10 @@ const advancePlaylist = () => {
     const next = playlistPlayer.onSceneEnd();
     if (next) {
         navigateToPlaylistScene(next, playlistPlayer.currentIndex.value);
-    } else if (playlistPlayer.isMarkerPlaylist.value && !playlistPlayer.showCountdown.value) {
+    } else if (
+        playlistPlayer.currentItem.value?.end != null &&
+        !playlistPlayer.showCountdown.value
+    ) {
         playerRef.value?.player?.pause();
     }
 };
@@ -224,17 +265,23 @@ const playlistItemPlayback = usePlaylistItemPlayback({
     player: () => playerRef.value?.player ?? null,
     item: () => (isPlaylistMode.value ? playlistPlayer.currentItem.value : null),
     sceneId: () => sceneId.value,
-    onMarkerEnd: advancePlaylist,
+    onMarkerEnd: () => {
+        finishWatchLaterMarker();
+        advancePlaylist();
+    },
     save: (item, positionS) => playlistPlayer.saveProgress(item, positionS),
 });
 
 const handlePlaylistSceneEnd = () => {
     if (!isPlaylistMode.value) return;
+    const item = playlistPlayer.currentItem.value;
     // The scene ended before the end of the marker range
-    if (playlistPlayer.isMarkerPlaylist.value) {
+    if (item?.end != null) {
         playlistItemPlayback.finishMarker();
         return;
     }
+    // A marker without an end (Watch later) plays to the end of its scene
+    if (item?.markerId) finishWatchLaterMarker();
     advancePlaylist();
 };
 
@@ -279,9 +326,17 @@ const handleStartOver = () => {
 const { origin: navOrigin, goBack: goBackToOrigin } = useNavOrigin();
 const backLabel = computed(() => {
     if (navOrigin.value) return navOriginLabel(navOrigin.value.fullPath);
+    if (isWatchLaterMode.value) return 'Watch later';
     return isPlaylistMode.value ? 'Playlist' : 'Library';
 });
-const goBack = () => goBackToOrigin(playlistUuid.value ? `/playlists/${playlistUuid.value}` : '/');
+const goBack = () =>
+    goBackToOrigin(
+        playlistUuid.value
+            ? `/playlists/${playlistUuid.value}`
+            : isWatchLaterMode.value
+              ? WATCH_LATER_PATH
+              : '/',
+    );
 
 // Tab state for DetailTabs (allows switching tabs from keyboard shortcuts)
 const activeTab = ref<'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar'>(
@@ -378,6 +433,8 @@ definePageMeta({
                         }"
                         :get-time="() => playerRef?.getCurrentTime() ?? 0"
                     />
+                    <!-- Watch later (W) -->
+                    <WatchLaterToggle v-if="scene" :scene-id="scene.id" />
                     <button
                         v-if="scene && perms.has('goon2gether:use')"
                         class="border-border bg-panel text-dim hover:border-lava/30 hover:text-lava
@@ -631,8 +688,8 @@ definePageMeta({
                 <!-- Sidebar: Playlist or Metadata (Desktop) -->
                 <div v-if="!settingsStore.theaterMode" class="hidden xl:block">
                     <WatchPlaylistSidebar
-                        v-if="isPlaylistMode && playlistPlayer.playlist.value"
-                        :playlist="playlistPlayer.playlist.value"
+                        v-if="isPlaylistMode && playlistPlayer.header.value"
+                        :playlist="playlistPlayer.header.value"
                         :items="playlistPlayer.items.value"
                         :current-index="playlistPlayer.currentIndex.value"
                         :effective-order="playlistPlayer.effectiveOrder.value"
@@ -651,8 +708,8 @@ definePageMeta({
 
         <!-- Playlist Mobile Mini-Bar -->
         <WatchPlaylistMobileBar
-            v-if="isPlaylistMode && playlistPlayer.playlist.value && scene && !isProcessing"
-            :playlist="playlistPlayer.playlist.value"
+            v-if="isPlaylistMode && playlistPlayer.header.value && scene && !isProcessing"
+            :playlist="playlistPlayer.header.value"
             :items="playlistPlayer.items.value"
             :current-index="playlistPlayer.currentIndex.value"
             :effective-order="playlistPlayer.effectiveOrder.value"

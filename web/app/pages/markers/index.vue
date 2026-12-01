@@ -473,6 +473,8 @@ definePageMeta({
                         >
                             <template #actions>
                                 <div class="flex gap-1">
+                                    <!-- Watch later (docs/WATCH_LATER.md) -->
+                                    <WatchLaterToggle variant="icon" :marker-id="marker.id" />
                                     <!-- Add to a marker playlist -->
                                     <MarkersPlaylistAddButton
                                         variant="icon"
