@@ -234,7 +234,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentAddService := provideTorrentAddService(torrentIntegration, torrentRepository, storagePathRepository, logger)
 	torrentSettingsService := provideTorrentSettingsService(qBittorrentSettingsRepository, storagePathRepository, torrentIntegration, logger)
 	torrentClientSettingsService := provideTorrentClientSettingsService(torrentIntegration, logger)
-	v := provideTorrentRouteModules()
+	torrentPreviewService := provideTorrentPreviewService(torrentIntegration, torrentRepository, storagePathRepository, db, configConfig, logger)
+	torrentPreviewHandler := provideTorrentPreviewHandler(torrentPreviewService)
+	v := provideTorrentRouteModules(torrentPreviewHandler)
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
 	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
@@ -1433,8 +1435,18 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules() []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{}
+func provideTorrentRouteModules(preview *handler.TorrentPreviewHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{preview}
+}
+
+// provideTorrentPreviewService builds the preview feature (images first, gallery, peeks); it
+// registers its start mode, worker and hooks on the integration.
+func provideTorrentPreviewService(integration *core.TorrentIntegration, torrentRepo data.TorrentRepository, storagePathRepo data.StoragePathRepository, db *gorm.DB, cfg *config.Config, logger *logging.Logger) *core.TorrentPreviewService {
+	return core.NewTorrentPreviewService(integration, data.NewTorrentPreviewRepository(db), torrentRepo, storagePathRepo, cfg.QBittorrent.PreviewCacheDir, logger.Logger)
+}
+
+func provideTorrentPreviewHandler(service *core.TorrentPreviewService) *handler.TorrentPreviewHandler {
+	return handler.NewTorrentPreviewHandler(service)
 }
 
 func provideTorrentHandler(service *core.TorrentService, add *core.TorrentAddService, settings *core.TorrentSettingsService, clientSettings *core.TorrentClientSettingsService, integration *core.TorrentIntegration, modules []handler.TorrentRouteModule) *handler.TorrentHandler {

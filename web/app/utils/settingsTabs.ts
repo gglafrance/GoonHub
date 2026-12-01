@@ -169,6 +169,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         subTabs: [
             { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
             { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
+            { id: 'previews', label: 'Previews', permissions: ['torrents:integration'] },
         ],
     },
     {

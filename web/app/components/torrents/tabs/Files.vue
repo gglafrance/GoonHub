@@ -97,6 +97,11 @@ onMounted(load);
                         <Icon name="heroicons:film" size="11" />
                         Scene
                     </NuxtLink>
+                    <TorrentsPreviewFileBadge
+                        :torrent-id="torrent.id"
+                        :file="file"
+                        :live="torrent.live"
+                    />
                 </template>
             </TorrentsFileTree>
         </template>

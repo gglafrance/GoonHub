@@ -9,5 +9,6 @@ const props = defineProps<{ activeSubTab: string }>();
     <div class="space-y-5">
         <SettingsTorrentsIntegration v-if="props.activeSubTab === 'integration'" />
         <SettingsTorrentsQBittorrent v-if="props.activeSubTab === 'qbittorrent'" />
+        <SettingsTorrentsPreviews v-if="props.activeSubTab === 'previews'" />
     </div>
 </template>

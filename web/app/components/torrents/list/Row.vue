@@ -48,6 +48,7 @@ function onCheck(e: MouseEvent) {
                 <span v-if="t.linked_count > 0" class="text-emerald">
                     {{ t.linked_count }}/{{ t.file_count }} linked
                 </span>
+                <TorrentsPreviewRowIcon :torrent-id="t.id" />
             </div>
         </div>
         <span v-if="showSize" class="text-dim text-right tabular-nums">
@@ -119,6 +120,7 @@ function onCheck(e: MouseEvent) {
                 <span v-if="t.upspeed">{{ formatSpeed(t.upspeed) }} up</span>
                 <span>ratio {{ formatRatio(t.ratio) }}</span>
                 <span v-if="t.category" class="truncate">{{ t.category }}</span>
+                <TorrentsPreviewRowIcon :torrent-id="t.id" :link="false" />
             </span>
         </NuxtLink>
     </div>
