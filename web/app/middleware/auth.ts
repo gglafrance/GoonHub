@@ -34,6 +34,15 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
 
         // Case 2: Initial load (direct URL or refresh) - always validate (blocking)
         if (isInitialLoad) {
+            // The settings and the permissions are requested together with the session check (one
+            // round trip instead of two before the page starts). Their answers are only read once
+            // the session is known valid: signed out, they are dropped unread, so a 401 or another
+            // error gives exactly the same outcome as when they were requested afterwards.
+            const settingsSent = useApiSettings().requestSettings();
+            const permissionsSent = permissions.request();
+            // a network error surfaces when the answer is read (below), not as an unhandled rejection
+            settingsSent.catch(() => {});
+            permissionsSent.catch(() => {});
             try {
                 const user = await authStore.validateSession(true);
                 if (!user) {
@@ -45,7 +54,10 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
                 }
                 // Always fetch fresh settings on initial load (sessionStorage may be stale from another tab)
                 const settingsStore = useSettingsStore();
-                await Promise.all([settingsStore.loadSettings(), permissions.load(true)]);
+                await Promise.all([
+                    settingsStore.loadSettings(settingsSent),
+                    permissions.load(true, permissionsSent),
+                ]);
             } catch {
                 authStore.$patch({ user: null });
                 return navigateTo({

@@ -46,7 +46,16 @@ export const useMyPermissions = () => {
     const authStore = useAuthStore();
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
 
-    const load = async (force = false): Promise<void> => {
+    /** Sends GET /auth/permissions; its answer is handled by load(). */
+    const request = (): Promise<Response> =>
+        fetch('/api/v1/auth/permissions', {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+
+    // sent: the request when it was already sent (the auth middleware sends it at startup
+    // together with the session check); its answer is handled the same way
+    const load = async (force = false, sent?: Promise<Response>): Promise<void> => {
         const userId = authStore.user?.id ?? null;
         if (userId === null) return;
         if (!force && state.value.loaded && state.value.userId === userId) return;
@@ -55,10 +64,7 @@ export const useMyPermissions = () => {
         const seq = ++requestSeq;
         inflight = (async () => {
             try {
-                const response = await fetch('/api/v1/auth/permissions', {
-                    headers: getAuthHeaders(),
-                    ...fetchOptions(),
-                });
+                const response = await (sent ?? request());
                 const body = (await handleResponse(response)) as MyPermissionsResponse | null;
                 if (authStore.user?.id !== userId) return;
                 state.value = {
@@ -97,6 +103,7 @@ export const useMyPermissions = () => {
     const hasAny = (...permissions: PermissionName[]): boolean => permissions.some(has);
 
     return {
+        request,
         load,
         has,
         hasAny,

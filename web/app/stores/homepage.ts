@@ -61,9 +61,10 @@ export const useHomepageStore = defineStore('homepage', () => {
     };
 
     /**
-     * Loads the homepage. Without tabId, the tab follows the "open on" setting (which needs the
-     * config: the first request then returns the default tab and is followed by a second one
-     * when the last visited tab differs).
+     * Loads the homepage. Without tabId, the tab follows the "open on" setting, which needs the
+     * config: the tab is guessed from the config of the user settings (loaded at startup) and
+     * checked against the config returned; a second request loads the right tab when the guess
+     * was wrong (config changed meanwhile), as when nothing could be guessed.
      */
     const loadHomepage = async (tabId?: string) => {
         isLoading.value = true;
@@ -72,7 +73,10 @@ export const useHomepageStore = defineStore('homepage', () => {
         try {
             sectionsData.value = new Map();
             loadedTabs.value = new Set();
-            let data: HomepageResponse = await fetchHomepageData(tabId);
+            const settingsConfig = useSettingsStore().settings?.homepage_config;
+            const guess =
+                !tabId && Array.isArray(settingsConfig?.tabs) ? initialTabId(settingsConfig) : '';
+            let data: HomepageResponse = await fetchHomepageData(tabId || guess || undefined);
             if (!tabId) {
                 const wanted = initialTabId(data.config);
                 if (wanted && wanted !== data.active_tab_id) {

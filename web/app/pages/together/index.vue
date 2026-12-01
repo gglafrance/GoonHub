@@ -46,8 +46,14 @@ onBeforeUnmount(() => {
     if (refresh) clearInterval(refresh);
 });
 watch(showAll, load);
-// A public lobby opened or closed elsewhere (live count of the nav badge)
-watch(() => togetherLobbies.publicCount, load);
+// A public lobby opened or closed elsewhere (live count of the nav badge). Not the first count
+// loaded at startup: the lobbies are loaded at the same time.
+watch(
+    () => [togetherLobbies.publicCount, togetherLobbies.known] as const,
+    ([count], [prevCount, wasKnown]) => {
+        if (wasKnown && count !== prevCount) load();
+    },
+);
 
 const doClose = async () => {
     const lobby = closing.value;

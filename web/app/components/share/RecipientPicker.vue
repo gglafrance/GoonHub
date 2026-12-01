@@ -40,7 +40,7 @@ const candidates = computed(() => {
 });
 
 onMounted(async () => {
-    if (!messagesStore.loaded) messagesStore.refresh();
+    void messagesStore.ensureLoaded();
     const me = authStore.user?.username;
     try {
         if (me) {
