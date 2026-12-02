@@ -36,7 +36,7 @@ func TestNormalizeTranscodeSettings(t *testing.T) {
 	got := NormalizeTranscodeSettings(config.TranscodeConfig{
 		MaxConcurrent: 0, Preset: "ludicrous", CRF: 99, MaxHeight: -5, AudioBitrate: "loud", Threads: -1, KeyframeInterval: 0,
 	})
-	want := TranscodeSettings{MaxConcurrent: 4, Preset: "veryfast", CRF: 23, MaxHeight: 0, AudioBitrate: "160k", Threads: 0, KeyframeInterval: 2}
+	want := TranscodeSettings{MaxConcurrent: 4, Preset: "veryfast", CRF: 23, MaxHeight: 0, AudioBitrate: "160k", Threads: 0, KeyframeInterval: 1}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -112,6 +112,36 @@ func TestBuildTranscodeArgs_Remux(t *testing.T) {
 	}
 	if argValue(args, "-movflags") != "frag_keyframe+empty_moov+default_base_moof" {
 		t.Fatalf("missing fragmented mp4 flags: %v", args)
+	}
+}
+
+func TestBuildTranscodeArgs_HEVCRemuxTaggedHvc1(t *testing.T) {
+	plan := DecidePlaybackFor("/media/a.mkv", "hevc", "aac", PlaybackCaps{HEVC: true})
+	args := BuildTranscodeArgs("/media/a.mkv", plan, 12, defaultTestSettings())
+	if argValue(args, "-c:v") != "copy" || argValue(args, "-tag:v") != "hvc1" {
+		t.Fatalf("expected the HEVC video copied and tagged hvc1: %v", args)
+	}
+	h264 := BuildTranscodeArgs("/media/a.mkv", DecidePlayback("/media/a.mkv", "h264", "aac"), 12, defaultTestSettings())
+	if slices.Contains(h264, "-tag:v") {
+		t.Fatalf("no tag expected for H.264: %v", h264)
+	}
+}
+
+func TestNewPlaybackInfo_HEVCMode(t *testing.T) {
+	cases := []struct {
+		path, video, audio string
+		mode, hevcMode     PlaybackMode
+	}{
+		{"/m/a.mp4", "hevc", "aac", PlaybackTranscode, PlaybackDirect},
+		{"/m/a.mkv", "hevc", "aac", PlaybackTranscode, PlaybackRemux},
+		{"/m/a.mp4", "h264", "aac", PlaybackDirect, ""},
+		{"/m/a.avi", "mpeg4", "mp3", PlaybackTranscode, ""},
+	}
+	for _, c := range cases {
+		info := NewPlaybackInfo(c.path, c.video, c.audio, true)
+		if info.Mode != c.mode || info.HEVCMode != c.hevcMode || !info.TranscodeEnabled {
+			t.Fatalf("NewPlaybackInfo(%q, %q, %q) = %+v", c.path, c.video, c.audio, info)
+		}
 	}
 }
 
@@ -358,7 +388,7 @@ func TestKeyframeStart_Fallbacks(t *testing.T) {
 	called := false
 	tc.SetProbeFunc(func(ctx context.Context, args []string) ([]byte, error) {
 		called = true
-		if argValue(args, "-read_intervals") != "0.000%42.500" {
+		if argValue(args, "-read_intervals") != "27.000%42.500" {
 			t.Fatalf("read_intervals %q", argValue(args, "-read_intervals"))
 		}
 		return []byte(`{"packets":[{"pts_time":"40.0","flags":"K_"}],"format":{"start_time":"0"}}`), nil
@@ -371,6 +401,35 @@ func TestKeyframeStart_Fallbacks(t *testing.T) {
 	}
 	if got := tc.KeyframeStart(context.Background(), "/m/a.mkv", 0); got != 0 {
 		t.Fatalf("start 0: got %v", got)
+	}
+}
+
+func TestKeyframeStart_WidensTheWindow(t *testing.T) {
+	tc := newTestTranscoder(t, 1)
+	var intervals []string
+	tc.SetProbeFunc(func(ctx context.Context, args []string) ([]byte, error) {
+		interval := argValue(args, "-read_intervals")
+		intervals = append(intervals, interval)
+		if interval == "85.000%100.500" {
+			// short window: no keyframe in it
+			return []byte(`{"packets":[{"pts_time":"95.0","flags":"__"}],"format":{"start_time":"0"}}`), nil
+		}
+		return []byte(`{"packets":[{"pts_time":"55.0","flags":"K_"},{"pts_time":"95.0","flags":"__"}],"format":{"start_time":"0"}}`), nil
+	})
+	if got := tc.KeyframeStart(context.Background(), "/m/a.mkv", 100); got != 55.001 {
+		t.Fatalf("got %v, want 55.001", got)
+	}
+	if len(intervals) != 2 || intervals[1] != "40.000%100.500" {
+		t.Fatalf("expected the short then the long window, got %v", intervals)
+	}
+
+	// Near the start of the file the short window already covers it: no second probe
+	intervals = nil
+	if got := tc.KeyframeStart(context.Background(), "/m/a.mkv", 12); got != 12 {
+		t.Fatalf("got %v, want the requested start", got)
+	}
+	if len(intervals) != 1 {
+		t.Fatalf("expected one probe, got %v", intervals)
 	}
 }
 

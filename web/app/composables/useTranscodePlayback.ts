@@ -7,7 +7,9 @@ type Player = ReturnType<typeof videojs>;
 // video/mp4 source and hides the start offset of the stream from the rest of the player.
 const TRANSCODE_MIME = 'video/x-goonhub-transcode';
 
-// Seeks are debounced (scrubbing, repeated arrow keys) since each one restarts ffmpeg.
+// Each seek restarts the stream (and possibly ffmpeg): a single seek (click, key press)
+// loads at once, but seeks while dragging the progress bar or in a quick series (repeated
+// arrow keys) are debounced, the last one wins.
 const SEEK_DEBOUNCE_MS = 350;
 // A conversion that ends this many seconds before the end of the scene broke off
 const PREMATURE_END_MARGIN_S = 5;
@@ -44,14 +46,33 @@ interface TranscodeController {
     requestSeek: (time: number) => void;
 }
 
-// Video.js typings miss the getter form of hasStarted() and error(null) (clears the error)
+// Video.js typings miss the getter form of hasStarted() and scrubbing(), and error(null)
+// (clears the error)
 interface PlayerStateApi {
     hasStarted: (request?: boolean) => boolean;
+    scrubbing: () => boolean;
     error: (err?: null) => unknown;
 }
 const playerState = (p: Player) => p as unknown as PlayerStateApi;
 
 const controllers = new WeakMap<Player, TranscodeController>();
+
+// Whether this browser decodes HEVC in MP4 (Safari, Chrome and Edge with hardware support).
+// Then HEVC scenes play without re-encoding: directly, or remuxed from other containers.
+let hevcSupport: boolean | null = null;
+const browserPlaysHevc = () => {
+    if (hevcSupport !== null) return hevcSupport;
+    hevcSupport = false;
+    try {
+        // Main profile, level 4 (1080p); hvc1 is the tag the remux uses
+        const type = 'video/mp4; codecs="hvc1.1.6.L120.90"';
+        const mse = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type);
+        hevcSupport = mse || document.createElement('video').canPlayType(type) === 'probably';
+    } catch {
+        hevcSupport = false;
+    }
+    return hevcSupport;
+};
 let middlewareRegistered = false;
 
 const createTimeRanges = (ranges: number[][]) =>
@@ -160,20 +181,37 @@ export const useTranscodePlayback = (
 
     let controller: TranscodeController | null = null;
     let forceTranscode = false;
+    // HEVC played without re-encoding failed (decoder missing for this profile): use the
+    // plan of browsers without HEVC from now on
+    let hevcFailed = false;
     let seekTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastSeekAt = 0;
     let lastTime = 0;
     let lastAutoRetry = 0;
+
+    // Whether the HEVC plan is used (the scene has one and the browser decodes HEVC)
+    const usesHevc = () => {
+        const playback = options.playback();
+        return !!playback?.hevc_mode && !hevcFailed && browserPlaysHevc();
+    };
+
+    // The playback plan for this browser
+    const playbackPlan = (): ScenePlayback | null | undefined => {
+        const playback = options.playback();
+        if (playback?.hevc_mode && usesHevc()) return { ...playback, mode: playback.hevc_mode };
+        return playback;
+    };
 
     const needsConversion = (playback: ScenePlayback | null | undefined) =>
         !!playback && playback.mode !== 'direct' && !!options.transcodeUrl();
 
     // Whether the original can be loaded as is (computed before the player exists, so that the
     // <source> of a file that needs a conversion is never downloaded)
-    const startsDirect = !needsConversion(options.playback());
+    const startsDirect = !needsConversion(playbackPlan());
 
     const baseUrl = () => {
         const url = options.transcodeUrl() ?? '';
-        const params = `sid=${sessionId}${forceTranscode ? '&mode=transcode' : ''}`;
+        const params = `sid=${sessionId}${forceTranscode ? '&mode=transcode' : ''}${usesHevc() ? '&hevc=1' : ''}`;
         return `${url}${url.includes('?') ? '&' : '?'}${params}`;
     };
 
@@ -225,7 +263,7 @@ export const useTranscodePlayback = (
         controller.baseUrl = baseUrl();
         controller.duration = options.duration();
         lastTime = start;
-        mode.value = forceTranscode ? 'transcode' : (options.playback()?.mode ?? 'transcode');
+        mode.value = forceTranscode ? 'transcode' : (playbackPlan()?.mode ?? 'transcode');
         if (active.value) controller.pendingSeek = start;
 
         const check = await preflight(start);
@@ -259,21 +297,66 @@ export const useTranscodePlayback = (
         if (play) p.play()?.catch(() => {});
     };
 
+    const runPendingSeek = () => {
+        seekTimer = null;
+        const p = player.value;
+        const time = controller?.pendingSeek;
+        if (!p || time === null || time === undefined) return;
+        loadTranscode(time, !p.paused());
+    };
+
     const requestSeek = (time: number) => {
         if (!controller) return;
         controller.pendingSeek = time;
         clearSeekTimer();
-        seekTimer = setTimeout(() => {
-            seekTimer = null;
+        const p = player.value;
+        const now = Date.now();
+        const burst = now - lastSeekAt < SEEK_DEBOUNCE_MS;
+        lastSeekAt = now;
+        // Dragging the progress bar (a click on it counts as a short drag) or a series of
+        // seeks: wait for the last one (the release of the bar flushes it, see below)
+        const scrubbing = !!p && playerState(p).scrubbing();
+        // Otherwise right away (after the current call: the middleware is still running)
+        seekTimer = setTimeout(runPendingSeek, scrubbing || burst ? SEEK_DEBOUNCE_MS : 0);
+    };
+
+    // The release of the progress bar ends a drag (or a click on it): load the seek now
+    // instead of waiting for the debounce. Video.js clears scrubbing in its own handler.
+    const onPointerUp = () => {
+        if (!seekTimer) return;
+        setTimeout(() => {
             const p = player.value;
-            if (!p) return;
-            loadTranscode(time, !p.paused());
-        }, SEEK_DEBOUNCE_MS);
+            if (!seekTimer || !p || playerState(p).scrubbing()) return;
+            clearSeekTimer();
+            runPendingSeek();
+        }, 0);
     };
 
     const showDisabled = (reason?: string) => {
         notice.value = { kind: 'disabled', reason };
         mode.value = null;
+    };
+
+    // HEVC played without re-encoding failed: switch to the plan of browsers without HEVC
+    // (a conversion) from where it was. Returns false when HEVC was not in use.
+    const hevcFallback = (at: number) => {
+        if (!usesHevc() || forceTranscode) return false;
+        hevcFailed = true;
+        const p = player.value;
+        if (!p) return true;
+        playerState(p).error(null);
+        const playback = playbackPlan();
+        if (playback && !playback.transcode_enabled && playback.mode !== 'direct') {
+            p.pause();
+            showDisabled(playback.reason);
+            return true;
+        }
+        if (playback?.mode === 'direct') {
+            // should not happen (the HEVC plan only differs for HEVC files): re-encode
+            forceTranscode = true;
+        }
+        loadTranscode(at, true);
+        return true;
     };
 
     // Call once the player exists.
@@ -291,8 +374,15 @@ export const useTranscodePlayback = (
             requestSeek,
         };
         controllers.set(p, controller);
+        document.addEventListener('pointerup', onPointerUp, true);
         p.on('timeupdate', () => {
             lastTime = p.currentTime() ?? lastTime;
+        });
+        // A browser without the decoder for this HEVC profile may play the sound only
+        p.on('loadedmetadata', () => {
+            if (usesHevc() && !forceTranscode && p.videoWidth() === 0) {
+                hevcFallback(controller?.pendingSeek ?? lastTime);
+            }
         });
         // The element can't loop a stream that starts in the middle of the scene
         p.on('ended', () => {
@@ -318,7 +408,7 @@ export const useTranscodePlayback = (
         loadToken++;
         forceTranscode = false;
         notice.value = null;
-        const playback = options.playback();
+        const playback = playbackPlan();
         if (needsConversion(playback)) {
             if (!playback!.transcode_enabled) {
                 p.pause();
@@ -388,6 +478,9 @@ export const useTranscodePlayback = (
         if (!p) return false;
         const code = p.error()?.code ?? 0;
         // 3: decode error, 4: source not supported
+        if ((code === 3 || code === 4) && options.transcodeUrl() && hevcFallback(controller?.pendingSeek ?? lastTime)) {
+            return true;
+        }
         if (mode.value === 'direct') {
             if ((code !== 3 && code !== 4) || !options.transcodeUrl()) return false;
             const playback = options.playback();
@@ -420,6 +513,7 @@ export const useTranscodePlayback = (
 
     const detach = () => {
         clearSeekTimer();
+        document.removeEventListener('pointerup', onPointerUp, true);
         if (player.value) controllers.delete(player.value);
         controller = null;
     };

@@ -43,7 +43,7 @@ func newTranscodeFixture(t *testing.T, maxConcurrent int) *transcodeFixture {
 	appSettings := mocks.NewMockAppSettingsRepository(ctrl)
 	streamManager := streaming.NewManager(streaming.DefaultConfig(), sceneRepo, zap.NewNop())
 	t.Cleanup(streamManager.Stop)
-	transcoder := streaming.NewTranscoder(config.TranscodeConfig{MaxConcurrent: maxConcurrent}, appSettings, zap.NewNop())
+	transcoder := streaming.NewTranscoder(config.TranscodeConfig{MaxConcurrent: maxConcurrent, KeyframeInterval: 2}, appSettings, zap.NewNop())
 	t.Cleanup(transcoder.Stop)
 
 	f := &transcodeFixture{
@@ -214,6 +214,29 @@ func TestTranscodeScene_RemuxAndForcedTranscode(t *testing.T) {
 	w = f.do("GET", "/api/v1/scenes/7/transcode?mode=transcode")
 	if w.Code != http.StatusOK || w.Header().Get("X-Transcode-Mode") != "transcode" {
 		t.Fatalf("expected a forced transcode, got %d %v", w.Code, w.Header())
+	}
+}
+
+func TestTranscodeScene_HEVCCopiedForHEVCBrowsers(t *testing.T) {
+	f := newTranscodeFixture(t, 2)
+	f.enabled(true)
+	f.scene(t, "a.mkv", "hevc", "aac", 600)
+
+	w := f.do("GET", "/api/v1/scenes/7/transcode?hevc=1")
+	if w.Code != http.StatusOK || w.Header().Get("X-Transcode-Mode") != "remux" {
+		t.Fatalf("expected a remux, got %d %v", w.Code, w.Header())
+	}
+	f.mu.Lock()
+	args := f.lastArgs
+	f.mu.Unlock()
+	if i := slices.Index(args, "-c:v"); i < 0 || args[i+1] != "copy" || !slices.Contains(args, "hvc1") {
+		t.Fatalf("expected the HEVC video copied as hvc1 in %v", args)
+	}
+
+	// Without the capability (or after the browser failed on it) the video is re-encoded
+	w = f.do("GET", "/api/v1/scenes/7/transcode")
+	if w.Code != http.StatusOK || w.Header().Get("X-Transcode-Mode") != "transcode" {
+		t.Fatalf("expected a transcode, got %d %v", w.Code, w.Header())
 	}
 }
 

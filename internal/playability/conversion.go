@@ -29,6 +29,9 @@ type Plan struct {
 	// re-encoded). AAC from MPEG-TS/HLS sources is in ADTS form, which the MP4 muxer only
 	// takes through the aac_adtstoasc bitstream filter.
 	AudioCodec string
+	// VideoCodec is the normalized codec of the copied video when it needs care in the MP4
+	// ("hevc": tagged hvc1, the form Safari requires; "" otherwise).
+	VideoCodec string
 	// Human readable list of what browsers can't play ("" for ModeDirect).
 	Reason string
 }
@@ -73,6 +76,26 @@ func codecLabel(codec string) string {
 		return "PCM"
 	}
 	return strings.ToUpper(codec)
+}
+
+// Capabilities are decoders a browser has on top of the common set (see Check). The
+// player detects them and asks for the matching plan.
+type Capabilities struct {
+	// HEVC: the browser decodes HEVC (Safari, Chrome and Edge with hardware support).
+	HEVC bool
+}
+
+// DecideFor is Decide for a browser with extra capabilities: with HEVC, an HEVC file is
+// treated like an H.264 one (played directly in MP4/MOV, remuxed from other containers).
+func DecideFor(path, videoCodec, audioCodec string, caps Capabilities) Plan {
+	if !caps.HEVC || normalizeCodec(videoCodec) != "hevc" {
+		return Decide(path, videoCodec, audioCodec)
+	}
+	plan := Decide(path, "h264", audioCodec)
+	if plan.CopyVideo {
+		plan.VideoCodec = "hevc"
+	}
+	return plan
 }
 
 // Decide applies Check and, for a file browsers can't play, chooses between a remux (the

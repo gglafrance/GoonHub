@@ -30,7 +30,8 @@ const (
 // seconds. ?mode=transcode forces re-encoding both streams (the player asks for it when
 // the browser failed on a file considered playable). HEAD runs no conversion: it tells
 // whether a slot is available (503 otherwise) and, in X-Transcode-Start, where the stream
-// really starts (the keyframe before ?start= for a remux). The caller checks access.
+// really starts (the keyframe before ?start= for a remux). ?hevc=1 tells that the browser
+// decodes HEVC (HEVC video is then copied). The caller checks access.
 func serveTranscode(c *gin.Context, tc *streaming.Transcoder, sm *streaming.Manager, sceneID uint) {
 	if tc == nil || !tc.Enabled() {
 		c.JSON(http.StatusForbidden, gin.H{
@@ -75,7 +76,9 @@ func serveTranscode(c *gin.Context, tc *streaming.Transcoder, sm *streaming.Mana
 		start = math.Max(0, float64(scene.Duration)-1)
 	}
 
-	plan := streaming.DecidePlayback(scene.StoredPath, scene.VideoCodec, scene.AudioCodec)
+	// ?hevc=1: the browser decodes HEVC, so HEVC video is copied instead of re-encoded
+	caps := streaming.PlaybackCaps{HEVC: c.Query("hevc") == "1"}
+	plan := streaming.DecidePlaybackFor(scene.StoredPath, scene.VideoCodec, scene.AudioCodec, caps)
 	if c.Query("mode") == string(streaming.PlaybackTranscode) || plan.Mode == streaming.PlaybackDirect {
 		plan = streaming.FullTranscodePlan()
 	}

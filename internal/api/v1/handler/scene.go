@@ -389,8 +389,7 @@ func (h *SceneHandler) GetScene(c *gin.Context) {
 	if h.Transcoder != nil {
 		resp.Playback = h.Transcoder.PlaybackInfo(scene)
 	} else {
-		plan := streaming.DecidePlayback(scene.StoredPath, scene.VideoCodec, scene.AudioCodec)
-		resp.Playback = streaming.PlaybackInfo{Mode: plan.Mode, Reason: plan.Reason}
+		resp.Playback = streaming.NewPlaybackInfo(scene.StoredPath, scene.VideoCodec, scene.AudioCodec, false)
 	}
 	c.JSON(http.StatusOK, resp)
 }
