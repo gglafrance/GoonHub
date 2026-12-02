@@ -478,7 +478,11 @@ export const useTranscodePlayback = (
         if (!p) return false;
         const code = p.error()?.code ?? 0;
         // 3: decode error, 4: source not supported
-        if ((code === 3 || code === 4) && options.transcodeUrl() && hevcFallback(controller?.pendingSeek ?? lastTime)) {
+        if (
+            (code === 3 || code === 4) &&
+            options.transcodeUrl() &&
+            hevcFallback(controller?.pendingSeek ?? lastTime)
+        ) {
             return true;
         }
         if (mode.value === 'direct') {
