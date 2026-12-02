@@ -132,7 +132,7 @@ streaming:
     max_height: 1080          # downscale above 1080p (smaller side), 0 keeps the size
     audio_bitrate: 160k       # AAC bitrate of re-encoded audio
     threads: 0                # ffmpeg threads per conversion, 0 = auto
-    keyframe_interval: 2      # seconds between keyframes (MP4 fragment length)
+    keyframe_interval: 1      # seconds between keyframes (MP4 fragment length): the first fragment of a seek comes sooner
     # Converted output kept on disk: replays, seeks back and other viewers of a part
     # already converted don't run ffmpeg again. Its own directory in GoonHub's data (never
     # a media folder: it deletes the files it wrote there).

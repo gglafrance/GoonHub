@@ -775,7 +775,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("streaming.transcode.max_height", 1080)
 	v.SetDefault("streaming.transcode.audio_bitrate", "160k")
 	v.SetDefault("streaming.transcode.threads", 0)
-	v.SetDefault("streaming.transcode.keyframe_interval", 2)
+	v.SetDefault("streaming.transcode.keyframe_interval", 1)
 	v.SetDefault("streaming.transcode.cache.enabled", true)
 	v.SetDefault("streaming.transcode.cache.dir", "./data/transcode-cache")
 	v.SetDefault("streaming.transcode.cache.max_size_gb", 20)

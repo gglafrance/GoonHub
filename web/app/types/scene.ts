@@ -80,6 +80,8 @@ export interface ScenePlayback {
     reason?: string;
     // false: the admin turned on-the-fly transcoding off, only direct scenes play
     transcode_enabled: boolean;
+    // mode for a browser that decodes HEVC, when different (asked with ?hevc=1)
+    hevc_mode?: ScenePlaybackMode;
 }
 
 // Why the player can't play a scene: disabled (conversion turned off), limit (all conversion

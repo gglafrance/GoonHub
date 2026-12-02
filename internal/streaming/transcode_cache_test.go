@@ -299,7 +299,7 @@ func (f *cacheFixture) open(t *testing.T, maxConcurrent int) {
 	}
 	cache.now = f.clock.Now
 	cache.load()
-	tc := NewTranscoder(config.TranscodeConfig{MaxConcurrent: maxConcurrent}, nil, zap.NewNop())
+	tc := NewTranscoder(config.TranscodeConfig{MaxConcurrent: maxConcurrent, KeyframeInterval: 2}, nil, zap.NewNop())
 	tc.SetCache(cache)
 	tc.SetRunFunc(f.ff.run)
 	t.Cleanup(tc.Stop)
@@ -403,7 +403,7 @@ func TestFMP4RewriteMoof(t *testing.T) {
 }
 
 func TestCacheKey(t *testing.T) {
-	tc := NewTranscoder(config.TranscodeConfig{}, nil, zap.NewNop())
+	tc := NewTranscoder(config.TranscodeConfig{KeyframeInterval: 2}, nil, zap.NewNop())
 	defer tc.Stop()
 	mod := time.Unix(1700000000, 0)
 	base := TranscodeSource{SceneID: 1, Path: "/a.avi", Size: 100, ModTime: mod, Plan: FullTranscodePlan()}

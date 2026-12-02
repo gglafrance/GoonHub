@@ -84,3 +84,35 @@ func TestFullTranscode(t *testing.T) {
 		t.Fatalf("unexpected plan %+v", plan)
 	}
 }
+
+func TestDecideFor_HEVC(t *testing.T) {
+	hevc := Capabilities{HEVC: true}
+	cases := []struct {
+		name       string
+		path       string
+		video      string
+		audio      string
+		caps       Capabilities
+		mode       Mode
+		copyVideo  bool
+		copyAudio  bool
+		videoCodec string
+	}{
+		{"mp4 hevc aac plays directly", "/v/a.mp4", "hevc", "aac", hevc, ModeDirect, false, false, ""},
+		{"mov hevc aac plays directly", "/v/a.MOV", "HEVC", "aac", hevc, ModeDirect, false, false, ""},
+		{"mkv hevc aac is remuxed", "/v/a.mkv", "hevc", "aac", hevc, ModeRemux, true, true, "hevc"},
+		{"mkv hevc ac3: video copied, audio encoded", "/v/a.mkv", "hevc", "ac3", hevc, ModeRemux, true, false, "hevc"},
+		{"mp4 hevc ac3: video copied, audio encoded", "/v/a.mp4", "hevc", "ac3", hevc, ModeRemux, true, false, "hevc"},
+		{"without the capability hevc is re-encoded", "/v/a.mp4", "hevc", "aac", Capabilities{}, ModeTranscode, false, true, ""},
+		{"other codecs unchanged", "/v/a.avi", "mpeg4", "mp3", hevc, ModeTranscode, false, true, ""},
+		{"h264 remux not tagged", "/v/a.mkv", "h264", "aac", hevc, ModeRemux, true, true, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			plan := DecideFor(c.path, c.video, c.audio, c.caps)
+			if plan.Mode != c.mode || plan.CopyVideo != c.copyVideo || plan.CopyAudio != c.copyAudio || plan.VideoCodec != c.videoCodec {
+				t.Fatalf("DecideFor(%q, %q, %q, %+v) = %+v", c.path, c.video, c.audio, c.caps, plan)
+			}
+		})
+	}
+}
