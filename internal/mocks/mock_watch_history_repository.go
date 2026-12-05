@@ -86,6 +86,21 @@ func (mr *MockWatchHistoryRepositoryMockRecorder) GetWatchedSceneIDs(userID, lim
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWatchedSceneIDs", reflect.TypeOf((*MockWatchHistoryRepository)(nil).GetWatchedSceneIDs), userID, limit)
 }
 
+// ListInProgress mocks base method.
+func (m *MockWatchHistoryRepository) ListInProgress(userID uint, sceneIDs []uint) ([]data.SceneWatchProgress, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListInProgress", userID, sceneIDs)
+	ret0, _ := ret[0].([]data.SceneWatchProgress)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListInProgress indicates an expected call of ListInProgress.
+func (mr *MockWatchHistoryRepositoryMockRecorder) ListInProgress(userID, sceneIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListInProgress", reflect.TypeOf((*MockWatchHistoryRepository)(nil).ListInProgress), userID, sceneIDs)
+}
+
 // ListSceneWatches mocks base method.
 func (m *MockWatchHistoryRepository) ListSceneWatches(userID, sceneID uint, limit int) ([]data.UserSceneWatch, error) {
 	m.ctrl.T.Helper()

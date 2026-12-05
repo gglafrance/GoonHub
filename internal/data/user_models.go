@@ -142,6 +142,9 @@ type UserSettings struct {
 	// WhatsNewAutoOpen: the What's new window opens on its own when there are unread entries
 	// (off: only the unread dot). On by default, no gorm default (like AmbientGlow).
 	WhatsNewAutoOpen bool `gorm:"not null" json:"whats_new_auto_open"`
+	// CardWatchProgress: bar at the bottom of the scene cards showing how far a scene watched
+	// partway got (latest watch not completed). On by default, no gorm default (like AmbientGlow).
+	CardWatchProgress bool `gorm:"not null" json:"card_watch_progress"`
 	// ContentWidth: maximum width of the scene list pages, default (today's width), wide or full
 	// (edge to edge); the grids get more columns when it is wider
 	// WatchLaterAutoRemove: an item leaves the watch later queue once watched to the end (on by

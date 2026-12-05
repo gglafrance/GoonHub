@@ -163,6 +163,7 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					history.GET("", watchHistoryHandler.GetUserHistory)
 					history.GET("/by-date", watchHistoryHandler.GetUserHistoryByDateRange)
 					history.GET("/activity", watchHistoryHandler.GetDailyActivity)
+					history.GET("/progress", watchHistoryHandler.GetProgress)
 				}
 
 				tags := protected.Group("/tags")

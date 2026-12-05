@@ -1,4 +1,5 @@
 import type { ReplayHeatmap, ReplayHeatmapRecordResult } from '~/types/watch';
+import type { WatchProgress } from '~/types/homepage';
 import type {
     SceneAlternativeTitlesResponse,
     SceneCopiesResponse,
@@ -268,7 +269,10 @@ export const useApiScenes = () => {
                 ...(keepResume ? { keep_resume: true } : {}),
             }),
         });
-        return handleResponse(response);
+        const result = await handleResponse(response);
+        // The card progress bar of this scene is read again next time it shows
+        if (!keepResume) useCardProgressStore().invalidate(sceneId);
+        return result;
     };
 
     const getResumePosition = async (sceneId: number) => {
@@ -348,6 +352,18 @@ export const useApiScenes = () => {
             range: rangeDays.toString(),
         });
         const response = await fetch(`/api/v1/history/activity?${params}`, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    // Progress of the scenes watched partway among ids (at most 200): card progress bars
+    const getWatchProgress = async (
+        ids: readonly number[],
+    ): Promise<{ progress: Record<string, WatchProgress> }> => {
+        const params = new URLSearchParams({ ids: ids.join(',') });
+        const response = await fetch(`/api/v1/history/progress?${params}`, {
             headers: getAuthHeaders(),
             ...fetchOptions(),
         });
@@ -457,6 +473,7 @@ export const useApiScenes = () => {
         getUserWatchHistoryByDateRange,
         getUserWatchHistoryByTimeRange,
         getDailyActivity,
+        getWatchProgress,
         fetchRelatedScenes,
         fetchSimilarScenes,
         fetchSceneCopies,

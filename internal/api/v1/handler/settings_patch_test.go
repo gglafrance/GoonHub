@@ -76,6 +76,7 @@ func existingSettings() *data.UserSettings {
 		ScrubberWheel:            true,
 		AmbientGlow:              true,
 		WhatsNewAutoOpen:         true,
+		CardWatchProgress:        true,
 		ContentWidth:             "wide",
 	}
 }
@@ -167,6 +168,7 @@ func TestPatchSettings_EveryField(t *testing.T) {
 		{`{"scrubber_wheel": false}`, func(s *data.UserSettings) bool { return !s.ScrubberWheel && s.ShowScrubber }},
 		{`{"ambient_glow": false}`, func(s *data.UserSettings) bool { return !s.AmbientGlow && s.ScrubberWheel }},
 		{`{"whats_new_auto_open": false}`, func(s *data.UserSettings) bool { return !s.WhatsNewAutoOpen && s.AmbientGlow }},
+		{`{"card_watch_progress": false}`, func(s *data.UserSettings) bool { return !s.CardWatchProgress && s.WhatsNewAutoOpen }},
 		{`{"content_width": "full"}`, func(s *data.UserSettings) bool { return s.ContentWidth == "full" && s.GridDensity == "large" }},
 		{`{"playlist_view": "gallery"}`, func(s *data.UserSettings) bool { return s.PlaylistView == "gallery" && s.ContentWidth == "wide" }},
 	}
@@ -300,7 +302,7 @@ func TestUpdateAllSettings_PutUnchanged(t *testing.T) {
 			t.Fatalf("full body not applied: %+v", saved)
 		}
 		// Optional fields of PUT left out keep their value
-		if !saved.ShowScrubber || !saved.InfiniteScroll || saved.GestureSeekStep != 15 || !saved.PlayerGestures || saved.ScrubberMode != "free" || !saved.ScrubberWheel || !saved.AmbientGlow || !saved.WhatsNewAutoOpen || saved.ContentWidth != "wide" {
+		if !saved.ShowScrubber || !saved.InfiniteScroll || saved.GestureSeekStep != 15 || !saved.PlayerGestures || saved.ScrubberMode != "free" || !saved.ScrubberWheel || !saved.AmbientGlow || !saved.WhatsNewAutoOpen || !saved.CardWatchProgress || saved.ContentWidth != "wide" {
 			t.Fatalf("optional fields reset: %+v", saved)
 		}
 	})

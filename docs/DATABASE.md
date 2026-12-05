@@ -162,6 +162,7 @@ Per-user application preferences.
 | `watch_later_add_position` | VARCHAR(10) | NO | 'bottom' | Where new Watch later items go: `top` or `bottom` (migration 116) |
 | `playlist_view` | VARCHAR(10) | NO | 'player' | View the playlist page opens in: `player`, `gallery`, `list` or `compact` (migration 124, `docs/PLAYLISTS.md` "Views") |
 | `whats_new_auto_open` | BOOLEAN | NO | true | The What's new window opens on its own after an update when something is unread; off, only the dot (migration 119, `docs/WHATS_NEW.md`) |
+| `card_watch_progress` | BOOLEAN | NO | true | Progress bar at the bottom of the scene cards for the scenes whose latest watch stopped partway (`GET /history/progress`, `stores/cardProgress.ts`); off, no bar on any card (migration 130) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
