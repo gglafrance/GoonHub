@@ -1,0 +1,22 @@
+# Faster on-the-fly conversion. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-faster-conversion
+date: 2026-12-02
+title: Faster playback of converted videos
+entries:
+  - id: hevc-direct-playback
+    category: improved
+    icon: heroicons:bolt
+    title: HEVC videos play without conversion
+    description: >-
+      When your browser can decode HEVC (H.265), as Safari and most Chrome and Edge installs
+      with a recent graphics card do, HEVC videos now play as they are: they start right away
+      and seeking is instant, like any other video. HEVC files in other containers (MKV) are
+      only repackaged instead of converted. Browsers without HEVC still get the conversion.
+  - id: faster-conversion-seeks
+    category: improved
+    icon: heroicons:forward
+    title: Quicker seeks in converted videos
+    description: >-
+      A click on the progress bar of a converted video now loads the new position at once,
+      instead of waiting first in case another seek follows, and the conversion delivers its
+      first images sooner. Seeking in a converted video takes about 0.6 s instead of 1 s.

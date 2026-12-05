@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +14,14 @@ import (
 // provided buffer for io.CopyBuffer. It handles single byte-range requests directly
 // (the 99%+ case for video streaming) and falls back to http.ServeContent for
 // multipart ranges or other edge cases.
-func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime time.Time, content io.ReadSeeker, buf []byte) {
+//
+// maxRange caps the bytes sent for a single range (0 = no cap). Browsers ask a video for
+// "bytes=N-" (to the end of the file) and keep that connection open as long as it plays; over
+// HTTP/1.1 they allow 6 connections per server, so five playing videos left nothing for the
+// rest of the app (pages, API, other videos, seeks). With a cap the answer is a shorter 206
+// (valid for a range request: Content-Range tells what was sent) and the player asks for the
+// next part when it needs it, releasing the connection in between.
+func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime time.Time, content io.ReadSeeker, buf []byte, maxRange int64) {
 	// Determine content size
 	size, err := content.Seek(0, io.SeekEnd)
 	if err != nil {
@@ -46,7 +54,7 @@ func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime tim
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
-			io.CopyBuffer(w, content, buf) //nolint:errcheck
+			copyBody(w, content, size, buf)
 		}
 		return
 	}
@@ -63,6 +71,10 @@ func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime tim
 		return
 	}
 
+	if maxRange > 0 && length > maxRange {
+		length = maxRange
+	}
+
 	if _, err := content.Seek(start, io.SeekStart); err != nil {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -73,7 +85,46 @@ func ServeVideo(w http.ResponseWriter, r *http.Request, name string, modtime tim
 	w.WriteHeader(http.StatusPartialContent)
 
 	if r.Method != http.MethodHead {
-		io.CopyBuffer(w, io.LimitReader(content, length), buf) //nolint:errcheck
+		copyBody(w, content, length, buf)
+	}
+}
+
+// copyBody writes n bytes of content (already positioned) to w. When content is a file and
+// the connection-level writer can take it (net/http's response implements io.ReaderFrom and
+// hands a file to sendfile on a plain TCP connection), the bytes go from the page cache to the
+// socket without being copied through buf. Gin's writer does not implement io.ReaderFrom, so
+// it is unwrapped after its pending status and headers are written; the router's middlewares
+// do not count or rewrite stream bodies (gzip is excluded for these paths).
+func copyBody(w http.ResponseWriter, content io.Reader, n int64, buf []byte) {
+	if f, ok := content.(*os.File); ok {
+		if rf := connWriter(w); rf != nil {
+			rf.ReadFrom(io.LimitReader(f, n)) //nolint:errcheck
+			return
+		}
+	}
+	io.CopyBuffer(w, io.LimitReader(content, n), buf) //nolint:errcheck
+}
+
+// connWriter flushes the status line and headers of w, then returns the innermost writer
+// implementing io.ReaderFrom, or nil when there is none.
+func connWriter(w http.ResponseWriter) io.ReaderFrom {
+	cur := w
+	for {
+		if rf, ok := cur.(io.ReaderFrom); ok {
+			if cur != w {
+				if hw, ok := w.(interface{ WriteHeaderNow() }); ok {
+					hw.WriteHeaderNow()
+				} else {
+					return nil
+				}
+			}
+			return rf
+		}
+		u, ok := cur.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return nil
+		}
+		cur = u.Unwrap()
 	}
 }
 

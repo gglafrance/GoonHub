@@ -3,12 +3,17 @@ package core
 import (
 	"fmt"
 	"math/rand"
+	"sort"
+	"time"
 
 	"go.uber.org/zap"
 
 	"goonhub/internal/data"
 	"goonhub/internal/infrastructure/meilisearch"
 )
+
+// bytesPerMB converts the file size filters (megabytes) to bytes.
+const bytesPerMB = 1024 * 1024
 
 // SearchResult contains the result of a search query.
 type SearchResult struct {
@@ -39,6 +44,8 @@ type SearchService struct {
 	actorRepo       data.ActorRepository
 	markerRepo      data.MarkerRepository
 	logger          *zap.Logger
+	// altTitles gives the alternative titles indexed with the scenes (nil: none)
+	altTitles AlternativeTitleSource
 }
 
 // NewSearchService creates a new SearchService.
@@ -62,13 +69,37 @@ func NewSearchService(
 	}
 }
 
+// SearchIDsResult is one page of a search as ordered scene IDs, without the scenes.
+type SearchIDsResult struct {
+	IDs   []uint
+	Total int64
+	Seed  int64 // Non-zero only for random sort
+}
+
 // Search performs a search for scenes using Meilisearch.
 func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, error) {
+	page, err := s.SearchIDs(params)
+	if err != nil {
+		return nil, err
+	}
+	return s.scenesOfPage(page)
+}
+
+// SearchIDs runs a search like Search and returns the ordered scene IDs of the page, without
+// reading the scenes: callers wanting many of them (smart playlists) read the scenes in
+// batches. The page comes from one Meilisearch request (or one fetch of all the matching IDs
+// for the sorts done in Go), not from offset pages: Meilisearch ranks offset+limit hits for
+// each request, so paging would cost the square of the size. Meilisearch never returns hits
+// past maxTotalHits whatever the offset: a page ending beyond it is cut there
+// (GetMaxTotalHits).
+func (s *SearchService) SearchIDs(params data.SceneSearchParams) (*SearchIDsResult, error) {
 	if s.meiliClient == nil {
 		return nil, fmt.Errorf("meilisearch is not configured")
 	}
 
 	isRandomSort := params.Sort == "random"
+	isJizzSort := isJizzSortOrder(params.Sort)
+	isUserSort := isUserSortOrder(params.Sort)
 
 	// Start with SceneIDs pre-filter if provided (e.g., folder search)
 	var preFilteredIDs []uint
@@ -84,13 +115,13 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 		}
 		// If user filters are active but no scenes match, return empty result
 		if len(ids) == 0 {
-			return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+			return &SearchIDsResult{IDs: []uint{}}, nil
 		}
 		// Intersect with folder pre-filter if present
 		if len(preFilteredIDs) > 0 {
 			preFilteredIDs = intersect(preFilteredIDs, ids)
 			if len(preFilteredIDs) == 0 {
-				return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+				return &SearchIDsResult{IDs: []uint{}}, nil
 			}
 		} else {
 			preFilteredIDs = ids
@@ -110,12 +141,12 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 			return nil, fmt.Errorf("failed to get PornDB scene IDs: %w", err)
 		}
 		if len(porndbIDs) == 0 {
-			return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+			return &SearchIDsResult{IDs: []uint{}}, nil
 		}
 		if len(preFilteredIDs) > 0 {
 			preFilteredIDs = intersect(preFilteredIDs, porndbIDs)
 			if len(preFilteredIDs) == 0 {
-				return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+				return &SearchIDsResult{IDs: []uint{}}, nil
 			}
 		} else {
 			preFilteredIDs = porndbIDs
@@ -125,7 +156,14 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 	// Build Meilisearch search params
 	meiliParams := s.buildMeiliParams(params, preFilteredIDs)
 
-	if isRandomSort {
+	// Negative user status filters (unwatched, unrated, without markers)
+	excludedIDs, err := s.getUserExcludedIDs(params)
+	if err != nil {
+		return nil, err
+	}
+	meiliParams.ExcludeSceneIDs = excludedIDs
+
+	if isRandomSort || isJizzSort || isUserSort {
 		meiliParams.FetchAllIDs = true
 	}
 
@@ -137,27 +175,50 @@ func (s *SearchService) Search(params data.SceneSearchParams) (*SearchResult, er
 
 	// If no results, return empty
 	if len(result.IDs) == 0 {
-		return &SearchResult{Scenes: []data.Scene{}, Total: 0}, nil
+		return &SearchIDsResult{IDs: []uint{}}, nil
 	}
 
 	// For random sort, shuffle all IDs and paginate in Go
 	if isRandomSort {
-		return s.handleRandomSort(result.IDs, params)
+		return randomSortPage(result.IDs, params), nil
 	}
 
-	// Fetch full scene records from PostgreSQL
-	scenes, err := s.sceneRepo.GetByIDs(result.IDs)
+	// O sorts are user specific: order all matching IDs in Go, then paginate
+	if isJizzSort {
+		return s.jizzSortPage(result.IDs, params)
+	}
+
+	// Rating, like, view sorts of the user: same, by the user's interactions
+	if isUserSort {
+		return s.userSortPage(result.IDs, params)
+	}
+
+	return &SearchIDsResult{IDs: result.IDs, Total: result.TotalCount}, nil
+}
+
+// scenesOfPage reads the scenes of a page of IDs from PostgreSQL (in their order).
+func (s *SearchService) scenesOfPage(page *SearchIDsResult) (*SearchResult, error) {
+	if len(page.IDs) == 0 {
+		return &SearchResult{Scenes: []data.Scene{}, Total: page.Total, Seed: page.Seed}, nil
+	}
+	scenes, err := s.sceneRepo.GetByIDs(page.IDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
 	}
-
-	return &SearchResult{Scenes: scenes, Total: result.TotalCount}, nil
+	return &SearchResult{Scenes: scenes, Total: page.Total, Seed: page.Seed}, nil
 }
 
 // handleRandomSort deterministically selects a random page of IDs and returns the matching scenes.
-// Uses a virtual Fisher-Yates shuffle that only performs offset+limit iterations instead of
-// shuffling the entire array, achieving O(offset+limit) time complexity instead of O(n).
+// Each scene is ranked by a hash of the seed and its own ID (randomRank), not by its place in
+// the result set: with the same seed, removing or adding a scene (a video deleted, a filter
+// that matches one more) only moves the scenes after it by one, the order of the others stays
+// the same. Only the first offset+limit ranks are kept (bounded heap, O(n log(offset+limit))).
 func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
+	return s.scenesOfPage(randomSortPage(allIDs, params))
+}
+
+// randomSortPage is the page of IDs of handleRandomSort.
+func randomSortPage(allIDs []uint, params data.SceneSearchParams) *SearchIDsResult {
 	seed := params.Seed
 	if seed == 0 {
 		// Generate a random seed within JavaScript's Number.MAX_SAFE_INTEGER (2^53 - 1)
@@ -170,7 +231,7 @@ func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchP
 
 	offset := (params.Page - 1) * params.Limit
 	if offset >= n {
-		return &SearchResult{Scenes: []data.Scene{}, Total: total, Seed: seed}, nil
+		return &SearchIDsResult{IDs: []uint{}, Total: total, Seed: seed}
 	}
 
 	end := offset + params.Limit
@@ -178,41 +239,125 @@ func (s *SearchService) handleRandomSort(allIDs []uint, params data.SceneSearchP
 		end = n
 	}
 
-	// Virtual forward Fisher-Yates: simulate swaps in a map instead of mutating the array.
-	// After k iterations, virtual positions 0..k-1 hold k uniformly random elements.
-	// We only need to iterate to `end` (offset+limit), not the full array length.
-	rng := rand.New(rand.NewSource(seed))
-	swapped := make(map[int]uint, end)
-
-	getVal := func(i int) uint {
-		if v, ok := swapped[i]; ok {
-			return v
-		}
-		return allIDs[i]
-	}
-
+	ranked := firstRandomRanks(allIDs, seed, end)
 	pageIDs := make([]uint, 0, end-offset)
-	for i := 0; i < end; i++ {
-		j := i + rng.Intn(n-i)
-		vi, vj := getVal(i), getVal(j)
-		swapped[i] = vj
-		swapped[j] = vi
-		if i >= offset {
-			pageIDs = append(pageIDs, vj)
-		}
+	for _, r := range ranked[offset:] {
+		pageIDs = append(pageIDs, r.id)
 	}
+	return &SearchIDsResult{IDs: pageIDs, Total: total, Seed: seed}
+}
 
-	if len(pageIDs) == 0 {
-		return &SearchResult{Scenes: []data.Scene{}, Total: total, Seed: seed}, nil
+// Sorts ordering scenes by the user's o, done in Go over all matching IDs.
+const (
+	sortLastJizzDesc  = "last_jizz_desc"
+	sortLastJizzAsc   = "last_jizz_asc"
+	sortJizzCountDesc = "jizz_count_desc"
+	sortJizzCountAsc  = "jizz_count_asc"
+)
+
+// isJizzSortOrder reports whether the sort orders scenes by the user's o (last dated o or
+// o count).
+func isJizzSortOrder(sort string) bool {
+	switch sort {
+	case sortLastJizzDesc, sortLastJizzAsc, sortJizzCountDesc, sortJizzCountAsc:
+		return true
 	}
+	return false
+}
 
-	// Fetch full scene records from PostgreSQL
-	scenes, err := s.sceneRepo.GetByIDs(pageIDs)
+// jizzLookupBatch is the most scene IDs whose sort keys are read with the IDs in the query (one
+// IN list, under the PostgreSQL parameter limit). Beyond, all the user's keys are read in one
+// query on the user's own rows (usually far fewer than the library) and only
+// those of the listed scenes are used: same keys, without sending the library as IN lists.
+const jizzLookupBatch = 10000
+
+// handleJizzSort orders the matching scenes by the user's o, then paginates:
+//   - last_jizz_desc / last_jizz_asc: by the most recent dated o; scenes without a dated o
+//     come last in both directions;
+//   - jizz_count_desc / jizz_count_asc: by the o count; scenes without o count as 0, so they
+//     come last in "most" and first in "least".
+//
+// Ties are broken by ascending scene ID.
+func (s *SearchService) handleJizzSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
+	page, err := s.jizzSortPage(allIDs, params)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
+		return nil, err
 	}
+	return s.scenesOfPage(page)
+}
 
-	return &SearchResult{Scenes: scenes, Total: total, Seed: seed}, nil
+// jizzSortPage is the page of IDs of handleJizzSort.
+func (s *SearchService) jizzSortPage(allIDs []uint, params data.SceneSearchParams) (*SearchIDsResult, error) {
+	byCount := params.Sort == sortJizzCountDesc || params.Sort == sortJizzCountAsc
+	desc := params.Sort == sortLastJizzDesc || params.Sort == sortJizzCountDesc
+
+	keys, err := s.jizzSortKeys(params.UserID, allIDs, byCount)
+	if err != nil {
+		return nil, err
+	}
+	// A missing count reads as 0 (the zero value); scenes without a dated o come last
+	ordered := orderIDsByKey(allIDs, keys, desc, !byCount)
+
+	total := int64(len(ordered))
+	page, limit := params.Page, params.Limit
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 20
+	}
+	return &SearchIDsResult{IDs: pageOf(ordered, page, limit), Total: total}, nil
+}
+
+// pageOf returns the IDs of a page (1-based) of ordered ids ([] past the end).
+func pageOf(ordered []uint, page, limit int) []uint {
+	offset := (page - 1) * limit
+	if offset >= len(ordered) {
+		return []uint{}
+	}
+	end := min(offset+limit, len(ordered))
+	return ordered[offset:end]
+}
+
+// jizzSortKeys reads the o sort key of the scenes of ids the user has one for: the o count, or
+// the time of the last dated o (UnixNano).
+func (s *SearchService) jizzSortKeys(userID uint, ids []uint, byCount bool) (map[uint]int64, error) {
+	if userID == 0 || s.interactionRepo == nil {
+		return map[uint]int64{}, nil
+	}
+	allOfUser := len(ids) > jizzLookupBatch
+	if byCount {
+		var counts map[uint]int
+		var err error
+		if allOfUser {
+			counts, err = s.interactionRepo.GetUserJizzCounts(userID)
+		} else {
+			counts, err = s.interactionRepo.GetJizzCountsBySceneIDs(userID, ids)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to get o counts: %w", err)
+		}
+		keys := make(map[uint]int64, len(counts))
+		for id, count := range counts {
+			keys[id] = int64(count)
+		}
+		return keys, nil
+	}
+	var times map[uint]time.Time
+	var err error
+	if allOfUser {
+		times, err = s.interactionRepo.GetUserLastJizzTimes(userID)
+	} else {
+		times, err = s.interactionRepo.GetLastJizzTimes(userID, ids)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get last o times: %w", err)
+	}
+	keys := make(map[uint]int64, len(times))
+	for id, at := range times {
+		keys[id] = at.UnixNano()
+	}
+	return keys, nil
 }
 
 // hasUserFilters returns true if the params include user-specific filters.
@@ -223,7 +368,79 @@ func (s *SearchService) hasUserFilters(params data.SceneSearchParams) bool {
 	return (params.Liked != nil && *params.Liked) ||
 		params.MinRating > 0 || params.MaxRating > 0 ||
 		params.MinJizzCount > 0 || params.MaxJizzCount > 0 ||
-		len(params.MarkerLabels) > 0
+		len(params.MarkerLabels) > 0 ||
+		isTrue(params.Watched) || isTrue(params.Rated) || isTrue(params.HasMarkers)
+}
+
+func isTrue(b *bool) bool  { return b != nil && *b }
+func isFalse(b *bool) bool { return b != nil && !*b }
+
+// getUserStatusIncludes returns the scene ID sets required by the positive user status filters
+// (watched, rated, with markers).
+func (s *SearchService) getUserStatusIncludes(params data.SceneSearchParams) ([][]uint, error) {
+	var sets [][]uint
+	if isTrue(params.Watched) {
+		ids, err := s.interactionRepo.GetWatchedSceneIDs(params.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get watched scene IDs: %w", err)
+		}
+		sets = append(sets, ids)
+	}
+	if isTrue(params.Rated) {
+		ids, err := s.interactionRepo.GetRatedSceneIDs(params.UserID, 0, 0)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get rated scene IDs: %w", err)
+		}
+		sets = append(sets, ids)
+	}
+	if isTrue(params.HasMarkers) {
+		ids, err := s.interactionRepo.GetMarkedSceneIDs(params.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get marked scene IDs: %w", err)
+		}
+		sets = append(sets, ids)
+	}
+	return sets, nil
+}
+
+// getUserExcludedIDs returns the scenes removed by the negative user status filters
+// (unwatched, unrated, without markers).
+func (s *SearchService) getUserExcludedIDs(params data.SceneSearchParams) ([]uint, error) {
+	if params.UserID == 0 {
+		return nil, nil
+	}
+	seen := make(map[uint]bool)
+	var excluded []uint
+	add := func(ids []uint) {
+		for _, id := range ids {
+			if !seen[id] {
+				seen[id] = true
+				excluded = append(excluded, id)
+			}
+		}
+	}
+	if isFalse(params.Watched) {
+		ids, err := s.interactionRepo.GetWatchedSceneIDs(params.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get watched scene IDs: %w", err)
+		}
+		add(ids)
+	}
+	if isFalse(params.Rated) {
+		ids, err := s.interactionRepo.GetRatedSceneIDs(params.UserID, 0, 0)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get rated scene IDs: %w", err)
+		}
+		add(ids)
+	}
+	if isFalse(params.HasMarkers) {
+		ids, err := s.interactionRepo.GetMarkedSceneIDs(params.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get marked scene IDs: %w", err)
+		}
+		add(ids)
+	}
+	return excluded, nil
 }
 
 // getUserFilteredIDs queries PostgreSQL for scene IDs matching user-specific filters.
@@ -242,6 +459,11 @@ func (s *SearchService) getUserFilteredIDs(params data.SceneSearchParams) ([]uin
 	}
 	if len(params.MarkerLabels) > 0 {
 		filterCount++
+	}
+	for _, status := range []*bool{params.Watched, params.Rated, params.HasMarkers} {
+		if isTrue(status) {
+			filterCount++
+		}
 	}
 	needsIntersection := filterCount > 1
 
@@ -290,6 +512,22 @@ func (s *SearchService) getUserFilteredIDs(params data.SceneSearchParams) ([]uin
 		}
 	}
 
+	// Positive user status filters (watched, rated, with markers) are always intersected
+	statusSets, err := s.getUserStatusIncludes(params)
+	if err != nil {
+		return nil, err
+	}
+	if len(statusSets) > 0 {
+		needsIntersection = true
+	}
+	for _, ids := range statusSets {
+		if result == nil {
+			result = ids
+		} else {
+			result = intersect(result, ids)
+		}
+	}
+
 	// Get scene IDs with markers matching specified labels
 	if len(params.MarkerLabels) > 0 {
 		ids, err := s.markerRepo.GetSceneIDsByLabels(params.UserID, params.MarkerLabels)
@@ -319,6 +557,8 @@ func (s *SearchService) buildMeiliParams(params data.SceneSearchParams, preFilte
 		Offset:           (params.Page - 1) * params.Limit,
 		Limit:            params.Limit,
 		MatchingStrategy: params.MatchingStrategy,
+		// paths and file names are not searched for users who may not see them
+		ExcludeFileAttributes: params.HideFilePaths,
 	}
 
 	if params.MinDuration > 0 {
@@ -328,6 +568,19 @@ func (s *SearchService) buildMeiliParams(params data.SceneSearchParams, preFilte
 	if params.MaxDuration > 0 {
 		maxDur := float64(params.MaxDuration)
 		meiliParams.MaxDuration = &maxDur
+	}
+	meiliParams.HasActors = params.HasActors
+	meiliParams.HasTags = params.HasTags
+	meiliParams.HasStudio = params.HasStudio
+	meiliParams.SourceSites = params.SourceSites
+	meiliParams.HasSource = params.HasSource
+	if params.MinSizeMB > 0 {
+		minSize := int64(params.MinSizeMB) * bytesPerMB
+		meiliParams.MinSize = &minSize
+	}
+	if params.MaxSizeMB > 0 {
+		maxSize := int64(params.MaxSizeMB) * bytesPerMB
+		meiliParams.MaxSize = &maxSize
 	}
 	if params.MinHeight > 0 {
 		meiliParams.MinHeight = &params.MinHeight
@@ -362,6 +615,12 @@ func (s *SearchService) buildMeiliParams(params data.SceneSearchParams, preFilte
 	case "duration_desc":
 		meiliParams.Sort = "duration"
 		meiliParams.SortDir = "desc"
+	case "size_asc":
+		meiliParams.Sort = "size"
+		meiliParams.SortDir = "asc"
+	case "size_desc":
+		meiliParams.Sort = "size"
+		meiliParams.SortDir = "desc"
 	case "created_at_asc":
 		meiliParams.Sort = "created_at"
 		meiliParams.SortDir = "asc"
@@ -379,8 +638,36 @@ func (s *SearchService) buildMeiliParams(params data.SceneSearchParams, preFilte
 	return meiliParams
 }
 
-// buildSceneDocument creates a Meilisearch document from a scene with its tags and actors.
-func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor) meilisearch.SceneDocument {
+// AlternativeTitleSource gives the alternative titles of scenes (names of their deleted copies).
+type AlternativeTitleSource interface {
+	ListAlternativeTitlesOfScenes(sceneIDs []uint) (map[uint][]string, error)
+}
+
+// SetAlternativeTitleSource sets where the alternative titles indexed with the scenes come from.
+func (s *SearchService) SetAlternativeTitleSource(src AlternativeTitleSource) {
+	s.altTitles = src
+}
+
+// alternativeTitlesOf returns the alternative titles of the scenes (an empty map when there is
+// no source or on error: the scenes are indexed without them).
+func (s *SearchService) alternativeTitlesOf(sceneIDs []uint) map[uint][]string {
+	if s.altTitles == nil || len(sceneIDs) == 0 {
+		return map[uint][]string{}
+	}
+	titles, err := s.altTitles.ListAlternativeTitlesOfScenes(sceneIDs)
+	if err != nil {
+		s.logger.Warn("failed to get alternative titles for indexing", zap.Int("scenes", len(sceneIDs)), zap.Error(err))
+		return map[uint][]string{}
+	}
+	return titles
+}
+
+// buildSceneDocument creates a Meilisearch document from a scene with its tags, actors and
+// alternative titles.
+func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor, altTitles []string) meilisearch.SceneDocument {
+	if altTitles == nil {
+		altTitles = []string{}
+	}
 	tagIDs := make([]uint, len(tags))
 	tagNames := make([]string, len(tags))
 	for i, tag := range tags {
@@ -389,11 +676,13 @@ func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor)
 	}
 
 	actorNames := make([]string, len(actors))
+	actorAliases := []string{}
 	for i, actor := range actors {
 		actorNames[i] = actor.Name
+		actorAliases = append(actorAliases, actor.Aliases...)
 	}
 
-	return meilisearch.SceneDocument{
+	doc := meilisearch.SceneDocument{
 		ID:               scene.ID,
 		Title:            scene.Title,
 		OriginalFilename: scene.OriginalFilename,
@@ -401,14 +690,19 @@ func buildSceneDocument(scene *data.Scene, tags []data.Tag, actors []data.Actor)
 		Description:      scene.Description,
 		Studio:           scene.Studio,
 		Actors:           actorNames,
+		ActorAliases:     actorAliases,
 		TagIDs:           tagIDs,
 		TagNames:         tagNames,
 		Duration:         float64(scene.Duration),
+		Size:             scene.Size,
 		Height:           scene.Height,
 		CreatedAt:        scene.CreatedAt.Unix(),
 		ProcessingStatus: scene.ProcessingStatus,
 		ViewCount:        int(scene.ViewCount),
+		SourceSite:       SourceSiteFromURL(scene.SourceURL),
 	}
+	doc.AlternativeTitles = altTitles
+	return doc
 }
 
 // IndexScene adds or updates a scene in the Meilisearch index.
@@ -427,7 +721,8 @@ func (s *SearchService) IndexScene(scene *data.Scene) error {
 		s.logger.Warn("failed to get scene actors for indexing", zap.Uint("scene_id", scene.ID), zap.Error(err))
 	}
 
-	return s.meiliClient.IndexScene(buildSceneDocument(scene, tags, actors))
+	altTitles := s.alternativeTitlesOf([]uint{scene.ID})
+	return s.meiliClient.IndexScene(buildSceneDocument(scene, tags, actors, altTitles[scene.ID]))
 }
 
 // UpdateSceneIndex updates a scene in the Meilisearch index.
@@ -461,10 +756,12 @@ func (s *SearchService) BulkUpdateSceneIndex(scenes []data.Scene) error {
 		actorsByScene = make(map[uint][]data.Actor)
 	}
 
+	altTitlesByScene := s.alternativeTitlesOf(sceneIDs)
+
 	// Build documents
 	docs := make([]meilisearch.SceneDocument, len(scenes))
 	for i, scene := range scenes {
-		docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID])
+		docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID], altTitlesByScene[scene.ID])
 	}
 
 	// Bulk index
@@ -532,9 +829,11 @@ func (s *SearchService) ReindexAll() error {
 			actorsByScene = make(map[uint][]data.Actor)
 		}
 
+		altTitlesByScene := s.alternativeTitlesOf(batchIDs)
+
 		docs := make([]meilisearch.SceneDocument, len(batch))
 		for i, scene := range batch {
-			docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID])
+			docs[i] = buildSceneDocument(&scene, tagsByScene[scene.ID], actorsByScene[scene.ID], altTitlesByScene[scene.ID])
 		}
 
 		if err := s.meiliClient.BulkIndex(docs); err != nil {
@@ -546,6 +845,42 @@ func (s *SearchService) ReindexAll() error {
 
 	s.logger.Info("full reindex completed", zap.Int("total_scenes", len(scenes)))
 	return nil
+}
+
+// SourceSiteCount is a source site with the number of scenes that come from it.
+type SourceSiteCount struct {
+	Site  string
+	Count int64
+}
+
+// GetSourceSites lists the source sites of the library with their scene counts, most scenes
+// first (then by name). It reads the Meilisearch source_site facet: scenes indexed before
+// source sites existed are missing until a full reindex.
+func (s *SearchService) GetSourceSites() ([]SourceSiteCount, error) {
+	if s.meiliClient == nil {
+		return nil, fmt.Errorf("meilisearch is not configured")
+	}
+	facets, err := s.meiliClient.SourceSiteFacets()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get source site facets: %w", err)
+	}
+	return sortSourceSiteCounts(facets), nil
+}
+
+// sortSourceSiteCounts converts facet counts to source site counts, most scenes first, ties
+// by site name.
+func sortSourceSiteCounts(facets []meilisearch.FacetCount) []SourceSiteCount {
+	sites := make([]SourceSiteCount, len(facets))
+	for i, f := range facets {
+		sites[i] = SourceSiteCount{Site: f.Value, Count: f.Count}
+	}
+	sort.Slice(sites, func(i, j int) bool {
+		if sites[i].Count != sites[j].Count {
+			return sites[i].Count > sites[j].Count
+		}
+		return sites[i].Site < sites[j].Site
+	})
+	return sites
 }
 
 // UpdateMaxTotalHits updates the Meilisearch pagination maxTotalHits setting.
@@ -591,4 +926,80 @@ func intersect(a, b []uint) []uint {
 	}
 
 	return result
+}
+
+// rankedID is a scene ID with its rank in a random order.
+type rankedID struct {
+	rank uint64
+	id   uint
+}
+
+func (a rankedID) before(b rankedID) bool {
+	if a.rank != b.rank {
+		return a.rank < b.rank
+	}
+	return a.id < b.id
+}
+
+// randomRank is the key of a scene in the random order of a seed: it depends only on the seed
+// and the scene ID (splitmix64 mixing), so a scene keeps its place relative to the others
+// whatever the result set.
+func randomRank(seed int64, id uint) uint64 {
+	return splitmix64(uint64(seed) ^ splitmix64(uint64(id)))
+}
+
+func splitmix64(x uint64) uint64 {
+	x += 0x9e3779b97f4a7c15
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	return x ^ (x >> 31)
+}
+
+// firstRandomRanks returns the k IDs with the lowest random rank, in rank order. A max-heap of
+// the k best seen so far keeps it O(n log k) instead of sorting every ID.
+func firstRandomRanks(ids []uint, seed int64, k int) []rankedID {
+	if k <= 0 {
+		return nil
+	}
+	h := make([]rankedID, 0, k)
+	// worse reports whether a ranks after b (max-heap on the rank order)
+	worse := func(a, b rankedID) bool { return b.before(a) }
+	up := func(i int) {
+		for i > 0 {
+			p := (i - 1) / 2
+			if !worse(h[i], h[p]) {
+				return
+			}
+			h[i], h[p] = h[p], h[i]
+			i = p
+		}
+	}
+	down := func(i int) {
+		for {
+			l, m := 2*i+1, i
+			if l < len(h) && worse(h[l], h[m]) {
+				m = l
+			}
+			if r := l + 1; r < len(h) && worse(h[r], h[m]) {
+				m = r
+			}
+			if m == i {
+				return
+			}
+			h[i], h[m] = h[m], h[i]
+			i = m
+		}
+	}
+	for _, id := range ids {
+		r := rankedID{rank: randomRank(seed, id), id: id}
+		if len(h) < k {
+			h = append(h, r)
+			up(len(h) - 1)
+		} else if r.before(h[0]) {
+			h[0] = r
+			down(0)
+		}
+	}
+	sort.Slice(h, func(i, j int) bool { return h[i].before(h[j]) })
+	return h
 }

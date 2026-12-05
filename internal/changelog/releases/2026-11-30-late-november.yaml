@@ -1,0 +1,96 @@
+# Features shipped before the What's new window existed, written after the fact.
+# history: true keeps them on the What's new page without ever counting them as unread.
+# How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-11-late-november
+date: 2026-11-30
+title: Late November
+history: true
+entries:
+  - id: performance-pass
+    category: improved
+    title: A faster GoonHub
+    icon: heroicons:bolt
+    description: >-
+      Lists, the homepage, playlists, the duplicates page and the History page load faster,
+      the app starts in a single round trip, and idle pages use less CPU.
+
+  - id: mobile-navigation
+    category: new
+    title: Navigation made for phones
+    icon: heroicons:device-phone-mobile
+    description: >-
+      On a phone, a bottom tab bar holds your main pages and a **Menu** sheet everything else.
+      The player has a compact layout and the header hides while you scroll.
+
+  - id: header-layout
+    category: new
+    title: Arrange the header your way
+    icon: heroicons:squares-2x2
+    description: >-
+      Reorder the header items, move them between the two bars, group them into folders or
+      hide them. Your layout follows you on every device.
+    link: /settings?tab=navigation
+    link_label: Open Navigation settings
+
+  - id: alternative-titles
+    category: new
+    title: Alternative titles
+    icon: heroicons:language
+    description: >-
+      When a copy of a scene is deleted, its file name is kept as an alternative title, listed
+      under the scene title on the watch page.
+    permissions: [files:view_paths]
+
+  - id: copies-fast-sort
+    category: new
+    title: Sort copies in one click
+    icon: heroicons:arrows-up-down
+    description: >-
+      In the Copies view of Duplicates, keep the right copy in one click, sort the copies by
+      age, size or name, and undo for a few seconds.
+    link: /duplicates
+    link_label: Open Duplicates
+    permissions: [duplicates:manage]
+
+  - id: trash-auto-purge
+    category: improved
+    title: The trash empties itself
+    icon: heroicons:trash
+    description: >-
+      Scenes stay in the trash for the retention period (7 days by default), then they are
+      deleted with their video file automatically.
+    link: /settings?tab=trash
+    link_label: Open Trash
+    permissions: [trash:manage]
+
+  - id: ambient-glow-setting
+    category: improved
+    title: Turn off the glow behind the player
+    icon: heroicons:sun
+    description: >-
+      The blurred glow in the colours of the video can be turned off in the player settings,
+      which helps on weak devices and on battery.
+    link: /settings?tab=player
+    link_label: Open Player settings
+
+  - id: fullscreen-seek-bar
+    category: improved
+    title: See where you seek in fullscreen
+    icon: heroicons:arrows-pointing-out
+    description: >-
+      Seeking with the keyboard in fullscreen shows the progress bar for a moment.
+
+  - id: stable-random-sort
+    category: fixed
+    title: Random order stays put
+    icon: heroicons:arrow-path-rounded-square
+    description: >-
+      Deleting a scene no longer reshuffles a list sorted at random.
+
+  - id: sprites-video-end
+    category: fixed
+    title: Thumbnails of videos with a short image track
+    icon: heroicons:film
+    description: >-
+      Scenes whose picture stops before the sound now get their thumbnail strip, and their
+      watch page no longer waits for it.

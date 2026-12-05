@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { PLAYLIST_SORT_OPTIONS } from '~/types/playlist';
+import {
+    PLAYLIST_SCOPE_TABS,
+    PLAYLIST_SCOPES,
+    PLAYLIST_VISIBILITIES,
+} from '~/utils/playlistVisibility';
 import type {
     PlaylistSortOption,
     PlaylistOwnerFilter,
     PlaylistVisibilityFilter,
+    PlaylistKindFilter,
 } from '~/types/playlist';
 
 definePageMeta({ middleware: 'auth' });
@@ -18,15 +24,115 @@ useSeoMeta({
 });
 
 const store = usePlaylistStore();
+const perms = useMyPermissions();
 const { showSelector, maxLimit, updatePageSize } = usePageSize();
+const route = useRoute();
+const patchQuery = useUrlQueryPatch();
 
 const showCreateModal = ref(false);
+
+// Filters, sort and page live in the URL (Back, reload and shared links restore them)
+const SORTS = PLAYLIST_SORT_OPTIONS.map((o) => o.value);
+const OWNERS: PlaylistOwnerFilter[] = PLAYLIST_SCOPES;
+const VISIBILITIES: PlaylistVisibilityFilter[] = ['', ...PLAYLIST_VISIBILITIES.map((o) => o.value)];
+
+// Tabs: mine, liked, shared with me, public (docs/PLAYLISTS.md); the others need
+// playlists:view_public. A profile's "See all" lists one user's playlists (owner=user).
+const tabs = computed(() =>
+    PLAYLIST_SCOPE_TABS.filter((t) => t.permission === '' || perms.has(t.permission)),
+);
+const activeTab = computed(() => PLAYLIST_SCOPE_TABS.find((t) => t.value === store.ownerFilter));
+const userScopeName = computed(() =>
+    store.ownerFilter === 'user' ? (store.playlists[0]?.owner.username ?? '') : '',
+);
+const KINDS: PlaylistKindFilter[] = ['', 'scenes', 'markers', 'smart'];
+
+/** Applies the URL to the store; returns whether the list changed. */
+const applyUrl = (): boolean => {
+    const q = route.query;
+    const next = {
+        owner: queryEnum(q.owner, OWNERS, 'me'),
+        userId: queryPositiveInt(q.user_id, 0),
+        visibility: queryEnum(q.visibility, VISIBILITIES, ''),
+        kind: queryEnum(q.kind, KINDS, ''),
+        sort: queryEnum(q.sort, SORTS, 'created_at_desc'),
+        tags: queryList(q.tags)
+            .map(Number)
+            .filter((n) => Number.isInteger(n) && n > 0),
+        search: queryString(q.q),
+        page: queryPositiveInt(q.page, 1),
+    };
+    const changed =
+        next.owner !== store.ownerFilter ||
+        next.userId !== store.userIdFilter ||
+        next.visibility !== store.visibilityFilter ||
+        next.kind !== store.kindFilter ||
+        next.sort !== store.sortOrder ||
+        next.tags.join(',') !== store.tagFilter.join(',') ||
+        next.search !== store.searchQuery ||
+        next.page !== store.currentPage;
+    store.ownerFilter = next.owner;
+    store.userIdFilter = next.userId;
+    store.visibilityFilter = next.visibility;
+    store.kindFilter = next.kind;
+    store.sortOrder = next.sort;
+    store.tagFilter = next.tags;
+    store.searchQuery = next.search;
+    store.currentPage = next.page;
+    return changed;
+};
+
+// Before the filter watchers below, so that restoring the URL state does not reset the page
+let syncingFromUrl = false;
+applyUrl();
+const searchInput = ref(store.searchQuery);
+
+watch(
+    () => [
+        store.ownerFilter,
+        store.userIdFilter,
+        store.visibilityFilter,
+        store.kindFilter,
+        store.sortOrder,
+        store.tagFilter.join(','),
+        store.searchQuery,
+        store.currentPage,
+    ],
+    () =>
+        patchQuery({
+            owner: unlessDefault(store.ownerFilter, 'me'),
+            user_id:
+                store.ownerFilter === 'user' && store.userIdFilter
+                    ? String(store.userIdFilter)
+                    : undefined,
+            visibility: store.visibilityFilter || undefined,
+            kind: store.kindFilter || undefined,
+            sort: unlessDefault(store.sortOrder, 'created_at_desc'),
+            tags: store.tagFilter.join(','),
+            q: store.searchQuery,
+            page: unlessDefault(store.currentPage, 1),
+        }),
+);
+
+// Links to /playlists while on it (header), browser back/forward
+watch(
+    () => route.query,
+    () => {
+        syncingFromUrl = true;
+        if (applyUrl()) {
+            searchInput.value = store.searchQuery;
+            store.loadPlaylists();
+        }
+        nextTick(() => {
+            syncingFromUrl = false;
+        });
+    },
+);
 
 onMounted(async () => {
     await store.loadPlaylists();
 });
 
-const searchInput = ref(store.searchQuery);
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
 
 watch(searchInput, (val) => {
@@ -39,12 +145,15 @@ watch(searchInput, (val) => {
 watch(
     [
         () => store.ownerFilter,
+        () => store.userIdFilter,
         () => store.visibilityFilter,
+        () => store.kindFilter,
         () => store.sortOrder,
         () => store.tagFilter,
         () => store.searchQuery,
     ],
     () => {
+        if (syncingFromUrl) return;
         store.currentPage = 1;
         store.loadPlaylists();
     },
@@ -53,6 +162,7 @@ watch(
 watch(
     () => store.currentPage,
     () => {
+        if (syncingFromUrl) return;
         store.loadPlaylists();
     },
 );
@@ -68,18 +178,53 @@ const handleCreated = () => {
         <!-- Header -->
         <div class="mb-6 flex items-center justify-between">
             <div>
-                <h1 class="text-lg font-semibold text-white">Playlists</h1>
+                <h1 class="text-lg font-semibold text-white">
+                    Playlists<template v-if="userScopeName"> of {{ userScopeName }}</template>
+                </h1>
                 <p class="text-dim mt-0.5 text-xs">
                     {{ store.total }} playlist{{ store.total !== 1 ? 's' : '' }}
                 </p>
             </div>
+            <div class="flex gap-2">
+                <NuxtLink
+                    v-if="perms.has('playlists:create') && perms.has('playlists:smart_create')"
+                    to="/playlists/smart/new"
+                    class="border-border bg-surface hover:border-lava/40 hover:bg-lava/10 flex
+                        items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium
+                        text-white transition-all"
+                    title="A playlist filled by search rules, kept up to date"
+                >
+                    <Icon name="heroicons:sparkles" size="15" />
+                    <span class="hidden sm:inline">Smart playlist</span>
+                </NuxtLink>
+                <button
+                    v-if="perms.has('playlists:create')"
+                    class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-4 py-2
+                        text-xs font-semibold text-white transition-all"
+                    @click="showCreateModal = true"
+                >
+                    <Icon name="heroicons:plus" size="16" />
+                    Create
+                </button>
+            </div>
+        </div>
+
+        <!-- Scopes -->
+        <div class="border-border mb-4 flex gap-1 overflow-x-auto border-b">
             <button
-                class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-4 py-2
-                    text-xs font-semibold text-white transition-all"
-                @click="showCreateModal = true"
+                v-for="tab in tabs"
+                :key="tab.value"
+                class="-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs
+                    font-medium transition-colors"
+                :class="
+                    store.ownerFilter === tab.value
+                        ? 'border-lava text-white'
+                        : 'text-dim border-transparent hover:text-white'
+                "
+                @click="store.ownerFilter = tab.value"
             >
-                <Icon name="heroicons:plus" size="16" />
-                Create
+                <Icon :name="tab.icon" size="13" />
+                {{ tab.label }}
             </button>
         </div>
 
@@ -108,28 +253,9 @@ const handleCreated = () => {
                 </button>
             </div>
 
-            <!-- Owner filter -->
-            <div class="flex gap-1">
-                <button
-                    v-for="opt in [
-                        { value: 'me', label: 'My Playlists' },
-                        { value: 'all', label: 'All' },
-                    ] as { value: PlaylistOwnerFilter; label: string }[]"
-                    :key="opt.value"
-                    class="rounded-md border px-3 py-1.5 text-[11px] font-medium transition-all"
-                    :class="
-                        store.ownerFilter === opt.value
-                            ? 'border-lava/40 bg-lava/10 text-lava'
-                            : 'border-border bg-surface text-dim hover:text-white'
-                    "
-                    @click="store.ownerFilter = opt.value"
-                >
-                    {{ opt.label }}
-                </button>
-            </div>
-
             <!-- Visibility filter -->
             <select
+                v-if="store.ownerFilter !== 'public'"
                 :value="store.visibilityFilter"
                 class="border-border bg-surface text-dim rounded-md border px-2 py-1.5 text-[11px]
                     transition-all focus:outline-none"
@@ -139,9 +265,34 @@ const handleCreated = () => {
                 "
             >
                 <option value="">All Visibility</option>
-                <option value="public">Public</option>
-                <option value="private">Private</option>
+                <option v-for="opt in PLAYLIST_VISIBILITIES" :key="opt.value" :value="opt.value">
+                    {{ opt.badge }}
+                </option>
             </select>
+
+            <!-- Kind filter -->
+            <div class="flex gap-1">
+                <button
+                    v-for="opt in [
+                        { value: '', label: 'All Kinds', icon: 'heroicons:squares-2x2' },
+                        { value: 'scenes', label: 'Scenes', icon: 'heroicons:film' },
+                        { value: 'markers', label: 'Markers', icon: 'heroicons:bookmark' },
+                        { value: 'smart', label: 'Smart', icon: 'heroicons:sparkles' },
+                    ] as { value: PlaylistKindFilter; label: string; icon: string }[]"
+                    :key="opt.value"
+                    class="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px]
+                        font-medium transition-all"
+                    :class="
+                        store.kindFilter === opt.value
+                            ? 'border-lava/40 bg-lava/10 text-lava'
+                            : 'border-border bg-surface text-dim hover:text-white'
+                    "
+                    @click="store.kindFilter = opt.value"
+                >
+                    <Icon :name="opt.icon" size="12" />
+                    {{ opt.label }}
+                </button>
+            </div>
 
             <!-- Sort -->
             <select
@@ -174,8 +325,15 @@ const handleCreated = () => {
                 border-dashed py-16"
         >
             <Icon name="heroicons:queue-list" size="40" class="text-dim mb-3" />
-            <p class="text-dim text-sm">No playlists found</p>
+            <p class="text-dim max-w-sm text-center text-sm">
+                {{
+                    store.searchQuery || store.visibilityFilter || store.kindFilter
+                        ? 'No playlists found'
+                        : (activeTab?.empty ?? 'No playlists found')
+                }}
+            </p>
             <button
+                v-if="store.ownerFilter === 'me' && perms.has('playlists:create')"
                 class="text-lava hover:text-lava-glow mt-3 text-xs font-medium transition-colors"
                 @click="showCreateModal = true"
             >
@@ -185,6 +343,22 @@ const handleCreated = () => {
 
         <!-- Grid -->
         <template v-else>
+            <Pagination
+                v-model="store.currentPage"
+                position="top"
+                :total="store.total"
+                :limit="store.limit"
+                :show-page-size-selector="showSelector"
+                :max-limit="maxLimit"
+                @update:limit="
+                    (v: number) => {
+                        updatePageSize(v);
+                        if (store.currentPage === 1) store.loadPlaylists();
+                        else store.currentPage = 1;
+                    }
+                "
+            />
+
             <PlaylistGrid :playlists="store.playlists" />
 
             <Pagination

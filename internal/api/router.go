@@ -2,14 +2,11 @@ package api
 
 import (
 	"fmt"
-	"goonhub"
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/handler"
 	"goonhub/internal/config"
 	"goonhub/internal/core"
 	"goonhub/internal/infrastructure/logging"
-	"io"
-	"io/fs"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -18,7 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler.SceneHandler, authHandler *handler.AuthHandler, settingsHandler *handler.SettingsHandler, adminHandler *handler.AdminHandler, jobHandler *handler.JobHandler, poolConfigHandler *handler.PoolConfigHandler, processingConfigHandler *handler.ProcessingConfigHandler, triggerConfigHandler *handler.TriggerConfigHandler, dlqHandler *handler.DLQHandler, retryConfigHandler *handler.RetryConfigHandler, sseHandler *handler.SSEHandler, tagHandler *handler.TagHandler, actorHandler *handler.ActorHandler, studioHandler *handler.StudioHandler, interactionHandler *handler.InteractionHandler, actorInteractionHandler *handler.ActorInteractionHandler, studioInteractionHandler *handler.StudioInteractionHandler, searchHandler *handler.SearchHandler, watchHistoryHandler *handler.WatchHistoryHandler, storagePathHandler *handler.StoragePathHandler, scanHandler *handler.ScanHandler, explorerHandler *handler.ExplorerHandler, pornDBHandler *handler.PornDBHandler, savedSearchHandler *handler.SavedSearchHandler, homepageHandler *handler.HomepageHandler, markerHandler *handler.MarkerHandler, importHandler *handler.ImportHandler, streamStatsHandler *handler.StreamStatsHandler, playlistHandler *handler.PlaylistHandler, shareHandler *handler.ShareHandler, duplicateHandler *handler.DuplicateHandler, authService *core.AuthService, rbacService *core.RBACService, rateLimiter *middleware.IPRateLimiter, ogMiddleware *middleware.OGMiddleware) *gin.Engine {
+func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler.SceneHandler, authHandler *handler.AuthHandler, settingsHandler *handler.SettingsHandler, adminHandler *handler.AdminHandler, jobHandler *handler.JobHandler, poolConfigHandler *handler.PoolConfigHandler, processingConfigHandler *handler.ProcessingConfigHandler, triggerConfigHandler *handler.TriggerConfigHandler, dlqHandler *handler.DLQHandler, retryConfigHandler *handler.RetryConfigHandler, sseHandler *handler.SSEHandler, tagHandler *handler.TagHandler, actorHandler *handler.ActorHandler, studioHandler *handler.StudioHandler, interactionHandler *handler.InteractionHandler, actorInteractionHandler *handler.ActorInteractionHandler, studioInteractionHandler *handler.StudioInteractionHandler, searchHandler *handler.SearchHandler, watchHistoryHandler *handler.WatchHistoryHandler, storagePathHandler *handler.StoragePathHandler, scanHandler *handler.ScanHandler, explorerHandler *handler.ExplorerHandler, pornDBHandler *handler.PornDBHandler, savedSearchHandler *handler.SavedSearchHandler, homepageHandler *handler.HomepageHandler, markerHandler *handler.MarkerHandler, importHandler *handler.ImportHandler, streamStatsHandler *handler.StreamStatsHandler, playlistHandler *handler.PlaylistHandler, shareHandler *handler.ShareHandler, duplicateHandler *handler.DuplicateHandler, libraryHealthHandler *handler.LibraryHealthHandler, workerHandler *handler.WorkerHandler, socialHandler *handler.SocialHandler, presenceHandler *handler.PresenceHandler, togetherHandler *handler.TogetherHandler, profileHandler *handler.ProfileHandler, messageHandler *handler.MessageHandler, watchLaterHandler *handler.WatchLaterHandler, inviteHandler *handler.InviteHandler, authService *core.AuthService, rbacService *core.RBACService, rateLimiter *middleware.IPRateLimiter, ogMiddleware *middleware.OGMiddleware, extras RouterExtras) *gin.Engine {
 	if cfg.Environment == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -124,10 +121,7 @@ func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid marker ID"})
 			return
 		}
-		path := filepath.Join(cfg.Processing.MarkerThumbnailDir, fmt.Sprintf("marker_%s.webp", id))
-		c.Header("Content-Type", "image/webp")
-		c.Header("Cache-Control", "public, max-age=31536000") // 1 year cache
-		c.File(path)
+		serveMarkerThumbnail(c, filepath.Join(cfg.Processing.MarkerThumbnailDir, fmt.Sprintf("marker_%s.webp", id)), "image/webp")
 	})
 
 	// Serve Animated Marker Thumbnails (MP4 clips)
@@ -137,10 +131,7 @@ func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid marker ID"})
 			return
 		}
-		path := filepath.Join(cfg.Processing.MarkerThumbnailDir, fmt.Sprintf("marker_%s.mp4", id))
-		c.Header("Content-Type", "video/mp4")
-		c.Header("Cache-Control", "public, max-age=31536000") // 1 year cache
-		c.File(path)
+		serveMarkerThumbnail(c, filepath.Join(cfg.Processing.MarkerThumbnailDir, fmt.Sprintf("marker_%s.mp4", id)), "video/mp4")
 	})
 
 	// Serve Scene Preview Videos (MP4 clips for hover preview)
@@ -156,73 +147,25 @@ func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler
 		c.File(path)
 	})
 
+	// Serve Goon2gether emotes (GoonHub data directory, file names checked)
+	if togetherHandler != nil {
+		emoteDir := togetherHandler.EmoteDir()
+		r.GET("/emotes/:filename", func(c *gin.Context) {
+			serveEmote(c, emoteDir, c.Param("filename"))
+		})
+	}
+
 	// Register Routes
-	RegisterRoutes(r, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, authService, rbacService, logger, rateLimiter)
+	RegisterRoutes(r, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, socialHandler, presenceHandler, togetherHandler, profileHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, logger, rateLimiter, extras)
 
 	// Serve Frontend (SPA Fallback)
-	fsys, _ := fs.Sub(goonhub.WebDist, "web/dist")
-
-	// Helper to serve a file from the embedded filesystem
+	// Prepared once (bytes, gzip, ETag): see spa.go
+	spa, err := embeddedSPA()
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to load the embedded SPA: %v", err))
+	}
 	serveFile := func(c *gin.Context, filePath string) bool {
-		f, err := fsys.Open(filePath)
-		if err != nil {
-			return false
-		}
-		defer f.Close()
-
-		stat, err := f.Stat()
-		if err != nil || stat.IsDir() {
-			return false
-		}
-
-		content, err := io.ReadAll(f)
-		if err != nil {
-			return false
-		}
-
-		// Determine content type from extension
-		contentType := "application/octet-stream"
-		switch filepath.Ext(filePath) {
-		case ".html":
-			contentType = "text/html; charset=utf-8"
-		case ".css":
-			contentType = "text/css; charset=utf-8"
-		case ".js", ".mjs":
-			contentType = "application/javascript"
-		case ".json":
-			contentType = "application/json"
-		case ".svg":
-			contentType = "image/svg+xml"
-		case ".png":
-			contentType = "image/png"
-		case ".jpg", ".jpeg":
-			contentType = "image/jpeg"
-		case ".gif":
-			contentType = "image/gif"
-		case ".webp":
-			contentType = "image/webp"
-		case ".ico":
-			contentType = "image/x-icon"
-		case ".woff":
-			contentType = "font/woff"
-		case ".woff2":
-			contentType = "font/woff2"
-		case ".ttf":
-			contentType = "font/ttf"
-		case ".txt":
-			contentType = "text/plain; charset=utf-8"
-		}
-
-		// Cache hashed _nuxt/ assets immutably (filenames contain content hashes)
-		if strings.HasPrefix(filePath, "_nuxt/") {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-		} else if filePath == "index.html" || filePath == "sw.js" {
-			// HTML and service worker must always be revalidated
-			c.Header("Cache-Control", "no-cache, must-revalidate")
-		}
-
-		c.Data(http.StatusOK, contentType, content)
-		return true
+		return spa.serve(c, filePath)
 	}
 
 	r.NoRoute(func(c *gin.Context) {

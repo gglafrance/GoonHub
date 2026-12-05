@@ -5,6 +5,7 @@ import (
 	"goonhub/internal/data"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,6 +19,38 @@ type DLQHandler struct {
 func NewDLQHandler(dlqService *core.DLQService) *DLQHandler {
 	return &DLQHandler{
 		dlqService: dlqService,
+	}
+}
+
+// dlqListEntry is a DLQ entry in the list response: every field except original_error (the
+// error of the first failure, a large text the UI never shows; last_error is the one shown).
+type dlqListEntry struct {
+	ID           uint       `json:"id"`
+	JobID        string     `json:"job_id"`
+	SceneID      uint       `json:"scene_id"`
+	SceneTitle   string     `json:"scene_title"`
+	Phase        string     `json:"phase"`
+	FailureCount int        `json:"failure_count"`
+	LastError    string     `json:"last_error"`
+	Status       string     `json:"status"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	AbandonedAt  *time.Time `json:"abandoned_at,omitempty"`
+}
+
+func newDLQListEntry(e data.DLQEntry) dlqListEntry {
+	return dlqListEntry{
+		ID:           e.ID,
+		JobID:        e.JobID,
+		SceneID:      e.SceneID,
+		SceneTitle:   e.SceneTitle,
+		Phase:        e.Phase,
+		FailureCount: e.FailureCount,
+		LastError:    e.LastError,
+		Status:       e.Status,
+		CreatedAt:    e.CreatedAt,
+		UpdatedAt:    e.UpdatedAt,
+		AbandonedAt:  e.AbandonedAt,
 	}
 }
 
@@ -59,8 +92,13 @@ func (h *DLQHandler) ListDLQ(c *gin.Context) {
 
 	stats, _ := h.dlqService.GetStats()
 
+	list := make([]dlqListEntry, len(entries))
+	for i, e := range entries {
+		list[i] = newDLQListEntry(e)
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"data":  entries,
+		"data":  list,
 		"total": total,
 		"page":  page,
 		"limit": limit,

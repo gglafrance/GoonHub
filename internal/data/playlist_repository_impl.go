@@ -55,24 +55,40 @@ func (r *PlaylistRepositoryImpl) Delete(id uint) error {
 
 func (r *PlaylistRepositoryImpl) List(params PlaylistListParams) ([]Playlist, int64, error) {
 	query := r.DB.Model(&Playlist{}).Preload("User")
+	viewer := params.UserID
 
-	// Owner filter
+	// Scope: every scope but "me" only holds playlists the viewer can see
+	visible, visibleArgs := PlaylistVisibleSQL("playlists", viewer, params.CanViewOthers)
 	switch params.Owner {
-	case "me":
-		query = query.Where("user_id = ?", params.UserID)
+	case PlaylistScopeMine:
+		query = query.Where("playlists.user_id = ?", viewer)
+	case PlaylistScopeLiked:
+		query = query.Where(visible, visibleArgs...).
+			Where("playlists.id IN (SELECT playlist_id FROM playlist_likes WHERE user_id = ?)", viewer)
+	case PlaylistScopeShared:
+		if !params.CanViewOthers {
+			query = query.Where("FALSE")
+			break
+		}
+		others, args := PlaylistOthersVisibleSQL("playlists", viewer)
+		query = query.Where("playlists.user_id <> ?", viewer).Where(others, args...).
+			Where("(playlists.visibility <> 'public' OR "+playlistRelatedOwnerSQL("playlists")+")", viewer, viewer, viewer)
+	case PlaylistScopePublic:
+		query = query.Where("playlists.visibility = 'public'").Where(visible, visibleArgs...)
+	case PlaylistScopeUser:
+		query = query.Where("playlists.user_id = ?", params.OwnerID).Where(visible, visibleArgs...)
 	default:
-		// "all": own playlists + public from others
-		query = query.Where("(user_id = ? OR visibility = 'public')", params.UserID)
+		query = query.Where(visible, visibleArgs...)
 	}
 
 	// Visibility filter
 	if params.Visibility != "" {
-		if params.Visibility == "private" {
-			// Only own private playlists
-			query = query.Where("user_id = ? AND visibility = 'private'", params.UserID)
-		} else {
-			query = query.Where("visibility = ?", params.Visibility)
-		}
+		query = query.Where("playlists.visibility = ?", params.Visibility)
+	}
+
+	// Kind filter
+	if params.Kind != "" {
+		query = query.Where("kind = ?", params.Kind)
 	}
 
 	// Tag filter via subquery
@@ -107,8 +123,11 @@ func (r *PlaylistRepositoryImpl) List(params PlaylistListParams) ([]Playlist, in
 		query = query.Order("name DESC")
 	case "updated_at_desc":
 		query = query.Order("updated_at DESC")
+	case "like_count_desc":
+		query = query.Order("(SELECT COUNT(*) FROM playlist_likes pl WHERE pl.playlist_id = playlists.id) DESC, playlists.created_at DESC")
 	case "scene_count_desc":
-		query = query.Select("playlists.*, (SELECT COUNT(*) FROM playlist_scenes WHERE playlist_scenes.playlist_id = playlists.id) as scene_count_sort").
+		// Items of either kind: scenes or markers
+		query = query.Select("playlists.*, (SELECT COUNT(*) FROM playlist_scenes WHERE playlist_scenes.playlist_id = playlists.id) + (SELECT COUNT(*) FROM playlist_markers WHERE playlist_markers.playlist_id = playlists.id) as scene_count_sort").
 			Order("scene_count_sort DESC")
 	default:
 		query = query.Order("created_at DESC")
@@ -345,61 +364,206 @@ func (r *PlaylistRepositoryImpl) GetProgress(userID uint, playlistID uint) (*Pla
 	return &progress, nil
 }
 
-func (r *PlaylistRepositoryImpl) UpsertProgress(userID uint, playlistID uint, sceneID uint, positionS float64) error {
-	now := time.Now()
-	result := r.DB.Where("user_id = ? AND playlist_id = ?", userID, playlistID).First(&PlaylistProgress{})
-
-	if result.Error == gorm.ErrRecordNotFound {
-		// Insert
-		return r.DB.Create(&PlaylistProgress{
-			UserID:        userID,
-			PlaylistID:    playlistID,
-			LastSceneID:   &sceneID,
-			LastPositionS: positionS,
-			UpdatedAt:     now,
-		}).Error
+func (r *PlaylistRepositoryImpl) UpsertProgress(userID uint, playlistID uint, sceneID uint, markerID *uint, positionS float64) error {
+	progress := PlaylistProgress{
+		UserID:        userID,
+		PlaylistID:    playlistID,
+		LastSceneID:   &sceneID,
+		LastMarkerID:  markerID,
+		LastPositionS: positionS,
+		UpdatedAt:     time.Now(),
 	}
-	if result.Error != nil {
-		return result.Error
+	return r.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "playlist_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"last_scene_id", "last_marker_id", "last_position_s", "updated_at"}),
+	}).Create(&progress).Error
+}
+
+func (r *PlaylistRepositoryImpl) GetSceneStatsMultiple(playlistIDs []uint) (map[uint]PlaylistSceneStats, error) {
+	stats := make(map[uint]PlaylistSceneStats, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return stats, nil
 	}
-
-	// Update
-	return r.DB.Model(&PlaylistProgress{}).
-		Where("user_id = ? AND playlist_id = ?", userID, playlistID).
-		Updates(map[string]any{
-			"last_scene_id":   sceneID,
-			"last_position_s": positionS,
-			"updated_at":      now,
-		}).Error
-}
-
-func (r *PlaylistRepositoryImpl) GetSceneCount(playlistID uint) (int64, error) {
-	var count int64
-	err := r.DB.Model(&PlaylistScene{}).Where("playlist_id = ?", playlistID).Count(&count).Error
-	return count, err
-}
-
-func (r *PlaylistRepositoryImpl) GetTotalDuration(playlistID uint) (int64, error) {
-	var total int64
-	err := r.DB.
-		Table("playlist_scenes").
-		Select("COALESCE(SUM(scenes.duration), 0)").
-		Joins("JOIN scenes ON scenes.id = playlist_scenes.scene_id").
-		Where("playlist_scenes.playlist_id = ? AND scenes.deleted_at IS NULL", playlistID).
-		Scan(&total).Error
-	return total, err
-}
-
-func (r *PlaylistRepositoryImpl) GetThumbnailScenes(playlistID uint, limit int) ([]Scene, error) {
-	var scenes []Scene
-	err := r.DB.
-		Joins("JOIN playlist_scenes ON playlist_scenes.scene_id = scenes.id").
-		Where("playlist_scenes.playlist_id = ? AND scenes.deleted_at IS NULL AND scenes.thumbnail_path IS NOT NULL AND scenes.thumbnail_path != ''", playlistID).
-		Order("playlist_scenes.position ASC").
-		Limit(limit).
-		Find(&scenes).Error
+	var rows []struct {
+		PlaylistID    uint
+		SceneCount    int64
+		TotalDuration int64
+	}
+	err := r.DB.Raw(`
+		SELECT ps.playlist_id, COUNT(*) AS scene_count,
+			COALESCE(SUM(s.duration) FILTER (WHERE s.deleted_at IS NULL), 0) AS total_duration
+		FROM playlist_scenes ps
+		LEFT JOIN scenes s ON s.id = ps.scene_id
+		WHERE ps.playlist_id IN ?
+		GROUP BY ps.playlist_id`, playlistIDs).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	return scenes, nil
+	for _, row := range rows {
+		stats[row.PlaylistID] = PlaylistSceneStats{SceneCount: row.SceneCount, TotalDuration: row.TotalDuration}
+	}
+	return stats, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetThumbnailScenesMultiple(playlistIDs []uint, limit int) (map[uint][]PlaylistThumbnailRef, error) {
+	refs := make(map[uint][]PlaylistThumbnailRef, len(playlistIDs))
+	if len(playlistIDs) == 0 || limit <= 0 {
+		return refs, nil
+	}
+	var rows []struct {
+		PlaylistID    uint
+		ID            uint
+		ThumbnailPath string
+	}
+	// A LIMIT per playlist (LATERAL) walks only the first rows of each by position
+	err := r.DB.Raw(`
+		SELECT p.id AS playlist_id, t.id, t.thumbnail_path
+		FROM playlists p
+		CROSS JOIN LATERAL (
+			SELECT s.id, s.thumbnail_path, ps.position
+			FROM playlist_scenes ps
+			JOIN scenes s ON s.id = ps.scene_id
+			WHERE ps.playlist_id = p.id AND s.deleted_at IS NULL
+				AND s.thumbnail_path IS NOT NULL AND s.thumbnail_path != ''
+			ORDER BY ps.position ASC
+			LIMIT ?
+		) t
+		WHERE p.id IN ?
+		ORDER BY p.id, t.position`, limit, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		refs[row.PlaylistID] = append(refs[row.PlaylistID], PlaylistThumbnailRef{ID: row.ID, ThumbnailPath: row.ThumbnailPath})
+	}
+	return refs, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetPlaylistTagsMultiple(playlistIDs []uint) (map[uint][]Tag, error) {
+	tags := make(map[uint][]Tag, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return tags, nil
+	}
+	var rows []struct {
+		PlaylistID uint
+		Tag
+	}
+	err := r.DB.Raw(`
+		SELECT playlist_tags.playlist_id, tags.id, tags.created_at, tags.name, tags.color
+		FROM tags
+		JOIN playlist_tags ON playlist_tags.tag_id = tags.id
+		WHERE playlist_tags.playlist_id IN ?
+		ORDER BY tags.name ASC`, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		tags[row.PlaylistID] = append(tags[row.PlaylistID], row.Tag)
+	}
+	return tags, nil
+}
+
+func (r *PlaylistRepositoryImpl) GetLikeInfoMultiple(userID uint, playlistIDs []uint) (map[uint]PlaylistLikeInfo, error) {
+	likes := make(map[uint]PlaylistLikeInfo, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return likes, nil
+	}
+	var rows []struct {
+		PlaylistID uint
+		LikeCount  int64
+		IsLiked    bool
+	}
+	err := r.DB.Raw(`
+		SELECT playlist_id, COUNT(*) AS like_count, BOOL_OR(user_id = ?) AS is_liked
+		FROM playlist_likes
+		WHERE playlist_id IN ?
+		GROUP BY playlist_id`, userID, playlistIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		likes[row.PlaylistID] = PlaylistLikeInfo{LikeCount: row.LikeCount, IsLiked: row.IsLiked}
+	}
+	return likes, nil
+}
+
+func (r *PlaylistRepositoryImpl) VisibleTo(viewerID uint, playlistIDs []uint) (map[uint]bool, error) {
+	out := make(map[uint]bool, len(playlistIDs))
+	if len(playlistIDs) == 0 {
+		return out, nil
+	}
+	cond, args := PlaylistOthersVisibleSQL("p", viewerID)
+	var ids []uint
+	err := r.DB.Raw("SELECT p.id FROM playlists p WHERE p.id IN ? AND "+cond,
+		append([]any{playlistIDs}, args...)...).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+func (r *PlaylistRepositoryImpl) ListUserShares(playlistID uint) ([]PlaylistShareUser, error) {
+	var users []PlaylistShareUser
+	err := r.DB.Raw(`
+		SELECT u.id, u.username
+		FROM playlist_user_shares pus
+		JOIN users u ON u.id = pus.user_id
+		WHERE pus.playlist_id = ?
+		ORDER BY LOWER(u.username), u.id`, playlistID).Scan(&users).Error
+	if err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
+func (r *PlaylistRepositoryImpl) SetUserShares(playlistID uint, userIDs []uint) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("playlist_id = ?", playlistID).Delete(&PlaylistUserShare{}).Error; err != nil {
+			return err
+		}
+		if len(userIDs) == 0 {
+			return nil
+		}
+		rows := make([]PlaylistUserShare, len(userIDs))
+		now := time.Now()
+		for i, id := range userIDs {
+			rows[i] = PlaylistUserShare{PlaylistID: playlistID, UserID: id, CreatedAt: now}
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+	})
+}
+
+func (r *PlaylistRepositoryImpl) Duplicate(sourceID uint, dst *Playlist, markerIDs []uint) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(dst).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`INSERT INTO playlist_tags (playlist_id, tag_id)
+			SELECT ?, tag_id FROM playlist_tags WHERE playlist_id = ?`, dst.ID, sourceID).Error; err != nil {
+			return err
+		}
+		if dst.Kind == PlaylistKindMarkers {
+			if len(markerIDs) == 0 {
+				return nil
+			}
+			now := time.Now()
+			rows := make([]PlaylistMarker, len(markerIDs))
+			for i, id := range markerIDs {
+				rows[i] = PlaylistMarker{PlaylistID: dst.ID, MarkerID: id, Position: i, AddedAt: now}
+			}
+			return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+		}
+		if dst.Kind != PlaylistKindScenes {
+			return nil
+		}
+		// The scenes that are neither trashed nor deleted, in order, renumbered from 0
+		return tx.Exec(`INSERT INTO playlist_scenes (playlist_id, scene_id, position, added_at)
+			SELECT ?, ps.scene_id, (ROW_NUMBER() OVER (ORDER BY ps.position, ps.id)) - 1, NOW()
+			FROM playlist_scenes ps
+			JOIN scenes s ON s.id = ps.scene_id
+			WHERE ps.playlist_id = ? AND s.deleted_at IS NULL AND s.trashed_at IS NULL`, dst.ID, sourceID).Error
+	})
 }

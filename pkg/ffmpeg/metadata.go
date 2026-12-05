@@ -10,13 +10,17 @@ import (
 )
 
 type VideoMetadata struct {
-	Duration   float64 `json:"duration"`
-	Width      int     `json:"width"`
-	Height     int     `json:"height"`
-	FrameRate  float64 `json:"frame_rate"`
-	BitRate    int64   `json:"bit_rate"`
-	VideoCodec string  `json:"video_codec"`
-	AudioCodec string  `json:"audio_codec"`
+	Duration float64 `json:"duration"`
+	// VideoDuration is the duration of the video stream when the container gives it (0 when
+	// unknown). It can be shorter than Duration, for example when the audio runs longer: no
+	// frame can be extracted past it.
+	VideoDuration float64 `json:"video_duration,omitempty"`
+	Width         int     `json:"width"`
+	Height        int     `json:"height"`
+	FrameRate     float64 `json:"frame_rate"`
+	BitRate       int64   `json:"bit_rate"`
+	VideoCodec    string  `json:"video_codec"`
+	AudioCodec    string  `json:"audio_codec"`
 }
 
 type ffprobeOutput struct {
@@ -27,6 +31,7 @@ type ffprobeOutput struct {
 		Height       int    `json:"height"`
 		RFrameRate   string `json:"r_frame_rate"`
 		AvgFrameRate string `json:"avg_frame_rate"`
+		Duration     string `json:"duration"`
 	} `json:"streams"`
 	Format struct {
 		Duration string `json:"duration"`
@@ -39,6 +44,15 @@ func GetMetadata(videoPath string) (*VideoMetadata, error) {
 }
 
 func GetMetadataWithContext(ctx context.Context, videoPath string) (*VideoMetadata, error) {
+	return GetMetadataWithBinary(ctx, FFprobePath(), videoPath)
+}
+
+// GetMetadataWithBinary probes videoPath (a local path or an http(s) URL) with the given
+// ffprobe binary.
+func GetMetadataWithBinary(ctx context.Context, ffprobeBin, videoPath string) (*VideoMetadata, error) {
+	if ffprobeBin == "" {
+		ffprobeBin = FFprobePath()
+	}
 	args := []string{
 		"-v", "quiet",
 		"-print_format", "json",
@@ -47,7 +61,7 @@ func GetMetadataWithContext(ctx context.Context, videoPath string) (*VideoMetada
 		videoPath,
 	}
 
-	cmd := exec.CommandContext(ctx, FFprobePath(), args...)
+	cmd := exec.CommandContext(ctx, ffprobeBin, args...)
 	output, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -63,13 +77,16 @@ func GetMetadataWithContext(ctx context.Context, videoPath string) (*VideoMetada
 
 	var width, height int
 	var videoCodec, audioCodec string
-	var frameRate float64
+	var frameRate, videoDuration float64
 	for _, stream := range probe.Streams {
 		if stream.CodecType == "video" && width == 0 {
 			width = stream.Width
 			height = stream.Height
 			videoCodec = stream.CodecName
 			frameRate = parseFrameRate(stream.RFrameRate)
+			if d, err := strconv.ParseFloat(stream.Duration, 64); err == nil && d > 0 {
+				videoDuration = d
+			}
 		}
 		if stream.CodecType == "audio" && audioCodec == "" {
 			audioCodec = stream.CodecName
@@ -87,13 +104,14 @@ func GetMetadataWithContext(ctx context.Context, videoPath string) (*VideoMetada
 	}
 
 	return &VideoMetadata{
-		Duration:   duration,
-		Width:      width,
-		Height:     height,
-		FrameRate:  frameRate,
-		BitRate:    bitRate,
-		VideoCodec: videoCodec,
-		AudioCodec: audioCodec,
+		Duration:      duration,
+		VideoDuration: videoDuration,
+		Width:         width,
+		Height:        height,
+		FrameRate:     frameRate,
+		BitRate:       bitRate,
+		VideoCodec:    videoCodec,
+		AudioCodec:    audioCodec,
 	}, nil
 }
 

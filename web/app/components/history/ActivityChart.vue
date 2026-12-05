@@ -85,10 +85,8 @@ const hoveredBar = computed(() => {
     return barData.value[hoveredIndex.value] || null;
 });
 
-const formatTooltipDate = (dateKey: string) => {
-    const d = new Date(dateKey + 'T00:00:00');
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-};
+const { formatDate } = useDateFormatter();
+const formatTooltipDate = (dateKey: string) => formatDate(dateKey, { utc: true });
 
 const handleBarHover = (index: number, event: MouseEvent) => {
     hoveredIndex.value = index;
@@ -156,13 +154,14 @@ onMounted(() => {
                 :height="bar.height"
                 :rx="Math.min(1.5, bar.width / 2)"
                 class="cursor-pointer transition-opacity duration-75"
-                :fill="
-                    hoveredIndex === i
-                        ? '#FF6B6B'
-                        : bar.count > 0
-                          ? '#FF4D4D'
-                          : 'rgba(255,255,255,0.04)'
-                "
+                :style="{
+                    fill:
+                        hoveredIndex === i
+                            ? 'var(--color-lava-glow)'
+                            : bar.count > 0
+                              ? 'var(--color-lava)'
+                              : 'rgba(255,255,255,0.04)',
+                }"
                 :opacity="hoveredIndex !== null && hoveredIndex !== i ? 0.5 : 1"
                 @mouseenter="handleBarHover(i, $event)"
                 @mouseleave="handleBarLeave"

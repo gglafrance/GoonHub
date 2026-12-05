@@ -7,22 +7,31 @@ import (
 )
 
 func GenerateVttFile(vttPath string, spriteSheets []string, videoDuration, interval, gridCols, gridRows, width, height int) error {
+	totalFrames := videoDuration / interval
+	if videoDuration%interval != 0 {
+		totalFrames++
+	}
+	return GenerateVttFileFrames(vttPath, spriteSheets, totalFrames, videoDuration, interval, gridCols, gridRows, width, height)
+}
+
+// GenerateVttFileFrames writes the VTT of totalFrames sprite frames, one per interval. The last
+// cue runs to videoDuration when the frames stop before the end of the video (no frame could
+// be extracted there), so hovering the end of the timeline still shows the last frame.
+func GenerateVttFileFrames(vttPath string, spriteSheets []string, totalFrames, videoDuration, interval, gridCols, gridRows, width, height int) error {
 	if err := os.MkdirAll(filepath.Dir(vttPath), 0755); err != nil {
 		return fmt.Errorf("failed to create VTT directory: %w", err)
 	}
 
 	vttContent := "WEBVTT\n\n"
 
-	totalFrames := videoDuration / interval
-	if videoDuration%interval != 0 {
-		totalFrames++
-	}
-
 	framesPerSheet := gridCols * gridRows
 
 	for i := 0; i < totalFrames; i++ {
 		startTime := i * interval
 		endTime := startTime + interval
+		if i == totalFrames-1 && endTime < videoDuration {
+			endTime = videoDuration
+		}
 
 		sheetIndex := i / framesPerSheet
 		if sheetIndex >= len(spriteSheets) {

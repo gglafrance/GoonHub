@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import type { SettingsTabId, SettingsTabConfig, SettingsSubTabConfig } from '~/utils/settingsTabs';
+
 const settingsStore = useSettingsStore();
-const authStore = useAuthStore();
+// settings loaded this long ago are taken as fresh when the page opens
+const SETTINGS_FRESH_MS = 2000;
+const perms = useMyPermissions();
 const route = useRoute();
 const router = useRouter();
 
@@ -13,81 +17,18 @@ useSeoMeta({
     ogDescription: 'Configure your GoonHub preferences',
 });
 
-type TabType =
-    | 'account'
-    | 'player'
-    | 'app'
-    | 'homepage'
-    | 'tags'
-    | 'parsing-rules'
-    | 'users'
-    | 'jobs'
-    | 'storage'
-    | 'duplicates'
-    | 'trash';
+type TabType = SettingsTabId;
+type TabConfig = SettingsTabConfig;
+type SubTabConfig = SettingsSubTabConfig;
 
-interface SubTabConfig {
-    id: string;
-    label: string;
-    admin?: boolean;
-}
-
-interface TabConfig {
-    id: TabType;
-    label: string;
-    icon: string;
-    admin?: boolean;
-    subTabs?: SubTabConfig[];
-}
-
-const tabConfig: TabConfig[] = [
-    { id: 'account', label: 'Account', icon: 'heroicons:user-circle' },
-    { id: 'player', label: 'Player', icon: 'heroicons:play-circle' },
-    {
-        id: 'app',
-        label: 'App',
-        icon: 'heroicons:cog-6-tooth',
-        subTabs: [
-            { id: 'general', label: 'General' },
-            { id: 'sort-defaults', label: 'Sort Defaults' },
-            { id: 'card-template', label: 'Card Template' },
-            { id: 'search', label: 'Search', admin: true },
-            { id: 'advanced', label: 'Advanced', admin: true },
-        ],
-    },
-    { id: 'homepage', label: 'Homepage', icon: 'heroicons:home' },
-    { id: 'tags', label: 'Tags', icon: 'heroicons:tag' },
-    { id: 'parsing-rules', label: 'Parsing Rules', icon: 'heroicons:funnel' },
-    { id: 'users', label: 'Users', icon: 'heroicons:users', admin: true },
-    {
-        id: 'jobs',
-        label: 'Jobs',
-        icon: 'heroicons:queue-list',
-        admin: true,
-        subTabs: [
-            { id: 'manual', label: 'Manual' },
-            { id: 'history', label: 'History' },
-            { id: 'workers', label: 'Workers' },
-            { id: 'processing', label: 'Processing' },
-            { id: 'triggers', label: 'Triggers' },
-            { id: 'retry', label: 'Retry' },
-            { id: 'dlq', label: 'DLQ' },
-        ],
-    },
-    { id: 'storage', label: 'Storage', icon: 'heroicons:folder', admin: true },
-    { id: 'duplicates', label: 'Duplicates', icon: 'heroicons:document-duplicate', admin: true },
-    { id: 'trash', label: 'Trash', icon: 'heroicons:trash', admin: true },
-];
+const tabConfig = SETTINGS_TABS;
 
 const activeTab = ref<TabType>('account');
 const activeSubTab = ref<string>('general');
 const expandedTabs = ref<Set<TabType>>(new Set());
 
-const isAdmin = computed(() => authStore.user?.role === 'admin');
-
 function getVisibleSubTabs(tab: TabConfig): SubTabConfig[] {
-    if (!tab.subTabs) return [];
-    return tab.subTabs.filter((st) => !st.admin || isAdmin.value);
+    return visibleSettingsSubTabs(tab, perms.has);
 }
 
 const currentTabConfig = computed(() => tabConfig.find((t) => t.id === activeTab.value));
@@ -102,7 +43,14 @@ const settingsAppRef = ref<{
     saveAppSettings: () => Promise<void>;
 } | null>(null);
 
-const settingsTabs: TabType[] = ['player', 'app', 'tags', 'homepage', 'parsing-rules'];
+const settingsTabs: TabType[] = [
+    'player',
+    'app',
+    'appearance',
+    'tags',
+    'homepage',
+    'parsing-rules',
+];
 const isSettingsTab = computed(() => settingsTabs.includes(activeTab.value));
 const hasAnyUnsavedChanges = computed(
     () => settingsStore.hasUnsavedChanges || (settingsAppRef.value?.hasUnsavedAppSettings ?? false),
@@ -113,7 +61,7 @@ async function handleGlobalSave() {
     saveError.value = '';
     isSaving.value = true;
     try {
-        await settingsStore.saveAllSettings();
+        await settingsStore.saveDraft();
         if (settingsAppRef.value?.hasUnsavedAppSettings) {
             await settingsAppRef.value.saveAppSettings();
         }
@@ -128,9 +76,7 @@ async function handleGlobalSave() {
     }
 }
 
-const availableTabs = computed(() => {
-    return tabConfig.filter((tab) => !tab.admin || authStore.user?.role === 'admin');
-});
+const availableTabs = computed(() => visibleSettingsTabs(tabConfig, perms.has));
 
 const regularTabs = computed(() => availableTabs.value.filter((t) => !t.admin));
 const adminTabs = computed(() => availableTabs.value.filter((t) => t.admin));
@@ -223,7 +169,8 @@ function applyTabFromUrl() {
 }
 
 onMounted(() => {
-    settingsStore.loadSettings();
+    // Fresh settings, unless just loaded (a full page load: the auth middleware loaded them)
+    if (Date.now() - settingsStore.loadedAt > SETTINGS_FRESH_MS) settingsStore.loadSettings();
     applyTabFromUrl();
     updateUrl();
 });
@@ -244,7 +191,10 @@ definePageMeta({
 </script>
 
 <template>
-    <div class="flex h-[calc(100vh-6rem)] flex-col overflow-hidden lg:flex-row">
+    <div
+        class="flex h-[calc(100dvh-var(--app-header-h)-var(--app-bottom-nav-h))] flex-col
+            overflow-hidden lg:h-[calc(100vh-6rem)] lg:flex-row"
+    >
         <!-- Mobile: Horizontal scrollable tabs -->
         <div class="border-border bg-surface/50 shrink-0 border-b backdrop-blur-sm lg:hidden">
             <!-- Main tabs row -->
@@ -315,7 +265,8 @@ definePageMeta({
         <!-- Desktop: Sidebar -->
         <aside
             class="sticky top-16 hidden h-[calc(100vh-5.25rem)] w-55 shrink-0 border-r
-                border-white/8 bg-[rgba(10,10,10,0.5)] backdrop-blur-xl lg:flex lg:flex-col"
+                border-white/8 bg-[color-mix(in_srgb,var(--color-surface)_50%,transparent)]
+                backdrop-blur-xl lg:flex lg:flex-col"
         >
             <div class="flex-1 overflow-y-auto p-4">
                 <h1 class="mb-5 text-sm font-semibold tracking-tight text-white">Settings</h1>
@@ -330,7 +281,8 @@ definePageMeta({
                                     text-[13px] font-medium transition-all duration-150"
                                 :class="
                                     isTabActive(tab)
-                                        ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                        ? `bg-lava/10 text-lava
+                                            shadow-[inset_3px_0_0_var(--color-lava)]`
                                         : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                                 "
                                 @click="setTab(tab)"
@@ -390,7 +342,8 @@ definePageMeta({
                                 text-[13px] font-medium transition-all duration-150"
                             :class="
                                 isTabActive(tab)
-                                    ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                    ? `bg-lava/10 text-lava
+                                        shadow-[inset_3px_0_0_var(--color-lava)]`
                                     : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                             "
                             @click="setTab(tab)"
@@ -420,7 +373,8 @@ definePageMeta({
                                         py-2 text-[13px] font-medium transition-all duration-150"
                                     :class="
                                         isTabActive(tab)
-                                            ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                            ? `bg-lava/10 text-lava
+                                                shadow-[inset_3px_0_0_var(--color-lava)]`
                                             : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                                     "
                                     @click="setTab(tab)"
@@ -481,7 +435,8 @@ definePageMeta({
                                     text-[13px] font-medium transition-all duration-150"
                                 :class="
                                     isTabActive(tab)
-                                        ? 'bg-lava/10 text-lava shadow-[inset_3px_0_0_#ff4d4d]'
+                                        ? `bg-lava/10 text-lava
+                                            shadow-[inset_3px_0_0_var(--color-lava)]`
                                         : 'text-white/50 hover:bg-white/3 hover:text-white/80'
                                 "
                                 @click="setTab(tab)"
@@ -505,7 +460,8 @@ definePageMeta({
             >
                 <div
                     v-if="hasAnyUnsavedChanges && isSettingsTab"
-                    class="shrink-0 border-t border-white/8 bg-[rgba(10,10,10,0.95)] p-4
+                    class="shrink-0 border-t border-white/8
+                        bg-[color-mix(in_srgb,var(--color-surface)_95%,transparent)] p-4
                         backdrop-blur-xl"
                 >
                     <div class="text-lava mb-3 flex items-center gap-1.5 text-xs font-medium">
@@ -534,7 +490,11 @@ definePageMeta({
 
         <!-- Content area -->
         <main class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-            <div class="mx-auto max-w-3xl">
+            <!-- The trash list and the audit log are dense (filters, rows): wider -->
+            <div
+                class="mx-auto"
+                :class="activeTab === 'trash' || activeTab === 'audit' ? 'max-w-6xl' : 'max-w-3xl'"
+            >
                 <!-- Global save feedback -->
                 <Transition
                     enter-active-class="transition-all duration-200 ease-out"
@@ -561,20 +521,31 @@ definePageMeta({
                 </Transition>
 
                 <SettingsAccount v-if="activeTab === 'account'" />
+                <SettingsPrivacy v-if="activeTab === 'privacy'" />
                 <SettingsPlayer v-if="activeTab === 'player'" />
                 <SettingsApp
                     v-if="activeTab === 'app'"
                     ref="settingsAppRef"
                     :active-sub-tab="activeSubTab"
                 />
+                <SettingsAppearance v-if="activeTab === 'appearance'" />
                 <SettingsHomepage v-if="activeTab === 'homepage'" />
+                <SettingsNavigation v-if="activeTab === 'navigation'" />
                 <SettingsTags v-if="activeTab === 'tags'" />
+                <SettingsMarkerLabels v-if="activeTab === 'marker-labels'" />
                 <SettingsParsingRules v-if="activeTab === 'parsing-rules'" />
                 <SettingsUsers v-if="activeTab === 'users'" />
                 <SettingsJobs v-if="activeTab === 'jobs'" :active-sub-tab="activeSubTab" />
                 <SettingsStorage v-if="activeTab === 'storage'" />
+                <SettingsWorkers v-if="activeTab === 'workers'" />
                 <SettingsDuplicates v-if="activeTab === 'duplicates'" />
+                <SettingsHealth v-if="activeTab === 'health'" />
                 <SettingsTrash v-if="activeTab === 'trash'" />
+                <SettingsEmotes v-if="activeTab === 'emotes'" />
+                <SettingsTorrents v-if="activeTab === 'torrents'" :active-sub-tab="activeSubTab" />
+                <SettingsAnnouncements v-if="activeTab === 'announcements'" />
+                <SettingsAudit v-if="activeTab === 'audit'" />
+                <SettingsWebhooks v-if="activeTab === 'webhooks'" />
             </div>
         </main>
 
@@ -589,8 +560,8 @@ definePageMeta({
         >
             <div
                 v-if="hasAnyUnsavedChanges && isSettingsTab"
-                class="bg-surface/95 fixed inset-x-0 bottom-0 z-50 border-t border-white/8 p-3
-                    backdrop-blur-xl lg:hidden"
+                class="bg-surface/95 fixed inset-x-0 bottom-[var(--app-bottom-nav-h)] z-50 border-t
+                    border-white/8 p-3 backdrop-blur-xl lg:hidden"
             >
                 <div class="flex items-center gap-3">
                     <span class="text-lava flex flex-1 items-center gap-1.5 text-xs font-medium">

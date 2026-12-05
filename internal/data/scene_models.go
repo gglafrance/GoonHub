@@ -109,15 +109,16 @@ type Scene struct {
 	StudioID         *uint          `json:"studio_id"`
 	ReleaseDate      *time.Time     `json:"release_date" gorm:"type:date"`
 	PornDBSceneID    string         `json:"porndb_scene_id" gorm:"column:porndb_scene_id"`
+	SourceURL        string         `json:"source_url" gorm:"column:source_url"`
 	Origin           string         `json:"origin" gorm:"size:100"`
 	Type             string         `json:"type" gorm:"size:50"`
 	PreviewVideoPath string         `json:"preview_video_path"`
-	IsCorrupted       bool           `json:"is_corrupted" gorm:"default:false"`
-	TrashedAt         *time.Time     `json:"trashed_at,omitempty" gorm:"index"`
-	AudioFingerprint  []byte         `json:"-" gorm:"column:audio_fingerprint"`
-	VisualFingerprint []byte         `json:"-" gorm:"column:visual_fingerprint"`
-	FingerprintType   *string        `json:"fingerprint_type,omitempty" gorm:"column:fingerprint_type;size:10"`
-	FingerprintAt     *time.Time     `json:"fingerprint_at,omitempty" gorm:"column:fingerprint_at"`
+	IsCorrupted      bool           `json:"is_corrupted" gorm:"default:false"`
+	TrashedAt        *time.Time     `json:"trashed_at,omitempty" gorm:"index"`
+	// The audio/visual fingerprint columns (most of the table size) are not mapped: they
+	// are written by UpdateFingerprint and read by GetFingerprints only.
+	FingerprintType *string    `json:"fingerprint_type,omitempty" gorm:"column:fingerprint_type;size:10"`
+	FingerprintAt   *time.Time `json:"fingerprint_at,omitempty" gorm:"column:fingerprint_at"`
 }
 
 func (Scene) TableName() string {

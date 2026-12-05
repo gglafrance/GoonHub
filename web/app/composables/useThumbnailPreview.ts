@@ -50,7 +50,7 @@ export function useThumbnailPreview(player: Ref<Player | null>, vttCues: Ref<Vtt
             if (!duration) return;
 
             const time = percent * duration;
-            const cue = vttCues.value.find((c) => time >= c.start && time < c.end);
+            const cue = findCoveringCue(vttCues.value, time);
             if (!cue) {
                 thumbEl!.style.display = 'none';
                 return;

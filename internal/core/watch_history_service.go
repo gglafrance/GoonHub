@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
 	"time"
 
@@ -83,6 +84,21 @@ func (s *WatchHistoryService) RecordWatch(userID, sceneID uint, duration, positi
 	return nil
 }
 
+// RecordWatchKeepResume records a watch (view count, history, watched duration) without
+// moving the resume position: the position and completed flag of the user's previous watch
+// of the scene are kept (watching in a Goon2gether lobby, docs/GOON2GETHER.md).
+func (s *WatchHistoryService) RecordWatchKeepResume(userID, sceneID uint, duration int) error {
+	position, completed := 0, false
+	last, err := s.repo.GetLastWatch(userID, sceneID)
+	switch {
+	case err == nil:
+		position, completed = last.LastPosition, last.Completed
+	case !errors.Is(err, gorm.ErrRecordNotFound):
+		return fmt.Errorf("failed to read the last watch: %w", err)
+	}
+	return s.RecordWatch(userID, sceneID, duration, position, completed)
+}
+
 // GetResumePosition returns the position to resume from, or 0 if completed or not watched
 func (s *WatchHistoryService) GetResumePosition(userID, sceneID uint) (int, error) {
 	watch, err := s.repo.GetLastWatch(userID, sceneID)
@@ -99,6 +115,39 @@ func (s *WatchHistoryService) GetResumePosition(userID, sceneID uint) (int, erro
 	}
 
 	return watch.LastPosition, nil
+}
+
+// MaxProgressSceneIDs caps the scenes of one GetProgress call (a page of cards).
+const MaxProgressSceneIDs = 200
+
+// GetProgress returns the progress of the scenes among sceneIDs that the user watched partway
+// (latest watch not completed), keyed by scene id. Duplicates are ignored; more than
+// MaxProgressSceneIDs distinct ids is a validation error.
+func (s *WatchHistoryService) GetProgress(userID uint, sceneIDs []uint) (map[uint]WatchProgress, error) {
+	seen := make(map[uint]struct{}, len(sceneIDs))
+	ids := make([]uint, 0, len(sceneIDs))
+	for _, id := range sceneIDs {
+		if _, ok := seen[id]; ok || id == 0 {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) > MaxProgressSceneIDs {
+		return nil, apperrors.NewValidationError(fmt.Sprintf("at most %d scene ids", MaxProgressSceneIDs))
+	}
+	progress := make(map[uint]WatchProgress, len(ids))
+	if len(ids) == 0 {
+		return progress, nil
+	}
+	rows, err := s.repo.ListInProgress(userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		progress[r.SceneID] = WatchProgress{LastPosition: r.LastPosition, Duration: r.Duration}
+	}
+	return progress, nil
 }
 
 // GetUserHistory returns paginated watch history with scene details
