@@ -109,20 +109,16 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         }
     };
 
-    // Seek to start point (right-click on start button)
+    // Seek to start point (right-click on start button), or to the beginning when A is unset
     const seekToStart = () => {
         const p = player.value;
-        if (p && pointA.value !== null) {
-            p.currentTime(pointA.value);
-        }
+        if (p) p.currentTime(pointA.value ?? 0);
     };
 
-    // Seek to end point (right-click on end button)
+    // Seek to end point (right-click on end button), or to the beginning when B is unset
     const seekToEnd = () => {
         const p = player.value;
-        if (p && pointB.value !== null) {
-            p.currentTime(pointB.value);
-        }
+        if (p) p.currentTime(pointB.value ?? 0);
     };
 
     // Toggle looping on/off (the loop enable button)
