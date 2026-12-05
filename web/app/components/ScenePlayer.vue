@@ -209,7 +209,7 @@ if (ButtonClass) {
             super(player, options);
             this._onLeftClick = options?.onLeftClick ?? null;
             this._onRightClick = options?.onRightClick ?? null;
-            this.controlText('Loop Start: click to set, right-click to seek');
+            this.controlText('Loop Start: click to set, right-click to seek (or restart)');
             this.render();
             // Prevent context menu on right-click
             this.el().addEventListener('contextmenu', (e: Event) => {
@@ -255,7 +255,7 @@ if (ButtonClass) {
             super(player, options);
             this._onLeftClick = options?.onLeftClick ?? null;
             this._onRightClick = options?.onRightClick ?? null;
-            this.controlText('Loop End: click to set, right-click to seek');
+            this.controlText('Loop End: click to set, right-click to seek (or restart)');
             this.render();
             this.el().addEventListener('contextmenu', (e: Event) => {
                 e.preventDefault();
