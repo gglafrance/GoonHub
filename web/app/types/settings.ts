@@ -84,6 +84,8 @@ export interface UserSettings {
     ambient_glow: boolean;
     // the What's new window opens on its own after an update (off: only the unread dot)
     whats_new_auto_open: boolean;
+    // progress bar on the cards of the scenes watched partway (on by default)
+    card_watch_progress?: boolean;
     content_width: ContentWidth;
     // Watch later (docs/WATCH_LATER.md): remove an item once watched to the end (on by
     // default), and where new items go

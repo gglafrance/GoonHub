@@ -49,6 +49,7 @@ func storedSettings() *data.UserSettings {
 		ScrubberWheel:            true,
 		AmbientGlow:              true,
 		WhatsNewAutoOpen:         true,
+		CardWatchProgress:        true,
 		ContentWidth:             "wide",
 		PlaylistView:             "list",
 	}
@@ -67,6 +68,7 @@ func TestUpdateSettings_AbsentFieldsUntouched(t *testing.T) {
 		{"scrubber wheel", WithScrubberWheel(&off), func(s *data.UserSettings) { s.ScrubberWheel = false }},
 		{"ambient glow", WithAmbientGlow(&off), func(s *data.UserSettings) { s.AmbientGlow = false }},
 		{"whats new auto open", WithWhatsNewAutoOpen(&off), func(s *data.UserSettings) { s.WhatsNewAutoOpen = false }},
+		{"card watch progress", WithCardWatchProgress(&off), func(s *data.UserSettings) { s.CardWatchProgress = false }},
 		{"content width", WithContentWidth(ptr(ContentWidthFull)), func(s *data.UserSettings) { s.ContentWidth = "full" }},
 		{"playlist view", WithPlaylistView(ptr(PlaylistViewGallery)), func(s *data.UserSettings) { s.PlaylistView = "gallery" }},
 		{"infinite scroll", WithInfiniteScroll(&off), func(s *data.UserSettings) { s.InfiniteScroll = false }},

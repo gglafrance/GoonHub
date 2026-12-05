@@ -475,6 +475,17 @@ func WithAmbientGlow(enabled *bool) SettingsOption {
 	}
 }
 
+// WithCardWatchProgress shows or hides the progress bar on the cards of the scenes watched
+// partway; nil keeps the current value (on for a new row).
+func WithCardWatchProgress(enabled *bool) SettingsOption {
+	return func(settings *data.UserSettings) error {
+		if enabled != nil {
+			settings.CardWatchProgress = *enabled
+		}
+		return nil
+	}
+}
+
 // WithWhatsNewAutoOpen sets whether the What's new window opens on its own after an update;
 // nil keeps the current value (on for a new row).
 func WithWhatsNewAutoOpen(enabled *bool) SettingsOption {
@@ -948,6 +959,7 @@ func defaultUserSettings(userID uint) *data.UserSettings {
 		PlayerGestures:         true,
 		AmbientGlow:            true,
 		WhatsNewAutoOpen:       true,
+		CardWatchProgress:      true,
 		GestureSeekStep:        DefaultGestureSeekStep,
 		ShowReplayHeatmap:      true,
 		RecordReplayHeatmap:    true,

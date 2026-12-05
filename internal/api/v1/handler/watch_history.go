@@ -1,13 +1,16 @@
 package handler
 
 import (
+	"fmt"
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/request"
 	"goonhub/internal/api/v1/response"
+	"goonhub/internal/apperrors"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -87,6 +90,39 @@ func (h *WatchHistoryHandler) GetResumePosition(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"position": position})
+}
+
+// GetProgress is GET /history/progress?ids=1,2,3: {progress: {"<scene id>": {last_position,
+// duration}}} for the scenes watched partway (cards progress bar). A GET so that it stays out
+// of the audit log.
+func (h *WatchHistoryHandler) GetProgress(c *gin.Context) {
+	payload, err := middleware.GetUserFromContext(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+	var ids []uint
+	if raw := strings.TrimSpace(c.Query("ids")); raw != "" {
+		parts := strings.Split(raw, ",")
+		if len(parts) > core.MaxProgressSceneIDs {
+			response.Error(c, apperrors.NewValidationError(fmt.Sprintf("at most %d scene ids", core.MaxProgressSceneIDs)))
+			return
+		}
+		for _, part := range parts {
+			id, err := strconv.ParseUint(strings.TrimSpace(part), 10, 32)
+			if err != nil {
+				response.Error(c, apperrors.NewValidationError("ids must be a comma separated list of scene ids"))
+				return
+			}
+			ids = append(ids, uint(id))
+		}
+	}
+	progress, err := h.Service.GetProgress(payload.UserID, ids)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"progress": progress})
 }
 
 func (h *WatchHistoryHandler) GetSceneHistory(c *gin.Context) {

@@ -42,6 +42,13 @@ const appInfiniteScroll = computed({
     },
 });
 
+const appCardWatchProgress = computed({
+    get: () => settingsStore.draft?.card_watch_progress ?? true,
+    set: (v: boolean) => {
+        if (settingsStore.draft) settingsStore.draft.card_watch_progress = v;
+    },
+});
+
 const pages: { id: SceneListPage; label: string; hint: string }[] = [
     { id: 'search', label: 'Search', hint: 'Search results' },
     { id: 'actor', label: 'Actor', hint: 'Scenes of an actor' },
@@ -175,6 +182,18 @@ const toggleColumn = (id: SceneTableColumn) => {
                         </p>
                     </div>
                     <UiToggle v-model="appInfiniteScroll" />
+                </div>
+
+                <!-- Watch progress on the cards -->
+                <div class="flex items-center justify-between gap-4">
+                    <div>
+                        <label class="text-sm font-medium text-white"> Watch Progress Bar </label>
+                        <p class="text-dim mt-0.5 text-xs">
+                            Show how far you got at the bottom of the cards of the scenes you
+                            started without finishing
+                        </p>
+                    </div>
+                    <UiToggle v-model="appCardWatchProgress" />
                 </div>
             </div>
         </div>

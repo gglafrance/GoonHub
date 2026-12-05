@@ -236,6 +236,7 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithScrubberWheel(req.ScrubberWheel),
 		core.WithAmbientGlow(req.AmbientGlow),
 		core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen),
+		core.WithCardWatchProgress(req.CardWatchProgress),
 		core.WithContentWidth(req.ContentWidth),
 		core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove),
 		core.WithWatchLaterAddPosition(req.WatchLaterAddPosition),
@@ -374,6 +375,9 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.WhatsNewAutoOpen != nil {
 		opts = append(opts, core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen))
+	}
+	if req.CardWatchProgress != nil {
+		opts = append(opts, core.WithCardWatchProgress(req.CardWatchProgress))
 	}
 	if req.ContentWidth != nil {
 		opts = append(opts, core.WithContentWidth(req.ContentWidth))

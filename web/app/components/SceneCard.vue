@@ -130,12 +130,36 @@ const sceneVersion = computed(() =>
     props.scene.updated_at ? String(new Date(props.scene.updated_at).getTime()) : undefined,
 );
 
-const progressPercent = computed(() => {
-    if (!props.progress || props.progress.duration <= 0) return 0;
-    return Math.min(100, (props.progress.last_position / props.progress.duration) * 100);
+// Watch progress bar (setting card_watch_progress): the progress given by the page (homepage,
+// history), else the latest unfinished watch of the scene from the card progress store
+const cardProgress = useCardProgressStore();
+const authStore = useAuthStore();
+const progressEnabled = computed(
+    () =>
+        settingsStore.cardWatchProgress &&
+        !props.layoutOnly &&
+        !props.preview &&
+        authStore.isAuthenticated,
+);
+watch(
+    () => [props.scene.id, progressEnabled.value, props.progress === undefined] as const,
+    ([id, enabled, fromStore]) => {
+        if (enabled && fromStore) cardProgress.request(id);
+    },
+    { immediate: true },
+);
+const shownProgress = computed(() => {
+    if (!progressEnabled.value) return undefined;
+    return props.progress ?? cardProgress.get(props.scene.id);
 });
 
-const hasProgress = computed(() => props.progress && progressPercent.value > 0);
+const progressPercent = computed(() => {
+    const p = shownProgress.value;
+    if (!p || p.duration <= 0) return 0;
+    return Math.min(100, (p.last_position / p.duration) * 100);
+});
+
+const hasProgress = computed(() => progressPercent.value > 0);
 
 // Watch later toggle (top right, docs/WATCH_LATER.md): shown on hover, and always while the
 // scene is queued; the top right badges move down under it like the top left ones do under the

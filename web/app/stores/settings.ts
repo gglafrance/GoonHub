@@ -81,6 +81,8 @@ export const useSettingsStore = defineStore(
         const scrubberWheel = computed(() => settings.value?.scrubber_wheel ?? false);
         // Blurred glow in the video colours behind the watch page player (on by default)
         const ambientGlow = computed(() => settings.value?.ambient_glow ?? true);
+        // Progress bar on the cards of the scenes watched partway (on by default)
+        const cardWatchProgress = computed(() => settings.value?.card_watch_progress ?? true);
         // Maximum width of the scene list pages (default, wide or full)
         const contentWidth = computed<ContentWidth>(() =>
             normalizeContentWidth(settings.value?.content_width),
@@ -404,6 +406,7 @@ export const useSettingsStore = defineStore(
             setScrubberMode,
             scrubberWheel,
             ambientGlow,
+            cardWatchProgress,
             contentWidth,
             setContentWidth,
             videosPerPage,

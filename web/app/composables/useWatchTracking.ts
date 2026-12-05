@@ -99,6 +99,17 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         const completed =
             sceneDuration > 0 && currentTime >= sceneDuration - completionThresholdSeconds;
 
+        // The cards shown next get this position right away (a read could reach the server
+        // before this request)
+        if (!keepResume) {
+            useCardProgressStore().setLocal(
+                scene.value.id,
+                completed || currentTime <= 0 || sceneDuration <= 0
+                    ? null
+                    : { last_position: currentTime, duration: sceneDuration },
+            );
+        }
+
         // Use fetch with keepalive and credentials to include HTTP-only auth cookie
         fetch(`/api/v1/scenes/${scene.value.id}/watch`, {
             method: 'POST',

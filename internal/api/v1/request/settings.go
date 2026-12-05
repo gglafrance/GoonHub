@@ -146,6 +146,9 @@ type UpdateAllSettingsRequest struct {
 	AmbientGlow *bool `json:"ambient_glow"`
 	// WhatsNewAutoOpen: the What's new window opens on its own, nil keeps the current value
 	WhatsNewAutoOpen *bool `json:"whats_new_auto_open"`
+	// CardWatchProgress: progress bar on the cards of scenes watched partway, nil keeps the
+	// current value
+	CardWatchProgress *bool `json:"card_watch_progress"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
 	// Watch later queue (docs/WATCH_LATER.md): remove an item once watched to the end, and
