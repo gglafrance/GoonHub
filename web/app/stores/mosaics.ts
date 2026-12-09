@@ -9,6 +9,10 @@ export interface MosaicToast {
     /** Page of the mosaic ("Open"), null for an error */
     to: string | null;
     error: boolean;
+    /** A button of the toast (e.g. Undo of the O all), run once then the toast goes */
+    action: { label: string; run: () => void } | null;
+    /** Icon of the toast (default: the mosaic one) */
+    icon: string | null;
 }
 
 /**
@@ -89,9 +93,40 @@ export const useMosaicsStore = defineStore('mosaics', () => {
     }
 
     function toast(text: string, name: string, to: string | null, isError = false) {
-        const t: MosaicToast = { id: ++toastSeq, text, name, to, error: isError };
+        const t: MosaicToast = {
+            id: ++toastSeq,
+            text,
+            name,
+            to,
+            error: isError,
+            action: null,
+            icon: null,
+        };
         toasts.value = [...toasts.value.slice(-2), t];
         setTimeout(() => dismissToast(t.id), 6000);
+    }
+
+    /** A toast of the mosaic page (the O all), optionally with a button (Undo). */
+    function notify(
+        text: string,
+        options: {
+            error?: boolean;
+            icon?: string;
+            action?: { label: string; run: () => void };
+            durationMs?: number;
+        } = {},
+    ) {
+        const t: MosaicToast = {
+            id: ++toastSeq,
+            text,
+            name: '',
+            to: null,
+            error: options.error ?? false,
+            action: options.action ?? null,
+            icon: options.icon ?? null,
+        };
+        toasts.value = [...toasts.value.slice(-2), t];
+        setTimeout(() => dismissToast(t.id), options.durationMs ?? 6000);
     }
 
     const errorText = (e: unknown, fallback: string) => {
@@ -234,6 +269,7 @@ export const useMosaicsStore = defineStore('mosaics', () => {
         upsert,
         forget,
         dismissToast,
+        notify,
         addTo,
         create,
         rename,

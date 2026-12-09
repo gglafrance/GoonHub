@@ -14,6 +14,9 @@ const props = defineProps<{
     selected: boolean;
     focused: boolean;
     solo: boolean;
+    /** The O button (the user may add an O) and the user's O count of the scene (null: unknown) */
+    canJizz?: boolean;
+    jizzCount?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -25,6 +28,7 @@ const emit = defineEmits<{
     remove: [];
     reload: [];
     paused: [paused: boolean];
+    jizz: [];
 }>();
 
 const CONTROLS_IDLE_MS = 2500;
@@ -235,6 +239,9 @@ defineExpose({
                 :color="info.color"
                 :focused="focused"
                 :watch-to="watchTo"
+                :can-jizz="!!canJizz && !!scene && info.status === 'ready'"
+                :jizz-count="jizzCount ?? null"
+                @jizz="emit('jizz')"
                 @focus="emit('focus')"
                 @replace="emit('replace')"
                 @remove="emit('remove')"

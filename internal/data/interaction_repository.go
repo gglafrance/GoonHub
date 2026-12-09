@@ -26,6 +26,14 @@ type InteractionRepository interface {
 	IsLiked(userID, sceneID uint) (bool, error)
 	// IncrementJizzed adds one to the jizz count and records a dated event (now).
 	IncrementJizzed(userID, sceneID uint) (int, error)
+	// IncrementJizzedBulk adds one O to each live scene of sceneIDs (neither trashed nor
+	// deleted, deduplicated) in one transaction, every dated event at the same time `at`.
+	// Returns the new counts of the scenes changed; the other scenes are left out.
+	IncrementJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (map[uint]int, error)
+	// UndoJizzedBulk removes, in one transaction, the O of each scene of sceneIDs recorded at
+	// exactly `at` (its dated event and one from the count, the row going at 0). Returns the
+	// new counts of the scenes changed (0 when the row went).
+	UndoJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (map[uint]int, error)
 	// GetJizzEvents returns the user's dated jizz events on a scene, most recent first.
 	GetJizzEvents(userID, sceneID uint) ([]UserSceneJizzEvent, error)
 	// GetLastJizzTimes returns, for the given scenes, the user's most recent jizz time.
@@ -158,6 +166,98 @@ func (r *InteractionRepositoryImpl) IncrementJizzed(userID, sceneID uint) (int, 
 		return nil
 	})
 	return count, err
+}
+
+func (r *InteractionRepositoryImpl) IncrementJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (map[uint]int, error) {
+	counts := map[uint]int{}
+	ids := uniqueUints(sceneIDs)
+	if len(ids) == 0 {
+		return counts, nil
+	}
+	err := r.DB.Transaction(func(tx *gorm.DB) error {
+		// The live scenes, kept so (no trash nor deletion) until the end of the transaction
+		var live []uint
+		if err := tx.Raw(`SELECT id FROM scenes WHERE id IN ? AND deleted_at IS NULL AND trashed_at IS NULL
+			ORDER BY id FOR SHARE`, ids).Scan(&live).Error; err != nil {
+			return err
+		}
+		if len(live) == 0 {
+			return nil
+		}
+		records := make([]UserSceneJizzed, len(live))
+		events := make([]UserSceneJizzEvent, len(live))
+		for i, id := range live {
+			records[i] = UserSceneJizzed{UserID: userID, SceneID: id, Count: 1}
+			events[i] = UserSceneJizzEvent{UserID: userID, SceneID: id, JizzedAt: at}
+		}
+		if err := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "user_id"}, {Name: "scene_id"}},
+			DoUpdates: clause.Assignments(map[string]interface{}{
+				"count":      gorm.Expr("user_scene_jizzed.count + 1"),
+				"updated_at": gorm.Expr("NOW()"),
+			}),
+		}).Create(&records).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&events).Error; err != nil {
+			return err
+		}
+		var rows []UserSceneJizzed
+		if err := tx.Where("user_id = ? AND scene_id IN ?", userID, live).Find(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			counts[row.SceneID] = row.Count
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
+func (r *InteractionRepositoryImpl) UndoJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (map[uint]int, error) {
+	counts := map[uint]int{}
+	ids := uniqueUints(sceneIDs)
+	if len(ids) == 0 {
+		return counts, nil
+	}
+	err := r.DB.Transaction(func(tx *gorm.DB) error {
+		var removed []uint
+		if err := tx.Raw(`DELETE FROM user_scene_jizz_events
+			WHERE user_id = ? AND scene_id IN ? AND jizzed_at = ? RETURNING scene_id`,
+			userID, ids, at).Scan(&removed).Error; err != nil {
+			return err
+		}
+		removed = uniqueUints(removed)
+		if len(removed) == 0 {
+			return nil
+		}
+		if err := tx.Exec(`UPDATE user_scene_jizzed SET count = count - 1, updated_at = NOW()
+			WHERE user_id = ? AND scene_id IN ?`, userID, removed).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ? AND scene_id IN ? AND count <= 0", userID, removed).
+			Delete(&UserSceneJizzed{}).Error; err != nil {
+			return err
+		}
+		for _, id := range removed {
+			counts[id] = 0
+		}
+		var rows []UserSceneJizzed
+		if err := tx.Where("user_id = ? AND scene_id IN ?", userID, removed).Find(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			counts[row.SceneID] = row.Count
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
 }
 
 func (r *InteractionRepositoryImpl) GetJizzEvents(userID, sceneID uint) ([]UserSceneJizzEvent, error) {

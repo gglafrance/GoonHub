@@ -48,3 +48,13 @@ entries:
       **Unmute all** (Shift+M) turns the sound of every tile on at once. **Mute all** (M) still
       remembers your mix, and **Restore mix** brings it back.
     permissions: [mosaic:use]
+
+  - id: mosaic-o-all
+    category: new
+    icon: heroicons:fire
+    title: O all in the mosaic
+    description: >-
+      **O all** (key O) adds one O to every video of the mosaic at once, each video counted
+      once even when several tiles play it, with **Undo** in the message for a few seconds.
+      Each tile also has its own O button, like the video page.
+    permissions: [scenes:view]

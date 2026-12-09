@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,5 +96,65 @@ func TestJizzedEndpoint_NoHistory(t *testing.T) {
 	}
 	if history, ok := body["history"].([]any); !ok || len(history) != 0 {
 		t.Fatalf("history must be an empty list: %v", body)
+	}
+}
+
+func TestJizzBulkEndpoints(t *testing.T) {
+	r, repo := newJizzTestRouter(t)
+	h := NewInteractionHandler(core.NewInteractionService(repo, zap.NewNop()))
+	r.POST("/scenes/jizzed/bulk", h.JizzBulk)
+	r.POST("/scenes/jizzed/bulk/undo", h.UndoJizzBulk)
+
+	var sentAt time.Time
+	repo.EXPECT().IncrementJizzedBulk(uint(1), []uint{3, 4, 5}, gomock.Any()).
+		DoAndReturn(func(_ uint, _ []uint, at time.Time) (map[uint]int, error) {
+			sentAt = at
+			return map[uint]int{3: 1, 4: 2}, nil
+		})
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/scenes/jizzed/bulk", strings.NewReader(`{"scene_ids":[3,4,5,3]}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("bulk status %d: %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		JizzedAt string `json:"jizzed_at"`
+		Counts   []struct {
+			SceneID uint `json:"scene_id"`
+			Count   int  `json:"count"`
+		} `json:"counts"`
+		Applied []uint `json:"applied"`
+		Skipped []uint `json:"skipped"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Counts) != 2 || body.Counts[1].Count != 2 || len(body.Skipped) != 1 || body.Skipped[0] != 5 {
+		t.Fatalf("bulk body = %s", w.Body.String())
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, body.JizzedAt)
+	if err != nil || !parsed.Equal(sentAt) {
+		t.Fatalf("jizzed_at %q does not name the O (%v)", body.JizzedAt, sentAt)
+	}
+
+	// The undo names the O by the time sent back
+	repo.EXPECT().UndoJizzedBulk(uint(1), []uint{3, 4}, sentAt).Return(map[uint]int{3: 0, 4: 1}, nil)
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/scenes/jizzed/bulk/undo",
+		strings.NewReader(`{"scene_ids":[3,4],"jizzed_at":"`+body.JizzedAt+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"applied":[3,4]`) {
+		t.Fatalf("undo = %d %s", w.Code, w.Body.String())
+	}
+
+	// Too many scenes
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/scenes/jizzed/bulk", strings.NewReader(`{"scene_ids":[1,2,3,4,5,6,7,8,9,10]}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("over the cap = %d %s", w.Code, w.Body.String())
 	}
 }

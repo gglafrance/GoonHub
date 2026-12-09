@@ -1,7 +1,12 @@
 <script setup lang="ts">
 // Toasts of the "Add to mosaic" menus (stores/mosaics.ts): "Added to X" with Open, or the
-// error. Shown above the mobile tab bar like the other toasts.
+// error; and of the mosaic page (O all, with Undo). Shown above the mobile tab bar like the other toasts.
 const store = useMosaicsStore();
+
+const runAction = (id: number, run: () => void) => {
+    store.dismissToast(id);
+    run();
+};
 </script>
 
 <template>
@@ -25,7 +30,9 @@ const store = useMosaicsStore();
                 >
                     <Icon
                         :name="
-                            t.error ? 'heroicons:exclamation-triangle' : 'heroicons:squares-plus'
+                            t.error
+                                ? 'heroicons:exclamation-triangle'
+                                : t.icon || 'heroicons:squares-plus'
                         "
                         size="15"
                         class="text-lava shrink-0"
@@ -43,6 +50,15 @@ const store = useMosaicsStore();
                     >
                         Open
                     </NuxtLink>
+                    <button
+                        v-if="t.action"
+                        type="button"
+                        class="border-border shrink-0 rounded-md border px-2.5 py-1 text-[11px]
+                            font-semibold text-white transition-colors hover:bg-white/10"
+                        @click="runAction(t.id, t.action.run)"
+                    >
+                        {{ t.action.label }}
+                    </button>
                     <button
                         class="text-dim shrink-0 hover:text-white"
                         title="Dismiss"

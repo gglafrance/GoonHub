@@ -22,6 +22,8 @@ const rootEl = ref<HTMLElement | null>(null);
 const gridEl = ref<HTMLElement | null>(null);
 // Where each tile goes (smart or grid layout), from the size of the grid box
 const tileLayout = useMosaicTileLayout(mosaic, gridEl);
+// O all and the O of each tile (docs/MOSAIC.md, "O")
+const jizz = useMosaicJizz(mosaic);
 const selectedUid = ref<number | null>(null);
 const pausedByUid = reactive(new Map<number, boolean>());
 const tileRefs = new Map<number, TileApi>();
@@ -174,6 +176,9 @@ const onKeydown = (e: KeyboardEvent) => {
         case 'layout':
             if (tiles.value.length > 1) tileLayout.toggleLayout();
             break;
+        case 'jizzAll':
+            void jizz.jizzAll();
+            break;
         case 'muteSelected':
             if (sel) {
                 const a = sel.audio;
@@ -254,6 +259,11 @@ onBeforeUnmount(() => {
             :any-audible="mosaic.anyAudible.value"
             :all-audible="mosaic.allAudible.value"
             :layout="mosaic.layout.value"
+            :jizz="{
+                can: jizz.canJizz.value,
+                count: jizz.targets.value.sceneIds.length,
+                busy: jizz.busy.value,
+            }"
             :master="master"
             :focused="focusIndex >= 0"
             :fullscreen="fullscreen"
@@ -263,6 +273,7 @@ onBeforeUnmount(() => {
             @shuffle="mosaic.shuffle()"
             @toggle-mute="mosaic.toggleMuteAll()"
             @unmute-all="mosaic.setAllMuted(false)"
+            @jizz-all="jizz.jizzAll()"
             @update:layout="mosaic.layout.value = $event"
             @update:master="master = $event"
             @exit-focus="mosaic.focusUid.value = null"
@@ -296,6 +307,9 @@ onBeforeUnmount(() => {
                     :selected="selectedUid === tile.uid"
                     :focused="tileLayout.tileIndex(tile.uid) === focusIndex"
                     :solo="mosaic.isSoloTile(tile.uid)"
+                    :can-jizz="jizz.canJizz.value"
+                    :jizz-count="jizz.countOf(tile)"
+                    @jizz="jizz.jizzTile(tile)"
                     @select="selectTile(tile.uid)"
                     @update:audio="mosaic.setAudio(tile.uid, $event)"
                     @solo="mosaic.toggleSolo(tile.uid)"

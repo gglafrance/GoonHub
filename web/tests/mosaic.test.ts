@@ -257,6 +257,9 @@ describe('keyboard', () => {
         const listed = MOSAIC_SHORTCUTS.flatMap((s) => s.keys);
         expect(listed).toContain('Shift M');
         expect(listed).toContain('L');
+        expect(key('o')).toEqual({ kind: 'jizzAll' });
+        expect(key('O', { shiftKey: true })).toEqual({ kind: 'jizzAll' });
+        expect(listed).toContain('O');
     });
 
     test('modifiers and other keys are left alone', () => {

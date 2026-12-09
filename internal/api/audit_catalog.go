@@ -285,6 +285,8 @@ var auditExcludedRoutes = []string{
 	"DELETE " + v1 + "/scenes/:id/rating",
 	"POST " + v1 + "/scenes/:id/like",
 	"POST " + v1 + "/scenes/:id/jizzed",
+	"POST " + v1 + "/scenes/jizzed/bulk",
+	"POST " + v1 + "/scenes/jizzed/bulk/undo",
 	"PUT " + v1 + "/actors/:uuid/rating",
 	"DELETE " + v1 + "/actors/:uuid/rating",
 	"POST " + v1 + "/actors/:uuid/like",

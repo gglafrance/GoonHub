@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Top bar of a mosaic tile: its number (keys 1-9), the title and the marker label, and the
-// actions: focus (bigger tile), open in the watch page, replace the source, remove the tile.
+// actions: an O on the scene (like the watch page), focus (bigger tile), open in the watch
+// page, replace the source, remove the tile.
 defineProps<{
     index: number;
     title: string;
@@ -9,9 +10,14 @@ defineProps<{
     focused: boolean;
     /** Watch page at the current time (null while the scene is unknown) */
     watchTo: { path: string; query: Record<string, string> } | null;
+    /** The O button (the scene is known and the user may add an O) */
+    canJizz: boolean;
+    /** The user's O count of the scene, null until known */
+    jizzCount: number | null;
 }>();
 
 const emit = defineEmits<{
+    jizz: [];
     focus: [];
     replace: [];
     remove: [];
@@ -48,6 +54,19 @@ const buttonClass = `flex h-7 w-7 shrink-0 items-center justify-center rounded-m
         <div
             class="flex shrink-0 items-center gap-0.5 rounded-lg bg-black/50 p-0.5 backdrop-blur-sm"
         >
+            <button
+                v-if="canJizz"
+                type="button"
+                :class="[buttonClass, 'w-auto min-w-7 gap-0.5 px-1']"
+                :title="jizzCount ? `Add an O (${jizzCount} so far)` : 'Add an O'"
+                aria-label="Add an O"
+                @click="emit('jizz')"
+            >
+                <Icon name="fluent-emoji-high-contrast:sweat-droplets" size="14" />
+                <span v-if="jizzCount" class="font-mono text-[10px] tabular-nums">{{
+                    jizzCount
+                }}</span>
+            </button>
             <button
                 type="button"
                 :class="buttonClass"

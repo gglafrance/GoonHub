@@ -191,3 +191,58 @@ func TestActivity_CleanupDeletesInBatches(t *testing.T) {
 		t.Fatalf("retention 0 deleted %d", n)
 	}
 }
+
+// "O all" of a mosaic: one activity per scene (coalesced like a single O), one push for all.
+func TestActivity_ScenesJizzedOnePush(t *testing.T) {
+	svc, repo := newTestActivityService(t)
+	// scene 7 already has an O in the window, 8 and 9 are new
+	repo.EXPECT().Recent(gomock.Any(), uint(1), data.ActivitySceneJizzed, uint(7), gomock.Any()).
+		Return(&data.UserActivity{ID: 3, Payload: data.ActivityPayload{Count: 1}}, nil)
+	repo.EXPECT().Touch(gomock.Any(), uint(3), data.ActivityPayload{Count: 2}, activityTestNow).Return(nil)
+	for _, id := range []uint{8, 9} {
+		repo.EXPECT().Recent(gomock.Any(), uint(1), data.ActivitySceneJizzed, id, gomock.Any()).Return(nil, nil)
+	}
+	repo.EXPECT().Insert(gomock.Any(), gomock.Any()).Times(2).DoAndReturn(func(_ any, a *data.UserActivity) error {
+		if a.Kind != data.ActivitySceneJizzed || a.Payload.Count != 1 {
+			t.Fatalf("inserted %+v", a)
+		}
+		return nil
+	})
+	for len(svc.pushes) > 0 {
+		<-svc.pushes
+	}
+	svc.ScenesJizzed(1, []uint{7, 8, 9})
+	if n := len(svc.pushes); n != 1 {
+		t.Fatalf("pushes = %d, want 1", n)
+	}
+	// nothing new (all coalesced): no push
+	<-svc.pushes
+	repo.EXPECT().Recent(gomock.Any(), uint(1), data.ActivitySceneJizzed, uint(7), gomock.Any()).
+		Return(&data.UserActivity{ID: 3, Payload: data.ActivityPayload{Count: 2}}, nil)
+	repo.EXPECT().Touch(gomock.Any(), uint(3), data.ActivityPayload{Count: 3}, activityTestNow).Return(nil)
+	svc.ScenesJizzed(1, []uint{7})
+	if n := len(svc.pushes); n != 0 {
+		t.Fatalf("pushes after a coalesced O = %d", n)
+	}
+	var nilSvc *ActivityService
+	nilSvc.ScenesJizzed(1, []uint{1})
+	nilSvc.JizzUndone(1, 1)
+}
+
+// Undo of one O: the count of the window's activity goes down (its time kept), or it goes.
+func TestActivity_JizzUndone(t *testing.T) {
+	svc, repo := newTestActivityService(t)
+	at := activityTestNow.Add(-2 * time.Minute)
+	repo.EXPECT().Recent(gomock.Any(), uint(1), data.ActivitySceneJizzed, uint(7), gomock.Any()).
+		Return(&data.UserActivity{ID: 3, CreatedAt: at, Payload: data.ActivityPayload{Count: 3}}, nil)
+	repo.EXPECT().Touch(gomock.Any(), uint(3), data.ActivityPayload{Count: 2}, at).Return(nil)
+	svc.JizzUndone(1, 7)
+
+	repo.EXPECT().Recent(gomock.Any(), uint(1), data.ActivitySceneJizzed, uint(8), gomock.Any()).
+		Return(&data.UserActivity{ID: 4, CreatedAt: at, Payload: data.ActivityPayload{Count: 1}}, nil)
+	repo.EXPECT().DeleteFor(gomock.Any(), uint(1), data.ActivitySceneJizzed, uint(8), at).Return(int64(1), nil)
+	svc.JizzUndone(1, 8)
+
+	repo.EXPECT().Recent(gomock.Any(), uint(1), data.ActivitySceneJizzed, uint(9), gomock.Any()).Return(nil, nil)
+	svc.JizzUndone(1, 9)
+}

@@ -12,6 +12,8 @@ const props = defineProps<{
     /** Every tile is heard */
     allAudible: boolean;
     layout: MosaicLayoutMode;
+    /** O all: allowed, distinct scenes it would add an O to, request running */
+    jizz: { can: boolean; count: number; busy: boolean };
     master: number;
     focused: boolean;
     fullscreen: boolean;
@@ -24,6 +26,7 @@ const emit = defineEmits<{
     shuffle: [];
     toggleMute: [];
     unmuteAll: [];
+    jizzAll: [];
     'update:layout': [layout: MosaicLayoutMode];
     'update:master': [volume: number];
     exitFocus: [];
@@ -112,6 +115,25 @@ const buttonClass = `border-border bg-panel/80 hover:border-lava/30 hover:text-l
             >
                 <Icon name="heroicons:squares-plus" size="14" />
                 <span class="hidden lg:inline">Shuffle</span>
+            </button>
+
+            <!-- O all: one O on each distinct video (like the O of the watch page) -->
+            <button
+                type="button"
+                :class="buttonClass"
+                :disabled="!jizz.can || jizz.count === 0 || jizz.busy"
+                :title="
+                    !jizz.can
+                        ? 'You are not allowed to add an O'
+                        : jizz.count === 0
+                          ? 'No video ready yet'
+                          : `O all: one O on each of the ${jizz.count} video${jizz.count === 1 ? '' : 's'} (O)`
+                "
+                aria-label="O all"
+                @click="emit('jizzAll')"
+            >
+                <Icon name="fluent-emoji-high-contrast:sweat-droplets" size="14" />
+                <span class="hidden md:inline">O all</span>
             </button>
 
             <div class="border-border mx-0.5 h-5 border-l" />

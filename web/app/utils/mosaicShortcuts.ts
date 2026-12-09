@@ -26,6 +26,7 @@ export const MOSAIC_SHORTCUTS: MosaicShortcut[] = [
     { keys: ['X', 'Del'], description: 'Remove the selected tile' },
     { keys: ['F'], description: 'Fullscreen' },
     { keys: ['L'], description: 'Layout: smart / grid' },
+    { keys: ['O'], description: 'O all: one O on every video of the mosaic' },
     { keys: ['Esc'], description: 'Unselect, then exit focus' },
     { keys: ['?'], description: 'Show the shortcuts' },
 ];
@@ -38,6 +39,7 @@ export type MosaicKeyAction =
     | { kind: 'muteAll' }
     | { kind: 'unmuteAll' }
     | { kind: 'layout' }
+    | { kind: 'jizzAll' }
     | { kind: 'muteSelected' }
     | { kind: 'solo' }
     | { kind: 'volume'; delta: number }
@@ -86,6 +88,8 @@ export function mosaicKeyAction(e: {
             return e.shiftKey ? { kind: 'unmuteAll' } : { kind: 'muteAll' };
         case 'l':
             return { kind: 'layout' };
+        case 'o':
+            return { kind: 'jizzAll' };
         case 'u':
             return { kind: 'muteSelected' };
         case 's':
