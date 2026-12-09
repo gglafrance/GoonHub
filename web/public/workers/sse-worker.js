@@ -53,6 +53,8 @@ var SSE_EVENT_TYPES = [
     'playlist:changed',
     'playlist:invited',
     'playlist:invitations_changed',
+    // saved mosaics created, changed or deleted (targeted, see app/utils/mosaicCollections.ts)
+    'mosaic:changed',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',

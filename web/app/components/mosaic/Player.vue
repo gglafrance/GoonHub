@@ -4,15 +4,17 @@ import type { PickedItem } from '~/utils/picker';
 import type { MosaicSource } from '~/utils/mosaic';
 
 // Mosaic player (docs/MOSAIC.md): up to MOSAIC_MAX_TILES scenes and markers playing at once,
-// each with its own sound (any number of tiles can be heard together). The state is in the
-// URL. No view, history or resume point is recorded for the tiles.
-definePageMeta({ middleware: ['auth'], permissions: ['mosaic:use'] });
-useHead({ title: 'Mosaic' });
+// each with its own sound (any number of tiles can be heard together). The page owning it keeps
+// the state: the URL of a draft (pages/mosaic/new.vue) or the server for a saved mosaic
+// (pages/mosaic/[uuid].vue). No view, history or resume point is recorded for the tiles.
+const props = defineProps<{
+    mosaic: ReturnType<typeof useMosaic>;
+}>();
 
 type TileApi = InstanceType<typeof MosaicTileComponent>;
 
 const maxTiles = MOSAIC_MAX_TILES;
-const mosaic = useMosaic();
+const mosaic = props.mosaic;
 const { tiles, master, focusIndex } = mosaic;
 const { shortcutsVisible } = useCommandPalette();
 
@@ -275,7 +277,11 @@ onBeforeUnmount(() => {
             @fullscreen="toggleFullscreen"
             @shortcuts="openShortcuts"
             @clear="clearAll"
-        />
+        >
+            <template v-if="$slots.title" #title>
+                <slot name="title" />
+            </template>
+        </MosaicToolbar>
 
         <MosaicEmptyState v-if="tiles.length === 0" class="min-h-0 flex-1" @add="openAdd" />
 

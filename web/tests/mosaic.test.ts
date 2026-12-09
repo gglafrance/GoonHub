@@ -65,10 +65,10 @@ describe('source keys', () => {
 
     test('location of the mosaic page', () => {
         expect(mosaicLocation(sceneSources([3, 4]))).toEqual({
-            path: '/mosaic',
+            path: '/mosaic/new',
             query: { t: 's3,s4' },
         });
-        expect(mosaicLocation([])).toEqual({ path: '/mosaic', query: {} });
+        expect(mosaicLocation([])).toEqual({ path: '/mosaic/new', query: {} });
         const many = sceneSources(Array.from({ length: 20 }, (_, i) => i + 1));
         expect(mosaicLocation(many).query.t!.split(',')).toHaveLength(MOSAIC_MAX_TILES);
     });

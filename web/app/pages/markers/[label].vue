@@ -269,6 +269,10 @@ definePageMeta({
                                     focus-within:opacity-100"
                             >
                                 <WatchLaterToggle variant="icon" :marker-id="marker.id" />
+                                <MosaicAddMenu
+                                    variant="icon"
+                                    :sources="markerSources([marker.id])"
+                                />
                                 <MarkersPlaylistAddButton
                                     variant="icon"
                                     :marker-ids="[marker.id]"

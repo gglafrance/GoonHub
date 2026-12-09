@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Global controls of the mosaic (docs/MOSAIC.md): add, play/pause all, random seek all, shuffle
+// Global controls of the mosaic (docs/MOSAIC.md): the title (slot), add, play/pause all, random seek all, shuffle
 // the places, mute all / bring the mix back, master volume, back to the grid, fullscreen,
 // shortcuts and clear.
 const props = defineProps<{
@@ -38,8 +38,11 @@ const buttonClass = `border-border bg-panel/80 hover:border-lava/30 hover:text-l
 
 <template>
     <div class="flex flex-wrap items-center gap-2">
-        <div class="mr-1 flex items-baseline gap-2">
-            <h1 class="text-sm font-semibold text-white">Mosaic</h1>
+        <div class="mr-1 flex min-w-0 items-center gap-2">
+            <!-- Name and save state of a saved mosaic, "Save" of a draft (the page's) -->
+            <slot name="title">
+                <h1 class="text-sm font-semibold text-white">Mosaic</h1>
+            </slot>
             <span class="text-dim font-mono text-[11px]">{{ count }}/{{ max }}</span>
         </div>
 

@@ -31,8 +31,9 @@ const emit = defineEmits<{
             Add videos or markers
         </button>
         <p class="text-dim mt-3 max-w-sm text-[11px]">
-            You can also select scenes in the search and use "Mosaic" in the selection bar, or open
-            a playlist or a marker label in the mosaic.
+            You can also use "Add to mosaic" on a video, on the A-B loop of the player or on a
+            marker, select scenes in the search and use the selection bar, or open a playlist or a
+            marker label in the mosaic.
         </p>
     </div>
 </template>
