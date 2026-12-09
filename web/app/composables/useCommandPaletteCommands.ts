@@ -98,6 +98,15 @@ export function useCommandPaletteCommands() {
                 permissions: ['goon2gether:use'],
             },
             {
+                id: 'page:/mosaic',
+                group: 'pages',
+                label: 'Mosaic',
+                icon: 'heroicons:squares-2x2',
+                to: '/mosaic',
+                keywords: ['grid', 'multi', 'several videos', 'split screen'],
+                permissions: ['mosaic:use'],
+            },
+            {
                 id: 'page:/markers',
                 group: 'pages',
                 label: 'Markers',
