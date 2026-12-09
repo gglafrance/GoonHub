@@ -31,7 +31,7 @@ func TestSceneSearchParamsFromFilters(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ok %v err %v", ok, err)
 	}
-	if p.UserID != 7 || p.MatchingStrategy != "all" || len(p.TagIDs) != 2 || p.MinHeight != 1080 || p.MaxHeight != 1439 ||
+	if p.UserID != 7 || p.MatchMode != "words" || len(p.TagIDs) != 2 || p.MinHeight != 1080 || p.MaxHeight != 1439 ||
 		p.MinDuration != 60 || p.Sort != "random" || p.Limit != 20 || p.Watched == nil || *p.Watched {
 		t.Fatalf("params = %+v", p)
 	}

@@ -1,5 +1,7 @@
 package meilisearch
 
+import "goonhub/internal/searchquery"
+
 // SceneDocument represents a scene document in Meilisearch.
 type SceneDocument struct {
 	ID               uint     `json:"id"`
@@ -58,9 +60,25 @@ type SearchParams struct {
 	Limit            int
 	MatchingStrategy string // Meilisearch matching strategy: "last", "all", or "frequency"
 	FetchAllIDs      bool   // When true, fetch all matching IDs (ignore Offset/Limit, skip sort)
+	// AttributesToSearchOn restricts the query to these attributes (nil: see
+	// ExcludeFileAttributes, else every searchable attribute)
+	AttributesToSearchOn []string
 	// ExcludeFileAttributes searches the query on the non-file attributes only
-	// (ContentSearchAttributes): the user may not see paths nor file names
+	// (ContentSearchAttributes): the user may not see paths nor file names. Ignored when
+	// AttributesToSearchOn is set.
 	ExcludeFileAttributes bool
+}
+
+// searchOn returns the attributesToSearchOn of a search (nil: the index's searchable
+// attributes).
+func (p SearchParams) searchOn() []string {
+	if len(p.AttributesToSearchOn) > 0 {
+		return append([]string{}, p.AttributesToSearchOn...)
+	}
+	if p.ExcludeFileAttributes {
+		return append([]string{}, ContentSearchAttributes...)
+	}
+	return nil
 }
 
 // SearchableAttributes are the attributes the query is matched against, by default.
@@ -73,6 +91,7 @@ var SearchableAttributes = []string{
 	"actors",
 	"actor_aliases",
 	"tag_names",
+	"studio",
 }
 
 // ContentSearchAttributes are the searchable attributes without the file ones
@@ -83,6 +102,38 @@ var ContentSearchAttributes = []string{
 	"actors",
 	"actor_aliases",
 	"tag_names",
+	"studio",
+}
+
+// fieldAttributes are the attributes of each field of the search text ("Search in", title:...).
+var fieldAttributes = map[searchquery.Field][]string{
+	searchquery.FieldTitle:       {"title"},
+	searchquery.FieldFile:        {"original_filename", "alternative_titles", "path"},
+	searchquery.FieldDescription: {"description"},
+	searchquery.FieldActors:      {"actors", "actor_aliases"},
+	searchquery.FieldTags:        {"tag_names"},
+	searchquery.FieldStudio:      {"studio"},
+}
+
+// AttributesOf returns the searchable attributes of fields, in SearchableAttributes order
+// (nil for no field).
+func AttributesOf(fields []searchquery.Field) []string {
+	want := map[string]bool{}
+	for _, f := range fields {
+		for _, a := range fieldAttributes[f] {
+			want[a] = true
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(want))
+	for _, a := range SearchableAttributes {
+		if want[a] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // SearchResult contains the result of a search query.

@@ -1,0 +1,30 @@
+# Text search modes. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-search-modes
+date: 2026-12-09
+title: Better text search
+entries:
+  - id: search-text-modes
+    category: improved
+    icon: heroicons:magnifying-glass
+    title: Smart, All words or Exact text
+    description: >-
+      Choose how your words match, right under the search box. **Smart** forgives typos,
+      **All words** wants every word as a whole word (men no longer finds mentor), and
+      **Exact text** finds the text as typed, symbols included: `[MEN]`, `S01E02`, `x264-HD`.
+      Pick where to look with **In**: title, file name, description, actors, tags or studio.
+    link: /search
+    link_label: Open Search
+    permissions: [scenes:view]
+
+  - id: search-syntax
+    category: new
+    icon: heroicons:code-bracket
+    title: 'Search syntax: "phrases", -exclude, title:'
+    description: >-
+      Optional, in every mode: `"big party"` for words together, `-trailer` to leave out,
+      `title:`, `desc:`, `actor:`, `tag:`, `studio:` to look in one field, and `OR` for
+      either one. The search shows how it understood your text, and suggests Exact text when
+      your search has symbols. The **?** next to the box lists everything.
+    link: /search
+    link_label: Open Search
+    permissions: [scenes:view]

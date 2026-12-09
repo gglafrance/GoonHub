@@ -110,43 +110,36 @@ var resolutionToHeight = map[string][2]int{
 // searchParamsFromRequest maps the scene search query to search parameters, except tags
 // (resolved to IDs by the handler).
 func searchParamsFromRequest(req *request.SearchScenesRequest, userID uint) data.SceneSearchParams {
-	// Map frontend match_type to Meilisearch matching strategy
-	var matchingStrategy string
-	switch req.MatchType {
-	case "strict":
-		matchingStrategy = "all"
-	case "frequency":
-		matchingStrategy = "frequency"
-	default:
-		matchingStrategy = "last"
+	params := data.SceneSearchParams{
+		Page:         req.Page,
+		Limit:        req.Limit,
+		Query:        req.Query,
+		Studio:       req.Studio,
+		MinDuration:  req.MinDuration,
+		MaxDuration:  req.MaxDuration,
+		MinSizeMB:    req.MinSize,
+		MaxSizeMB:    req.MaxSize,
+		HasActors:    req.HasActors,
+		HasTags:      req.HasTags,
+		HasStudio:    req.HasStudio,
+		SourceSites:  core.ParseSourceSites(req.SourceSite),
+		HasSource:    req.HasSource,
+		Watched:      req.Watched,
+		Rated:        req.Rated,
+		HasMarkers:   req.HasMarkers,
+		Sort:         req.Sort,
+		UserID:       userID,
+		Liked:        req.Liked,
+		MinRating:    req.MinRating,
+		MaxRating:    req.MaxRating,
+		MinJizzCount: req.MinJizzCount,
+		MaxJizzCount: req.MaxJizzCount,
+		MatchMode:    req.MatchType,
+		Seed:         req.Seed,
 	}
 
-	params := data.SceneSearchParams{
-		Page:             req.Page,
-		Limit:            req.Limit,
-		Query:            req.Query,
-		Studio:           req.Studio,
-		MinDuration:      req.MinDuration,
-		MaxDuration:      req.MaxDuration,
-		MinSizeMB:        req.MinSize,
-		MaxSizeMB:        req.MaxSize,
-		HasActors:        req.HasActors,
-		HasTags:          req.HasTags,
-		HasStudio:        req.HasStudio,
-		SourceSites:      core.ParseSourceSites(req.SourceSite),
-		HasSource:        req.HasSource,
-		Watched:          req.Watched,
-		Rated:            req.Rated,
-		HasMarkers:       req.HasMarkers,
-		Sort:             req.Sort,
-		UserID:           userID,
-		Liked:            req.Liked,
-		MinRating:        req.MinRating,
-		MaxRating:        req.MaxRating,
-		MinJizzCount:     req.MinJizzCount,
-		MaxJizzCount:     req.MaxJizzCount,
-		MatchingStrategy: matchingStrategy,
-		Seed:             req.Seed,
+	if req.SearchIn != "" {
+		params.SearchIn = strings.Split(req.SearchIn, ",")
 	}
 
 	if req.Actors != "" {
@@ -249,6 +242,10 @@ func (h *SceneHandler) ListScenes(c *gin.Context) {
 	}
 	if result.Seed != 0 {
 		resp["seed"] = result.Seed
+	}
+	// How the search text was understood (modes, fields, syntax, hint): docs/SEARCH.md
+	if result.Text != nil {
+		resp["text_query"] = response.NewTextQueryInfo(result.Text)
 	}
 
 	// The user's interactions with these scenes, for the card badges

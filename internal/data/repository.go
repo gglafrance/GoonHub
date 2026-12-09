@@ -56,34 +56,38 @@ type SceneSearchParams struct {
 	MinSizeMB   int // file size filter, megabytes (0 = no bound)
 	MaxSizeMB   int
 	// Library status filters (nil = any): metadata presence, and per-user state
-	HasActors        *bool
-	HasTags          *bool
-	HasStudio        *bool
-	SourceSites      []string // normalized source sites, OR ("pornhub.com"); see core.NormalizeSourceSite
-	HasSource        *bool    // the scene has a source URL
-	Watched          *bool    // the user has watched the scene
-	Rated            *bool    // the user has rated the scene
-	HasMarkers       *bool    // the user has markers on the scene
-	MinDate          *time.Time
-	MaxDate          *time.Time
-	MinHeight        int
-	MaxHeight        int
-	Sort             string
-	UserID           uint
-	Liked            *bool
-	MinRating        float64
-	MaxRating        float64
-	MinJizzCount     int
-	MaxJizzCount     int
-	SceneIDs         []uint   // Pre-filter to specific scene IDs (e.g., folder search)
-	MatchingStrategy string   // Meilisearch matching strategy: "last", "all", or "frequency"
-	MarkerLabels     []string // Filter to scenes with markers having these labels (user-specific)
-	Origin           string   // Filter by origin (web, dvd, personal, stash, unknown)
-	Type             string   // Filter by type (standard, jav, hentai, amateur, professional, vr, compilation, pmv)
-	HasPornDBID      *bool    // nil = no filter, true = has, false = missing
-	Seed             int64    // Random shuffle seed (0 = auto-generate)
+	HasActors    *bool
+	HasTags      *bool
+	HasStudio    *bool
+	SourceSites  []string // normalized source sites, OR ("pornhub.com"); see core.NormalizeSourceSite
+	HasSource    *bool    // the scene has a source URL
+	Watched      *bool    // the user has watched the scene
+	Rated        *bool    // the user has rated the scene
+	HasMarkers   *bool    // the user has markers on the scene
+	MinDate      *time.Time
+	MaxDate      *time.Time
+	MinHeight    int
+	MaxHeight    int
+	Sort         string
+	UserID       uint
+	Liked        *bool
+	MinRating    float64
+	MaxRating    float64
+	MinJizzCount int
+	MaxJizzCount int
+	SceneIDs     []uint // Pre-filter to specific scene IDs (e.g., folder search)
+	// MatchMode is how the text is matched: "smart" (default), "words", "exact"; the old
+	// values broad, strict, frequency are accepted (searchquery.ParseMode)
+	MatchMode string
+	// SearchIn are the fields searched by the text (searchquery.ParseScope; empty = all)
+	SearchIn     []string
+	MarkerLabels []string // Filter to scenes with markers having these labels (user-specific)
+	Origin       string   // Filter by origin (web, dvd, personal, stash, unknown)
+	Type         string   // Filter by type (standard, jav, hentai, amateur, professional, vr, compilation, pmv)
+	HasPornDBID  *bool    // nil = no filter, true = has, false = missing
+	Seed         int64    // Random shuffle seed (0 = auto-generate)
 	// HideFilePaths matches the query on the content only, not on the stored paths and file
-	// names (users without files:view_paths)
+	// names (users without files:view_paths): the file field is never searched
 	HideFilePaths bool
 }
 

@@ -283,8 +283,8 @@ func (c *Client) Search(params SearchParams) (*SearchResult, error) {
 		searchReq.MatchingStrategy = params.MatchingStrategy
 	}
 
-	if params.ExcludeFileAttributes {
-		searchReq.AttributesToSearchOn = append([]string{}, ContentSearchAttributes...)
+	if on := params.searchOn(); on != nil {
+		searchReq.AttributesToSearchOn = on
 	}
 
 	result, err := index.Search(params.Query, searchReq)
@@ -543,6 +543,14 @@ func (c *Client) ClearIndex() error {
 	}
 
 	c.logger.Info("cleared meilisearch index", zap.String("index", c.indexName))
+	return nil
+}
+
+// DeleteIndex deletes the whole index (throwaway indexes of the integration tests).
+func (c *Client) DeleteIndex() error {
+	if _, err := c.client.DeleteIndex(c.indexName); err != nil {
+		return fmt.Errorf("failed to delete index: %w", err)
+	}
 	return nil
 }
 

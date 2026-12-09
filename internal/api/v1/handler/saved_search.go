@@ -223,9 +223,11 @@ func (h *SavedSearchHandler) Delete(c *gin.Context) {
 }
 
 func requestFiltersToData(f request.SavedSearchFilters) data.Filters {
+	matchType, searchIn := core.NormalizeTextFilters(f.MatchType, f.SearchIn)
 	return data.Filters{
 		Query:          f.Query,
-		MatchType:      f.MatchType,
+		MatchType:      matchType,
+		SearchIn:       searchIn,
 		SelectedTags:   f.SelectedTags,
 		SelectedActors: f.SelectedActors,
 		Studio:         f.Studio,

@@ -80,6 +80,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideStoragePathRepository,
 		provideScanHistoryRepository,
 		provideSceneCopyRepository,
+		provideSceneTextRepository,
 		provideExplorerRepository,
 
 		// Search Config Repository
@@ -501,6 +502,10 @@ func provideSceneCopyRepository(db *gorm.DB) data.SceneCopyRepository {
 	return data.NewSceneCopyRepository(db)
 }
 
+func provideSceneTextRepository(db *gorm.DB) data.SceneTextRepository {
+	return data.NewSceneTextRepository(db)
+}
+
 func provideExplorerRepository(db *gorm.DB) data.ExplorerRepository {
 	return data.NewExplorerRepository(db)
 }
@@ -706,9 +711,11 @@ func provideStudioInteractionService(repo data.StudioInteractionRepository, logg
 	return core.NewStudioInteractionService(repo, logger.Logger)
 }
 
-func provideSearchService(meiliClient *meilisearch.Client, sceneRepo data.SceneRepository, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, sceneCopyRepo data.SceneCopyRepository, logger *logging.Logger) *core.SearchService {
+func provideSearchService(meiliClient *meilisearch.Client, sceneRepo data.SceneRepository, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, sceneCopyRepo data.SceneCopyRepository, textRepo data.SceneTextRepository, logger *logging.Logger) *core.SearchService {
 	svc := core.NewSearchService(meiliClient, sceneRepo, interactionRepo, tagRepo, actorRepo, markerRepo, logger.Logger)
 	svc.SetAlternativeTitleSource(sceneCopyRepo)
+	// the Exact text mode of the search (docs/SEARCH.md)
+	svc.SetTextRepository(textRepo)
 	return svc
 }
 

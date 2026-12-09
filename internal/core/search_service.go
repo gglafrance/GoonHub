@@ -20,6 +20,8 @@ type SearchResult struct {
 	Scenes []data.Scene
 	Total  int64
 	Seed   int64 // Non-zero only for random sort
+	// Text is how the search text was understood (nil without text)
+	Text *TextSearch
 }
 
 // SceneIndexer defines the interface for scene search indexing operations.
@@ -46,6 +48,8 @@ type SearchService struct {
 	logger          *zap.Logger
 	// altTitles gives the alternative titles indexed with the scenes (nil: none)
 	altTitles AlternativeTitleSource
+	// textRepo runs the exact text mode (nil: not available)
+	textRepo data.SceneTextRepository
 }
 
 // NewSearchService creates a new SearchService.
@@ -74,6 +78,8 @@ type SearchIDsResult struct {
 	IDs   []uint
 	Total int64
 	Seed  int64 // Non-zero only for random sort
+	// Text is how the search text was understood (nil without text)
+	Text *TextSearch
 }
 
 // Search performs a search for scenes using Meilisearch.
@@ -96,6 +102,19 @@ func (s *SearchService) SearchIDs(params data.SceneSearchParams) (*SearchIDsResu
 	if s.meiliClient == nil {
 		return nil, fmt.Errorf("meilisearch is not configured")
 	}
+	text := ResolveTextSearch(params.Query, params.MatchMode, params.SearchIn, params.HideFilePaths)
+	res, err := s.searchIDs(params, text)
+	if err != nil {
+		return nil, err
+	}
+	if !text.IsEmpty() || len(text.Ignored) > 0 {
+		res.Text = &text
+	}
+	return res, nil
+}
+
+// searchIDs is SearchIDs with the text resolved.
+func (s *SearchService) searchIDs(params data.SceneSearchParams, text TextSearch) (*SearchIDsResult, error) {
 
 	isRandomSort := params.Sort == "random"
 	isJizzSort := isJizzSortOrder(params.Sort)
@@ -153,17 +172,40 @@ func (s *SearchService) SearchIDs(params data.SceneSearchParams) (*SearchIDsResu
 		}
 	}
 
+	// The search text (docs/SEARCH.md): a Meilisearch query, and sets of scenes to keep or
+	// to remove
+	relevance := params.Sort == "relevance"
+	txt, err := s.resolveText(text, s.buildMeiliParams(params, nil), relevance)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve the search text: %w", err)
+	}
+	if txt.hasRequire {
+		if len(preFilteredIDs) > 0 {
+			preFilteredIDs = intersect(preFilteredIDs, txt.require)
+		} else {
+			preFilteredIDs = txt.require
+		}
+		if len(preFilteredIDs) == 0 {
+			return &SearchIDsResult{IDs: []uint{}}, nil
+		}
+	}
+
 	// Build Meilisearch search params
 	meiliParams := s.buildMeiliParams(params, preFilteredIDs)
+	meiliParams.Query = txt.query
+	meiliParams.AttributesToSearchOn = txt.attrs
+	meiliParams.MatchingStrategy = txt.strategy
 
 	// Negative user status filters (unwatched, unrated, without markers)
 	excludedIDs, err := s.getUserExcludedIDs(params)
 	if err != nil {
 		return nil, err
 	}
-	meiliParams.ExcludeSceneIDs = excludedIDs
+	meiliParams.ExcludeSceneIDs = append(excludedIDs, txt.exclude...)
 
-	if isRandomSort || isJizzSort || isUserSort {
+	// Exact text sorted by relevance: every match, ordered by the SQL rank
+	isRankSort := relevance && txt.rank != nil
+	if isRandomSort || isJizzSort || isUserSort || isRankSort {
 		meiliParams.FetchAllIDs = true
 	}
 
@@ -193,19 +235,23 @@ func (s *SearchService) SearchIDs(params data.SceneSearchParams) (*SearchIDsResu
 		return s.userSortPage(result.IDs, params)
 	}
 
+	if isRankSort {
+		return rankPage(result.IDs, txt.rank, params.Page, params.Limit), nil
+	}
+
 	return &SearchIDsResult{IDs: result.IDs, Total: result.TotalCount}, nil
 }
 
 // scenesOfPage reads the scenes of a page of IDs from PostgreSQL (in their order).
 func (s *SearchService) scenesOfPage(page *SearchIDsResult) (*SearchResult, error) {
 	if len(page.IDs) == 0 {
-		return &SearchResult{Scenes: []data.Scene{}, Total: page.Total, Seed: page.Seed}, nil
+		return &SearchResult{Scenes: []data.Scene{}, Total: page.Total, Seed: page.Seed, Text: page.Text}, nil
 	}
 	scenes, err := s.sceneRepo.GetByIDs(page.IDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch scenes by IDs: %w", err)
 	}
-	return &SearchResult{Scenes: scenes, Total: page.Total, Seed: page.Seed}, nil
+	return &SearchResult{Scenes: scenes, Total: page.Total, Seed: page.Seed, Text: page.Text}, nil
 }
 
 // handleRandomSort deterministically selects a random page of IDs and returns the matching scenes.
@@ -549,14 +595,13 @@ func (s *SearchService) getUserFilteredIDs(params data.SceneSearchParams) ([]uin
 // buildMeiliParams converts SceneSearchParams to Meilisearch SearchParams.
 func (s *SearchService) buildMeiliParams(params data.SceneSearchParams, preFilteredIDs []uint) meilisearch.SearchParams {
 	meiliParams := meilisearch.SearchParams{
-		Query:            params.Query,
-		TagIDs:           params.TagIDs,
-		Actors:           params.Actors,
-		Studio:           params.Studio,
-		SceneIDs:         preFilteredIDs,
-		Offset:           (params.Page - 1) * params.Limit,
-		Limit:            params.Limit,
-		MatchingStrategy: params.MatchingStrategy,
+		Query:    params.Query,
+		TagIDs:   params.TagIDs,
+		Actors:   params.Actors,
+		Studio:   params.Studio,
+		SceneIDs: preFilteredIDs,
+		Offset:   (params.Page - 1) * params.Limit,
+		Limit:    params.Limit,
 		// paths and file names are not searched for users who may not see them
 		ExcludeFileAttributes: params.HideFilePaths,
 	}

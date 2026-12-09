@@ -93,7 +93,7 @@ func TestBuildMeiliParams_HideFilePaths(t *testing.T) {
 			t.Fatalf("content attributes must not contain %s", a)
 		}
 	}
-	if !reflect.DeepEqual(meilisearch.ContentSearchAttributes, []string{"title", "description", "actors", "actor_aliases", "tag_names"}) {
+	if !reflect.DeepEqual(meilisearch.ContentSearchAttributes, []string{"title", "description", "actors", "actor_aliases", "tag_names", "studio"}) {
 		t.Fatalf("content attributes = %v", meilisearch.ContentSearchAttributes)
 	}
 }

@@ -407,9 +407,9 @@ func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.Home
 		HideFilePaths: !s.userHas(userID, PermFilesViewPaths),
 	}
 
-	if savedSearch.Filters.MatchType != "" {
-		params.MatchingStrategy = savedSearch.Filters.MatchType
-	}
+	// the text options (old match types included, see searchquery.ParseMode)
+	params.MatchMode = savedSearch.Filters.MatchType
+	params.SearchIn = savedSearch.Filters.SearchIn
 
 	// Convert tag names to tag IDs
 	if len(savedSearch.Filters.SelectedTags) > 0 {
