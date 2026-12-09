@@ -7,6 +7,7 @@ import type {
 import type { SavedSearchFilters } from '~/types/saved_search';
 import type { LoadedPages, PageLoadPlan } from '~/utils/infinitePages';
 import type { SearchUrlState } from '~/utils/searchUrlState';
+import type { SearchField, SearchMode, TextQueryInfo } from '~/utils/searchText';
 
 // Library status filters: null = any, true = yes, false = no
 export const SEARCH_STATUS_KEYS = [
@@ -73,7 +74,12 @@ function searchStoreSetup() {
     const sort = ref('');
     const page = ref(1);
     const limit = computed(() => settingsStore.videosPerPage);
-    const matchType = ref<'broad' | 'strict' | 'frequency'>('broad');
+    // Text options (docs/SEARCH.md): how the words match, and the fields they are searched in
+    // ([] = every field)
+    const matchType = ref<SearchMode>('smart');
+    const searchIn = ref<SearchField[]>([]);
+    // How the server understood the text of the last search (null without text)
+    const textQuery = shallowRef<TextQueryInfo | null>(null);
 
     // Random sort seed
     const seed = ref(0);
@@ -132,8 +138,7 @@ function searchStoreSetup() {
             maxRating.value > 0 ||
             minJizzCount.value > 0 ||
             maxJizzCount.value > 0 ||
-            selectedMarkerLabels.value.length > 0 ||
-            matchType.value !== 'broad'
+            selectedMarkerLabels.value.length > 0
         );
     });
 
@@ -179,6 +184,7 @@ function searchStoreSetup() {
                 plan.mode,
             );
             total.value = results[results.length - 1]?.total ?? 0;
+            textQuery.value = results[results.length - 1]?.text_query ?? null;
             ratings.value = mergeMaps(
                 ratings.value,
                 results.map((r) => r.ratings),
@@ -300,7 +306,8 @@ function searchStoreSetup() {
         minJizzCount.value = 0;
         maxJizzCount.value = 0;
         selectedMarkerLabels.value = [];
-        matchType.value = 'broad';
+        matchType.value = 'smart';
+        searchIn.value = [];
     };
 
     // Generate seed when switching to random, clear when switching away
@@ -317,7 +324,8 @@ function searchStoreSetup() {
         const filters: SavedSearchFilters = {};
 
         if (query.value) filters.query = query.value;
-        if (matchType.value !== 'broad') filters.match_type = matchType.value;
+        if (matchType.value !== 'smart') filters.match_type = matchType.value;
+        if (searchIn.value.length > 0) filters.search_in = [...searchIn.value];
         if (selectedTags.value.length > 0) filters.selected_tags = [...selectedTags.value];
         if (selectedActors.value.length > 0) filters.selected_actors = [...selectedActors.value];
         if (studio.value) filters.studio = studio.value;
@@ -349,7 +357,9 @@ function searchStoreSetup() {
     // Load filters from a SavedSearchFilters object
     const loadFilters = (filters: SavedSearchFilters) => {
         query.value = filters.query || '';
-        matchType.value = (filters.match_type as 'broad' | 'strict' | 'frequency') || 'broad';
+        // saved with an old match type (broad, strict, frequency): mapped to the current modes
+        matchType.value = normalizeSearchMode(filters.match_type);
+        searchIn.value = normalizeSearchIn(filters.search_in);
         selectedTags.value = filters.selected_tags || [];
         selectedActors.value = filters.selected_actors || [];
         studio.value = filters.studio || '';
@@ -405,7 +415,9 @@ function searchStoreSetup() {
         if (maxJizzCount.value > 0) params.max_jizz_count = maxJizzCount.value;
         if (selectedMarkerLabels.value.length > 0)
             params.marker_labels = selectedMarkerLabels.value.join(',');
-        if (matchType.value !== 'broad') params.match_type = matchType.value;
+        // The text options only matter with a text
+        if (query.value && matchType.value !== 'smart') params.match_type = matchType.value;
+        if (query.value && searchIn.value.length > 0) params.search_in = searchIn.value.join(',');
         return params;
     };
 
@@ -434,6 +446,7 @@ function searchStoreSetup() {
         maxJizzCount: maxJizzCount.value,
         selectedMarkerLabels: selectedMarkerLabels.value,
         matchType: matchType.value,
+        searchIn: searchIn.value,
     });
 
     /**
@@ -463,6 +476,7 @@ function searchStoreSetup() {
         maxJizzCount.value = s.maxJizzCount;
         selectedMarkerLabels.value = s.selectedMarkerLabels;
         matchType.value = s.matchType;
+        searchIn.value = s.searchIn;
         if (s.sort === 'random' && !s.seed) {
             seed.value = generateSeed();
             return false;
@@ -498,6 +512,8 @@ function searchStoreSetup() {
         maxJizzCount,
         selectedMarkerLabels,
         matchType,
+        searchIn,
+        textQuery,
         scenes,
         total,
         isLoading,

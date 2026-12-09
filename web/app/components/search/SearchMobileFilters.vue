@@ -29,7 +29,6 @@ const activeFilterCount = computed(() => {
     if (searchStore.liked) count++;
     if (searchStore.minRating > 0 || searchStore.maxRating > 0) count++;
     if (searchStore.minJizzCount > 0 || searchStore.maxJizzCount > 0) count++;
-    if (searchStore.matchType !== 'broad') count++;
     return count;
 });
 
@@ -158,9 +157,6 @@ onUnmounted(() => {
                             <Icon name="heroicons:arrow-path" size="14" />
                             Reshuffle
                         </button>
-
-                        <!-- Match Type -->
-                        <SearchFiltersFilterMatchType />
 
                         <!-- Tags -->
                         <SearchFiltersFilterTags />

@@ -59,7 +59,6 @@ const activeFilterCount = computed(() => {
     if (searchStore.liked) count++;
     if (searchStore.minRating > 0 || searchStore.maxRating > 0) count++;
     if (searchStore.minJizzCount > 0 || searchStore.maxJizzCount > 0) count++;
-    if (searchStore.matchType !== 'broad') count++;
     return count;
 });
 
@@ -126,6 +125,7 @@ watch(
         searchStore.maxJizzCount,
         searchStore.selectedMarkerLabels,
         searchStore.matchType,
+        searchStore.searchIn,
         searchStore.seed,
     ],
     () => {
@@ -203,7 +203,7 @@ const handleSearchSaved = (_search: SavedSearch) => {
 
 <template>
     <div class="px-4 py-4 sm:py-6" :class="containerClass">
-        <div class="mb-4 flex items-center gap-2 sm:mb-5 sm:gap-3">
+        <div class="mb-4 flex items-start gap-2 sm:mb-5 sm:gap-3">
             <div class="min-w-0 flex-1">
                 <SearchBar />
             </div>

@@ -32,6 +32,7 @@ func (s *SavedSearch) BeforeCreate(tx *gorm.DB) error {
 type Filters struct {
 	Query          string   `json:"query,omitempty"`
 	MatchType      string   `json:"match_type,omitempty"`
+	SearchIn       []string `json:"search_in,omitempty"`
 	SelectedTags   []string `json:"selected_tags,omitempty"`
 	SelectedActors []string `json:"selected_actors,omitempty"`
 	Studio         string   `json:"studio,omitempty"`

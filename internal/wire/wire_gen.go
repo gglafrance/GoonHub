@@ -85,7 +85,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	interactionRepository := provideInteractionRepository(db)
 	actorRepository := provideActorRepository(db)
 	sceneCopyRepository := provideSceneCopyRepository(db)
-	searchService := provideSearchService(meilisearchClient, sceneRepository, interactionRepository, tagRepository, actorRepository, markerRepository, sceneCopyRepository, logger)
+	sceneTextRepository := provideSceneTextRepository(db)
+	searchService := provideSearchService(meilisearchClient, sceneRepository, interactionRepository, tagRepository, actorRepository, markerRepository, sceneCopyRepository, sceneTextRepository, logger)
 	studioRepository := provideStudioRepository(db)
 	actorInteractionRepository := provideActorInteractionRepository(db)
 	studioInteractionRepository := provideStudioInteractionRepository(db)
@@ -379,6 +380,10 @@ func provideSceneCopyRepository(db *gorm.DB) data.SceneCopyRepository {
 	return data.NewSceneCopyRepository(db)
 }
 
+func provideSceneTextRepository(db *gorm.DB) data.SceneTextRepository {
+	return data.NewSceneTextRepository(db)
+}
+
 func provideExplorerRepository(db *gorm.DB) data.ExplorerRepository {
 	return data.NewExplorerRepository(db)
 }
@@ -568,9 +573,11 @@ func provideStudioInteractionService(repo data.StudioInteractionRepository, logg
 	return core.NewStudioInteractionService(repo, logger.Logger)
 }
 
-func provideSearchService(meiliClient *meilisearch.Client, sceneRepo data.SceneRepository, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, sceneCopyRepo data.SceneCopyRepository, logger *logging.Logger) *core.SearchService {
+func provideSearchService(meiliClient *meilisearch.Client, sceneRepo data.SceneRepository, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, markerRepo data.MarkerRepository, sceneCopyRepo data.SceneCopyRepository, textRepo data.SceneTextRepository, logger *logging.Logger) *core.SearchService {
 	svc := core.NewSearchService(meiliClient, sceneRepo, interactionRepo, tagRepo, actorRepo, markerRepo, logger.Logger)
 	svc.SetAlternativeTitleSource(sceneCopyRepo)
+
+	svc.SetTextRepository(textRepo)
 	return svc
 }
 

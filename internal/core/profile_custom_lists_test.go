@@ -140,7 +140,7 @@ func TestCustomListSearchParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.UserID != 5 || p.MinSizeMB != 0 || p.Sort != "created_at_desc" || !p.HideFilePaths || p.MinJizzCount != 2 ||
-		p.MinHeight != 2160 || p.MatchingStrategy != "all" || len(p.TagIDs) != 1 || p.TagIDs[0] != 3 {
+		p.MinHeight != 2160 || p.MatchMode != "words" || len(p.TagIDs) != 1 || p.TagIDs[0] != 3 {
 		t.Fatalf("params: %+v", p)
 	}
 	all := ProfileViewer{UserID: 1, Access: NewUserAccess(1, "mod", false, PermScenesView, PermFilesViewSize, PermFilesViewPaths)}

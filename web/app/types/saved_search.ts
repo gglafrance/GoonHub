@@ -1,6 +1,9 @@
 export interface SavedSearchFilters {
     query?: string;
+    // smart (absent), words, exact; old saved values broad, strict, frequency
     match_type?: string;
+    // fields of the text (absent = all)
+    search_in?: string[];
     selected_tags?: string[];
     selected_actors?: string[];
     studio?: string;

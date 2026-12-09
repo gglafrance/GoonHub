@@ -26,8 +26,9 @@ This document provides a comprehensive reference of the GoonHub database schema.
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
 16. [Torrents](#torrents)
-17. [Entity Relationship Diagram](#entity-relationship-diagram)
-18. [Key Patterns & Conventions](#key-patterns--conventions)
+17. [Scene Text Search](#scene-text-search)
+18. [Entity Relationship Diagram](#entity-relationship-diagram)
+19. [Key Patterns & Conventions](#key-patterns--conventions)
 
 ---
 
@@ -91,6 +92,7 @@ Main content table storing video/scene metadata and processing state. Originally
 - `idx_scenes_live_storage_path` on `storage_path_id` WHERE deleted_at IS NULL AND trashed_at IS NULL (scene counts per storage path, migration 112)
 - `idx_scenes_explorer_path` on `(storage_path_id, stored_path text_pattern_ops)` INCLUDE `(id, duration, size)` WHERE deleted_at IS NULL AND trashed_at IS NULL (explorer folder views: `stored_path LIKE 'prefix%'`, the collation is not C; migration 112)
 - `idx_scenes_studio_id` on `studio_id`
+- `idx_scenes_title_trgm`, `idx_scenes_original_filename_trgm`, `idx_scenes_stored_path_trgm`, `idx_scenes_description_trgm`, `idx_scenes_studio_trgm`: GIN `gin_trgm_ops` WHERE deleted_at IS NULL AND trashed_at IS NULL (Exact text search, migration 135, see [Scene Text Search](#scene-text-search))
 - Partial indexes of the homepage widgets and profile blocks (migration 111), read with index-only
   scans instead of the scenes heap. The queries repeat each predicate word for word
   (`internal/data/scene_live_sql.go`, `visibleScenesSQL`):
@@ -2951,6 +2953,34 @@ preview cache directory, not in the database).
 
 **Constraints:** UNIQUE `uq_torrent_peeks_file` (`torrent_id`, `file_index`); CHECK
 `chk_torrent_peeks_status`.
+
+---
+
+## Scene Text Search
+
+The "Exact text" mode of the scene search (`docs/SEARCH.md`) looks for a literal,
+case-insensitive substring with `ILIKE '%text%' ESCAPE '\'` (`%`, `_`, `\` of the text escaped)
+in the scene fields: `scenes.title`, `original_filename`, `stored_path`, `description`,
+`studio`, `scene_alternative_titles.title`, and the names and aliases of the scene's actors and
+tags (`data/scene_text_repository.go`). The other modes run in Meilisearch.
+
+Migration 135 (`000135_scene_text_trigram_indexes`) enables the `pg_trgm` extension and adds
+trigram GIN indexes so that these patterns (3 characters or more) do not read the whole table:
+
+| Index | Table | Expression | Predicate |
+|---|---|---|---|
+| `idx_scenes_title_trgm` | `scenes` | `title gin_trgm_ops` | live scenes |
+| `idx_scenes_original_filename_trgm` | `scenes` | `original_filename gin_trgm_ops` | live scenes |
+| `idx_scenes_stored_path_trgm` | `scenes` | `stored_path gin_trgm_ops` | live scenes |
+| `idx_scenes_description_trgm` | `scenes` | `description gin_trgm_ops` | live scenes |
+| `idx_scenes_studio_trgm` | `scenes` | `studio gin_trgm_ops` | live scenes |
+| `idx_scene_alternative_titles_title_trgm` | `scene_alternative_titles` | `title gin_trgm_ops` | - |
+
+"Live scenes" is `deleted_at IS NULL AND trashed_at IS NULL`, the condition of the queries.
+`CREATE EXTENSION` needs a role allowed to create it (superuser, or the database owner since
+`pg_trgm` is a trusted extension). When it fails, the migration does not fail: it raises a
+NOTICE and creates no index; the exact search still works with sequential scans. The down
+migration drops the indexes and leaves the extension installed. No table or column is added.
 
 ---
 

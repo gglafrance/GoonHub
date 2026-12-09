@@ -70,8 +70,8 @@ func (c *Client) searchAllIDs(params SearchParams, filters []string) ([]uint, er
 	if params.MatchingStrategy != "" {
 		req.MatchingStrategy = params.MatchingStrategy
 	}
-	if params.ExcludeFileAttributes {
-		req.AttributesToSearchOn = append([]string{}, ContentSearchAttributes...)
+	if on := params.searchOn(); on != nil {
+		req.AttributesToSearchOn = on
 	}
 	raw, err := c.client.Index(c.indexName).SearchRaw(params.Query, req)
 	if err != nil {

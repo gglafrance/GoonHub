@@ -8,7 +8,22 @@ import (
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
+	"goonhub/internal/searchquery"
 )
+
+// NormalizeTextFilters returns the stored form of the text options of saved criteria: the
+// match type as a current mode ("" for Smart, the default; the old broad, strict, frequency
+// mapped to smart, words, smart) and the "Search in" fields (known ones, canonical order, nil
+// for every field).
+func NormalizeTextFilters(matchType string, searchIn []string) (string, []string) {
+	mode := searchquery.ParseMode(matchType)
+	if mode == searchquery.ModeSmart {
+		matchType = ""
+	} else {
+		matchType = string(mode)
+	}
+	return matchType, searchquery.ScopeStrings(searchquery.ParseScope(searchIn))
+}
 
 // Saved search criteria (data.Filters, the model of saved searches) run later: the profile
 // custom lists (docs/PROFILES.md) and the smart playlists (docs/SMART_PLAYLISTS.md) share their
@@ -22,11 +37,10 @@ func validateSceneFilters(f data.Filters, owner PermissionHolder) (data.Filters,
 	if utf8.RuneCountInString(f.Query) > customListQueryMax {
 		return f, customListError("filters.query", fmt.Sprintf("at most %d characters", customListQueryMax))
 	}
-	switch f.MatchType {
-	case "", "broad", "strict", "frequency":
-	default:
+	if !searchquery.KnownMode(f.MatchType) {
 		return f, customListError("filters.match_type", "unknown match type")
 	}
+	f.MatchType, f.SearchIn = NormalizeTextFilters(f.MatchType, f.SearchIn)
 	for name, values := range map[string][]string{
 		"selected_tags": f.SelectedTags, "selected_actors": f.SelectedActors,
 		"source_sites": f.SourceSites, "selected_marker_labels": f.MarkerLabels,
@@ -83,20 +97,13 @@ func sceneSearchParamsFromFilters(f data.Filters, userID uint, viewer Permission
 	if !viewer.Has(PermFilesViewSize) {
 		f = WithoutSizeFilters(f)
 	}
-	strategy := "last"
-	switch f.MatchType {
-	case "strict":
-		strategy = "all"
-	case "frequency":
-		strategy = "frequency"
-	}
 	sortOrder := f.Sort
 	if sortOrder == "" {
 		sortOrder = "created_at_desc"
 	}
 	p := data.SceneSearchParams{
 		Page: page, Limit: limit, Query: f.Query, Studio: f.Studio, Sort: sortOrder, UserID: userID,
-		MatchingStrategy: strategy, HideFilePaths: !viewer.Has(PermFilesViewPaths),
+		MatchMode: string(searchquery.ParseMode(f.MatchType)), SearchIn: f.SearchIn, HideFilePaths: !viewer.Has(PermFilesViewPaths),
 		HasActors: f.HasActors, HasTags: f.HasTags, HasStudio: f.HasStudio, HasSource: f.HasSource,
 		SourceSites: NormalizeSourceSites(f.SourceSites), Watched: f.Watched, Rated: f.Rated, HasMarkers: f.HasMarkers,
 		Liked: f.Liked, MarkerLabels: f.MarkerLabels, Actors: f.SelectedActors,

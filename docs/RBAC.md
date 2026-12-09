@@ -207,9 +207,11 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   (and `original_filename` of the explorer match-info); `GET /scenes/:id/copies` and
   `GET /scenes/:id/alternative-titles` (refused; the watch page hides both). The
   explorer itself (folder names, storage paths) is governed by `explorer:access`. Path oracles
-  are closed too: without it, the text search (`GET /scenes` `q`, saved search sections) is
-  matched on title, description, actors and tags only (Meilisearch `attributesToSearchOn`,
-  not on `path`/`original_filename`/`alternative_titles`), the `folder_latest` homepage widget gives nothing
+  are closed too: without it, the text search (`GET /scenes` `q`, saved search sections, smart
+  playlists, custom lists) is matched on title, description, actors, tags and studio only, in
+  every mode (Meilisearch `attributesToSearchOn`, not on `path`/`original_filename`/
+  `alternative_titles`; the Exact text SQL leaves out the file columns), the "File name & path"
+  field of "Search in" and the `file:` prefix are ignored (`docs/SEARCH.md`), the `folder_latest` homepage widget gives nothing
   (`{"forbidden": true}`) and the `storage_path_id`/`folder` filters of the other scene
   widgets are ignored.
 - `files:view_technical`: `video_codec`, `audio_codec`, `bit_rate`, `frame_rate`, `file_hash`,

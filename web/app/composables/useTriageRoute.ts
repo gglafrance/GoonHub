@@ -31,6 +31,7 @@ export const triageFiltersFromQuery = (query: LocationQuery): SavedSearchFilters
     const filters: SavedSearchFilters = {
         query: str(query.q) || undefined,
         match_type: str(query.match_type) || undefined,
+        search_in: list(query.search_in),
         selected_tags: list(query.tags),
         selected_actors: list(query.actors),
         studio: str(query.studio) || undefined,

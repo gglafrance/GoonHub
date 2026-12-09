@@ -41,7 +41,8 @@ type SearchScenesRequest struct {
 	MaxRating    float64 `form:"max_rating"`
 	MinJizzCount int     `form:"min_jizz_count"`
 	MaxJizzCount int     `form:"max_jizz_count"`
-	MatchType    string  `form:"match_type"`
+	MatchType    string  `form:"match_type"`    // smart (default), words, exact; legacy broad, strict, frequency
+	SearchIn     string  `form:"search_in"`     // comma-separated fields of the text: title,file,description,actors,tags,studio (empty = all)
 	MarkerLabels string  `form:"marker_labels"` // Comma-separated list of marker labels
 	Seed         int64   `form:"seed"`          // Random shuffle seed (0 = auto-generate)
 }

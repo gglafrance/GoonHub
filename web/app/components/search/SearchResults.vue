@@ -185,6 +185,7 @@ const handleBulkComplete = () => {
         >
             <Icon name="heroicons:magnifying-glass" size="40" class="text-dim mb-3 opacity-30" />
             <p class="text-dim text-sm">No results found</p>
+            <SearchTextLoosen class="mt-3" />
             <button
                 class="text-lava mt-2 text-xs hover:underline"
                 @click="
