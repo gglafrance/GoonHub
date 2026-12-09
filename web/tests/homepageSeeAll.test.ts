@@ -194,6 +194,10 @@ describe('homepageSeeAll: scene widgets', () => {
             path: '/watch-later',
             permission: 'watch_later:use',
         });
+        expect(homepageSeeAll(section('friends_activity'))).toEqual({
+            path: '/feed',
+            permission: 'feed:view',
+        });
         expect(homepageSeeAll(section('folder_latest', { storage_path_id: 2 }))).toEqual({
             path: '/explorer/2',
             permission: 'explorer:access',
