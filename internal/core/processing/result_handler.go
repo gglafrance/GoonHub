@@ -131,6 +131,8 @@ func (rh *ResultHandler) handleCompleted(result jobs.JobResult) {
 		rh.onAnimatedThumbnailsComplete(result)
 	case "fingerprint":
 		rh.onFingerprintComplete(result)
+	case "integrity":
+		rh.onIntegrityComplete(result)
 	}
 }
 
@@ -460,6 +462,40 @@ func (rh *ResultHandler) onFingerprintComplete(result jobs.JobResult) {
 
 	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "fingerprint")
 	rh.checkAndMarkComplete(result.SceneID, "fingerprint")
+}
+
+// onIntegrityComplete publishes the result of an integrity check (saved by the job). A corrupt
+// file completes the job like a clean one: the result is data, never a reason to trash.
+func (rh *ResultHandler) onIntegrityComplete(result jobs.JobResult) {
+	payload := map[string]any{"scene_id": result.SceneID}
+	if job, ok := result.Data.(*jobs.IntegrityJob); ok {
+		if rec := job.GetResult(); rec != nil {
+			payload["status"] = rec.Status
+			payload["mode"] = rec.Mode
+			payload["error_count"] = rec.ErrorCount
+		}
+	}
+	rh.eventBus.Publish(SceneEvent{
+		Type:    "scene:integrity_complete",
+		SceneID: result.SceneID,
+		Data:    payload,
+	})
+
+	// Trigger any phases configured to run after integrity
+	for _, phase := range rh.phaseTracker.GetPhasesTriggeredAfter("integrity") {
+		if rh.onPhaseComplete != nil {
+			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
+				rh.logger.Error("Failed to submit phase after integrity",
+					zap.Uint("scene_id", result.SceneID),
+					zap.String("phase", phase),
+					zap.Error(err),
+				)
+			}
+		}
+	}
+
+	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "integrity")
+	rh.checkAndMarkComplete(result.SceneID, "integrity")
 }
 
 func (rh *ResultHandler) checkAndMarkComplete(sceneID uint, completedPhase string) {

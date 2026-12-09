@@ -29,6 +29,7 @@ describe('buildMobileNav', () => {
         expect(ids(nav.sections[0]!.items)).toEqual([
             'watch_later',
             'together',
+            'mosaic',
             'feed',
             'history',
             'actors',
@@ -99,6 +100,7 @@ describe('buildMobileNav', () => {
             'playlists',
             'watch_later',
             'together',
+            'mosaic',
             'feed',
             'history',
         ];
@@ -124,6 +126,7 @@ describe('buildMobileNav', () => {
             'playlists',
             'watch_later',
             'together',
+            'mosaic',
             'feed',
             'history',
             'actors',

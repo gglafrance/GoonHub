@@ -123,6 +123,7 @@ grant (superuser roles never get a grant row).
 | `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
 | `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
+| `mosaic:use` | Mosaic | The `/mosaic` page and its nav entry, and the "Mosaic" buttons (selection bar, playlist, marker label page): several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). Front-end only: the tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -143,6 +144,8 @@ grant (superuser roles never get a grant row).
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
 | `explorer:access` | File info | Folder explorer (pages and API); bulk tags/actors/studio also need `scenes:edit`, bulk delete `scenes:delete` | moderator |
 | `jobs:view_status` | Processing | Job status in the header and its live events | moderator |
+| `integrity:view` | Processing | Integrity check results (`docs/INTEGRITY_CHECK.md`): the Corrupt files section of Settings > Health, `GET /admin/integrity`, `/admin/integrity/scenes`, the integrity line of the watch page (`GET /scenes/:id/integrity`, also needs `scenes:view`), the `scene:integrity_complete` event. The summary, error lines, durations and suspect errors also need `files:view_technical`, the file size `files:view_size` | moderator |
+| `integrity:run` | Processing | Launch integrity checks, read only (`POST /admin/integrity/check` on the library or a selection, scope missing/all/non_ok/suspect, quick or full; `POST /admin/integrity/scenes/:id/check`). The integrity phase in Settings > Jobs (workers, triggers, manual runs, history, cancel) stays under `jobs:manage` | none |
 | `jobs:manage` | Admin | Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases | none |
 | `users:manage` | Admin | Users, their role, overrides, password, marker sharing | existing |
 | `roles:manage` | Admin | Roles, parents and role permissions | existing |
@@ -220,6 +223,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Integrity checks (`docs/INTEGRITY_CHECK.md`): `integrity:view` gives the status, mode, error
+  count and check date; the summary, the error lines (path already replaced by `<file>`), the
+  decoded and declared durations, the modification time and the suspect processing error need
+  `files:view_technical`, the file size `files:view_size`. The stored path is never sent.
 - Torrents (`docs/TORRENTS.md`): the torrent payloads follow the same rules: sizes (torrent
   and file sizes, downloaded/uploaded/left, transfer totals, the `sizes` of `torrent:updated`)
   need `files:view_size`; paths (`save_path`, `storage_path_id`, local paths, storage path
@@ -233,6 +240,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   redacted like every scene payload, trashed scenes and markers the owner no longer sees are left
   out (kept in the table), and the homepage widget gives `{"forbidden": true}` without
   `watch_later:use`. Its live event `watch_later:changed` is personal (`PublishToUser`).
+- Mosaic (`docs/MOSAIC.md`) has no route of its own: each tile loads its scene with `GET
+  /scenes/:id` and its markers with `GET /markers/all?ids=` (only the markers the user sees, on
+  live scenes), so a tile the user can't see is an error tile, and the streams are the usual
+  ones (limits per IP and conversion slots included).
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -270,7 +281,8 @@ a field added later stays private until it is listed. An unknown event type is s
 data. Superusers get every event as is. Notable rules: `scan:*` need `storage:manage`; job
 events need `jobs:view_status`; `fingerprint_type` of `scene:fingerprint_complete` needs
 `files:view_technical`; the `error` of `scene:failed` needs `files:view_technical` and
-`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
+`files:view_paths`; `scene:integrity_complete` (status, mode, error count of a check) needs
+`integrity:view`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
 (account created through an invite) needs `invites:manage_all` (the inviter gets their own copy,
 targeted at them).
 
@@ -319,7 +331,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.

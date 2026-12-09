@@ -69,6 +69,7 @@ var navItemCatalog = []NavItemSpec{
 	{ID: "playlists", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "watch_later", Permission: PermWatchLaterUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "together", Permission: PermTogetherUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
+	{ID: "mosaic", Permission: PermMosaicUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "feed", Permission: PermFeedView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "history", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "actors", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},

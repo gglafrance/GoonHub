@@ -62,6 +62,8 @@ const (
 	PermProfilesUploadImages = "profiles:upload_images"
 	PermWatchLaterUse        = "watch_later:use"
 	PermWatchLaterMarkers    = "watch_later:markers"
+	// Mosaic player (docs/MOSAIC.md)
+	PermMosaicUse = "mosaic:use"
 	// Sessions (docs/SESSIONS.md)
 	PermSessionsViewOwn        = "sessions:view_own"
 	PermSessionsRevokeOwn      = "sessions:revoke_own"
@@ -107,6 +109,12 @@ const (
 	PermTorrentsHealth         = "torrents:health"
 )
 
+// Integrity check permissions (docs/INTEGRITY_CHECK.md): the check only reads the files.
+const (
+	PermIntegrityView = "integrity:view"
+	PermIntegrityRun  = "integrity:run"
+)
+
 // What's new permissions (docs/WHATS_NEW.md).
 const (
 	PermAnnouncementsPublish = "announcements:publish"
@@ -129,6 +137,7 @@ const (
 	PermGroupWebhooks   = "Webhooks"
 	PermGroupProfile    = "Profile"
 	PermGroupWatchLater = "Watch later"
+	PermGroupMosaic     = "Mosaic"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -179,6 +188,7 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsSmart, Group: PermGroupPlaylists, Description: "Create smart playlists (scenes picked by search rules, kept up to date) and edit their rules", GrantFrom: PermPlaylistsCreate},
 	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermMosaicUse, Group: PermGroupMosaic, Description: "Mosaic page: play several scenes and markers at once in a grid, each with its own sound", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},
@@ -212,6 +222,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},
 	{Name: PermExplorerAccess, Group: PermGroupFileInfo, Description: "Folder explorer", GrantRoles: []string{"moderator"}},
 	{Name: PermJobsViewStatus, Group: PermGroupProcessing, Description: "Job status in the header and its live events", GrantRoles: []string{"moderator"}},
+	{Name: PermIntegrityView, Group: PermGroupProcessing, Description: "Integrity check results: the Corrupt files section of Settings > Health, the integrity line of the watch page (error details also need files:view_technical)", GrantRoles: []string{"moderator"}},
+	{Name: PermIntegrityRun, Group: PermGroupProcessing, Description: "Launch integrity checks (quick or full, read only): one scene, a selection or the library"},
 	{Name: PermJobsManage, Group: PermGroupAdmin, Description: "Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases"},
 	{Name: PermUsersManage, Group: PermGroupAdmin, Description: "Users, their role, overrides, password, marker sharing"},
 	{Name: PermRolesManage, Group: PermGroupAdmin, Description: "Roles, parents and role permissions"},

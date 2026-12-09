@@ -25,8 +25,16 @@ const triageSection = computed(() => ({
     items: TRIAGE_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
 }));
 
+// Shortcuts of the mosaic page, listed first while on it (docs/MOSAIC.md)
+const route = useRoute();
+const mosaicSection = computed(() => ({
+    category: 'Mosaic',
+    items: MOSAIC_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
 const shortcuts = computed(() => {
     const player = playerSections.value;
+    if (route.path === '/mosaic') return [mosaicSection.value, ...player, triageSection.value];
     return props.triageFirst ? [triageSection.value, ...player] : [...player, triageSection.value];
 });
 

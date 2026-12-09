@@ -41,5 +41,7 @@ onBeforeUnmount(() => {
         <AppHeader />
         <NuxtPage />
         <UploadIndicator v-if="perms.has('scenes:upload')" />
+        <!-- The watch page video goes on here when another page opens (docs/MINI_PLAYER.md) -->
+        <MiniPlayer v-if="authStore.isAuthenticated" />
     </div>
 </template>

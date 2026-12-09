@@ -238,6 +238,19 @@ streaming:
 library_health:
   stat_concurrency: 8         # files stat'ed at once by the health page checks (keep low on NFS)
 
+# Integrity check of the media files (docs/INTEGRITY_CHECK.md): read only, never launched
+# automatically (trigger "manual" by default). Pool size editable in Settings > Jobs > Workers.
+integrity:
+  workers: 1                         # concurrent checks before the pool size is saved in Settings
+  timeout: 10m                       # quick check, and the least time given to a full check
+  full_timeout_per_video_second: 1.5s
+  threads: 2                         # decoding threads of one check (0 = all cores)
+  quick_samples: 3                   # windows decoded between the start and the end (quick mode)
+  quick_window_seconds: 5
+  quick_tail_seconds: 30             # the last seconds are always decoded (truncation)
+  corrupt_error_threshold: 50        # decode errors from which a file is corrupt, not a warning
+  excerpt_lines: 20
+
 # Dedicated share server (optional)
 # Runs a second HTTP listener serving only share-related routes.
 # Expose on a separate public domain (e.g., share.your-domain.com) while

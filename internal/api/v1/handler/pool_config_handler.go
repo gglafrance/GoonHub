@@ -98,6 +98,14 @@ func (h *PoolConfigHandler) UpdatePoolConfig(c *gin.Context) {
 		return
 	}
 
+	// integrity_workers is optional (clients from before the integrity phase): 0 keeps it
+	if req.IntegrityWorkers == 0 {
+		req.IntegrityWorkers = h.processingService.GetBasePoolConfig().IntegrityWorkers
+	} else if err := validators.ValidateWorkerCount(req.IntegrityWorkers, "integrity_workers"); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	if err := h.processingService.UpdatePoolConfig(req); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update pool config: " + err.Error()})
 		return
@@ -109,6 +117,7 @@ func (h *PoolConfigHandler) UpdatePoolConfig(c *gin.Context) {
 		SpritesWorkers:            req.SpritesWorkers,
 		AnimatedThumbnailsWorkers: req.AnimatedThumbnailsWorkers,
 		FingerprintWorkers:        req.FingerprintWorkers,
+		IntegrityWorkers:          req.IntegrityWorkers,
 	}
 	if err := h.poolConfigRepo.Upsert(record); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Pool config applied but failed to persist: " + err.Error()})

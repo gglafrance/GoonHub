@@ -62,7 +62,7 @@ func fetchInsightsProcessingWidget(s *HomepageService, userID uint, section data
 
 // insightsProcessingPhaseOrder is the display order of the processing phases.
 var insightsProcessingPhaseOrder = map[string]int{
-	"metadata": 0, "thumbnail": 1, "sprites": 2, "animated_thumbnails": 3, "fingerprint": 4,
+	"metadata": 0, "thumbnail": 1, "sprites": 2, "animated_thumbnails": 3, "fingerprint": 4, "integrity": 5,
 }
 
 // insightsGroupPhases folds the per (phase, status) counts into one row per phase.

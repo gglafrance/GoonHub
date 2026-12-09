@@ -394,6 +394,9 @@ func scenesNeedingPhaseQuery(db *gorm.DB, phase string) *gorm.DB {
 		)`)
 	case "fingerprint":
 		return query.Where("scenes.fingerprint_type IS NULL").Where("scenes.duration > 0")
+	case "integrity":
+		// Never checked, or the file changed since (docs/INTEGRITY_CHECK.md); no metadata needed
+		return query.Where("NOT EXISTS (SELECT 1 FROM scene_integrity_checks sic WHERE sic.scene_id = scenes.id AND NOT " + integrityChangedSQL + ")")
 	default:
 		return nil
 	}

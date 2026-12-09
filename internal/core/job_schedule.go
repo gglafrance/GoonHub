@@ -12,7 +12,7 @@ import (
 
 // SchedulablePhases are the phases the job scheduler manages, in pipeline order. The order is
 // also the tie-breaker between phases of equal priority.
-var SchedulablePhases = []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint"}
+var SchedulablePhases = []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity"}
 
 const (
 	maxPhasePriority        = 100
@@ -53,6 +53,7 @@ var defaultPhasePriorities = map[string]int{
 	"animated_thumbnails": 30,
 	"sprites":             20,
 	"fingerprint":         10,
+	"integrity":           5,
 }
 
 // DefaultJobScheduleConfig returns the settings that keep the behaviour from before job

@@ -26,6 +26,9 @@ type RouterExtras struct {
 	TorrentHandler *handler.TorrentHandler
 	// FeedHandler serves /social/feed (docs/ACTIVITY_FEED.md); nil: no routes
 	FeedHandler *handler.FeedHandler
+	// IntegrityHandler serves /admin/integrity and /scenes/:id/integrity
+	// (docs/INTEGRITY_CHECK.md); nil: no routes
+	IntegrityHandler *handler.IntegrityHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

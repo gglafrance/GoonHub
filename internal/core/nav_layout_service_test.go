@@ -30,7 +30,7 @@ func todayHeader() data.NavLayout {
 					"job_status", "presence", "messages", "friends", "whats_new", "settings", "logout"},
 			},
 			Nav: data.NavBarZones{
-				Left:   []string{"search", "markers", "playlists", "watch_later", "together", "feed", "history", "actors", "studios", "folder:manage"},
+				Left:   []string{"search", "markers", "playlists", "watch_later", "together", "mosaic", "feed", "history", "actors", "studios", "folder:manage"},
 				Center: []string{},
 				Right:  []string{},
 			},
@@ -82,7 +82,7 @@ func TestNavItemCatalog_Consistent(t *testing.T) {
 			t.Fatalf("%q must be required", id)
 		}
 	}
-	gated := map[string]string{"job_status": PermJobsViewStatus, "together": PermTogetherUse, "explorer": PermExplorerAccess, "duplicates": PermDuplicatesManage}
+	gated := map[string]string{"job_status": PermJobsViewStatus, "together": PermTogetherUse, "mosaic": PermMosaicUse, "explorer": PermExplorerAccess, "duplicates": PermDuplicatesManage}
 	for id, perm := range gated {
 		if navItemsByID[id].Permission != perm {
 			t.Fatalf("%q permission = %q, want %q", id, navItemsByID[id].Permission, perm)

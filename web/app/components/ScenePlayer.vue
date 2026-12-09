@@ -4,6 +4,7 @@ import 'video.js/dist/video-js.css';
 import type { Scene, ScenePlayback } from '~/types/scene';
 import type { Marker } from '~/types/marker';
 import type { LocationQuery } from 'vue-router';
+import type { MiniPlayerQueue } from '~/utils/miniPlayer';
 
 type Player = ReturnType<typeof videojs>;
 
@@ -364,6 +365,11 @@ const props = defineProps<{
     keepResume?: boolean;
     // Report the playback to the presence of the signed-in user ("now watching")
     presence?: boolean;
+    // The watch page: leaving it while the video plays hands the player over to the floating
+    // mini-player (account setting), and the player takes a mini-player of its scene back
+    miniPlayer?: boolean;
+    // Queue the scene is played from (next item, marker range), shown by the mini-player
+    miniPlayerQueue?: MiniPlayerQueue | null;
 }>();
 
 const emit = defineEmits<{
@@ -468,33 +474,35 @@ const returnToScene = (time: number) => {
     delete query.end;
     navigateTo({ path: pageRoute.path, query });
 };
-const transcode = useTranscodePlayback(player, {
-    playback: () => props.playback ?? props.scene?.playback,
-    transcodeUrl: () => props.transcodeUrl,
-    duration: () => props.durationHint ?? props.scene?.duration ?? 0,
-    loop: () => props.loop ?? false,
-});
+// The parts that follow the playback (conversion, watch tracking, presence, replay heatmap) live
+// in a detached scope: on the watch page they go on with the player in the mini-player when the
+// page is left while it plays (docs/MINI_PLAYER.md), else they stop with this component
+const playbackScope = effectScope(true);
+const playback = playbackScope.run(() => {
+    const scene = computed(() => props.scene);
+    return {
+        transcode: useTranscodePlayback(player, {
+            playback: () => props.playback ?? props.scene?.playback,
+            transcodeUrl: () => props.transcodeUrl,
+            duration: () => props.durationHint ?? props.scene?.duration ?? 0,
+            loop: () => props.loop ?? false,
+        }),
+        tracking: useWatchTracking({ player, scene, keepResume: props.keepResume }),
+        presence: usePresenceActivity({ player, scene, enabled: () => !!props.presence }),
+        heatmap: useReplayHeatmap({ player, scene }),
+    };
+})!;
+const transcode = playback.transcode;
 const { notice: playbackNotice, active: transcodeActive, mode: transcodeMode } = transcode;
 // The original file, as an attachment (offered when the browser can't play it)
 const downloadUrl = computed(
     () => `${props.sceneUrl}${props.sceneUrl.includes('?') ? '&' : '?'}download=1`,
 );
 
-const sceneRef = computed(() => props.scene);
-const { hasRecordedView, setupTracking, cleanup } = useWatchTracking({
-    player,
-    scene: sceneRef,
-    keepResume: props.keepResume,
-});
-const { setup: setupPresenceActivity, cleanup: cleanupPresenceActivity } = usePresenceActivity({
-    player,
-    scene: sceneRef,
-    enabled: () => !!props.presence,
-});
-const { setup: setupReplayHeatmap, cleanup: cleanupReplayHeatmap } = useReplayHeatmap({
-    player,
-    scene: sceneRef,
-});
+const { hasRecordedView, setupTracking, cleanup } = playback.tracking;
+const { setup: setupPresenceActivity, cleanup: cleanupPresenceActivity } = playback.presence;
+const { setup: setupReplayHeatmap, cleanup: cleanupReplayHeatmap } = playback.heatmap;
+const miniPlayerStore = useMiniPlayerStore();
 
 // Attempt autoplay, falling back to muted if browser blocks it.
 // Waits for canplay in Firefox which rejects play() on unbuffered media.
@@ -533,12 +541,23 @@ const vttUrl = computed(() => {
 onMounted(async () => {
     if (!videoElement.value) return;
 
+    // The mini-player ends when a watch page opens; for the same scene this player goes on where
+    // it was (time, play state, volume, the watch in progress). A start time asked by the page
+    // (?t= of a marker link) wins, unless it is the one the mini-player expanded with.
+    const miniHandoff = props.miniPlayer ? miniPlayerStore.takeOver(props.sceneUrl) : null;
+    const handoffStart =
+        miniHandoff && (!props.startTime || Math.abs(props.startTime - miniHandoff.time) < 2)
+            ? miniHandoff.time
+            : null;
+    const startAt = handoffStart ?? props.startTime ?? 0;
+    const autoplay = handoffStart !== null ? miniHandoff!.playing : !!props.autoplay;
+
     // A scene left in picture-in-picture stops here; the same scene continues where it was
     const pipHandoff = pipKeeper.takeOver();
 
     player.value = videojs(videoElement.value, {
         controls: true,
-        autoplay: props.autoplay ? 'any' : false,
+        autoplay: autoplay ? 'any' : false,
         loop: props.loop ?? false,
         preload: 'auto',
         fill: true,
@@ -647,7 +666,8 @@ onMounted(async () => {
 
     // Set initial volume (video.js uses 0-1 range)
     const volume = props.defaultVolume != null ? props.defaultVolume / 100 : 1;
-    player.value.volume(volume);
+    player.value.volume(miniHandoff ? miniHandoff.volume : volume);
+    if (miniHandoff?.muted) player.value.muted(true);
 
     player.value.on('play', () => emit('play'));
     player.value.on('pause', () => emit('pause'));
@@ -659,10 +679,11 @@ onMounted(async () => {
     });
 
     transcode.attach();
-    transcode.init(props.startTime ?? 0, !!props.autoplay);
+    transcode.init(startAt, autoplay);
 
     // Set up watch tracking (handles timeupdate, ended, and beforeunload)
     setupTracking();
+    if (miniHandoff) playback.tracking.continueFrom(miniHandoff);
     setupPresenceActivity();
 
     // Emit viewRecorded when first recorded
@@ -696,8 +717,8 @@ onMounted(async () => {
         }
 
         // Seek to start time if provided (a converted stream already starts there)
-        if (props.startTime && props.startTime > 0 && !transcode.active.value) {
-            player.value!.currentTime(props.startTime);
+        if (startAt > 0 && !transcode.active.value) {
+            player.value!.currentTime(startAt);
         } else if (pipHandoff && pipHandoff.sceneUrl === props.sceneUrl) {
             player.value!.currentTime(pipHandoff.time);
             if (pipHandoff.playing && !props.autoplay) tryAutoplay(player.value!);
@@ -710,7 +731,7 @@ onMounted(async () => {
             });
         }
 
-        if (props.autoplay) {
+        if (autoplay) {
             tryAutoplay(player.value!);
         }
     });
@@ -869,15 +890,46 @@ defineExpose({
     transcodeActive,
 });
 
+// The watch page is left while its video plays: the player goes on in the mini-player, with the
+// parts of the playback scope (they stop with the mini-player session)
+const handOverToMiniPlayer = (p: Player): boolean => {
+    if (!props.miniPlayer || !props.scene || isPlayerInPictureInPicture(p)) return false;
+    if (!miniPlayerStore.shouldOpen(p)) return false;
+    miniPlayerStore.open(
+        createMiniPlayerSession({
+            player: p,
+            sceneId: props.scene.id,
+            sceneUrl: props.sceneUrl,
+            title: props.scene.title,
+            width: props.scene.width ?? 0,
+            height: props.scene.height ?? 0,
+            duration: props.durationHint ?? props.scene.duration ?? 0,
+            route: { path: pageRoute.path, query: pageRoute.query },
+            queue: props.miniPlayerQueue ?? null,
+            scope: playbackScope,
+            transcode,
+            tracking: playback.tracking,
+            presence: playback.presence,
+            heatmap: playback.heatmap,
+        }),
+    );
+    return true;
+};
+
 onBeforeUnmount(() => {
-    transcode.detach();
-    cleanup();
-    cleanupPresenceActivity();
+    // What belongs to this component's controls and overlays stops in any case
     cleanupThumbnailPreview();
     cleanupMarkerIndicators();
     cleanupGestures();
-    cleanupReplayHeatmap();
     compactLayout.detach();
+    if (player.value && handOverToMiniPlayer(player.value)) return;
+
+    // The position is read through the conversion (its offset), before it is detached
+    cleanup();
+    transcode.detach();
+    cleanupPresenceActivity();
+    cleanupReplayHeatmap();
+    playbackScope.stop();
     if (player.value && !pipKeeper.keep(player.value, props.sceneUrl, returnToScene)) {
         player.value.dispose();
     }

@@ -9,6 +9,7 @@ export const FAILING_PHASES = [
     'sprites',
     'animated_thumbnails',
     'fingerprint',
+    'integrity',
 ] as const;
 
 const PHASE_LABELS: Record<string, string> = {
@@ -17,6 +18,7 @@ const PHASE_LABELS: Record<string, string> = {
     sprites: 'Sprites',
     animated_thumbnails: 'Animated thumbnails',
     fingerprint: 'Fingerprint',
+    integrity: 'Integrity check',
 };
 
 export function failingPhaseLabel(phase: string): string {

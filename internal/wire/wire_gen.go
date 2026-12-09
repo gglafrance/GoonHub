@@ -27,6 +27,8 @@ import (
 	"goonhub/internal/streaming"
 	"goonhub/internal/together"
 	"goonhub/internal/workers"
+	"goonhub/pkg/ffmpeg"
+	"goonhub/pkg/integrity"
 	"gorm.io/gorm"
 	"time"
 )
@@ -130,7 +132,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	adminHandler := provideAdminHandler(adminService, rbacService, sceneService, appSettingsRepository, inviteService, playlistService)
 	jobScheduleRepository := provideJobScheduleRepository(db)
 	jobSchedulingService := provideJobSchedulingService(jobScheduleRepository, sceneProcessingService, jobHistoryRepository, logger)
-	jobQueueFeeder := provideJobQueueFeeder(jobHistoryRepository, sceneRepository, markerService, sceneProcessingService, duplicationConfigRepository, jobSchedulingService, eventBus, configConfig, logger)
+	integrityRepository := provideIntegrityRepository(db)
+	jobQueueFeeder := provideJobQueueFeeder(jobHistoryRepository, sceneRepository, markerService, sceneProcessingService, duplicationConfigRepository, jobSchedulingService, eventBus, integrityRepository, configConfig, logger)
 	jobHandler := provideJobHandler(jobHistoryService, sceneProcessingService, jobQueueFeeder, sceneFailureService)
 	poolConfigHandler := providePoolConfigHandler(sceneProcessingService, poolConfigRepository, jobSchedulingService)
 	processingConfigHandler := provideProcessingConfigHandler(sceneProcessingService, processingConfigRepository, markerService)
@@ -256,10 +259,12 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentPreviewHandler := provideTorrentPreviewHandler(torrentPreviewService)
 	v := provideTorrentRouteModules(torrentLinkHandler, torrentOpsHandler, torrentSeedHandler, torrentRSSHandler, torrentPreviewHandler)
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
+	integrityService := provideIntegrityService(integrityRepository, sceneRepository, sceneProcessingService, logger)
+	integrityHandler := provideIntegrityHandler(integrityService)
 	activityRepository := provideActivityRepository(db)
 	activityService := provideActivityService(activityRepository, privacyService, eventBus, configConfig, interactionService, markerService, playlistService, socialService, profileService, hub, logger)
 	feedHandler := provideFeedHandler(activityService)
-	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, feedHandler, userRepository, configConfig)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
@@ -618,10 +623,13 @@ func provideJobSchedulingService(repo data.JobScheduleRepository, processingServ
 	return core.NewJobSchedulingService(repo, processingService.GetPoolManager(), jobHistoryRepo, logger.Logger)
 }
 
-func provideJobQueueFeeder(jobHistoryRepo data.JobHistoryRepository, sceneRepo data.SceneRepository, markerService *core.MarkerService, processingService *core.SceneProcessingService, dupConfigRepo data.DuplicationConfigRepository, schedulingService *core.JobSchedulingService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.JobQueueFeeder {
+func provideJobQueueFeeder(jobHistoryRepo data.JobHistoryRepository, sceneRepo data.SceneRepository, markerService *core.MarkerService, processingService *core.SceneProcessingService, dupConfigRepo data.DuplicationConfigRepository, schedulingService *core.JobSchedulingService, eventBus *core.EventBus, integrityRepo data.IntegrityRepository, cfg *config.Config, logger *logging.Logger) *core.JobQueueFeeder {
 	feeder := core.NewJobQueueFeeder(jobHistoryRepo, sceneRepo, markerService, markerService, processingService.GetPoolManager(), cfg.Duplication.Enabled, dupConfigRepo, logger.Logger)
 	feeder.SetScheduler(schedulingService)
 	feeder.SetEventBus(eventBus)
+
+	processingService.GetPoolManager().SetIntegrityConfig(cfg.Integrity)
+	feeder.SetIntegrity(integrityRepo, integrity.NewChecker(ffmpeg.FFprobePath(), ffmpeg.FFMpegPath()))
 	return feeder
 }
 
@@ -1115,6 +1123,18 @@ func provideLibraryHealthService(repo data.LibraryHealthRepository, sceneRepo da
 	return svc
 }
 
+func provideIntegrityRepository(db *gorm.DB) data.IntegrityRepository {
+	return data.NewIntegrityRepository(db)
+}
+
+func provideIntegrityService(repo data.IntegrityRepository, sceneRepo data.SceneRepository, processingService *core.SceneProcessingService, logger *logging.Logger) *core.IntegrityService {
+	return core.NewIntegrityService(repo, sceneRepo, processingService, logger.Logger)
+}
+
+func provideIntegrityHandler(service *core.IntegrityService) *handler.IntegrityHandler {
+	return handler.NewIntegrityHandler(service)
+}
+
 func provideLibraryHealthHandler(service *core.LibraryHealthService) *handler.LibraryHealthHandler {
 	return handler.NewLibraryHealthHandler(service)
 }
@@ -1309,14 +1329,15 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, feedHandler *handler.FeedHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
-		TorrentHandler: torrentHandler,
-		FeedHandler:    feedHandler,
-		Audit:          audit,
-		AuditConfig:    cfg.Audit,
-		AuditHandler:   auditHandler,
-		WebhookHandler: webhookHandler,
+		TorrentHandler:   torrentHandler,
+		FeedHandler:      feedHandler,
+		IntegrityHandler: integrityHandler,
+		Audit:            audit,
+		AuditConfig:      cfg.Audit,
+		AuditHandler:     auditHandler,
+		WebhookHandler:   webhookHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

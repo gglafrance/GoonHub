@@ -24,6 +24,7 @@ func TestMarkerFilterSQL(t *testing.T) {
 		{"query on label or scene title", MarkerListOptions{Query: " 50%_off "}, true, []string{"m.label ILIKE ?", "qs.title ILIKE ?"}, 2},
 		{"blank query ignored", MarkerListOptions{Query: "  "}, true, nil, 0},
 		{"live scenes only", MarkerListOptions{LiveScenesOnly: true}, true, []string{"gone.deleted_at IS NOT NULL OR gone.trashed_at IS NOT NULL"}, 0},
+		{"marker ids", MarkerListOptions{IDs: []uint{4, 9}}, true, []string{"m.id IN ?"}, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
