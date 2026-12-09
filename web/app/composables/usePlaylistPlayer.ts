@@ -297,6 +297,7 @@ export const usePlaylistPlayer = () => {
         isMarkerPlaylist,
         currentItem,
         nextItem,
+        nextIndex,
         previousItem,
         hasNext,
         hasPrevious,

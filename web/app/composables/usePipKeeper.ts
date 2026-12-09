@@ -45,23 +45,6 @@ function keeperHost(): HTMLElement {
     return host;
 }
 
-// Element.moveBefore keeps the media state (playback, picture-in-picture) during the move where
-// supported; appendChild is the fallback (some browsers then pause or leave picture-in-picture)
-function moveInto(parent: HTMLElement, el: Element) {
-    const moveBefore = (
-        parent as unknown as { moveBefore?: (node: Node, child: Node | null) => void }
-    ).moveBefore;
-    if (typeof moveBefore === 'function') {
-        try {
-            moveBefore.call(parent, el, null);
-            return;
-        } catch {
-            // fall back to appendChild
-        }
-    }
-    parent.appendChild(el);
-}
-
 /** True when the player's video is the document's picture-in-picture element. */
 export function isPlayerInPictureInPicture(p: Player): boolean {
     if (typeof document === 'undefined') return false;
@@ -89,7 +72,7 @@ function keep(p: Player, sceneUrl: string, onReturn: (time: number) => void): bo
     kept = entry;
     const keptAt = performance.now();
     const wasPlaying = !p.paused();
-    moveInto(keeperHost(), p.el());
+    moveElementInto(keeperHost(), p.el());
 
     p.on('leavepictureinpicture', () => {
         if (kept !== entry) return;
