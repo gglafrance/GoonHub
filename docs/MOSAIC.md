@@ -153,6 +153,30 @@ the URL of an unsaved one (`l=grid`, absent for smart).
   tile plays muted with "Click to turn the sound on" until the next click or key press.
 - On iOS the volume of a video element can't be set by a page: only mute works there.
 
+## O
+
+- **O all** (toolbar, the O icon of the watch page; key **O**) records **one O on each distinct
+  scene** of the mosaic: scene tiles, and the scene of marker and range tiles; a scene shown by
+  several tiles gets one O. Tiles in error (scene gone, trashed, not visible) or still loading
+  are left out. No confirmation: a toast says "O added to N videos" (and how many were skipped)
+  with **Undo** (8 s), which removes exactly those O.
+- Each tile has the O button of the watch page in its top bar (one O on its scene); the count
+  shows on it once known (after an O from the tile or O all).
+- Server: `POST /api/v1/scenes/jizzed/bulk {scene_ids}` (at most 9, deduplicated) adds one O to
+  each live scene in **one transaction** (scenes locked against trash and deletion meanwhile),
+  every dated O (`user_scene_jizz_events`) at the same time; answers `{jizzed_at, counts:
+  [{scene_id, count}], applied, skipped}` (skipped: scenes gone or trashed). `POST
+  /api/v1/scenes/jizzed/bulk/undo {scene_ids, jizzed_at}` removes the O of exactly that time on
+  those scenes (one from each count, the row going at 0), within 10 minutes. Both need
+  `scenes:view` (the single O needs a signed-in user only) and are left out of the audit log
+  like the single O (`core/interaction_service.go`, `data/interaction_repository.go`,
+  `handler/interaction_jizz_bulk.go`).
+- Friends feed: one `scene_jizzed` activity per scene (coalesced like a single O), grouped into
+  one entry by the feed, one push for the followers; the undo takes the O back from them
+  (`docs/ACTIVITY_FEED.md`).
+- There is no live event for an O (none existed for the single O): other open pages show the
+  new counts when they load them again.
+
 ## Playback
 
 Each tile is a plain `<video>` element (no video.js, no animation frame loop: the time follows
@@ -201,6 +225,7 @@ tile.
 | X, Del | remove the selected tile |
 | F | fullscreen (the whole mosaic) |
 | L | layout: smart / grid |
+| O | O all: one O on every video |
 | Esc | unselect, then exit focus |
 
 On the watch page, **Shift+O** opens the "Add to mosaic" menu (the A-B loop when it is set;
@@ -263,5 +288,6 @@ menus and the hub, adds, toasts), `components/mosaic/` (`Tile`, `TileHeader`, `T
 `Toasts`, `SavedTitle`, `hub/Card`), `utils/mosaic.ts`, `utils/mosaicCollections.ts` (tests in
 `web/tests/mosaicCollections.test.ts`), `utils/mosaicLayout.ts` and
 `composables/useMosaicTileLayout.ts` (layout), `utils/mosaicShortcuts.ts`,
-`utils/playbackPlan.ts`. Server: migrations 136 and 137, `data/mosaic_repository.go`, `core/mosaic_service.go`,
+`utils/playbackPlan.ts`, `composables/useMosaicJizz.ts` and `utils/mosaicJizz.ts` (O all).
+Server: migrations 136 and 137, `data/mosaic_repository.go`, `core/mosaic_service.go`,
 `api/v1/handler/mosaic.go`, config `mosaic.max_per_user`.

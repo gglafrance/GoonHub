@@ -80,7 +80,7 @@ default to the action catalog. It never blocks and is safe on a nil service.
 ### Never recorded
 
 The noisy and the private routes are excluded (`auditExcludedRoutes`): playback progress,
-heatmaps, ratings, likes and "jizzed" toggles, playlist progress, personal preferences saved
+heatmaps, ratings, likes and "jizzed" toggles (also the bulk O of the mosaic and its undo), playlist progress, personal preferences saved
 as one goes (`PUT`/`PATCH /settings`, navigation layout, saved searches and marker filters),
 the read-only `POST` (explorer searches, path validation, import summary, torrent and RSS
 article inspection, RSS rule preview, qBittorrent connection test), Goon2gether
