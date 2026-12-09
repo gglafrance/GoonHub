@@ -85,65 +85,13 @@ const displayTitle = computed(() => {
     }
 });
 
-const seeAllLink = computed(() => {
-    const type = props.section.type as SectionType;
-    const config = props.section.config;
-    const sort = props.section.sort;
-    const seed = props.data?.seed;
-
-    // Helper: append sort & seed params when section uses random sort
-    const withSortParams = (base: string) => {
-        if (sort === 'random' && seed) {
-            const sep = base.includes('?') ? '&' : '?';
-            return `${base}${sep}sort=random&seed=${seed}`;
-        }
-        if (sort && sort !== 'created_at_desc') {
-            const sep = base.includes('?') ? '&' : '?';
-            return `${base}${sep}sort=${sort}`;
-        }
-        return base;
-    };
-
-    switch (type) {
-        case 'latest':
-            return withSortParams('/search?sort=created_at_desc');
-        case 'actor':
-            return withSortParams(
-                config.actor_name
-                    ? `/search?actors=${encodeURIComponent(config.actor_name as string)}`
-                    : '/search',
-            );
-        case 'studio':
-            return withSortParams(
-                config.studio_name
-                    ? `/search?studio=${encodeURIComponent(config.studio_name as string)}`
-                    : '/search',
-            );
-        case 'tag':
-            return withSortParams(
-                config.tag_name
-                    ? `/search?tags=${encodeURIComponent(config.tag_name as string)}`
-                    : '/search',
-            );
-        case 'saved_search': {
-            if (!config.saved_search_uuid) return '/search';
-            const params = new URLSearchParams({
-                saved: config.saved_search_uuid as string,
-            });
-            if (seed) params.set('seed', String(seed));
-            return `/search?${params}`;
-        }
-        case 'liked':
-            return withSortParams('/search?liked=true');
-        case 'most_viewed':
-            return withSortParams('/search?sort=view_count_desc');
-        case 'continue_watching':
-            return '/history?filter=in_progress';
-        case 'playlist':
-            return '/playlists';
-        default:
-            return withSortParams('/search');
-    }
+// "See all": the page listing what the section samples (scene lists and widgets alike)
+const seeAll = computed(() => {
+    const link = homepageSeeAll(props.section, props.data, {
+        ignorePaths: !perms.has('files:view_paths'),
+    });
+    if (!link || (link.permission && !perms.has(link.permission))) return null;
+    return { path: link.path, query: link.query };
 });
 </script>
 
@@ -183,8 +131,8 @@ const seeAllLink = computed(() => {
                     />
                 </button>
                 <NuxtLink
-                    v-if="!isWidget"
-                    :to="seeAllLink"
+                    v-if="seeAll"
+                    :to="seeAll"
                     class="text-dim hover:text-lava flex items-center gap-0.5 rounded-md px-2 py-1.5
                         text-xs transition-colors hover:bg-white/5 sm:gap-1 sm:rounded-none
                         sm:bg-transparent sm:p-0 sm:hover:bg-transparent"
