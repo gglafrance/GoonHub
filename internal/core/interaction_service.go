@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
 
 	"go.uber.org/zap"
@@ -109,6 +110,105 @@ func (s *InteractionService) IncrementJizzed(userID, sceneID uint) (int, error) 
 	}
 	s.activity.SceneJizzed(userID, sceneID)
 	return count, nil
+}
+
+// JizzBulkMax bounds the scenes of one bulk O (the "O all" of a mosaic: its tile cap).
+const JizzBulkMax = MosaicMaxTiles
+
+// JizzBulkUndoWindow is how long a bulk O can be undone.
+const JizzBulkUndoWindow = 10 * time.Minute
+
+// JizzBulkResult is the result of a bulk O or of its undo.
+type JizzBulkResult struct {
+	// JizzedAt is the time of the O (the undo names it)
+	JizzedAt time.Time
+	// Counts are the new counts of the scenes changed (0: no O left)
+	Counts map[uint]int
+	// Applied are the scenes changed, in the order asked; Skipped the others (gone,
+	// trashed, or nothing to undo)
+	Applied []uint
+	Skipped []uint
+}
+
+func uniqueSceneIDs(ids []uint) []uint {
+	seen := make(map[uint]bool, len(ids))
+	out := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id != 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func checkJizzBulk(ids []uint) error {
+	if len(ids) == 0 {
+		return apperrors.NewValidationErrorWithField("scene_ids", "give at least one scene")
+	}
+	if len(ids) > JizzBulkMax {
+		return apperrors.NewValidationErrorWithField("scene_ids", fmt.Sprintf("at most %d scenes at once", JizzBulkMax))
+	}
+	return nil
+}
+
+func splitApplied(ids []uint, counts map[uint]int) (applied, skipped []uint) {
+	applied, skipped = []uint{}, []uint{}
+	for _, id := range ids {
+		if _, ok := counts[id]; ok {
+			applied = append(applied, id)
+		} else {
+			skipped = append(skipped, id)
+		}
+	}
+	return applied, skipped
+}
+
+// IncrementJizzedBulk adds one O to each scene (deduplicated, at most JizzBulkMax) in one
+// transaction, every dated O at the same time. Scenes gone or trashed are skipped (reported).
+// The friends feed gets one O per scene, grouped into one entry, with a single push.
+func (s *InteractionService) IncrementJizzedBulk(userID uint, sceneIDs []uint) (*JizzBulkResult, error) {
+	ids := uniqueSceneIDs(sceneIDs)
+	if err := checkJizzBulk(ids); err != nil {
+		return nil, err
+	}
+	// The database keeps microseconds: the time sent back must find the rows again (undo)
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	counts, err := s.repo.IncrementJizzedBulk(userID, ids, at)
+	if err != nil {
+		s.logger.Error("failed to increment jizzed in bulk", zap.Uint("userID", userID), zap.Error(err))
+		return nil, apperrors.NewInternalError("failed to add the O", err)
+	}
+	applied, skipped := splitApplied(ids, counts)
+	s.activity.ScenesJizzed(userID, applied)
+	return &JizzBulkResult{JizzedAt: at, Counts: counts, Applied: applied, Skipped: skipped}, nil
+}
+
+// UndoJizzedBulk removes the O a bulk O recorded at `at` on these scenes (exactly those: their
+// dated O at that time), within JizzBulkUndoWindow. The feed activities lose them too.
+func (s *InteractionService) UndoJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (*JizzBulkResult, error) {
+	ids := uniqueSceneIDs(sceneIDs)
+	if err := checkJizzBulk(ids); err != nil {
+		return nil, err
+	}
+	if at.IsZero() {
+		return nil, apperrors.NewValidationErrorWithField("jizzed_at", "jizzed_at is required")
+	}
+	now := time.Now()
+	if at.After(now.Add(time.Minute)) || now.Sub(at) > JizzBulkUndoWindow {
+		return nil, apperrors.NewValidationErrorWithField("jizzed_at", "this O can no longer be undone")
+	}
+	at = at.UTC().Truncate(time.Microsecond)
+	counts, err := s.repo.UndoJizzedBulk(userID, ids, at)
+	if err != nil {
+		s.logger.Error("failed to undo a bulk jizz", zap.Uint("userID", userID), zap.Error(err))
+		return nil, apperrors.NewInternalError("failed to undo the O", err)
+	}
+	applied, skipped := splitApplied(ids, counts)
+	for _, id := range applied {
+		s.activity.JizzUndone(userID, id)
+	}
+	return &JizzBulkResult{JizzedAt: at, Counts: counts, Applied: applied, Skipped: skipped}, nil
 }
 
 // JizzHistoryLimit caps the dated o returned with the jizz count.

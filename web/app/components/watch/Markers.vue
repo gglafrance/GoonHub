@@ -783,6 +783,12 @@ onMounted(async () => {
                                 variant="row"
                                 :marker-ids="[marker.id]"
                             />
+                            <!-- Add to a mosaic (docs/MOSAIC.md) -->
+                            <MosaicAddMenu
+                                v-if="editingMarkerId !== marker.id"
+                                variant="row"
+                                :sources="markerSources([marker.id])"
+                            />
                             <!-- Share the marker (send to friends, link to its range) -->
                             <ShareButton
                                 v-if="editingMarkerId !== marker.id"

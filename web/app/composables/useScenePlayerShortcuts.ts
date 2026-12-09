@@ -10,6 +10,8 @@ interface Options {
     onABLoopToggle?: () => void;
     // W: add the scene to Watch later or take it out (docs/WATCH_LATER.md)
     onWatchLaterToggle?: () => void;
+    // Shift+O: "Add to mosaic" (the A-B loop when set, else the scene; docs/MOSAIC.md)
+    onAddToMosaic?: () => void;
     // No shortcut while true (e.g. a dialog over the player is being typed in)
     suspended?: Ref<boolean>;
     // Shift+N / Shift+P: next and previous item of the playlist or queue played
@@ -24,6 +26,7 @@ export const useScenePlayerShortcuts = (options: Options) => {
         onTheaterModeToggle,
         onABLoopToggle,
         onWatchLaterToggle,
+        onAddToMosaic,
         suspended,
         onNext,
         onPrevious,
@@ -178,6 +181,12 @@ export const useScenePlayerShortcuts = (options: Options) => {
         else if (key === 't') {
             e.preventDefault();
             onTheaterModeToggle();
+        }
+
+        // Add the A-B loop (or the scene) to a mosaic
+        else if (key === 'o' && e.shiftKey && onAddToMosaic) {
+            e.preventDefault();
+            onAddToMosaic();
         }
 
         // AB loop toggle

@@ -64,6 +64,7 @@ const MAX_SEND = 10;
 const togetherItems = computed(() => props.sceneIds.map((id) => ({ scene_id: id })));
 // Open in mosaic (docs/MOSAIC.md): the first scenes of the selection play at once
 const mosaicSources = computed(() => sceneSources(props.sceneIds.slice(0, MOSAIC_MAX_TILES)));
+const mosaicsStore = useMosaicsStore();
 
 // Add to Watch later (docs/WATCH_LATER.md): one request, the result shown on the button
 const watchLater = useWatchLaterStore();
@@ -283,6 +284,12 @@ const handlePornDBMatchComplete = () => {
                         button-class="border-border bg-panel hover:border-lava/30 hover:text-lava flex
                             items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium
                             text-white transition-all"
+                    />
+                    <!-- Or add them to a saved mosaic -->
+                    <MosaicAddMenu
+                        v-if="mosaicsStore.canSave"
+                        :sources="mosaicSources"
+                        label="Add to mosaic"
                     />
 
                     <button

@@ -3,7 +3,7 @@
 // hidden, put in a folder or shown twice (the settings preview) and still have its badge.
 // Social summary (friend requests, the header avatar), messages (unread count, toasts),
 // presence (also reports this tab's activity), public lobby count (Together), the Watch later
-// queue (count badge, state of the cards), the friends feed (unread badge), What's new (the unread dot, and the window it opens
+// queue (count badge, state of the cards), the saved mosaics (Add to mosaic), the friends feed (unread badge), What's new (the unread dot, and the window it opens
 // after an update) and the header layout itself. Refreshes them all when the live stream comes
 // back.
 const perms = useMyPermissions();
@@ -19,6 +19,8 @@ const watchLater = useWatchLaterStore();
 const feedStore = useFeedStore();
 // Invitations to collaborate on playlists (count, toasts; docs/COLLABORATIVE_PLAYLISTS.md)
 const playlistInvites = usePlaylistInvitesStore();
+// Saved mosaics: the list of the "Add to mosaic" menus and their toasts (docs/MOSAIC.md)
+const mosaics = useMosaicsStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -90,7 +92,18 @@ watch(
     { immediate: true },
 );
 
+// Saved mosaics: followed once loaded (the menus and the hub load them)
+watch(
+    () => mosaics.canSave,
+    (can) => {
+        if (can) mosaics.start();
+        else mosaics.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
+    mosaics.stop();
     feedStore.stop();
     socialStore.stop();
     messagesStore.stop();
@@ -118,6 +131,7 @@ watch(
         if (watchLater.canUse) watchLater.refresh();
         if (feedStore.canView) feedStore.refresh();
         if (playlistInvites.canCollaborate) playlistInvites.refresh();
+        if (mosaics.canSave) mosaics.reconnected();
     },
 );
 </script>
@@ -126,5 +140,6 @@ watch(
     <MessagesToasts />
     <TorrentsToasts v-if="canTorrents" />
     <PlaylistCollabToasts v-if="playlistInvites.canCollaborate" />
+    <MosaicToasts v-if="mosaics.canUse" />
     <WhatsNewModal />
 </template>

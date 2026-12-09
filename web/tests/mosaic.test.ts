@@ -65,10 +65,10 @@ describe('source keys', () => {
 
     test('location of the mosaic page', () => {
         expect(mosaicLocation(sceneSources([3, 4]))).toEqual({
-            path: '/mosaic',
+            path: '/mosaic/new',
             query: { t: 's3,s4' },
         });
-        expect(mosaicLocation([])).toEqual({ path: '/mosaic', query: {} });
+        expect(mosaicLocation([])).toEqual({ path: '/mosaic/new', query: {} });
         const many = sceneSources(Array.from({ length: 20 }, (_, i) => i + 1));
         expect(mosaicLocation(many).query.t!.split(',')).toHaveLength(MOSAIC_MAX_TILES);
     });
@@ -247,6 +247,19 @@ describe('keyboard', () => {
         expect(key('R', { shiftKey: true })).toEqual({ kind: 'random', all: true });
         expect(key('ArrowLeft')).toEqual({ kind: 'seek', delta: -10 });
         expect(key('?', { shiftKey: true })).toEqual({ kind: 'help' });
+    });
+
+    test('mute all, unmute all and the layout', () => {
+        expect(key('m')).toEqual({ kind: 'muteAll' });
+        expect(key('M', { shiftKey: true })).toEqual({ kind: 'unmuteAll' });
+        expect(key('l')).toEqual({ kind: 'layout' });
+        expect(key('L')).toEqual({ kind: 'layout' });
+        const listed = MOSAIC_SHORTCUTS.flatMap((s) => s.keys);
+        expect(listed).toContain('Shift M');
+        expect(listed).toContain('L');
+        expect(key('o')).toEqual({ kind: 'jizzAll' });
+        expect(key('O', { shiftKey: true })).toEqual({ kind: 'jizzAll' });
+        expect(listed).toContain('O');
     });
 
     test('modifiers and other keys are left alone', () => {

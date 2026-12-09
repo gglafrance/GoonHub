@@ -161,6 +161,16 @@ const iconButton = `text-dim rounded-md p-1.5 transition-colors hover:bg-white/5
                 variant="row"
                 class="hidden sm:flex"
             />
+            <!-- Add to a mosaic (docs/MOSAIC.md) -->
+            <MosaicAddMenu
+                v-if="entry.scene || entry.marker"
+                variant="row"
+                :sources="
+                    entry.scene
+                        ? sceneSources([entry.scene.id])
+                        : markerSources([entry.marker!.marker.id])
+                "
+            />
             <template v-if="editable">
                 <button
                     type="button"

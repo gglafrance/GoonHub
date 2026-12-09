@@ -23,34 +23,48 @@ func (s *ActivityService) logFailure(what string, userID uint, err error) {
 
 // insert adds an activity and queues its push.
 func (s *ActivityService) insert(ctx context.Context, a *data.UserActivity) {
+	if s.insertRow(ctx, a) {
+		s.queuePush(a.UserID, a.Kind)
+	}
+}
+
+// insertRow adds an activity without pushing it; false when it failed (logged).
+func (s *ActivityService) insertRow(ctx context.Context, a *data.UserActivity) bool {
 	a.CreatedAt = s.now()
 	if err := s.repo.Insert(ctx, a); err != nil {
 		s.logFailure(a.Kind, a.UserID, err)
-		return
+		return false
 	}
-	s.queuePush(a.UserID, a.Kind)
+	return true
 }
 
 // upsert updates the activity of the user of that kind on the subject made within the
 // coalescing window (update gives its new payload from the old one; it moves to now), or
 // inserts a new one with the payload update gives for nil.
 func (s *ActivityService) upsert(userID uint, kind, subjectType string, subjectID uint, sceneID *uint, update func(old *data.ActivityPayload) data.ActivityPayload) {
+	if s.upsertRow(userID, kind, subjectType, subjectID, sceneID, update) {
+		s.queuePush(userID, kind)
+	}
+}
+
+// upsertRow is upsert without the push; true when a new activity was inserted.
+func (s *ActivityService) upsertRow(userID uint, kind, subjectType string, subjectID uint, sceneID *uint, update func(old *data.ActivityPayload) data.ActivityPayload) bool {
 	ctx, cancel := s.ctx()
 	defer cancel()
 	if window := s.coalesceWindow(); window > 0 {
 		recent, err := s.repo.Recent(ctx, userID, kind, subjectID, s.now().Add(-window))
 		if err != nil {
 			s.logFailure(kind, userID, err)
-			return
+			return false
 		}
 		if recent != nil {
 			if err := s.repo.Touch(ctx, recent.ID, update(&recent.Payload), s.now()); err != nil {
 				s.logFailure(kind, userID, err)
 			}
-			return
+			return false
 		}
 	}
-	s.insert(ctx, &data.UserActivity{UserID: userID, Kind: kind, SubjectType: subjectType, SubjectID: subjectID, SceneID: sceneID, Payload: update(nil)})
+	return s.insertRow(ctx, &data.UserActivity{UserID: userID, Kind: kind, SubjectType: subjectType, SubjectID: subjectID, SceneID: sceneID, Payload: update(nil)})
 }
 
 // retract deletes the activities of the user of that kind on the subject: those of the
@@ -123,13 +137,66 @@ func (s *ActivityService) SceneJizzed(userID, sceneID uint) {
 	if s == nil {
 		return
 	}
-	s.upsert(userID, data.ActivitySceneJizzed, data.ActivitySubjectScene, sceneID, sceneRef(sceneID), func(old *data.ActivityPayload) data.ActivityPayload {
-		count := 1
-		if old != nil {
-			count = old.Count + 1
+	s.upsert(userID, data.ActivitySceneJizzed, data.ActivitySubjectScene, sceneID, sceneRef(sceneID), addOneJizz)
+}
+
+// ScenesJizzed records one O on each scene (the "O all" of a mosaic): each scene coalesces like
+// SceneJizzed, the feed groups the scenes of the actor into one entry, and the followers get a
+// single push.
+func (s *ActivityService) ScenesJizzed(userID uint, sceneIDs []uint) {
+	if s == nil || len(sceneIDs) == 0 {
+		return
+	}
+	inserted := false
+	for _, sceneID := range sceneIDs {
+		if s.upsertRow(userID, data.ActivitySceneJizzed, data.ActivitySubjectScene, sceneID, sceneRef(sceneID), addOneJizz) {
+			inserted = true
 		}
-		return data.ActivityPayload{Count: count}
-	})
+	}
+	if inserted {
+		s.queuePush(userID, data.ActivitySceneJizzed)
+	}
+}
+
+// JizzUndone takes one O back from the activity of the scene made within the window: its count
+// goes down (keeping its time), or the activity goes at the last one.
+func (s *ActivityService) JizzUndone(userID, sceneID uint) {
+	if s == nil {
+		return
+	}
+	window := s.coalesceWindow()
+	if window <= 0 {
+		return
+	}
+	ctx, cancel := s.ctx()
+	defer cancel()
+	recent, err := s.repo.Recent(ctx, userID, data.ActivitySceneJizzed, sceneID, s.now().Add(-window))
+	if err != nil {
+		s.logFailure(data.ActivitySceneJizzed, userID, err)
+		return
+	}
+	if recent == nil {
+		return
+	}
+	if recent.Payload.Count > 1 {
+		payload := recent.Payload
+		payload.Count--
+		if err := s.repo.Touch(ctx, recent.ID, payload, recent.CreatedAt); err != nil {
+			s.logFailure(data.ActivitySceneJizzed, userID, err)
+		}
+		return
+	}
+	if _, err := s.repo.DeleteFor(ctx, userID, data.ActivitySceneJizzed, sceneID, recent.CreatedAt); err != nil {
+		s.logFailure(data.ActivitySceneJizzed, userID, err)
+	}
+}
+
+func addOneJizz(old *data.ActivityPayload) data.ActivityPayload {
+	count := 1
+	if old != nil {
+		count = old.Count + 1
+	}
+	return data.ActivityPayload{Count: count}
 }
 
 // MarkerCreated records a new marker (the feed groups the markers of one scene).

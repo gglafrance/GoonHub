@@ -46,7 +46,11 @@ Recording is cheap (one or two queries), runs where the action happens and never
 error is logged). Within `social.activity_coalesce_minutes` (10):
 
 - rating a scene again updates the same activity (last value, moved to now);
-- another O on the same scene adds to the `count` of one activity;
+- another O on the same scene adds to the `count` of one activity; the "O all" of a mosaic
+  (`ActivityService.ScenesJizzed`, one O on up to 9 scenes) records one activity per scene the
+  same way, the reading groups them into one entry ("O on 9 videos"), and the followers get a
+  single push; its Undo takes one O back from each (`JizzUndone`: the count goes down, the
+  activity goes at the last one);
 - items added to the same playlist add up (`added`); publishing again or following again is not
   recorded twice; liking again moves the activity up;
 - an unlike or a removed rating deletes the activity of the window. Later, the activity stays

@@ -154,15 +154,18 @@ export function serializeMosaicFocus(index: number): string {
     return index >= 0 ? String(index + 1) : '';
 }
 
-/** Location of the mosaic page playing these sources (the first MOSAIC_MAX_TILES). */
+/**
+ * Location of an unsaved mosaic (`/mosaic/new`, utils/mosaicCollections.ts) playing these
+ * sources (the first MOSAIC_MAX_TILES).
+ */
 export function mosaicLocation(sources: readonly MosaicSource[]): {
     path: string;
     query: Record<string, string>;
 } {
     const kept = parseMosaicSources(serializeMosaicSources(sources));
     return kept.length > 0
-        ? { path: '/mosaic', query: { t: serializeMosaicSources(kept) } }
-        : { path: '/mosaic', query: {} };
+        ? { path: '/mosaic/new', query: { t: serializeMosaicSources(kept) } }
+        : { path: '/mosaic/new', query: {} };
 }
 
 // Audio mix

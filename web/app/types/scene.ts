@@ -202,3 +202,14 @@ export interface SceneFilterOptions {
     origins: string[];
     types: string[];
 }
+
+/** Answer of the bulk O and of its undo (POST /scenes/jizzed/bulk[/undo]). */
+export interface JizzBulkResult {
+    /** Names the O for the undo */
+    jizzed_at: string;
+    /** New counts of the scenes changed */
+    counts: { scene_id: number; count: number }[];
+    applied: number[];
+    /** Scenes gone or trashed (bulk), or nothing to undo (undo) */
+    skipped: number[];
+}

@@ -123,6 +123,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideInstanceAppearanceRepository,
 		provideMessageRepository,
 		provideWatchLaterRepository,
+		provideMosaicRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -240,6 +241,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideLobbyInvites,
 		provideMessageService,
 		provideWatchLaterService,
+		provideMosaicService,
 		provideActivityService,
 
 		// Remote Workers
@@ -333,6 +335,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageHandler,
 		provideWatchLaterHandler,
 		provideFeedHandler,
+		provideMosaicHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -1272,6 +1275,20 @@ func provideActivityService(
 	return svc
 }
 
+// --- Saved mosaics (docs/MOSAIC.md) ---
+
+func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
+	return data.NewMosaicRepository(db)
+}
+
+func provideMosaicService(repo data.MosaicRepository, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MosaicService {
+	return core.NewMosaicService(repo, eventBus, cfg.Mosaic.MaxPerUser, logger.Logger)
+}
+
+func provideMosaicHandler(service *core.MosaicService) *handler.MosaicHandler {
+	return handler.NewMosaicHandler(service)
+}
+
 func provideFeedHandler(service *core.ActivityService) *handler.FeedHandler {
 	return handler.NewFeedHandler(service)
 }
@@ -1537,11 +1554,12 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
+		MosaicHandler:    mosaicHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,

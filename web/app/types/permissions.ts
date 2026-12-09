@@ -72,6 +72,7 @@ export type PermissionName =
     | 'watch_later:markers'
     // Mosaic player (docs/MOSAIC.md)
     | 'mosaic:use'
+    | 'mosaic:save'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

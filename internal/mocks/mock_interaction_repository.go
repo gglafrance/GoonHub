@@ -399,6 +399,21 @@ func (mr *MockInteractionRepositoryMockRecorder) IncrementJizzed(userID, sceneID
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IncrementJizzed", reflect.TypeOf((*MockInteractionRepository)(nil).IncrementJizzed), userID, sceneID)
 }
 
+// IncrementJizzedBulk mocks base method.
+func (m *MockInteractionRepository) IncrementJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (map[uint]int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "IncrementJizzedBulk", userID, sceneIDs, at)
+	ret0, _ := ret[0].(map[uint]int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// IncrementJizzedBulk indicates an expected call of IncrementJizzedBulk.
+func (mr *MockInteractionRepositoryMockRecorder) IncrementJizzedBulk(userID, sceneIDs, at any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IncrementJizzedBulk", reflect.TypeOf((*MockInteractionRepository)(nil).IncrementJizzedBulk), userID, sceneIDs, at)
+}
+
 // IsLiked mocks base method.
 func (m *MockInteractionRepository) IsLiked(userID, sceneID uint) (bool, error) {
 	m.ctrl.T.Helper()
@@ -454,6 +469,21 @@ func (m *MockInteractionRepository) SetLike(userID, sceneID uint) error {
 func (mr *MockInteractionRepositoryMockRecorder) SetLike(userID, sceneID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetLike", reflect.TypeOf((*MockInteractionRepository)(nil).SetLike), userID, sceneID)
+}
+
+// UndoJizzedBulk mocks base method.
+func (m *MockInteractionRepository) UndoJizzedBulk(userID uint, sceneIDs []uint, at time.Time) (map[uint]int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UndoJizzedBulk", userID, sceneIDs, at)
+	ret0, _ := ret[0].(map[uint]int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UndoJizzedBulk indicates an expected call of UndoJizzedBulk.
+func (mr *MockInteractionRepositoryMockRecorder) UndoJizzedBulk(userID, sceneIDs, at any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UndoJizzedBulk", reflect.TypeOf((*MockInteractionRepository)(nil).UndoJizzedBulk), userID, sceneIDs, at)
 }
 
 // UpsertRating mocks base method.

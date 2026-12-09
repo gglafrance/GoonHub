@@ -1,6 +1,7 @@
 import type { ReplayHeatmap, ReplayHeatmapRecordResult } from '~/types/watch';
 import type { WatchProgress } from '~/types/homepage';
 import type {
+    JizzBulkResult,
     SceneAlternativeTitlesResponse,
     SceneCopiesResponse,
     SourceSiteOption,
@@ -250,6 +251,31 @@ export const useApiScenes = () => {
         return handleResponse(response);
     };
 
+    /** One O on each scene (the "O all" of a mosaic); scenes gone or trashed are skipped. */
+    const jizzScenesBulk = async (sceneIds: number[]): Promise<JizzBulkResult> => {
+        const response = await fetch('/api/v1/scenes/jizzed/bulk', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+            body: JSON.stringify({ scene_ids: sceneIds }),
+        });
+        return handleResponse(response);
+    };
+
+    /** Removes exactly the O of a bulk O (named by its jizzed_at). */
+    const undoJizzScenesBulk = async (
+        sceneIds: number[],
+        jizzedAt: string,
+    ): Promise<JizzBulkResult> => {
+        const response = await fetch('/api/v1/scenes/jizzed/bulk/undo', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+            body: JSON.stringify({ scene_ids: sceneIds, jizzed_at: jizzedAt }),
+        });
+        return handleResponse(response);
+    };
+
     // Watch tracking
     const recordWatch = async (
         sceneId: number,
@@ -464,6 +490,8 @@ export const useApiScenes = () => {
         toggleSceneLike,
         fetchJizzedCount,
         incrementJizzed,
+        jizzScenesBulk,
+        undoJizzScenesBulk,
         recordWatch,
         getResumePosition,
         getReplayHeatmap,

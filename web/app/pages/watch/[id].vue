@@ -4,6 +4,8 @@ import type { Marker } from '~/types/marker';
 import type { PlaylistQueueItem } from '~/utils/playlistQueue';
 import type { MiniPlayerQueue } from '~/utils/miniPlayer';
 import type ScenePlayer from '~/components/ScenePlayer.vue';
+import type MosaicAddMenu from '~/components/mosaic/AddMenu.vue';
+import type { MosaicAddChoice } from '~/utils/mosaicCollections';
 import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
 
 const route = useRoute();
@@ -84,6 +86,30 @@ const detailsRefreshKey = ref(0);
 // Quick marker dialog (M) open: the player shortcuts are off while its inputs are typed in
 const quickMarkerOpen = ref(false);
 
+// "Add to mosaic" (docs/MOSAIC.md): the A-B loop of the player when both points are set (a
+// range tile), else the whole video
+const mosaicMenu = ref<InstanceType<typeof MosaicAddMenu> | null>(null);
+const abLoopRange = computed(() => {
+    const ab = playerRef.value?.abLoop;
+    if (!scene.value || !ab) return null;
+    return abLoopSource(scene.value.id, ab.pointA.value, ab.pointB.value, scene.value.duration);
+});
+const mosaicChoices = computed<MosaicAddChoice[]>(() => {
+    if (!scene.value) return [];
+    const whole: MosaicAddChoice = {
+        label: 'Whole video',
+        sources: sceneSources([scene.value.id]),
+    };
+    const ab = abLoopRange.value;
+    if (!ab || ab.kind !== 'range') return [whole];
+    return [{ label: `A-B ${formatMosaicRange(ab.start, ab.end)}`, sources: [ab] }, whole];
+});
+const openMosaicMenu = () => {
+    // the menu is outside the player: leave its fullscreen first
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    void mosaicMenu.value?.open();
+};
+
 // Keyboard shortcuts for scene player
 useScenePlayerShortcuts({
     player: computed(() => playerRef.value?.player ?? null),
@@ -94,6 +120,7 @@ useScenePlayerShortcuts({
         if (scene.value && watchLater.canUse)
             watchLater.toggleScene(scene.value.id).catch(() => {});
     },
+    onAddToMosaic: openMosaicMenu,
     suspended: quickMarkerOpen,
     onNext: () => {
         if (isPlaylistMode.value) handlePlaylistNext();
@@ -469,6 +496,15 @@ definePageMeta({
                     />
                     <!-- Watch later (W) -->
                     <WatchLaterToggle v-if="scene" :scene-id="scene.id" />
+                    <!-- Add to mosaic (Shift+O): the A-B loop when set, else the video -->
+                    <MosaicAddMenu
+                        v-if="scene"
+                        ref="mosaicMenu"
+                        variant="bar"
+                        shortcut="Shift+O"
+                        :choices="mosaicChoices"
+                        :badge="abLoopRange ? 'A-B' : ''"
+                    />
                     <!-- Mini-player (account setting): browse while the video goes on -->
                     <button
                         v-if="scene && settingsStore.miniPlayer && !isProcessing"

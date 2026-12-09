@@ -1,6 +1,8 @@
 import type { Scene } from '~/types/scene';
 import type { MarkerWithScene } from '~/types/marker';
 import type { MosaicAudio, MosaicRange, MosaicSource, MosaicTile } from '~/utils/mosaic';
+import type { MosaicState } from '~/utils/mosaicCollections';
+import type { MosaicLayoutMode } from '~/utils/mosaicLayout';
 
 /** What a tile shows once its source is resolved for the viewer. */
 export interface MosaicTileInfo {
@@ -15,9 +17,6 @@ export interface MosaicTileInfo {
     error: string;
 }
 
-// Delay before the state is written to the URL (volume sliders move many times per second)
-const URL_WRITE_DELAY_MS = 300;
-
 const loadingInfo = (): MosaicTileInfo => ({
     status: 'loading',
     scene: null,
@@ -29,19 +28,20 @@ const loadingInfo = (): MosaicTileInfo => ({
 });
 
 /**
- * State of the mosaic page (docs/MOSAIC.md): the tiles in order with their sound, the master
- * volume and the focused tile, kept in the URL (`t`, `a`, `mv`, `f`) so that a mosaic can be
- * bookmarked and shared, and the sources resolved for the viewer (a scene or marker the user
- * can't see is an error tile, the API answering as for any other page).
+ * State of a mosaic (docs/MOSAIC.md): the tiles in order with their sound, the master volume
+ * and the focused tile, and the sources resolved for the viewer (a scene or marker the user
+ * can't see is an error tile, the API answering as for any other page). Where the state is kept
+ * is up to the page: the URL of a draft (useMosaicUrlState), the server for a saved mosaic
+ * (useMosaicServerSync), both through snapshot() and applyState().
  */
 export const useMosaic = () => {
-    const route = useRoute();
-    const patch = useUrlQueryPatch();
     const { fetchScene } = useApiScenes();
     const { fetchAllMarkers } = useApiMarkers();
 
     const tiles = ref<MosaicTile[]>([]);
     const master = ref(1);
+    // smart: every video as big as possible; grid: uniform cells (utils/mosaicLayout.ts)
+    const layout = ref<MosaicLayoutMode>(MOSAIC_LAYOUT_DEFAULT);
     const focusUid = ref<number | null>(null);
     const infos = reactive(new Map<string, MosaicTileInfo>());
     // Mix before "mute all" or a solo, restored by toggling them back
@@ -54,6 +54,9 @@ export const useMosaic = () => {
     const full = computed(() => tiles.value.length >= MOSAIC_MAX_TILES);
     const audios = computed(() => tiles.value.map((t) => t.audio));
     const anyAudible = computed(() => audios.value.some((a) => isAudible(a, master.value)));
+    const allAudible = computed(
+        () => audios.value.length > 0 && audios.value.every((a) => isAudible(a, master.value)),
+    );
 
     const info = (tile: MosaicTile): MosaicTileInfo =>
         infos.get(mosaicSourceKey(tile.source)) ?? loadingInfo();
@@ -165,68 +168,47 @@ export const useMosaic = () => {
         void resolve();
     };
 
-    // URL state
+    // Whole state (the URL of a draft, the server copy of a saved mosaic)
 
-    const serialized = computed(() => ({
-        t: serializeMosaicSources(tiles.value.map((t) => t.source)),
-        a: serializeMosaicAudio(audios.value),
-        mv: serializeMasterVolume(master.value),
-        f: serializeMosaicFocus(focusIndex.value),
-    }));
-    const urlState = () => ({
-        t: serializeMosaicSources(parseMosaicSources(queryString(route.query.t))),
-        a: queryString(route.query.a),
-        mv: queryString(route.query.mv),
-        f: queryString(route.query.f),
+    /** The state as saved (tiles in order with their sound, master volume, big tile). */
+    const snapshot = (): Omit<MosaicState, 'name'> => ({
+        sources: tiles.value.map((t) => t.source),
+        audios: tiles.value.map((t) => ({ ...t.audio })),
+        master: master.value,
+        focus: focusIndex.value,
+        layout: layout.value,
     });
-    const sameState = (a: Record<string, string>, b: Record<string, string>) =>
-        a.t === b.t && a.a === b.a && a.mv === b.mv && a.f === b.f;
 
-    /** Reads the state from the URL; tiles of the same source keep their element (no reload). */
-    const readUrl = () => {
-        const sources = parseMosaicSources(queryString(route.query.t));
-        const sounds = parseMosaicAudio(queryString(route.query.a), sources.length);
+    /**
+     * Replaces the whole state (invalid sources and duplicates dropped, at most
+     * MOSAIC_MAX_TILES). Tiles whose source did not change keep their element: they go on
+     * playing without a reload.
+     */
+    const applyState = (state: Omit<MosaicState, 'name'>) => {
         const previous = new Map(tiles.value.map((t) => [mosaicSourceKey(t.source), t.uid]));
-        tiles.value = sources.map((source, i) => ({
-            uid: previous.get(mosaicSourceKey(source)) ?? ++nextUid,
-            source,
-            audio: sounds[i]!,
-        }));
-        master.value = parseMasterVolume(queryString(route.query.mv));
-        const f = parseMosaicFocus(queryString(route.query.f), tiles.value.length);
-        focusUid.value = f >= 0 ? tiles.value[f]!.uid : null;
+        const seen = new Set<string>();
+        const next: MosaicTile[] = [];
+        state.sources.forEach((source, i) => {
+            const key = mosaicSourceKey(source);
+            if (seen.has(key) || next.length >= MOSAIC_MAX_TILES) return;
+            seen.add(key);
+            next.push({
+                uid: previous.get(key) ?? ++nextUid,
+                source,
+                audio: { ...(state.audios[i] ?? newTileAudio(next.length)) },
+            });
+        });
+        const focusKey =
+            state.focus >= 0 && state.sources[state.focus]
+                ? mosaicSourceKey(state.sources[state.focus]!)
+                : null;
+        tiles.value = next;
+        master.value = Math.min(1, Math.max(0, state.master));
+        layout.value = normalizeMosaicLayout(state.layout);
+        const focused = focusKey ? next.find((t) => mosaicSourceKey(t.source) === focusKey) : null;
+        focusUid.value = focused ? focused.uid : null;
         void resolve();
     };
-
-    let writeTimer: ReturnType<typeof setTimeout> | null = null;
-    const writeUrl = () => {
-        writeTimer = null;
-        const s = serialized.value;
-        if (sameState(s, urlState())) return;
-        patch({
-            t: s.t || undefined,
-            a: s.a || undefined,
-            mv: s.mv || undefined,
-            f: s.f || undefined,
-        });
-    };
-    watch(serialized, () => {
-        if (writeTimer) clearTimeout(writeTimer);
-        writeTimer = setTimeout(writeUrl, URL_WRITE_DELAY_MS);
-    });
-    // Back/forward, or a link to the mosaic while on it
-    watch(
-        () => route.query,
-        () => {
-            if (writeTimer) return;
-            if (!sameState(serialized.value, urlState())) readUrl();
-        },
-    );
-    onBeforeUnmount(() => {
-        if (writeTimer) clearTimeout(writeTimer);
-    });
-
-    readUrl();
 
     // Tiles
 
@@ -351,10 +333,14 @@ export const useMosaic = () => {
     return {
         tiles,
         master,
+        layout,
+        snapshot,
+        applyState,
         focusUid,
         focusIndex,
         full,
         anyAudible,
+        allAudible,
         info,
         reloadTile,
         add,

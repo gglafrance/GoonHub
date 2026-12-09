@@ -41,7 +41,8 @@ export function normalizeMiniPlayerCorner(value: unknown): MiniPlayerCorner {
         : DEFAULT_MINI_PLAYER_CORNER;
 }
 
-// Pages that play their own video (the watch page, Goon2gether lobbies, the mosaic, a shared
+// Pages that play their own video (the watch page, Goon2gether lobbies, the mosaics (hub, draft
+// /mosaic/new and saved /mosaic/<uuid>, all under /mosaic), a shared
 // link) or where nobody is signed in: the mini-player does not open there, and is hidden and
 // paused while one of them is open.
 const BLOCKED_PREFIXES = ['/watch/', '/together/', '/mosaic', '/share/', '/login', '/invite/'];

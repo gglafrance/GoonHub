@@ -34,7 +34,8 @@ const mosaicSection = computed(() => ({
 
 const shortcuts = computed(() => {
     const player = playerSections.value;
-    if (route.path === '/mosaic') return [mosaicSection.value, ...player, triageSection.value];
+    if (isMosaicPlayerPath(route.path))
+        return [mosaicSection.value, ...player, triageSection.value];
     return props.triageFirst ? [triageSection.value, ...player] : [...player, triageSection.value];
 });
 
@@ -51,6 +52,7 @@ const playerSections = computed(() => [
             { keys: ['T'], description: 'Toggle theater mode' },
             { keys: ['P'], description: 'Picture-in-Picture' },
             { keys: ['W'], description: 'Add to / remove from Watch later' },
+            { keys: ['Shift O'], description: 'Add to a mosaic (the A-B loop when set)' },
             { keys: ['Shift N'], description: 'Next item of the playlist' },
             { keys: ['Shift P'], description: 'Previous item of the playlist' },
         ],

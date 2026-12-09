@@ -169,6 +169,11 @@ const showWatchLater = computed(() => watchLater.canUse && !props.preview && !pr
 const watchLaterQueued = computed(
     () => showWatchLater.value && watchLater.hasScene(props.scene.id),
 );
+// "Add to mosaic" (docs/MOSAIC.md), on hover beside it
+const mosaicsStore = useMosaicsStore();
+const showMosaic = computed(() => mosaicsStore.canUse && !props.preview && !props.layoutOnly);
+const mosaicSources = computed(() => sceneSources([props.scene.id]));
+const showTopRightActions = computed(() => showWatchLater.value || showMosaic.value);
 </script>
 
 <template>
@@ -198,12 +203,10 @@ const watchLaterQueued = computed(
             <Icon name="heroicons:check" size="12" />
         </button>
 
-        <WatchLaterToggle
-            v-if="showWatchLater"
-            variant="card"
-            :scene-id="scene.id"
-            class="absolute top-2 right-2 z-30"
-        />
+        <div v-if="showTopRightActions" class="absolute top-2 right-2 z-30 flex gap-1">
+            <MosaicAddMenu v-if="showMosaic" variant="card" :sources="mosaicSources" />
+            <WatchLaterToggle v-if="showWatchLater" variant="card" :scene-id="scene.id" />
+        </div>
 
         <component
             :is="preview || layoutOnly ? 'div' : NuxtLinkComponent"
@@ -320,7 +323,7 @@ const watchLaterQueued = computed(
                     :class="
                         watchLaterQueued
                             ? 'mt-6'
-                            : showWatchLater
+                            : showTopRightActions
                               ? 'group-hover:translate-y-6'
                               : ''
                     "

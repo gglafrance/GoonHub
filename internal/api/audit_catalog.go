@@ -134,6 +134,12 @@ var auditRoutes = map[string]auditRoute{
 	"PUT " + v1 + "/playlists/:uuid/shares":               {Action: "playlist.shares_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_ids"}},
 	"POST " + v1 + "/playlists/:uuid/unpublish":           {Action: "playlist.unpublish", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/smart":                {Action: "playlist.rules_change", Resource: "playlist", IDParam: "uuid"},
+	// Saved mosaics (personal, docs/MOSAIC.md); the autosave PUT is excluded below
+	"POST " + v1 + "/mosaics":                    {Action: "mosaic.create", Fields: []string{"name"}},
+	"DELETE " + v1 + "/mosaics/:uuid":            {Action: "mosaic.delete", Resource: "mosaic", IDParam: "uuid"},
+	"POST " + v1 + "/mosaics/:uuid/tiles":        {Action: "mosaic.tiles_add", Resource: "mosaic", IDParam: "uuid", Fields: []string{"tiles"}},
+	"POST " + v1 + "/mosaics/:uuid/tiles/remove": {Action: "mosaic.tiles_remove", Resource: "mosaic", IDParam: "uuid", Fields: []string{"keys"}},
+	"POST " + v1 + "/mosaics/:uuid/duplicate":    {Action: "mosaic.duplicate", Resource: "mosaic", IDParam: "uuid", Fields: []string{"name"}},
 	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
 	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
 	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
@@ -279,6 +285,8 @@ var auditExcludedRoutes = []string{
 	"DELETE " + v1 + "/scenes/:id/rating",
 	"POST " + v1 + "/scenes/:id/like",
 	"POST " + v1 + "/scenes/:id/jizzed",
+	"POST " + v1 + "/scenes/jizzed/bulk",
+	"POST " + v1 + "/scenes/jizzed/bulk/undo",
 	"PUT " + v1 + "/actors/:uuid/rating",
 	"DELETE " + v1 + "/actors/:uuid/rating",
 	"POST " + v1 + "/actors/:uuid/like",
@@ -293,6 +301,10 @@ var auditExcludedRoutes = []string{
 	"PUT " + v1 + "/watch-later/order",
 	"DELETE " + v1 + "/watch-later",
 	"POST " + v1 + "/watch-later/markers/:markerId/watched",
+	// Saved mosaics: the autosave of the mosaic page (order, volumes, focus, name; many per
+	// minute) and the opening of a mosaic
+	"PUT " + v1 + "/mosaics/:uuid",
+	"POST " + v1 + "/mosaics/:uuid/opened",
 	// Personal preferences saved as the user goes (volume, layout...)
 	"PATCH " + v1 + "/settings",
 	"PUT " + v1 + "/settings",
