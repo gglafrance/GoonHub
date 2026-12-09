@@ -32,9 +32,6 @@ const resolutionOptions = [
         </div>
 
         <div v-show="showFilters" class="space-y-1">
-            <!-- Match Type -->
-            <SearchFiltersFilterMatchType />
-
             <!-- Tags -->
             <SearchFiltersFilterTags />
 

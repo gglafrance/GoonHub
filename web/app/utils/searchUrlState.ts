@@ -1,8 +1,8 @@
 import type { LocationQuery } from 'vue-router';
 import { SEARCH_STATUS_KEYS } from '~/stores/search';
 import type { SearchStatus } from '~/stores/search';
-
-export type SearchMatchType = 'broad' | 'strict' | 'frequency';
+import type { SearchField, SearchMode } from '~/utils/searchText';
+import { normalizeSearchIn, normalizeSearchMode } from '~/utils/searchText';
 
 /** Everything that defines a search results page, as kept in the /search URL. */
 export interface SearchUrlState {
@@ -29,7 +29,10 @@ export interface SearchUrlState {
     minJizzCount: number;
     maxJizzCount: number;
     selectedMarkerLabels: string[];
-    matchType: SearchMatchType;
+    // Text options (docs/SEARCH.md), URL keys `match_type` (absent = smart; the old broad,
+    // strict, frequency are read as smart, words, smart) and `search_in` (absent = all fields)
+    matchType: SearchMode;
+    searchIn: SearchField[];
 }
 
 const num = (raw: LocationQuery[string] | undefined): number => {
@@ -64,7 +67,8 @@ export function searchStateFromQuery(q: LocationQuery): SearchUrlState {
         minJizzCount: num(q.min_jizz_count),
         maxJizzCount: num(q.max_jizz_count),
         selectedMarkerLabels: queryList(q.marker_labels),
-        matchType: queryEnum(q.match_type, ['broad', 'strict', 'frequency'] as const, 'broad'),
+        matchType: normalizeSearchMode(queryString(q.match_type)),
+        searchIn: normalizeSearchIn(queryString(q.search_in)),
     };
 }
 
@@ -96,6 +100,7 @@ export function searchStateToQuery(s: SearchUrlState): Record<string, string> {
     if (s.minJizzCount > 0) query.min_jizz_count = String(s.minJizzCount);
     if (s.maxJizzCount > 0) query.max_jizz_count = String(s.maxJizzCount);
     if (s.selectedMarkerLabels.length > 0) query.marker_labels = s.selectedMarkerLabels.join(',');
-    if (s.matchType !== 'broad') query.match_type = s.matchType;
+    if (s.matchType !== 'smart') query.match_type = s.matchType;
+    if (s.searchIn.length > 0) query.search_in = s.searchIn.join(',');
     return query;
 }

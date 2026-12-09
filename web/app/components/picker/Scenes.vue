@@ -79,7 +79,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="flex h-full min-h-0 flex-col">
-        <div class="flex items-center gap-2 px-4 pt-3 sm:px-5">
+        <div class="flex items-start gap-2 px-4 pt-3 sm:px-5">
             <div class="min-w-0 flex-1">
                 <SearchBar ref="bar" sort-on-mobile @submit="submit" />
             </div>
@@ -115,6 +115,10 @@ onBeforeUnmount(() => {
                     </span>
                     <span v-else>No scenes match your filters</span>
                 </div>
+                <SearchTextLoosen
+                    v-if="!store.isLoading && store.total === 0"
+                    class="mb-3 !justify-start"
+                />
 
                 <ErrorAlert v-if="store.error" :message="store.error" class="mb-3" />
 

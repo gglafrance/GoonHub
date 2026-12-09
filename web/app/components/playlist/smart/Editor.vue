@@ -119,7 +119,7 @@ const save = async () => {
             :max-items="maxItems"
         />
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-start gap-2">
             <div class="min-w-0 flex-1">
                 <SearchBar sort-on-mobile @submit="runPreview" />
             </div>

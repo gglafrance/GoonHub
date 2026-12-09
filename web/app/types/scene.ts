@@ -1,3 +1,5 @@
+import type { TextQueryInfo } from '~/utils/searchText';
+
 // SceneListItem is a lightweight scene representation for list/grid displays.
 // Used by: homepage sections, search results, actor/studio scenes, explorer, history
 export interface SceneListItem {
@@ -102,6 +104,8 @@ export interface SceneListResponse {
     // scenes the user watched to the end (card_fields "watched")
     watched?: Record<string, boolean>;
     seed?: number;
+    // how the search text was understood (utils/searchText.ts, docs/SEARCH.md)
+    text_query?: TextQueryInfo;
 }
 
 export interface SceneSearchParams {
@@ -137,6 +141,10 @@ export interface SceneSearchParams {
     max_jizz_count?: number;
     origin?: string;
     type?: string;
+    // smart (default), words, exact
+    match_type?: string;
+    // comma-separated fields of the text (title,file,description,actors,tags,studio)
+    search_in?: string;
 }
 
 export interface TagOption {

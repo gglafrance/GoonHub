@@ -39,6 +39,14 @@ const STATUS_LABELS: Record<SearchStatusKey, [string, string]> = {
     has_source: ['With source', 'Without source'],
 };
 
+// The text options next to the text: "· Exact text · in Title"
+const textOptionsLabel = computed(() => {
+    const parts: string[] = [];
+    if (searchStore.matchType !== 'smart') parts.push(searchModeLabel(searchStore.matchType));
+    if (searchStore.searchIn.length > 0) parts.push(`in ${searchInLabel(searchStore.searchIn)}`);
+    return parts.length > 0 ? `· ${parts.join(' · ')}` : '';
+});
+
 const statusChips = computed(() =>
     SEARCH_STATUS_KEYS.filter((k) => searchStore.status[k] !== null).map((k) => ({
         key: k,
@@ -59,6 +67,7 @@ const statusChips = computed(() =>
                 text-[11px] font-medium"
         >
             "{{ searchStore.query }}"
+            <span v-if="textOptionsLabel" class="text-lava/70">{{ textOptionsLabel }}</span>
             <button class="hover:text-white" @click="searchStore.query = ''">
                 <Icon name="heroicons:x-mark" size="12" />
             </button>
@@ -284,17 +293,6 @@ const statusChips = computed(() =>
                 <Icon name="heroicons:arrow-path" size="11" />
             </button>
             <button class="hover:text-white" @click="searchStore.sort = ''">
-                <Icon name="heroicons:x-mark" size="12" />
-            </button>
-        </span>
-
-        <span
-            v-if="searchStore.matchType !== 'broad'"
-            class="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-0.5 text-[11px]
-                font-medium text-white"
-        >
-            {{ searchStore.matchType === 'strict' ? 'Strict Match' : 'Frequency Match' }}
-            <button class="text-dim hover:text-white" @click="searchStore.matchType = 'broad'">
                 <Icon name="heroicons:x-mark" size="12" />
             </button>
         </span>
