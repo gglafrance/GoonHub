@@ -11,7 +11,7 @@ import (
 )
 
 // QueuePhases are the processing phases that go through the DB-backed job queue.
-var QueuePhases = []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint"}
+var QueuePhases = []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity"}
 
 // BulkCancelAllPhases selects every queue phase in CancelBulk.
 const BulkCancelAllPhases = "all"

@@ -31,6 +31,8 @@ export type PermissionName =
     | 'files:view_technical'
     | 'explorer:access'
     | 'jobs:view_status'
+    | 'integrity:view'
+    | 'integrity:run'
     | 'jobs:manage'
     | 'users:manage'
     | 'roles:manage'

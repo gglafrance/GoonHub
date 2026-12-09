@@ -59,6 +59,8 @@ const phaseIcon = (phase: string): string => {
             return 'heroicons:squares-2x2';
         case 'animated_thumbnails':
             return 'heroicons:play-circle';
+        case 'integrity':
+            return 'heroicons:shield-check';
         case 'scan':
             return 'heroicons:folder-open';
         default:
@@ -76,6 +78,8 @@ const phaseDescription = (phase: string): string => {
             return 'Sprite sheets and VTT files';
         case 'animated_thumbnails':
             return 'Hover preview videos and animated marker clips';
+        case 'integrity':
+            return 'Integrity checks (a corrupt file is a result, not a failure)';
         case 'scan':
             return 'Library scan operations';
         default:

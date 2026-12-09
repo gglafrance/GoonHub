@@ -35,6 +35,7 @@ var sseEventRules = map[string]sseEventRule{
 	"scene:sprites_complete":             {fields: map[string][]string{"vtt_path": nil, "sprite_sheet_path": nil}},
 	"scene:animated_thumbnails_complete": {},
 	"scene:fingerprint_complete":         {fields: map[string][]string{"fingerprint_type": sseTechnical}},
+	"scene:integrity_complete":           {require: core.PermIntegrityView, fields: map[string][]string{"scene_id": nil, "status": nil, "mode": nil, "error_count": nil}},
 	"scene:completed":                    {},
 	"scene:failed":                       {fields: map[string][]string{"phase": nil, "error": sseTechnicalPaths}},
 	"scene:cancelled":                    {fields: map[string][]string{"phase": nil}},

@@ -145,8 +145,9 @@ func TestPlanOrderFollowsPriority(t *testing.T) {
 	setPhase(&cfg, "metadata", func(p *PhaseScheduleConfig) { p.Priority = 0 })
 	plan := mustCompile(t, cfg).plan(time.Now())
 
-	// Ties keep the pipeline order: thumbnail before fingerprint.
-	want := []string{"thumbnail", "fingerprint", "animated_thumbnails", "sprites", "metadata"}
+	// Ties keep the pipeline order: thumbnail before fingerprint. Integrity (5) comes before
+	// metadata set to 0.
+	want := []string{"thumbnail", "fingerprint", "animated_thumbnails", "sprites", "integrity", "metadata"}
 	for i := range want {
 		if plan.Order[i] != want[i] {
 			t.Fatalf("order = %v, want %v", plan.Order, want)

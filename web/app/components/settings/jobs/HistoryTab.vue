@@ -23,6 +23,7 @@ const poolConfig = ref<PoolConfig>({
     sprites_workers: 0,
     animated_thumbnails_workers: 0,
     fingerprint_workers: 0,
+    integrity_workers: 0,
     duplication_enabled: false,
 });
 const error = ref('');

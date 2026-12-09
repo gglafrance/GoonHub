@@ -19,6 +19,8 @@ var SSE_EVENT_TYPES = [
     'scene:cancelled',
     'scene:timed_out',
     'jobs:status',
+    // integrity check result (integrity:view, see app/utils/integrity.ts)
+    'scene:integrity_complete',
     // social events (targeted at the signed-in user, see app/utils/social.ts)
     'social:friend_request',
     'social:friend_request_cancelled',

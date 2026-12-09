@@ -291,6 +291,11 @@ func (s *SceneProcessingService) SubmitBulkPhase(phase string, mode string, forc
 
 // SetFailingChecker sets what tells the failing scenes of a phase to the bulk runs.
 // Must be called before jobs are submitted.
+// SubmitPhaseTargets queues the phase for scenes the caller selected (the integrity runs).
+func (s *SceneProcessingService) SubmitPhaseTargets(phase, forceTarget string, scenes []data.Scene) *BulkPhaseResult {
+	return s.jobSubmitter.SubmitTargets(phase, forceTarget, scenes)
+}
+
 func (s *SceneProcessingService) SetFailingChecker(checker processing.FailingChecker) {
 	s.jobSubmitter.SetFailingChecker(checker)
 }

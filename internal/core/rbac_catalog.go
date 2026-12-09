@@ -108,6 +108,12 @@ const (
 	PermTorrentsHealth         = "torrents:health"
 )
 
+// Integrity check permissions (docs/INTEGRITY_CHECK.md): the check only reads the files.
+const (
+	PermIntegrityView = "integrity:view"
+	PermIntegrityRun  = "integrity:run"
+)
+
 // What's new permissions (docs/WHATS_NEW.md).
 const (
 	PermAnnouncementsPublish = "announcements:publish"
@@ -214,6 +220,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermFilesViewTech, Group: PermGroupFileInfo, Description: "Codecs, bit rate, frame rate, file hash, fingerprint, processing errors", GrantRoles: []string{"moderator"}},
 	{Name: PermExplorerAccess, Group: PermGroupFileInfo, Description: "Folder explorer", GrantRoles: []string{"moderator"}},
 	{Name: PermJobsViewStatus, Group: PermGroupProcessing, Description: "Job status in the header and its live events", GrantRoles: []string{"moderator"}},
+	{Name: PermIntegrityView, Group: PermGroupProcessing, Description: "Integrity check results: the Corrupt files section of Settings > Health, the integrity line of the watch page (error details also need files:view_technical)", GrantRoles: []string{"moderator"}},
+	{Name: PermIntegrityRun, Group: PermGroupProcessing, Description: "Launch integrity checks (quick or full, read only): one scene, a selection or the library"},
 	{Name: PermJobsManage, Group: PermGroupAdmin, Description: "Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases"},
 	{Name: PermUsersManage, Group: PermGroupAdmin, Description: "Users, their role, overrides, password, marker sharing"},
 	{Name: PermRolesManage, Group: PermGroupAdmin, Description: "Roles, parents and role permissions"},

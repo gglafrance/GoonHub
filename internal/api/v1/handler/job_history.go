@@ -98,18 +98,36 @@ func (h *JobHandler) ListJobs(c *gin.Context) {
 			"sprites_queued":              queueStatus.SpritesQueued,
 			"animated_thumbnails_queued":  queueStatus.AnimatedThumbnailsQueued,
 			"fingerprint_queued":          queueStatus.FingerprintQueued,
+			"integrity_queued":            queueStatus.IntegrityQueued,
 			"metadata_running":            queueStatus.MetadataActive,
 			"thumbnail_running":           queueStatus.ThumbnailActive,
 			"sprites_running":             queueStatus.SpritesActive,
 			"animated_thumbnails_running": queueStatus.AnimatedThumbnailsActive,
 			"fingerprint_running":         queueStatus.FingerprintActive,
+			"integrity_running":           queueStatus.IntegrityActive,
 			"metadata_pending":            pendingByPhase["metadata"],
 			"thumbnail_pending":           pendingByPhase["thumbnail"],
 			"sprites_pending":             pendingByPhase["sprites"],
 			"animated_thumbnails_pending": pendingByPhase["animated_thumbnails"],
 			"fingerprint_pending":         pendingByPhase["fingerprint"],
+			"integrity_pending":           pendingByPhase["integrity"],
 		},
 	})
+}
+
+// validateForceTarget checks the force_target of a phase: what to regenerate for
+// animated_thumbnails, the mode (quick, full) for integrity; no other phase takes one.
+func validateForceTarget(phase, forceTarget string) error {
+	if forceTarget == "" {
+		return nil
+	}
+	switch phase {
+	case "animated_thumbnails":
+		return validators.ValidateForceTarget(forceTarget)
+	case "integrity":
+		return validators.ValidateIntegrityMode(forceTarget)
+	}
+	return fmt.Errorf("force_target is only supported for the animated_thumbnails and integrity phases")
 }
 
 // TriggerPhase manually triggers a processing phase for a scene
@@ -128,15 +146,9 @@ func (h *JobHandler) TriggerPhase(c *gin.Context) {
 	}
 
 	forceTarget := c.Query("force_target")
-	if forceTarget != "" {
-		if phase != "animated_thumbnails" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "force_target is only supported for animated_thumbnails phase"})
-			return
-		}
-		if err := validators.ValidateForceTarget(forceTarget); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
+	if err := validateForceTarget(phase, forceTarget); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
 
 	if err := h.processingService.SubmitPhaseWithForce(uint(sceneID), phase, 1, forceTarget); err != nil {
@@ -171,15 +183,9 @@ func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 		return
 	}
 
-	if req.ForceTarget != "" {
-		if req.Phase != "animated_thumbnails" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "force_target is only supported for animated_thumbnails phase"})
-			return
-		}
-		if err := validators.ValidateForceTarget(req.ForceTarget); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
+	if err := validateForceTarget(req.Phase, req.ForceTarget); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
 
 	if len(req.SceneIDs) > 1000 {

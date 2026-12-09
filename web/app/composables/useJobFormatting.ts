@@ -48,6 +48,8 @@ export const useJobFormatting = () => {
                 return 'Previews';
             case 'fingerprint':
                 return 'Fingerprint';
+            case 'integrity':
+                return 'Integrity';
             default:
                 return phase;
         }
@@ -65,6 +67,8 @@ export const useJobFormatting = () => {
                 return 'heroicons:film';
             case 'fingerprint':
                 return 'heroicons:finger-print';
+            case 'integrity':
+                return 'heroicons:shield-check';
             default:
                 return 'heroicons:cog-6-tooth';
         }

@@ -94,6 +94,10 @@ const phaseLabel = (phase: string): string => {
             return 'Sprites';
         case 'animated_thumbnails':
             return 'Previews';
+        case 'fingerprint':
+            return 'Fingerprint';
+        case 'integrity':
+            return 'Integrity (quick)';
         default:
             return phase;
     }
@@ -109,6 +113,10 @@ const phaseIcon = (phase: string): string => {
             return 'heroicons:squares-2x2';
         case 'animated_thumbnails':
             return 'heroicons:play-circle';
+        case 'fingerprint':
+            return 'heroicons:finger-print';
+        case 'integrity':
+            return 'heroicons:shield-check';
         default:
             return 'heroicons:cog-6-tooth';
     }
@@ -157,6 +165,7 @@ onMounted(() => {
                     'thumbnail',
                     'sprites',
                     'animated_thumbnails',
+                    'integrity',
                 ] as const"
                 :key="phase"
                 :disabled="triggeringPhase !== null"

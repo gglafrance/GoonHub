@@ -13,6 +13,11 @@ const { message, error, clearMessages, setMessage, setError } = useSettingsMessa
 
 const TASK_POLL_INTERVAL_MS = 2000;
 
+// The tab shows with library:health or integrity:view: each section needs its own permission
+const perms = useMyPermissions();
+const canHealth = computed(() => perms.has('library:health'));
+const canIntegrity = computed(() => perms.has('integrity:view'));
+
 const loading = ref(true);
 const summary = ref<LibraryHealthSummary | null>(null);
 // The running background task (missing-file check or size fix), refreshed by polling
@@ -129,7 +134,10 @@ const categoryCountFor = (action: HealthAction | null): number | undefined => {
     return info ? summary.value.counts[info.key] : summary.value.total_scenes;
 };
 
-onMounted(loadSummary);
+onMounted(() => {
+    if (canHealth.value) loadSummary();
+    else loading.value = false;
+});
 onUnmounted(stopPolling);
 </script>
 
@@ -150,7 +158,7 @@ onUnmounted(stopPolling);
 
         <div v-if="loading" class="text-dim py-8 text-center text-xs">Loading...</div>
 
-        <template v-else-if="summary">
+        <template v-else-if="summary && canHealth">
             <SettingsHealthFileCheck
                 :summary="summary"
                 :task="task"
@@ -177,8 +185,13 @@ onUnmounted(stopPolling);
                 @close="selectedCategory = null"
             />
 
+            <SettingsHealthIntegrity v-if="canIntegrity" />
+
             <SettingsHealthStoragePaths :paths="summary.storage_paths" />
         </template>
+
+        <!-- Integrity checks alone (integrity:view without library:health) -->
+        <SettingsHealthIntegrity v-if="!loading && !canHealth && canIntegrity" />
 
         <SettingsHealthActionConfirm
             :action="confirmAction"

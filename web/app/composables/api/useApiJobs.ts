@@ -43,6 +43,7 @@ export const useApiJobs = () => {
         sprites_workers: number;
         animated_thumbnails_workers: number;
         fingerprint_workers: number;
+        integrity_workers?: number;
     }) => {
         const response = await fetch('/api/v1/admin/pool-config', {
             method: 'PUT',
