@@ -69,7 +69,7 @@ entries:
   - id: homepage-see-all
     category: fixed
     icon: heroicons:arrow-right
-    title: "See all" on the homepage sections
+    title: '"See all" on the homepage sections'
     description: >-
       The **See all** link is back on the homepage widgets (Discover, Shorts, 4K, Long form,
       Preview wall, Quick rate, Watch later, markers...): it opens a search or a page matching
