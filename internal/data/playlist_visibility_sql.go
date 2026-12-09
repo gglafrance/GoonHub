@@ -38,14 +38,25 @@ func PlaylistOthersVisibleSQL(alias string, viewerID uint) (string, []any) {
 	return sql, []any{v, v, v, v, v, v}
 }
 
+// PlaylistCollaboratorSQL returns the condition "the viewer (?) is an accepted collaborator of
+// the playlist (alias)" (docs/COLLABORATIVE_PLAYLISTS.md) and its argument.
+func PlaylistCollaboratorSQL(alias string, viewerID uint) (string, []any) {
+	return "EXISTS (SELECT 1 FROM playlist_collaborators pcv WHERE pcv.playlist_id = " + alias +
+		".id AND pcv.user_id = ? AND pcv.status = 'accepted')", []any{viewerID}
+}
+
 // PlaylistVisibleSQL returns the condition "the viewer can see the playlist (alias)": their
-// own, or, when canViewOthers (playlists:view_public), one whose audience they are in.
+// own, one they collaborate on (whatever its audience), or, when canViewOthers
+// (playlists:view_public), one whose audience they are in.
 func PlaylistVisibleSQL(alias string, viewerID uint, canViewOthers bool) (string, []any) {
+	collab, collabArgs := PlaylistCollaboratorSQL(alias, viewerID)
+	member := alias + ".user_id = ? OR " + collab
+	memberArgs := append([]any{viewerID}, collabArgs...)
 	if !canViewOthers {
-		return alias + ".user_id = ?", []any{viewerID}
+		return "(" + member + ")", memberArgs
 	}
 	others, args := PlaylistOthersVisibleSQL(alias, viewerID)
-	return "(" + alias + ".user_id = ? OR " + others + ")", append([]any{viewerID}, args...)
+	return "(" + member + " OR " + others + ")", append(memberArgs, args...)
 }
 
 // playlistRelatedOwnerSQL: the viewer (?) follows the owner of the playlist (alias) or is

@@ -224,9 +224,8 @@ func (h *PlaylistHandler) Delete(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) AddScenes(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -242,7 +241,7 @@ func (h *PlaylistHandler) AddScenes(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.AddScenes(userID, uuidStr, req.SceneIDs); err != nil {
+	if err := h.Service.AddScenes(viewer, uuidStr, req.SceneIDs); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -251,9 +250,8 @@ func (h *PlaylistHandler) AddScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -270,7 +268,7 @@ func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.RemoveScene(userID, uuidStr, uint(sceneID)); err != nil {
+	if err := h.Service.RemoveScene(viewer, uuidStr, uint(sceneID)); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -279,9 +277,8 @@ func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -297,7 +294,7 @@ func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.RemoveScenes(userID, uuidStr, req.SceneIDs); err != nil {
+	if err := h.Service.RemoveScenes(viewer, uuidStr, req.SceneIDs, req.ExpectedVersion); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -306,9 +303,8 @@ func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -324,7 +320,7 @@ func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.ReorderScenes(userID, uuidStr, req.SceneIDs); err != nil {
+	if err := h.Service.ReorderScenes(viewer, uuidStr, req.SceneIDs, req.ExpectedVersion); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -354,9 +350,8 @@ func (h *PlaylistHandler) GetTags(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) SetTags(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -372,7 +367,7 @@ func (h *PlaylistHandler) SetTags(c *gin.Context) {
 		return
 	}
 
-	tags, err := h.Service.SetTags(userID, uuidStr, req.TagIDs)
+	tags, err := h.Service.SetTags(viewer, uuidStr, req.TagIDs)
 	if err != nil {
 		response.Error(c, err)
 		return

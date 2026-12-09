@@ -25,6 +25,14 @@ const thumbs = computed(() =>
 );
 // Audience badge (docs/PLAYLISTS.md): none for the instance-public ones
 const visibility = computed(() => playlistVisibilityOption(props.playlist.visibility));
+// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): the collaborators' avatars, and
+// the viewer's role when they collaborate on it
+const collaborators = computed(() => props.playlist.collaborators ?? []);
+const myCollabRole = computed(() =>
+    props.playlist.my_role === 'manager' || props.playlist.my_role === 'editor'
+        ? playlistRoleLabel(props.playlist.my_role)
+        : '',
+);
 const countLabel = computed(() => {
     const n = isMarkers.value ? props.playlist.marker_count : props.playlist.scene_count;
     const word = isMarkers.value ? 'marker' : 'scene';
@@ -95,6 +103,18 @@ const countLabel = computed(() => {
             >
                 <Icon name="heroicons:bookmark-solid" size="10" />
                 Markers
+            </div>
+
+            <!-- Collaborative badge -->
+            <div
+                v-if="collaborators.length > 0"
+                class="bg-void/90 absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1 rounded
+                    py-0.5 pr-1.5 pl-0.5 text-[9px] font-semibold text-white backdrop-blur-sm"
+                :title="`Collaborative${myCollabRole ? `: you are ${myCollabRole.toLowerCase()}` : ''}`"
+            >
+                <PlaylistCollabAvatars :users="collaborators" :max="3" />
+                <span v-if="myCollabRole" class="text-lava">{{ myCollabRole }}</span>
+                <Icon v-else name="heroicons:user-group" size="10" class="text-lava" />
             </div>
 
             <!-- Item count badge -->

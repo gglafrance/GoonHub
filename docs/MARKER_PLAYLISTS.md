@@ -46,11 +46,12 @@ Markers are per user; a user reads the markers of others only when they share th
   moments it lists: that is its point. What is exposed is limited to what playing needs (marker
   id, owner id, scene id, times, label, color, thumbnail version; scene id, title, duration).
   No file size, path nor technical information (no `files:*` data at all).
-- **Adding**: only the owner, and only markers they see themselves (their own and the shared
-  ones), of scenes neither trashed nor deleted. A marker that does not exist and a marker the
+- **Adding**: only the owner and its collaborators (`docs/COLLABORATIVE_PLAYLISTS.md`), and only
+  markers they see themselves (their own and the shared ones), of scenes neither trashed nor deleted. A marker that does not exist and a marker the
   user cannot see answer the same `404 PLAYLIST_MARKER_NOT_FOUND`, and the whole request fails.
 - A marker added while its owner shared markers stays in the playlist if they stop sharing.
-- Changing (add, remove, reorder) needs ownership plus `playlists:edit`; creating needs
+- Changing (add, remove, reorder) needs ownership plus `playlists:edit`, or being an editor or
+  manager of the playlist plus `playlists:collaborate`; creating needs
   `playlists:create`, deleting `playlists:delete`, liking `playlists:like`, reading a
   playlist `scenes:view` (and seeing someone else's `playlists:view_public`; sharing and
   duplicating: `docs/PLAYLISTS.md`).

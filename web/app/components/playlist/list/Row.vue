@@ -9,6 +9,8 @@ const props = defineProps<{
     entry: PlaylistViewItem;
     to: RouteLocationRaw;
     editable: boolean;
+    /** Show who added the item (collaborative playlists) */
+    showAddedBy?: boolean;
     isFirst: boolean;
     isLast: boolean;
     dropTarget: boolean;
@@ -118,8 +120,17 @@ const iconButton = `text-dim rounded-md p-1.5 transition-colors hover:bg-white/5
             <p v-if="entry.item.subtitle || details" class="text-dim mt-0.5 truncate text-[11px]">
                 {{ entry.item.subtitle || details }}
             </p>
-            <p class="text-dim/80 mt-0.5 hidden font-mono text-[10px] sm:block">
-                Added <UiFormattedDate :datetime="entry.addedAt" />
+            <p
+                class="text-dim/80 mt-0.5 flex items-center gap-1.5 font-mono text-[10px]"
+                :class="showAddedBy && entry.addedBy ? '' : 'hidden sm:flex'"
+            >
+                <span class="hidden sm:inline">
+                    Added <UiFormattedDate :datetime="entry.addedAt" />
+                </span>
+                <template v-if="showAddedBy && entry.addedBy">
+                    <span class="hidden sm:inline">by</span>
+                    <PlaylistCollabAddedBy :user="entry.addedBy" label />
+                </template>
             </p>
         </div>
 

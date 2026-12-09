@@ -91,6 +91,9 @@ const (
 	PrivacyRatings         = "ratings"
 	PrivacyJizz            = "jizz"
 	PrivacyPlaylists       = "playlists"
+	// PrivacyPlaylistInvites: who can invite the user to collaborate on a playlist
+	// (docs/COLLABORATIVE_PLAYLISTS.md)
+	PrivacyPlaylistInvites = "playlist_invites"
 )
 
 // Privacy item groups (shown by the UI, in this order).
@@ -98,6 +101,7 @@ const (
 	PrivacyGroupProfile     = "Profile"
 	PrivacyGroupConnections = "Connections"
 	PrivacyGroupPresence    = "Presence"
+	PrivacyGroupInvitations = "Invitations"
 )
 
 // PrivacyItem is an information item a user can restrict.
@@ -127,6 +131,7 @@ var PrivacyCatalog = []PrivacyItem{
 	{Key: PrivacyFollowersList, Label: "Followers and following", Description: "Who follows you and who you follow", Group: PrivacyGroupConnections, Default: AudiencePublic},
 	{Key: PrivacyOnlineStatus, Label: "Online status", Description: "Whether you are online", Group: PrivacyGroupPresence, Default: AudienceFriends},
 	{Key: PrivacyNowWatching, Label: "Now watching", Description: "What you are watching right now (only shown to who also sees your online status)", Group: PrivacyGroupPresence, Default: AudienceFriends},
+	{Key: PrivacyPlaylistInvites, Label: "Playlist collaboration", Description: "Who can invite you to collaborate on their playlists. Inviting someone who is not a friend also needs a permission; \"Only me\" turns invitations off", Group: PrivacyGroupInvitations, Default: AudienceFriends},
 }
 
 // privacyItemByKey returns the catalog item of a key.

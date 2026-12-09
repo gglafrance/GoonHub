@@ -37,8 +37,12 @@ const viewItems = computed(() =>
     store.currentPlaylist ? playlistViewItems(store.currentPlaylist) : [],
 );
 const queueItems = computed(() => viewItems.value.map((v) => v.item));
-// The items are edited by their owner, the rules decide those of a smart playlist
-const editable = computed(() => isOwner.value && !isSmart.value);
+// The items are edited by their owner and its collaborators (docs/COLLABORATIVE_PLAYLISTS.md),
+// the rules decide those of a smart playlist
+const access = computed(() => store.currentPlaylist?.access);
+const editable = computed(() => !!access.value?.can_edit_items && !isSmart.value);
+const collaborative = computed(() => (store.currentPlaylist?.collaborators?.length ?? 0) > 0);
+const showCollaborators = ref(false);
 
 const { mode, setMode } = usePlaylistViewMode(uuid);
 
@@ -59,12 +63,43 @@ useSeoMeta({
 });
 
 onMounted(() => {
+    store.editNotice = '';
     store.loadPlaylist(uuid.value);
 });
 
 watch(uuid, (newUuid) => {
+    store.editNotice = '';
+    showCollaborators.value = false;
     store.loadPlaylist(newUuid);
 });
+
+// Live changes by the other members (playlist:changed): reloaded in place, debounced; a
+// deleted playlist or a lost access shows the error of the reload
+const memberName = (id: number) => {
+    const p = store.currentPlaylist;
+    if (!p) return '';
+    if (p.owner.id === id) return p.owner.username;
+    const c = p.collaborators?.find((u) => u.id === id);
+    return c ? c.display_name || c.username : '';
+};
+const live = usePlaylistLiveChanges(uuid, () => store.loadPlaylist(uuid.value, true), memberName);
+const notice = computed(() => store.editNotice || live.notice.value);
+const dismissNotices = () => {
+    store.editNotice = '';
+    live.dismiss();
+};
+
+const handleCollabChanged = () => store.loadPlaylist(uuid.value, true);
+const handleLeft = () => {
+    showCollaborators.value = false;
+    router.push('/playlists?owner=collab');
+};
+// Accepted: the page reloads as a collaborator; declined: back to the playlists (a private
+// playlist is not visible anymore)
+const handleInvitationAnswered = (accepted: boolean) => {
+    if (accepted) store.loadPlaylist(uuid.value, true);
+    else router.push('/playlists');
+};
 
 // Resume: the last item played (scene or marker) and the time in its scene
 const resumeTarget = computed(() =>
@@ -208,6 +243,7 @@ const handleOpen = (index: number) => {
                 @toggle-like="handleToggleLike"
                 @duplicate="handleDuplicate"
                 @unpublish="handleUnpublish"
+                @collaborators="showCollaborators = true"
             >
                 <template #toolbar>
                     <div class="flex min-w-0 items-center gap-2">
@@ -227,6 +263,29 @@ const handleOpen = (index: number) => {
             </PlaylistHeader>
 
             <ErrorAlert v-if="actionError" :message="actionError" class="mb-4" />
+            <PlaylistCollabInvitationBanner
+                v-if="store.currentPlaylist.invitation"
+                :uuid="uuid"
+                :invitation="store.currentPlaylist.invitation"
+                @answered="handleInvitationAnswered"
+            />
+            <div
+                v-if="notice"
+                class="mb-4 flex items-center gap-2 rounded-lg border border-amber-500/20
+                    bg-amber-500/5 px-3 py-2 text-xs text-amber-300"
+                role="status"
+            >
+                <Icon name="heroicons:arrow-path" size="13" class="shrink-0" />
+                <span class="min-w-0 flex-1">{{ notice }}</span>
+                <button
+                    type="button"
+                    class="shrink-0 text-amber-300/70 hover:text-amber-200"
+                    aria-label="Dismiss"
+                    @click="dismissNotices"
+                >
+                    <Icon name="heroicons:x-mark" size="12" />
+                </button>
+            </div>
             <PlaylistSmartRulesSummary
                 v-if="isSmart"
                 :playlist="store.currentPlaylist"
@@ -266,6 +325,7 @@ const handleOpen = (index: number) => {
                 :uuid="uuid"
                 :items="viewItems"
                 :editable="editable"
+                :show-added-by="collaborative"
                 @play="handlePlayItem"
                 @reorder="handleReorder"
                 @remove="(id: number) => handleRemove([id])"
@@ -274,7 +334,8 @@ const handleOpen = (index: number) => {
                 <PlaylistMarkerList
                     v-if="isMarkers"
                     :markers="store.currentPlaylist.markers"
-                    :is-owner="isOwner"
+                    :is-owner="editable"
+                    :show-added-by="collaborative"
                     @remove="(id: number) => handleRemove([id])"
                     @remove-many="handleRemove"
                     @reorder="handleReorder"
@@ -298,6 +359,13 @@ const handleOpen = (index: number) => {
                 :playlist="store.currentPlaylist"
                 @close="showEditModal = false"
                 @updated="handleUpdated"
+            />
+            <PlaylistCollabDialog
+                :visible="showCollaborators"
+                :playlist="store.currentPlaylist"
+                @close="showCollaborators = false"
+                @changed="handleCollabChanged"
+                @left="handleLeft"
             />
 
             <Teleport to="body">

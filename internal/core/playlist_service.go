@@ -39,6 +39,13 @@ type PlaylistService struct {
 	maxMarkers int
 	// markerDefaultDuration is the play length of a marker without an end, in seconds
 	markerDefaultDuration int
+	// Collaborative playlists (SetCollaboration, docs/COLLABORATIVE_PLAYLISTS.md): the privacy
+	// settings and permissions of the invitees, the live events, the most collaborators of a
+	// playlist (0 = none)
+	privacy          PlaylistPrivacyChecker
+	perms            PlaylistPermissionChecker
+	events           PlaylistEventPublisher
+	maxCollaborators int
 }
 
 // NewPlaylistService creates a new PlaylistService
@@ -60,6 +67,7 @@ func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneReposi
 		logger:                logger,
 		maxMarkers:            maxMarkers,
 		markerDefaultDuration: defaultDuration,
+		maxCollaborators:      max(cfg.MaxCollaborators, 0),
 	}
 }
 
@@ -130,6 +138,11 @@ type PlaylistListItem struct {
 	LikeCount        int64                     `json:"like_count"`
 	CreatedAt        time.Time                 `json:"created_at"`
 	UpdatedAt        time.Time                 `json:"updated_at"`
+	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): the accepted collaborators,
+	// the viewer's role ("owner", "manager", "editor" or "") and the items version
+	Collaborators []PlaylistCollaboratorInfo `json:"collaborators"`
+	MyRole        string                     `json:"my_role"`
+	ItemsVersion  int64                      `json:"items_version"`
 }
 
 // PlaylistSceneEntry is a scene entry within a playlist
@@ -137,6 +150,8 @@ type PlaylistSceneEntry struct {
 	Position int        `json:"position"`
 	Scene    data.Scene `json:"scene"`
 	AddedAt  time.Time  `json:"added_at"`
+	// AddedBy is who added the scene (the owner for the items added before migration 134)
+	AddedBy *PlaylistUserInfo `json:"added_by"`
 }
 
 // PlaylistResume holds resume position info
@@ -161,6 +176,13 @@ type PlaylistDetail struct {
 	Resume                *PlaylistResume `json:"resume"`
 	// Smart: the rules of a smart playlist (its Scenes are resolved for the viewer)
 	Smart *SmartPlaylistInfo `json:"smart,omitempty"`
+	// Access: what the viewer may do (role, edit items, manage, invite)
+	Access PlaylistAccess `json:"access"`
+	// AllCollaborators: the collaborators with the pending invitations, for the owner and the
+	// managers (nil for the others: Collaborators lists the accepted ones)
+	AllCollaborators []PlaylistCollaboratorInfo `json:"all_collaborators,omitempty"`
+	// Invitation: the viewer's pending invitation to collaborate on it
+	Invitation *PlaylistCollaboratorInfo `json:"invitation,omitempty"`
 }
 
 func validateVisibility(v string) error {
@@ -223,14 +245,19 @@ func playlistKind(p *data.Playlist) string {
 	return data.PlaylistKindScenes
 }
 
-// canView reports whether the viewer can see the playlist: the owner always; another user
-// with playlists:view_public when public, or in its audience, or explicitly shared with
-// (docs/PLAYLISTS.md).
+// canView reports whether the viewer can see the playlist: the owner always; a collaborator or
+// a pending invitee (docs/COLLABORATIVE_PLAYLISTS.md); another user with playlists:view_public
+// when public, or in its audience, or explicitly shared with (docs/PLAYLISTS.md).
 func (s *PlaylistService) canView(viewer *UserAccess, p *data.Playlist) (bool, error) {
 	if viewer == nil {
 		return false, nil
 	}
 	if p.UserID == viewer.UserID {
+		return true, nil
+	}
+	if c, err := s.collaboratorOf(viewer.UserID, p); err != nil {
+		return false, err
+	} else if c != nil {
 		return true, nil
 	}
 	if !viewer.Has(PermPlaylistsPublic) {
@@ -274,7 +301,8 @@ func (s *PlaylistService) findPlaylist(uuid string) (*data.Playlist, error) {
 	return playlist, nil
 }
 
-// ownedPlaylistOfKind loads a playlist that the user owns and that holds kind.
+// ownedPlaylistOfKind loads a playlist that the user owns and that holds kind (owner-only
+// changes: the rules of a smart playlist).
 func (s *PlaylistService) ownedPlaylistOfKind(userID uint, uuid, kind string) (*data.Playlist, error) {
 	playlist, err := s.findPlaylist(uuid)
 	if err != nil {
@@ -374,12 +402,12 @@ func (s *PlaylistService) Create(viewer *UserAccess, input CreatePlaylistInput) 
 
 	// Add scenes if provided
 	if len(input.SceneIDs) > 0 {
-		if err := s.repo.AddScenes(playlist.ID, input.SceneIDs); err != nil {
+		if err := s.repo.AddScenes(playlist.ID, input.SceneIDs, userID); err != nil {
 			s.logger.Warn("failed to add scenes to new playlist", zap.Error(err))
 		}
 	}
 	if len(markerIDs) > 0 {
-		if _, err := s.repo.AddMarkers(playlist.ID, markerIDs, s.maxMarkers); err != nil {
+		if _, err := s.repo.AddMarkers(playlist.ID, markerIDs, s.maxMarkers, userID); err != nil {
 			s.logger.Warn("failed to add markers to new playlist", zap.Error(err))
 		}
 	}
@@ -419,6 +447,9 @@ func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistD
 		Markers:               []PlaylistMarkerEntry{},
 		MarkerDefaultDuration: s.markerDefaultDuration,
 	}
+	if err := s.collabDetail(viewer, playlist, detail); err != nil {
+		return nil, err
+	}
 	if playlist.UserID == userID {
 		shared, err := s.repo.ListUserShares(playlist.ID)
 		if err != nil {
@@ -428,9 +459,11 @@ func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistD
 	}
 	switch playlistKind(playlist) {
 	case data.PlaylistKindMarkers:
-		if detail.Markers, err = s.playlistMarkerEntries(playlist.ID); err != nil {
+		var markerBy []*uint
+		if detail.Markers, markerBy, err = s.playlistMarkerEntries(playlist.ID); err != nil {
 			return nil, err
 		}
+		s.resolveAddedBy(playlist, nil, nil, detail.Markers, markerBy)
 	case data.PlaylistKindSmart:
 		if err := s.smartDetail(viewer, playlist, detail); err != nil {
 			return nil, err
@@ -441,13 +474,16 @@ func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistD
 			return nil, apperrors.NewInternalError("failed to get playlist scenes", err)
 		}
 		detail.Scenes = make([]PlaylistSceneEntry, len(playlistScenes))
+		sceneBy := make([]*uint, len(playlistScenes))
 		for i, ps := range playlistScenes {
 			detail.Scenes[i] = PlaylistSceneEntry{
 				Position: ps.Position,
 				Scene:    ps.Scene,
 				AddedAt:  ps.AddedAt,
 			}
+			sceneBy[i] = ps.AddedBy
 		}
+		s.resolveAddedBy(playlist, detail.Scenes, sceneBy, nil, nil)
 	}
 
 	// Get resume progress
@@ -472,6 +508,7 @@ func (s *PlaylistService) GetByUUID(viewer *UserAccess, uuid string) (*PlaylistD
 var validPlaylistScopes = map[string]bool{
 	data.PlaylistScopeMine: true, data.PlaylistScopeAll: true, data.PlaylistScopeLiked: true,
 	data.PlaylistScopeShared: true, data.PlaylistScopePublic: true, data.PlaylistScopeUser: true,
+	data.PlaylistScopeCollab: true, data.PlaylistScopeEditable: true,
 }
 
 // List returns a paginated list of the playlists the viewer can see, in a scope
@@ -480,11 +517,13 @@ func (s *PlaylistService) List(viewer *UserAccess, params data.PlaylistListParam
 	userID := viewerID(viewer)
 	params.UserID = userID
 	params.CanViewOthers = viewer.Has(PermPlaylistsPublic)
+	params.CanEditOwn = viewer.Has(PermPlaylistsEdit)
+	params.CanCollaborate = viewer.Has(PermPlaylistsCollaborate)
 	if params.Owner == "" {
 		params.Owner = data.PlaylistScopeAll
 	}
 	if !validPlaylistScopes[params.Owner] {
-		return nil, 0, apperrors.NewValidationErrorWithField("owner", "owner must be one of me, all, liked, shared, public, user")
+		return nil, 0, apperrors.NewValidationErrorWithField("owner", "owner must be one of me, all, liked, shared, public, user, collab, editable")
 	}
 	if params.Owner == data.PlaylistScopeUser && params.OwnerID == 0 {
 		return []PlaylistListItem{}, 0, nil
@@ -525,19 +564,17 @@ func (s *PlaylistService) List(viewer *UserAccess, params data.PlaylistListParam
 	return items, total, nil
 }
 
-// Update updates a playlist of the viewer
+// Update updates a playlist: its name and description (the owner, or a manager), its
+// visibility (the owner only).
 func (s *PlaylistService) Update(viewer *UserAccess, uuid string, input UpdatePlaylistInput) (*data.Playlist, error) {
 	userID := viewerID(viewer)
-	playlist, err := s.repo.GetByUUID(uuid)
+	playlist, role, err := s.playlistForEdit(viewer, uuid, true)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrPlaylistNotFound(uuid)
-		}
-		return nil, apperrors.NewInternalError("failed to find playlist", err)
+		return nil, err
 	}
-
-	if playlist.UserID != userID {
-		return nil, apperrors.ErrPlaylistForbidden
+	// A manager may resend the current visibility (the edit dialog sends every field)
+	if role != data.PlaylistRoleOwner && input.Visibility != nil && *input.Visibility != playlist.Visibility {
+		return nil, apperrors.ErrPlaylistOwnerOnly
 	}
 
 	if input.Name != nil {
@@ -576,6 +613,7 @@ func (s *PlaylistService) Update(viewer *UserAccess, uuid string, input UpdatePl
 		zap.Uint("user_id", userID),
 		zap.String("uuid", uuid),
 	)
+	s.notifyChanged(playlist, userID, PlaylistChangeDetails)
 
 	return playlist, nil
 }
@@ -591,9 +629,14 @@ func (s *PlaylistService) Delete(userID uint, uuid string) error {
 	}
 
 	if playlist.UserID != userID {
+		if role, err := s.memberRole(userID, playlist); err == nil && role != "" {
+			return apperrors.ErrPlaylistOwnerOnly
+		}
 		return apperrors.ErrPlaylistForbidden
 	}
 
+	// The members are told before the collaborators rows go with the playlist
+	s.notifyChanged(playlist, userID, PlaylistChangeDeleted)
 	if err := s.repo.Delete(playlist.ID); err != nil {
 		return apperrors.NewInternalError("failed to delete playlist", err)
 	}
@@ -606,26 +649,28 @@ func (s *PlaylistService) Delete(userID uint, uuid string) error {
 	return nil
 }
 
-// AddScenes adds scenes to a playlist
-func (s *PlaylistService) AddScenes(userID uint, uuid string, sceneIDs []uint) error {
-	playlist, err := s.ownedPlaylistOfKind(userID, uuid, data.PlaylistKindScenes)
+// AddScenes adds scenes to a playlist (its owner, or a collaborator: the scenes are recorded
+// as added by them)
+func (s *PlaylistService) AddScenes(viewer *UserAccess, uuid string, sceneIDs []uint) error {
+	playlist, err := s.itemsEditablePlaylist(viewer, uuid, data.PlaylistKindScenes)
 	if err != nil {
 		return err
 	}
 
-	if err := s.repo.AddScenes(playlist.ID, sceneIDs); err != nil {
+	if err := s.repo.AddScenes(playlist.ID, sceneIDs, viewer.UserID); err != nil {
 		if data.IsDuplicateScene(err) {
 			return apperrors.ErrPlaylistSceneAlreadyAdded
 		}
 		return apperrors.NewInternalError("failed to add scenes to playlist", err)
 	}
+	s.notifyChanged(playlist, viewer.UserID, PlaylistChangeItems)
 
 	return nil
 }
 
 // RemoveScene removes a scene from a playlist
-func (s *PlaylistService) RemoveScene(userID uint, uuid string, sceneID uint) error {
-	playlist, err := s.ownedPlaylistOfKind(userID, uuid, data.PlaylistKindScenes)
+func (s *PlaylistService) RemoveScene(viewer *UserAccess, uuid string, sceneID uint) error {
+	playlist, err := s.itemsEditablePlaylist(viewer, uuid, data.PlaylistKindScenes)
 	if err != nil {
 		return err
 	}
@@ -636,13 +681,15 @@ func (s *PlaylistService) RemoveScene(userID uint, uuid string, sceneID uint) er
 		}
 		return apperrors.NewInternalError("failed to remove scene from playlist", err)
 	}
+	s.notifyChanged(playlist, viewer.UserID, PlaylistChangeItems)
 
 	return nil
 }
 
-// RemoveScenes removes multiple scenes from a playlist
-func (s *PlaylistService) RemoveScenes(userID uint, uuid string, sceneIDs []uint) error {
-	playlist, err := s.ownedPlaylistOfKind(userID, uuid, data.PlaylistKindScenes)
+// RemoveScenes removes multiple scenes from a playlist. With expectedVersion, the items must
+// not have changed since that version (ErrPlaylistVersionConflict).
+func (s *PlaylistService) RemoveScenes(viewer *UserAccess, uuid string, sceneIDs []uint, expectedVersion *int64) error {
+	playlist, err := s.itemsEditablePlaylist(viewer, uuid, data.PlaylistKindScenes)
 	if err != nil {
 		return err
 	}
@@ -651,47 +698,43 @@ func (s *PlaylistService) RemoveScenes(userID uint, uuid string, sceneIDs []uint
 		return apperrors.NewValidationError("scene_ids must not be empty")
 	}
 
-	if err := s.repo.RemoveScenes(playlist.ID, sceneIDs); err != nil {
+	if err := s.repo.RemoveScenes(playlist.ID, sceneIDs, expectedVersion); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return apperrors.ErrPlaylistSceneNotInPlaylist
 		}
-		return apperrors.NewInternalError("failed to remove scenes from playlist", err)
+		return mapItemsError(err, "failed to remove scenes from playlist")
 	}
+	s.notifyChanged(playlist, viewer.UserID, PlaylistChangeItems)
 
 	return nil
 }
 
-// ReorderScenes reorders scenes in a playlist
-func (s *PlaylistService) ReorderScenes(userID uint, uuid string, sceneIDs []uint) error {
-	playlist, err := s.ownedPlaylistOfKind(userID, uuid, data.PlaylistKindScenes)
+// ReorderScenes reorders scenes in a playlist (expectedVersion: see RemoveScenes)
+func (s *PlaylistService) ReorderScenes(viewer *UserAccess, uuid string, sceneIDs []uint, expectedVersion *int64) error {
+	playlist, err := s.itemsEditablePlaylist(viewer, uuid, data.PlaylistKindScenes)
 	if err != nil {
 		return err
 	}
 
-	if err := s.repo.ReorderScenes(playlist.ID, sceneIDs); err != nil {
-		return apperrors.NewInternalError("failed to reorder scenes", err)
+	if err := s.repo.ReorderScenes(playlist.ID, sceneIDs, expectedVersion); err != nil {
+		return mapItemsError(err, "failed to reorder scenes")
 	}
+	s.notifyChanged(playlist, viewer.UserID, PlaylistChangeItems)
 
 	return nil
 }
 
-// SetTags sets tags on a playlist
-func (s *PlaylistService) SetTags(userID uint, uuid string, tagIDs []uint) ([]data.Tag, error) {
-	playlist, err := s.repo.GetByUUID(uuid)
+// SetTags sets tags on a playlist (its owner, or a manager)
+func (s *PlaylistService) SetTags(viewer *UserAccess, uuid string, tagIDs []uint) ([]data.Tag, error) {
+	playlist, _, err := s.playlistForEdit(viewer, uuid, true)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrPlaylistNotFound(uuid)
-		}
-		return nil, apperrors.NewInternalError("failed to find playlist", err)
-	}
-
-	if playlist.UserID != userID {
-		return nil, apperrors.ErrPlaylistForbidden
+		return nil, err
 	}
 
 	if err := s.repo.SetPlaylistTags(playlist.ID, tagIDs); err != nil {
 		return nil, apperrors.NewInternalError("failed to set playlist tags", err)
 	}
+	s.notifyChanged(playlist, viewer.UserID, PlaylistChangeDetails)
 
 	tags, err := s.repo.GetPlaylistTags(playlist.ID)
 	if err != nil {
@@ -875,6 +918,10 @@ func (s *PlaylistService) enrichPlaylistItems(viewer *UserAccess, playlists []da
 		s.logger.Warn("failed to get like info", zap.Error(err))
 		likes = nil
 	}
+	collaborators, err := s.repo.ListCollaborators(allIDs)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to read the playlist collaborators", err)
+	}
 
 	items := make([]PlaylistListItem, len(playlists))
 	for i := range playlists {
@@ -934,6 +981,9 @@ func (s *PlaylistService) enrichPlaylistItems(viewer *UserAccess, playlists []da
 			LikeCount:        like.LikeCount,
 			CreatedAt:        p.CreatedAt,
 			UpdatedAt:        p.UpdatedAt,
+			Collaborators:    s.collaboratorInfos(collaborators[p.ID], false),
+			MyRole:           cardRole(userID, p, collaborators[p.ID]),
+			ItemsVersion:     p.ItemsVersion,
 		}
 	}
 	if hasSmart {

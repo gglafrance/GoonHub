@@ -126,7 +126,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	socialService := provideSocialService(socialRepository, privacyService, eventBus, configConfig, logger)
 	inviteService := provideInviteService(inviteRepository, rbacService, socialService, eventBus, configConfig, logger)
 	playlistRepository := providePlaylistRepository(db)
-	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, searchService, appSettingsRepository, configConfig, logger)
+	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, searchService, appSettingsRepository, privacyService, rbacService, eventBus, configConfig, logger)
 	adminHandler := provideAdminHandler(adminService, rbacService, sceneService, appSettingsRepository, inviteService, playlistService)
 	jobScheduleRepository := provideJobScheduleRepository(db)
 	jobSchedulingService := provideJobSchedulingService(jobScheduleRepository, sceneProcessingService, jobHistoryRepository, logger)
@@ -720,11 +720,13 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, appSettingsRepo data.AppSettingsRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, appSettingsRepo data.AppSettingsRepository, privacyService *core.PrivacyService, rbacService *core.RBACService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
 	svc := core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
 
 	svc.SetSmartSearcher(searchService)
 	svc.SetAppSettings(appSettingsRepo)
+
+	svc.SetCollaboration(privacyService, rbacService, eventBus)
 	return svc
 }
 

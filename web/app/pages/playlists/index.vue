@@ -25,6 +25,9 @@ useSeoMeta({
 
 const store = usePlaylistStore();
 const perms = useMyPermissions();
+// Invitations to collaborate (docs/COLLABORATIVE_PLAYLISTS.md): badge of the Collaborating tab
+// and the Invitations section
+const invites = usePlaylistInvitesStore();
 const { showSelector, maxLimit, updatePageSize } = usePageSize();
 const route = useRoute();
 const patchQuery = useUrlQueryPatch();
@@ -36,8 +39,9 @@ const SORTS = PLAYLIST_SORT_OPTIONS.map((o) => o.value);
 const OWNERS: PlaylistOwnerFilter[] = PLAYLIST_SCOPES;
 const VISIBILITIES: PlaylistVisibilityFilter[] = ['', ...PLAYLIST_VISIBILITIES.map((o) => o.value)];
 
-// Tabs: mine, liked, shared with me, public (docs/PLAYLISTS.md); the others need
-// playlists:view_public. A profile's "See all" lists one user's playlists (owner=user).
+// Tabs: mine, liked, shared with me, collaborating, public (docs/PLAYLISTS.md,
+// docs/COLLABORATIVE_PLAYLISTS.md), each behind its permission. A profile's "See all" lists one
+// user's playlists (owner=user).
 const tabs = computed(() =>
     PLAYLIST_SCOPE_TABS.filter((t) => t.permission === '' || perms.has(t.permission)),
 );
@@ -171,6 +175,14 @@ const handleCreated = () => {
     showCreateModal.value = false;
     store.loadPlaylists();
 };
+
+// An accepted invitation adds a playlist to the Collaborating tab
+const handleInvitationAccepted = () => {
+    if (store.ownerFilter === 'collab') store.loadPlaylists();
+};
+const showInvitations = computed(
+    () => invites.canCollaborate && (store.ownerFilter === 'me' || store.ownerFilter === 'collab'),
+);
 </script>
 
 <template>
@@ -225,8 +237,17 @@ const handleCreated = () => {
             >
                 <Icon :name="tab.icon" size="13" />
                 {{ tab.label }}
+                <span
+                    v-if="tab.value === 'collab' && invites.count > 0"
+                    class="bg-lava rounded-full px-1.5 font-mono text-[9px] leading-4 text-white"
+                    :title="`${invites.count} pending ${invites.count === 1 ? 'invitation' : 'invitations'}`"
+                >
+                    {{ invites.count }}
+                </span>
             </button>
         </div>
+
+        <PlaylistCollabInvitations v-if="showInvitations" @accepted="handleInvitationAccepted" />
 
         <!-- Filters -->
         <div class="mb-6 flex flex-wrap items-center gap-3">

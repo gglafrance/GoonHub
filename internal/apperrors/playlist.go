@@ -170,3 +170,98 @@ var ErrPlaylistShareNotFriend = &ValidationError{
 	},
 	Field: "user_ids",
 }
+
+// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
+
+// ErrPlaylistVersionConflict is returned when a reorder or a bulk removal was made on an older
+// version of the items (someone else changed the playlist meanwhile).
+var ErrPlaylistVersionConflict = &ConflictError{
+	baseError: baseError{
+		message:    "the playlist was changed by someone else meanwhile: reload it and try again",
+		code:       "PLAYLIST_VERSION_CONFLICT",
+		httpStatus: http.StatusConflict,
+	},
+	Resource: "playlist",
+}
+
+// ErrPlaylistOwnerOnly is returned when a collaborator does what only the owner may do (delete,
+// visibility, shares, rules, managers).
+var ErrPlaylistOwnerOnly = &ForbiddenError{
+	baseError: baseError{
+		message:    "only the owner of the playlist can do this",
+		code:       "PLAYLIST_OWNER_ONLY",
+		httpStatus: http.StatusForbidden,
+	},
+}
+
+// ErrPlaylistSmartNotCollaborative is returned when inviting collaborators to a smart playlist
+// (its rules are its owner's).
+var ErrPlaylistSmartNotCollaborative = &ValidationError{
+	baseError: baseError{
+		message:    "smart playlists cannot be collaborative: their rules belong to their owner",
+		code:       "PLAYLIST_SMART_NOT_COLLABORATIVE",
+		httpStatus: http.StatusBadRequest,
+	},
+}
+
+// ErrPlaylistCollaboratorExists is returned when inviting a user who already is a collaborator
+// or already has a pending invitation.
+var ErrPlaylistCollaboratorExists = &ConflictError{
+	baseError: baseError{
+		message:    "this user already collaborates on the playlist or has a pending invitation",
+		code:       "PLAYLIST_COLLABORATOR_EXISTS",
+		httpStatus: http.StatusConflict,
+	},
+	Resource: "playlist_collaborator",
+}
+
+// ErrPlaylistCollaboratorNotFound is returned when a collaborator or an invitation does not
+// exist.
+var ErrPlaylistCollaboratorNotFound = &NotFoundError{
+	baseError: baseError{
+		message:    "collaborator not found",
+		code:       "PLAYLIST_COLLABORATOR_NOT_FOUND",
+		httpStatus: http.StatusNotFound,
+	},
+}
+
+// ErrPlaylistInviteNotAllowed is returned when the invited user's privacy setting does not let
+// the inviter invite them.
+var ErrPlaylistInviteNotAllowed = &ForbiddenError{
+	baseError: baseError{
+		message:    "this user does not accept collaboration invitations from you",
+		code:       "PLAYLIST_INVITE_NOT_ALLOWED",
+		httpStatus: http.StatusForbidden,
+	},
+}
+
+// ErrPlaylistInviteFriendsOnly is returned when a user without playlists:collaborate_any_user
+// invites someone who is not their friend.
+var ErrPlaylistInviteFriendsOnly = &ForbiddenError{
+	baseError: baseError{
+		message:    "you can only invite your friends",
+		code:       "PLAYLIST_INVITE_FRIENDS_ONLY",
+		httpStatus: http.StatusForbidden,
+	},
+}
+
+// ErrPlaylistInviteCannotCollaborate is returned when the invited user lacks
+// playlists:collaborate (they could not accept).
+var ErrPlaylistInviteCannotCollaborate = &ValidationError{
+	baseError: baseError{
+		message:    "this user is not allowed to collaborate on playlists",
+		code:       "PLAYLIST_INVITE_CANNOT_COLLABORATE",
+		httpStatus: http.StatusBadRequest,
+	},
+	Field: "user_id",
+}
+
+// ErrPlaylistCollaboratorsFull is returned when a playlist already has the most collaborators
+// (playlists.max_collaborators, pending invitations included).
+var ErrPlaylistCollaboratorsFull = &ValidationError{
+	baseError: baseError{
+		message:    "this playlist has the most collaborators allowed",
+		code:       "PLAYLIST_COLLABORATORS_FULL",
+		httpStatus: http.StatusBadRequest,
+	},
+}

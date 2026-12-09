@@ -96,22 +96,33 @@ export const useApiPlaylists = () => {
         await handleResponseWithNoContent(response);
     };
 
-    const removeScenes = async (uuid: string, sceneIDs: number[]): Promise<void> => {
+    // Reorders and bulk removals send the items version they were made on: a 409
+    // (PLAYLIST_VERSION_CONFLICT, error.status) means someone else changed the playlist since
+    // (docs/COLLABORATIVE_PLAYLISTS.md)
+    const removeScenes = async (
+        uuid: string,
+        sceneIDs: number[],
+        expectedVersion?: number,
+    ): Promise<void> => {
         const response = await fetch(`/api/v1/playlists/${uuid}/scenes/remove`, {
             method: 'POST',
             headers: getAuthHeaders(),
-            body: JSON.stringify({ scene_ids: sceneIDs }),
+            body: JSON.stringify({ scene_ids: sceneIDs, expected_version: expectedVersion }),
         });
-        await handleResponseWithNoContent(response);
+        await handleResponse(response);
     };
 
-    const reorderScenes = async (uuid: string, sceneIDs: number[]): Promise<void> => {
+    const reorderScenes = async (
+        uuid: string,
+        sceneIDs: number[],
+        expectedVersion?: number,
+    ): Promise<void> => {
         const response = await fetch(`/api/v1/playlists/${uuid}/scenes/reorder`, {
             method: 'PUT',
             headers: getAuthHeaders(),
-            body: JSON.stringify({ scene_ids: sceneIDs }),
+            body: JSON.stringify({ scene_ids: sceneIDs, expected_version: expectedVersion }),
         });
-        await handleResponseWithNoContent(response);
+        await handleResponse(response);
     };
 
     // Marker playlists: markers are identified by their marker ID (once per playlist)
@@ -148,22 +159,30 @@ export const useApiPlaylists = () => {
         await handleResponseWithNoContent(response);
     };
 
-    const removeMarkers = async (uuid: string, markerIDs: number[]): Promise<void> => {
+    const removeMarkers = async (
+        uuid: string,
+        markerIDs: number[],
+        expectedVersion?: number,
+    ): Promise<void> => {
         const response = await fetch(`/api/v1/playlists/${uuid}/markers/remove`, {
             method: 'POST',
             headers: getAuthHeaders(),
-            body: JSON.stringify({ marker_ids: markerIDs }),
+            body: JSON.stringify({ marker_ids: markerIDs, expected_version: expectedVersion }),
         });
-        await handleResponseWithNoContent(response);
+        await handleResponse(response);
     };
 
-    const reorderMarkers = async (uuid: string, markerIDs: number[]): Promise<void> => {
+    const reorderMarkers = async (
+        uuid: string,
+        markerIDs: number[],
+        expectedVersion?: number,
+    ): Promise<void> => {
         const response = await fetch(`/api/v1/playlists/${uuid}/markers/reorder`, {
             method: 'PUT',
             headers: getAuthHeaders(),
-            body: JSON.stringify({ marker_ids: markerIDs }),
+            body: JSON.stringify({ marker_ids: markerIDs, expected_version: expectedVersion }),
         });
-        await handleResponseWithNoContent(response);
+        await handleResponse(response);
     };
 
     const fetchPlaylistTags = async (uuid: string): Promise<PlaylistTag[]> => {

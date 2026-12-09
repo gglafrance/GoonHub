@@ -134,8 +134,15 @@ var auditRoutes = map[string]auditRoute{
 	"PUT " + v1 + "/playlists/:uuid/shares":               {Action: "playlist.shares_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_ids"}},
 	"POST " + v1 + "/playlists/:uuid/unpublish":           {Action: "playlist.unpublish", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/smart":                {Action: "playlist.rules_change", Resource: "playlist", IDParam: "uuid"},
-	"POST " + v1 + "/scenes/:id/shares":                   {Action: "share.create", Resource: "scene", IDParam: "id", Fields: []string{"share_type", "expires_in", "start", "marker_id"}},
-	"DELETE " + v1 + "/shares/:id":                        {Action: "share.delete"},
+	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
+	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
+	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
+	"DELETE " + v1 + "/playlists/:uuid/collaborators/:userId": {Action: "playlist.collaborator_remove", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/invitation/accept":       {Action: "playlist.invitation_accept", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/invitation/decline":      {Action: "playlist.invitation_decline", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/leave":                   {Action: "playlist.leave", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/scenes/:id/shares":                       {Action: "share.create", Resource: "scene", IDParam: "id", Fields: []string{"share_type", "expires_in", "start", "marker_id"}},
+	"DELETE " + v1 + "/shares/:id":                            {Action: "share.delete"},
 
 	// Jobs, processing and workers
 	"PUT " + v1 + "/admin/pool-config":             {Action: "jobs.pool_config_update"},

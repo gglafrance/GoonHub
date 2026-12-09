@@ -22,7 +22,16 @@ func newTestPlaylistService(t *testing.T) (*PlaylistService, *mocks.MockPlaylist
 	tagRepo := mocks.NewMockTagRepository(ctrl)
 
 	svc := NewPlaylistService(playlistRepo, sceneRepo, tagRepo, nil, config.PlaylistsConfig{MaxMarkers: 3, MarkerDefaultDuration: 30}, zap.NewNop())
+	allowCollabReads(playlistRepo)
 	return svc, playlistRepo, sceneRepo, tagRepo
+}
+
+// allowCollabReads lets the tests that are not about collaboration ignore the collaborator
+// reads (no collaborator, no added_by user).
+func allowCollabReads(repo *mocks.MockPlaylistRepository) {
+	repo.EXPECT().GetCollaborator(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	repo.EXPECT().ListCollaborators(gomock.Any()).Return(map[uint][]data.PlaylistCollaboratorRow{}, nil).AnyTimes()
+	repo.EXPECT().PlaylistUsers(gomock.Any()).Return(map[uint]data.PlaylistUser{}, nil).AnyTimes()
 }
 
 // testViewer is a regular user: they create, share, duplicate and like playlists and see the
@@ -321,9 +330,9 @@ func TestAddScenes_DuplicateConflict(t *testing.T) {
 	}
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
-	playlistRepo.EXPECT().AddScenes(uint(1), []uint{42}).Return(data.ErrDuplicateSceneSentinel())
+	playlistRepo.EXPECT().AddScenes(uint(1), []uint{42}, gomock.Any()).Return(data.ErrDuplicateSceneSentinel())
 
-	err := svc.AddScenes(1, testUUID.String(), []uint{42})
+	err := svc.AddScenes(testViewer(1), testUUID.String(), []uint{42})
 	if err == nil {
 		t.Fatal("expected error for duplicate scene")
 	}
@@ -345,7 +354,7 @@ func TestRemoveScene_Success(t *testing.T) {
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
 	playlistRepo.EXPECT().RemoveScene(uint(1), uint(42)).Return(nil)
 
-	err := svc.RemoveScene(1, testUUID.String(), 42)
+	err := svc.RemoveScene(testViewer(1), testUUID.String(), 42)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -362,9 +371,9 @@ func TestRemoveScenes_Success(t *testing.T) {
 	}
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
-	playlistRepo.EXPECT().RemoveScenes(uint(1), []uint{10, 20, 30}).Return(nil)
+	playlistRepo.EXPECT().RemoveScenes(uint(1), []uint{10, 20, 30}, gomock.Any()).Return(nil)
 
-	err := svc.RemoveScenes(1, testUUID.String(), []uint{10, 20, 30})
+	err := svc.RemoveScenes(testViewer(1), testUUID.String(), []uint{10, 20, 30}, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -382,7 +391,7 @@ func TestRemoveScenes_NonOwnerForbidden(t *testing.T) {
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
 
-	err := svc.RemoveScenes(2, testUUID.String(), []uint{10})
+	err := svc.RemoveScenes(testViewer(2), testUUID.String(), []uint{10}, nil)
 	if err == nil {
 		t.Fatal("expected error for non-owner bulk remove")
 	}
@@ -403,7 +412,7 @@ func TestRemoveScenes_EmptyIDs(t *testing.T) {
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
 
-	err := svc.RemoveScenes(1, testUUID.String(), []uint{})
+	err := svc.RemoveScenes(testViewer(1), testUUID.String(), []uint{}, nil)
 	if err == nil {
 		t.Fatal("expected error for empty scene IDs")
 	}
@@ -423,9 +432,9 @@ func TestReorderScenes_Success(t *testing.T) {
 	}
 
 	playlistRepo.EXPECT().GetByUUID(testUUID.String()).Return(playlist, nil)
-	playlistRepo.EXPECT().ReorderScenes(uint(1), []uint{3, 1, 2}).Return(nil)
+	playlistRepo.EXPECT().ReorderScenes(uint(1), []uint{3, 1, 2}, gomock.Any()).Return(nil)
 
-	err := svc.ReorderScenes(1, testUUID.String(), []uint{3, 1, 2})
+	err := svc.ReorderScenes(testViewer(1), testUUID.String(), []uint{3, 1, 2}, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}

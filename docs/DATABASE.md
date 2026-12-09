@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later))
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -674,6 +674,7 @@ playlist (its audience, shares by name): migration 114, `docs/PLAYLISTS.md`.
 | `smart_filters` | JSONB | YES | NULL | Rules of a smart playlist: the JSON of `saved_searches.filters`, sort included (migration 115) |
 | `smart_limit` | INT | YES | NULL | Most scenes a smart playlist lists (NULL: the server cap, `app_settings.smart_playlist_max_items` or `playlists.smart_max_items`) |
 | `smart_seed` | BIGINT | NO | 0 | Seed of the random sort of a smart playlist |
+| `items_version` | BIGINT | NO | 0 | Version of the items, bumped by every add, removal and reorder (migration 134, see [Collaborative Playlists](#collaborative-playlists)) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
@@ -700,8 +701,10 @@ Scenes of a scene playlist.
 | `scene_id` | BIGINT | NO | - | FK to `scenes.id` (CASCADE) |
 | `position` | INT | NO | - | Order in the playlist |
 | `added_at` | TIMESTAMPTZ | NO | NOW() | When the scene was added |
+| `added_by` | BIGINT | YES | NULL | Who added it, FK to `users.id` (SET NULL; migration 134). NULL: added before 134 (by the owner) or by a deleted account |
 
-**Indexes:** UNIQUE `(playlist_id, scene_id)`, `(playlist_id)`, `(playlist_id, position)`.
+**Indexes:** UNIQUE `(playlist_id, scene_id)`, `(playlist_id)`, `(playlist_id, position)`,
+`idx_playlist_scenes_added_by` on `added_by` WHERE `added_by IS NOT NULL` (migration 134).
 
 ---
 
@@ -717,10 +720,12 @@ leaves every playlist. Markers of trashed or deleted scenes are kept but not lis
 | `marker_id` | BIGINT | NO | - | FK to `user_scene_markers.id` (CASCADE) |
 | `position` | INT | NO | - | Order in the playlist |
 | `added_at` | TIMESTAMPTZ | NO | NOW() | When the marker was added |
+| `added_by` | BIGINT | YES | NULL | Who added it, FK to `users.id` (SET NULL; migration 134), as in `playlist_scenes` |
 
 **Indexes:** `idx_playlist_markers_unique` UNIQUE on `(playlist_id, marker_id)`,
 `idx_playlist_markers_position` on `(playlist_id, position)`, `idx_playlist_markers_marker_id`
-on `marker_id`.
+on `marker_id`, `idx_playlist_markers_added_by` on `added_by` WHERE `added_by IS NOT NULL`
+(migration 134).
 
 ---
 
@@ -781,6 +786,50 @@ when read, `data.PlaylistOthersVisibleSQL`).
 
 Migration 114 down: the `friends`, `mutuals` and `followers` playlists become `private`, the
 shares are dropped.
+
+## Collaborative Playlists
+
+Several users edit a playlist with its owner (migration 134, `docs/COLLABORATIVE_PLAYLISTS.md`).
+Besides the table below, migration 134 adds `playlist_scenes.added_by` and
+`playlist_markers.added_by` (who added each item) and `playlists.items_version` (columns above).
+
+### `playlist_collaborators`
+
+A user invited to collaborate on a playlist (`pending`) or collaborating (`accepted`). The owner
+has no row. Smart playlists never get rows (refused by the application).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
+| `user_id` | BIGINT | NO | - | The collaborator, FK to `users.id` (CASCADE) |
+| `role` | VARCHAR(10) | NO | 'editor' | `editor` (items) or `manager` (items, name, description, tags, editors) |
+| `status` | VARCHAR(10) | NO | 'pending' | `pending` (invited) or `accepted` |
+| `invited_by` | BIGINT | YES | NULL | Who sent the invitation (the owner or a manager), FK to `users.id` (SET NULL) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When the invitation was sent |
+| `accepted_at` | TIMESTAMPTZ | YES | NULL | When it was accepted |
+
+**Primary key:** `(playlist_id, user_id)` (one row per user and playlist: a second invitation is
+refused). **Indexes:** `idx_playlist_collaborators_user` on `(user_id, status)` (the playlists a
+user collaborates on, their pending invitations).
+
+**Constraints:** CHECK `chk_playlist_collaborators_role`: `role IN ('editor', 'manager')`, CHECK
+`chk_playlist_collaborators_status`: `status IN ('pending', 'accepted')`, CHECK
+`chk_playlist_collaborators_accepted`: `(status = 'accepted') = (accepted_at IS NOT NULL)`.
+
+Declining an invitation, leaving a playlist and removing a collaborator delete the row.
+`data.PlaylistVisibleSQL` lets an accepted collaborator see the playlist whatever its audience
+(`data.PlaylistCollaboratorSQL`).
+
+Every change of the items runs `UPDATE playlists SET items_version = items_version + 1` first in
+its transaction, which also locks the playlist row (concurrent changes run one after the other);
+a reorder or bulk removal sent with an `expected_version` adds `AND items_version = ?` and is
+refused (409) when no row matches. GORM never writes the column back (`->` read-only field), so
+saving the name or the visibility does not undo a concurrent bump.
+
+Migration 134 down drops the table and the three columns (the collaborations, who added which
+item and the versions are lost).
+
+---
 
 ## Watch Later
 

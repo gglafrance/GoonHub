@@ -27,7 +27,12 @@ const visibility = ref<PlaylistVisibility>('private');
 // Friends it is shared with by name (docs/PLAYLISTS.md)
 const sharedWith = ref<number[]>([]);
 const initialShares = computed(() => props.playlist?.shared_with ?? []);
-const canShare = computed(() => perms.has('playlists:share') || initialShares.value.length > 0);
+// The visibility and the shares are the owner's (a manager edits the rest:
+// docs/COLLABORATIVE_PLAYLISTS.md)
+const isOwner = computed(() => props.playlist?.access?.my_role === 'owner');
+const canShare = computed(
+    () => isOwner.value && (perms.has('playlists:share') || initialShares.value.length > 0),
+);
 const selectedTagIds = ref<number[]>([]);
 const availableTags = ref<TagItem[]>([]);
 const loading = ref(false);
@@ -85,7 +90,7 @@ const handleSubmit = async () => {
         if (desc !== (props.playlist.description || '')) {
             input.description = desc;
         }
-        if (visibility.value !== props.playlist.visibility) {
+        if (isOwner.value && visibility.value !== props.playlist.visibility) {
             input.visibility = visibility.value;
         }
 
@@ -96,8 +101,9 @@ const handleSubmit = async () => {
 
         const currentShares = initialShares.value.map((u) => u.id);
         const sharesChanged =
-            sharedWith.value.length !== currentShares.length ||
-            sharedWith.value.some((id) => !currentShares.includes(id));
+            isOwner.value &&
+            (sharedWith.value.length !== currentShares.length ||
+                sharedWith.value.some((id) => !currentShares.includes(id)));
 
         await updatePlaylist(props.playlist.uuid, input);
 
@@ -173,7 +179,7 @@ const handleSubmit = async () => {
                         />
                     </div>
 
-                    <div>
+                    <div v-if="isOwner">
                         <label
                             class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
                                 uppercase"

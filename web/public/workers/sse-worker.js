@@ -44,6 +44,10 @@ var SSE_EVENT_TYPES = [
     'whats_new:announcements',
     // watch later queue changed (targeted, see app/utils/watchLater.ts)
     'watch_later:changed',
+    // collaborative playlists (targeted, see app/utils/playlistCollab.ts)
+    'playlist:changed',
+    'playlist:invited',
+    'playlist:invitations_changed',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',

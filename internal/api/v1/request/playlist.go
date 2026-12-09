@@ -25,12 +25,17 @@ type AddPlaylistScenesRequest struct {
 	SceneIDs []uint `json:"scene_ids" binding:"required"`
 }
 
+// RemovePlaylistScenesRequest: expected_version is the items version the removal was made on
+// (absent: no check; docs/COLLABORATIVE_PLAYLISTS.md)
 type RemovePlaylistScenesRequest struct {
-	SceneIDs []uint `json:"scene_ids" binding:"required"`
+	SceneIDs        []uint `json:"scene_ids" binding:"required"`
+	ExpectedVersion *int64 `json:"expected_version,omitempty"`
 }
 
+// ReorderPlaylistScenesRequest: expected_version as RemovePlaylistScenesRequest
 type ReorderPlaylistScenesRequest struct {
-	SceneIDs []uint `json:"scene_ids" binding:"required"`
+	SceneIDs        []uint `json:"scene_ids" binding:"required"`
+	ExpectedVersion *int64 `json:"expected_version,omitempty"`
 }
 
 type SetPlaylistTagsRequest struct {
@@ -45,8 +50,23 @@ type UpdatePlaylistProgressRequest struct {
 	PositionS float64 `json:"position_s"`
 }
 
+// PlaylistMarkerIDsRequest: expected_version (remove, reorder) is the items version the
+// change was made on (absent: no check)
 type PlaylistMarkerIDsRequest struct {
-	MarkerIDs []uint `json:"marker_ids" binding:"required"`
+	MarkerIDs       []uint `json:"marker_ids" binding:"required"`
+	ExpectedVersion *int64 `json:"expected_version,omitempty"`
+}
+
+// InvitePlaylistCollaboratorRequest invites a user to collaborate on a playlist (role editor,
+// the default, or manager)
+type InvitePlaylistCollaboratorRequest struct {
+	UserID uint   `json:"user_id" binding:"required"`
+	Role   string `json:"role,omitempty"`
+}
+
+// SetPlaylistCollaboratorRoleRequest changes the role of a collaborator
+type SetPlaylistCollaboratorRoleRequest struct {
+	Role string `json:"role" binding:"required"`
 }
 
 // AddPlaylistMarkersFromFilterRequest selects markers like the marker pages: label for a label

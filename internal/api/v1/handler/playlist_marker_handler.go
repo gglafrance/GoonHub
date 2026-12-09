@@ -16,24 +16,23 @@ import (
 
 // Marker playlist routes (docs/MARKER_PLAYLISTS.md): /playlists/:uuid/markers...
 
-// playlistMarkerTarget reads the user and the playlist UUID, answering 400 when missing.
-func (h *PlaylistHandler) playlistMarkerTarget(c *gin.Context) (uint, string, bool) {
-	userID, ok := h.getUserID(c)
+// playlistMarkerTarget reads the viewer and the playlist UUID, answering 400 when missing.
+func (h *PlaylistHandler) playlistMarkerTarget(c *gin.Context) (*core.UserAccess, string, bool) {
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
-		return 0, "", false
+		return nil, "", false
 	}
 	uuidStr := c.Param("uuid")
 	if _, err := uuid.Parse(uuidStr); err != nil {
 		response.BadRequest(c, "Invalid playlist UUID")
-		return 0, "", false
+		return nil, "", false
 	}
-	return userID, uuidStr, true
+	return viewer, uuidStr, true
 }
 
 // AddMarkers adds markers by ID: {marker_ids} -> {added, skipped}.
 func (h *PlaylistHandler) AddMarkers(c *gin.Context) {
-	userID, uuidStr, ok := h.playlistMarkerTarget(c)
+	viewer, uuidStr, ok := h.playlistMarkerTarget(c)
 	if !ok {
 		return
 	}
@@ -42,7 +41,7 @@ func (h *PlaylistHandler) AddMarkers(c *gin.Context) {
 		response.BadRequest(c, "marker_ids is required")
 		return
 	}
-	result, err := h.Service.AddMarkers(userID, uuidStr, req.MarkerIDs)
+	result, err := h.Service.AddMarkers(viewer, uuidStr, req.MarkerIDs)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -53,7 +52,7 @@ func (h *PlaylistHandler) AddMarkers(c *gin.Context) {
 // AddMarkersFromFilter adds every marker of a marker listing (a label, or the filtered list of
 // all markers) -> {added, skipped}.
 func (h *PlaylistHandler) AddMarkersFromFilter(c *gin.Context) {
-	userID, uuidStr, ok := h.playlistMarkerTarget(c)
+	viewer, uuidStr, ok := h.playlistMarkerTarget(c)
 	if !ok {
 		return
 	}
@@ -75,7 +74,7 @@ func (h *PlaylistHandler) AddMarkersFromFilter(c *gin.Context) {
 			MarkerTags: splitQueryList(req.MarkerTags),
 		},
 	}
-	result, err := h.Service.AddMarkersFromFilter(userID, uuidStr, filter)
+	result, err := h.Service.AddMarkersFromFilter(viewer, uuidStr, filter)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -85,7 +84,7 @@ func (h *PlaylistHandler) AddMarkersFromFilter(c *gin.Context) {
 
 // RemoveMarker removes one marker (:markerId).
 func (h *PlaylistHandler) RemoveMarker(c *gin.Context) {
-	userID, uuidStr, ok := h.playlistMarkerTarget(c)
+	viewer, uuidStr, ok := h.playlistMarkerTarget(c)
 	if !ok {
 		return
 	}
@@ -94,16 +93,17 @@ func (h *PlaylistHandler) RemoveMarker(c *gin.Context) {
 		response.BadRequest(c, "Invalid marker ID")
 		return
 	}
-	if err := h.Service.RemoveMarker(userID, uuidStr, uint(markerID)); err != nil {
+	if err := h.Service.RemoveMarker(viewer, uuidStr, uint(markerID)); err != nil {
 		response.Error(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-// RemoveMarkers removes several markers: {marker_ids}.
+// RemoveMarkers removes several markers: {marker_ids, expected_version?} (409 when the items
+// changed since expected_version).
 func (h *PlaylistHandler) RemoveMarkers(c *gin.Context) {
-	userID, uuidStr, ok := h.playlistMarkerTarget(c)
+	viewer, uuidStr, ok := h.playlistMarkerTarget(c)
 	if !ok {
 		return
 	}
@@ -112,16 +112,17 @@ func (h *PlaylistHandler) RemoveMarkers(c *gin.Context) {
 		response.BadRequest(c, "marker_ids is required")
 		return
 	}
-	if err := h.Service.RemoveMarkers(userID, uuidStr, req.MarkerIDs); err != nil {
+	if err := h.Service.RemoveMarkers(viewer, uuidStr, req.MarkerIDs, req.ExpectedVersion); err != nil {
 		response.Error(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-// ReorderMarkers sets the order of the markers: {marker_ids} in the new order.
+// ReorderMarkers sets the order of the markers: {marker_ids, expected_version?} in the new
+// order (409 when the items changed since expected_version).
 func (h *PlaylistHandler) ReorderMarkers(c *gin.Context) {
-	userID, uuidStr, ok := h.playlistMarkerTarget(c)
+	viewer, uuidStr, ok := h.playlistMarkerTarget(c)
 	if !ok {
 		return
 	}
@@ -130,7 +131,7 @@ func (h *PlaylistHandler) ReorderMarkers(c *gin.Context) {
 		response.BadRequest(c, "marker_ids is required")
 		return
 	}
-	if err := h.Service.ReorderMarkers(userID, uuidStr, req.MarkerIDs); err != nil {
+	if err := h.Service.ReorderMarkers(viewer, uuidStr, req.MarkerIDs, req.ExpectedVersion); err != nil {
 		response.Error(c, err)
 		return
 	}

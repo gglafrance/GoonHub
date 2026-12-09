@@ -214,6 +214,12 @@ var auditActionList = []AuditAction{
 	{"playlist.shares_change", "playlist", "Changed who a playlist is shared with", sevInfo},
 	{"playlist.unpublish", "playlist", "Unpublished another user's public playlist", sevWarning},
 	{"playlist.rules_change", "playlist", "Changed a smart playlist's rules", sevInfo},
+	{"playlist.collaborator_invite", "playlist", "Invited a user to collaborate on a playlist", sevInfo},
+	{"playlist.collaborator_role_change", "playlist", "Changed the role of a playlist collaborator", sevInfo},
+	{"playlist.collaborator_remove", "playlist", "Removed a playlist collaborator or invitation", sevInfo},
+	{"playlist.invitation_accept", "playlist", "Accepted an invitation to collaborate on a playlist", sevInfo},
+	{"playlist.invitation_decline", "playlist", "Declined an invitation to collaborate on a playlist", sevInfo},
+	{"playlist.leave", "playlist", "Left a collaborative playlist", sevInfo},
 	{"share.create", "share", "Created a share link", sevNotice},
 	{"share.delete", "share", "Deleted a share link", sevInfo},
 

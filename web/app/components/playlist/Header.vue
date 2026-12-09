@@ -23,6 +23,7 @@ const emit = defineEmits<{
     toggleLike: [];
     duplicate: [];
     unpublish: [];
+    collaborators: [];
 }>();
 
 defineSlots<{ toolbar?: () => unknown }>();
@@ -32,6 +33,8 @@ const { formatDuration } = useFormatter();
 const visibility = computed(() => playlistVisibilityOption(props.playlist.visibility));
 const sharedNames = computed(() => (props.playlist.shared_with ?? []).map((u) => u.username));
 const isMarkers = computed(() => props.playlist.kind === 'markers');
+// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): the accepted collaborators
+const collaborators = computed(() => props.playlist.collaborators ?? []);
 
 const kindLabel = computed(() =>
     isMarkers.value
@@ -128,6 +131,23 @@ const backdrop = computed(() => thumbnails.value[0] ?? null);
                         />
                         {{ playlist.owner.username }}
                     </NuxtLink>
+                    <button
+                        v-if="collaborators.length > 0"
+                        type="button"
+                        class="flex items-center gap-1.5 rounded-full py-0.5 pr-2 pl-0.5
+                            transition-colors hover:bg-white/10"
+                        :title="`Collaborative: ${collaborators.length} ${collaborators.length === 1 ? 'collaborator' : 'collaborators'}`"
+                        @click="emit('collaborators')"
+                    >
+                        <PlaylistCollabAvatars :users="collaborators" />
+                        <span
+                            class="bg-lava/15 text-lava flex items-center gap-1 rounded px-1.5
+                                py-0.5 text-[10px] font-semibold"
+                        >
+                            <Icon name="heroicons:user-group" size="10" />
+                            Collaborative
+                        </span>
+                    </button>
                     <span
                         class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px]
                             font-semibold"
@@ -225,6 +245,7 @@ const backdrop = computed(() => thumbnails.value[0] ?? null);
                         @unpublish="emit('unpublish')"
                         @edit="emit('edit')"
                         @delete="emit('delete')"
+                        @collaborators="emit('collaborators')"
                     />
                 </div>
             </div>

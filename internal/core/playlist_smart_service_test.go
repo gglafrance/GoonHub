@@ -85,6 +85,7 @@ func newSmartPlaylistServiceWithCap(t *testing.T, configCap int) (*PlaylistServi
 	svc := NewPlaylistService(repo, sceneRepo, tags, nil,
 		config.PlaylistsConfig{MaxMarkers: 10, MarkerDefaultDuration: 30, SmartMaxItems: configCap}, zap.NewNop())
 	svc.SetSmartSearcher(searcher)
+	allowCollabReads(repo)
 	return svc, repo, tags, searcher, batches
 }
 
@@ -299,7 +300,7 @@ func TestAddScenesToSmartPlaylist(t *testing.T) {
 	svc, repo, _, _ := newSmartPlaylistService(t)
 	p := smartPlaylist(5, 1, "private", data.Filters{}, nil)
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-	if err := svc.AddScenes(1, p.UUID.String(), []uint{3}); !errors.Is(err, apperrors.ErrPlaylistKindMismatch) {
+	if err := svc.AddScenes(testViewer(1), p.UUID.String(), []uint{3}); !errors.Is(err, apperrors.ErrPlaylistKindMismatch) {
 		t.Fatalf("err = %v", err)
 	}
 }

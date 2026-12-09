@@ -295,6 +295,9 @@ type PlaylistsConfig struct {
 	// own limit can only be lower). The admin setting of Settings > App > Advanced
 	// (app_settings.smart_playlist_max_items) overrides it; docs/SMART_PLAYLISTS.md.
 	SmartMaxItems int `mapstructure:"smart_max_items"`
+	// MaxCollaborators is the most collaborators of a playlist, pending invitations included
+	// (docs/COLLABORATIVE_PLAYLISTS.md; 0 = no limit).
+	MaxCollaborators int `mapstructure:"max_collaborators"`
 }
 
 // WatchLaterConfig configures the watch later queues (docs/WATCH_LATER.md).
@@ -593,6 +596,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("playlists.max_markers", 1000)
 	v.SetDefault("playlists.marker_default_duration", 30)
 	v.SetDefault("playlists.smart_max_items", 1000)
+	v.SetDefault("playlists.max_collaborators", 50)
 	v.SetDefault("watch_later.max_items", 1000)
 	v.SetDefault("sharing.base_url", "")
 	v.SetDefault("sharing.port", "")
