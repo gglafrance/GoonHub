@@ -13,6 +13,7 @@ const thumbnailWorkers = ref(0);
 const spritesWorkers = ref(0);
 const animatedThumbnailsWorkers = ref(0);
 const fingerprintWorkers = ref(0);
+const integrityWorkers = ref(1);
 const duplicationEnabled = ref(false);
 
 const loadConfig = async () => {
@@ -25,6 +26,7 @@ const loadConfig = async () => {
         spritesWorkers.value = config.sprites_workers;
         animatedThumbnailsWorkers.value = config.animated_thumbnails_workers;
         fingerprintWorkers.value = config.fingerprint_workers;
+        integrityWorkers.value = config.integrity_workers || 1;
         duplicationEnabled.value = config.duplication_enabled;
     } catch (e: unknown) {
         error.value = e instanceof Error ? e.message : 'Failed to load pool config';
@@ -44,6 +46,7 @@ const applyConfig = async () => {
             sprites_workers: spritesWorkers.value,
             animated_thumbnails_workers: animatedThumbnailsWorkers.value,
             fingerprint_workers: fingerprintWorkers.value,
+            integrity_workers: integrityWorkers.value,
         });
         message.value = 'Pool configuration updated';
         setTimeout(() => {
@@ -196,6 +199,28 @@ onMounted(() => {
                     class="border-border bg-surface w-16 rounded-lg border px-2 py-1.5 text-center
                         text-xs text-white focus:border-white/20 focus:outline-none"
                     @change="fingerprintWorkers = clamp(fingerprintWorkers)"
+                />
+            </div>
+
+            <!-- Integrity check Workers (read only checks, docs/INTEGRITY_CHECK.md) -->
+            <div class="flex items-center justify-between">
+                <div>
+                    <label class="flex items-center gap-1.5 text-xs font-medium text-white">
+                        <Icon name="heroicons:shield-check" size="13" class="text-dim" />
+                        Integrity
+                    </label>
+                    <p class="text-dim text-[10px]">
+                        Corrupt file detection (reads the files, 2 decoding threads per check)
+                    </p>
+                </div>
+                <input
+                    v-model.number="integrityWorkers"
+                    type="number"
+                    min="1"
+                    max="10"
+                    class="border-border bg-surface w-16 rounded-lg border px-2 py-1.5 text-center
+                        text-xs text-white focus:border-white/20 focus:outline-none"
+                    @change="integrityWorkers = clamp(integrityWorkers)"
                 />
             </div>
 

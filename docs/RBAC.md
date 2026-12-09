@@ -108,8 +108,12 @@ grant (superuser roles never get a grant row).
 | `playlists:duplicate` | Playlists | duplicate a playlist one sees into a private playlist of one's own (also needs `playlists:create`) | from `playlists:create` |
 | `playlists:moderate` | Playlists | unpublish other users' public playlists (they become private) | moderator |
 | `playlists:smart_create` | Playlists | create smart playlists (scenes picked by search rules, `docs/SMART_PLAYLISTS.md`), edit their rules, preview rules, duplicate a smart playlist | from `playlists:create` |
+| `playlists:collaborate` | Playlists | accept invitations to collaborate on other users' playlists and edit them as an editor (items) or a manager (also name, description, tags, editors) (`docs/COLLABORATIVE_PLAYLISTS.md`); without it, a collaborator keeps seeing the playlist but cannot change it | `user`, `moderator`, and from `playlists:edit` |
+| `playlists:invite_collaborators` | Playlists | invite collaborators to one's playlists (editors and managers), change their roles, remove them; as a manager, invite and remove editors (also needs `playlists:collaborate`). Removing collaborators from one's own playlist only needs `playlists:edit` | `user`, `moderator`, and from `playlists:edit` |
+| `playlists:collaborate_any_user` | Playlists | invite users who are not one's friends (the invitee's "Playlist collaboration" privacy setting still applies) | `moderator` |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
+| `feed:view` | Social | The friends activity feed: the `/feed` page and nav entry, its unread badge and live events, the Friends Activity homepage widget (`GET /social/feed`, `/people`, `/unread`, `POST /seen`; `docs/ACTIVITY_FEED.md`). What each activity shows still follows its author's privacy and the viewer's permissions (`scenes:view` for videos, markers and lists, `playlists:view_public` for others' playlists, `goon2gether:use` for lobbies) | `user`, from `scenes:view` |
 | `profiles:edit` | Profile | Edit one's own profile: display name and bio, a favorite video as the banner, the favorite videos and markers showcases (the last two also need `scenes:view`). See `docs/PROFILES.md`, "Permissions" | `user`, from `scenes:view` |
 | `profiles:customize_layout` | Profile | Arrange one's own profile: show, hide and reorder the tabs, add, move, configure and remove sections and blocks (`PUT /profiles/me/tabs`, `/layout`, the tabs of the editor save, the block previews) | `user`, from `scenes:view` |
 | `profiles:custom_tabs` | Profile | Add custom tabs to one's own profile (with `profiles:customize_layout`; existing custom tabs may be edited, hidden or deleted without it) | `user`, from `scenes:view` |
@@ -122,6 +126,7 @@ grant (superuser roles never get a grant row).
 | `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
 | `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
+| `mosaic:use` | Mosaic | The `/mosaic` page and its nav entry, and the "Mosaic" buttons (selection bar, playlist, marker label page): several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). Front-end only: the tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -142,6 +147,8 @@ grant (superuser roles never get a grant row).
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
 | `explorer:access` | File info | Folder explorer (pages and API); bulk tags/actors/studio also need `scenes:edit`, bulk delete `scenes:delete` | moderator |
 | `jobs:view_status` | Processing | Job status in the header and its live events | moderator |
+| `integrity:view` | Processing | Integrity check results (`docs/INTEGRITY_CHECK.md`): the Corrupt files section of Settings > Health, `GET /admin/integrity`, `/admin/integrity/scenes`, the integrity line of the watch page (`GET /scenes/:id/integrity`, also needs `scenes:view`), the `scene:integrity_complete` event. The summary, error lines, durations and suspect errors also need `files:view_technical`, the file size `files:view_size` | moderator |
+| `integrity:run` | Processing | Launch integrity checks, read only (`POST /admin/integrity/check` on the library or a selection, scope missing/all/non_ok/suspect, quick or full; `POST /admin/integrity/scenes/:id/check`). The integrity phase in Settings > Jobs (workers, triggers, manual runs, history, cancel) stays under `jobs:manage` | none |
 | `jobs:manage` | Admin | Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases | none |
 | `users:manage` | Admin | Users, their role, overrides, password, marker sharing | existing |
 | `roles:manage` | Admin | Roles, parents and role permissions | existing |
@@ -219,6 +226,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Integrity checks (`docs/INTEGRITY_CHECK.md`): `integrity:view` gives the status, mode, error
+  count and check date; the summary, the error lines (path already replaced by `<file>`), the
+  decoded and declared durations, the modification time and the suspect processing error need
+  `files:view_technical`, the file size `files:view_size`. The stored path is never sent.
 - Torrents (`docs/TORRENTS.md`): the torrent payloads follow the same rules: sizes (torrent
   and file sizes, downloaded/uploaded/left, transfer totals, the `sizes` of `torrent:updated`)
   need `files:view_size`; paths (`save_path`, `storage_path_id`, local paths, storage path
@@ -232,6 +243,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   redacted like every scene payload, trashed scenes and markers the owner no longer sees are left
   out (kept in the table), and the homepage widget gives `{"forbidden": true}` without
   `watch_later:use`. Its live event `watch_later:changed` is personal (`PublishToUser`).
+- Mosaic (`docs/MOSAIC.md`) has no route of its own: each tile loads its scene with `GET
+  /scenes/:id` and its markers with `GET /markers/all?ids=` (only the markers the user sees, on
+  live scenes), so a tile the user can't see is an error tile, and the streams are the usual
+  ones (limits per IP and conversion slots included).
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -269,7 +284,8 @@ a field added later stays private until it is listed. An unknown event type is s
 data. Superusers get every event as is. Notable rules: `scan:*` need `storage:manage`; job
 events need `jobs:view_status`; `fingerprint_type` of `scene:fingerprint_complete` needs
 `files:view_technical`; the `error` of `scene:failed` needs `files:view_technical` and
-`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
+`files:view_paths`; `scene:integrity_complete` (status, mode, error count of a check) needs
+`integrity:view`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
 (account created through an invite) needs `invites:manage_all` (the inviter gets their own copy,
 targeted at them).
 
@@ -278,8 +294,14 @@ targeted at them).
 What a user shows to other users (profile, friends and followers lists, presence, activity...)
 is not governed by permissions but by that user's privacy settings (`docs/SOCIAL.md`). Privacy
 has **no administrator bypass**: a superuser is a viewer like any other and does not see what a
-user keeps private. Social live events (`social:*`, `presence:*`, `chat:*`) are personal: they only reach the user they
+user keeps private. Social live events (`social:*`, `presence:*`, `chat:*`, `playlist:*`) are personal: they only reach the user they
 are for, superusers included (`EventBus.PublishToUser`).
+
+The friends activity feed (`docs/ACTIVITY_FEED.md`) follows the same rules: every activity is
+filtered when it is read by its author's privacy (the `feed` item and the item of its kind, no
+administrator bypass) and by the viewer's permissions and the visibility of its content (trashed
+scenes, playlist audiences, closed lobbies). A feed item never carries file information, and its
+live event `feed:new` is personal and carries no data.
 
 Messages (`docs/MESSAGES.md`) are private too: only the participants of a conversation read it.
 No permission (not even a superuser role) reads other users' messages, and there is no admin
@@ -297,7 +319,12 @@ viewer's file visibility.
 
 Playlists (`docs/PLAYLISTS.md`) use the same audiences as the privacy items, per playlist
 (`playlists.visibility`), with no administrator bypass either: a superuser sees another user's
-non-public playlist only when in its audience.
+non-public playlist only when in its audience. The collaborators of a playlist (and its pending
+invitees) see it whatever its audience (`docs/COLLABORATIVE_PLAYLISTS.md`); who may invite a
+user to collaborate is that user's privacy item `playlist_invites` (default: friends), on top of
+the `playlists:collaborate_any_user` permission needed to invite someone who is not a friend.
+The `playlist:*` live events (a playlist changed, an invitation, the invitation count) are
+personal, sent to the members of the playlist only.
 
 Themes (`docs/THEMES.md`): the instance default is public (`GET /appearance`, the login page
 needs it) and carries only a theme id and a color; a user's appearance is only served to them
@@ -312,7 +339,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.

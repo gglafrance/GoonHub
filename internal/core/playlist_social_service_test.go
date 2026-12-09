@@ -23,6 +23,7 @@ func newSocialPlaylistService(t *testing.T) (*PlaylistService, *mocks.MockPlayli
 	social := mocks.NewMockSocialRepository(ctrl)
 	svc := NewPlaylistService(repo, mocks.NewMockSceneRepository(ctrl), mocks.NewMockTagRepository(ctrl), social,
 		config.PlaylistsConfig{MaxMarkers: 2, MarkerDefaultDuration: 30}, zap.NewNop())
+	allowCollabReads(repo)
 	return svc, repo, social
 }
 

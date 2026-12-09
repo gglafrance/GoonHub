@@ -431,6 +431,10 @@ func (r *MessageRepositoryImpl) PlaylistCards(ctx context.Context, viewerID uint
 		return nil, nil
 	}
 	visible, visibleArgs := PlaylistOthersVisibleSQL("p", viewerID)
+	// A collaborator sees the playlist whatever its audience (docs/COLLABORATIVE_PLAYLISTS.md)
+	collab, collabArgs := PlaylistCollaboratorSQL("p", viewerID)
+	visible = "(" + visible + " OR " + collab + ")"
+	visibleArgs = append(visibleArgs, collabArgs...)
 	var rows []SharePlaylistRow
 	if err := r.DB.WithContext(ctx).Raw(`SELECT p.id, p.uuid, p.name, p.kind, p.visibility, p.user_id, COALESCE(u.username, '') AS owner_username,
 		`+visible+` AS visible_to_viewer,

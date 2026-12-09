@@ -3,7 +3,8 @@
 A playlist holds scenes, markers (`docs/MARKER_PLAYLISTS.md`) or rules resolved to scenes for
 each viewer (smart playlists, `docs/SMART_PLAYLISTS.md`), its `playlists.kind`. This document
 covers who sees a playlist, how it is shared, liked and duplicated, and the permissions of each
-action. Schema: `docs/DATABASE.md`, "Playlists" (migration 114).
+action. Schema: `docs/DATABASE.md`, "Playlists" (migration 114). Several users can also edit a
+playlist together: `docs/COLLABORATIVE_PLAYLISTS.md` (migration 134).
 
 ## Visibility: audiences
 
@@ -42,7 +43,9 @@ PLAYLIST_SHARE_NOT_FRIEND`).
 A viewer sees a playlist when:
 
 1. they own it; or
-2. they have `playlists:view_public` **and** (it is `public`, or they are in its audience, or it
+2. they collaborate on it, or are invited to (`docs/COLLABORATIVE_PLAYLISTS.md`), whatever its
+   audience; or
+3. they have `playlists:view_public` **and** (it is `public`, or they are in its audience, or it
    is shared with them by name while they are friends).
 
 There is no administrator bypass (as for the privacy settings): a superuser sees other users'
@@ -79,13 +82,16 @@ every scope only holds the viewer's own playlists.
 | `public` | the instance-public playlists (everyone's, the viewer's included) | Public |
 | `all` (default) | everything the viewer sees | |
 | `user` | the playlists of `user_id` that the viewer sees (the profile block's "See all") | |
+| `collab` | other users' playlists the viewer collaborates on (accepted), whatever their audience (`docs/COLLABORATIVE_PLAYLISTS.md`) | Collaborating |
+| `editable` | the playlists whose items the viewer may change: their own (`playlists:edit`) and those they collaborate on (`playlists:collaborate`), smart ones excluded; the "Add to playlist" pickers | |
 
 `visibility` filters on one value (`400 PLAYLIST_INVALID_VISIBILITY` for an unknown one), an
 unknown scope is `400`. Sorts: `created_at_desc` (default), `created_at_asc`, `name_asc`,
 `name_desc`, `updated_at_desc`, `scene_count_desc`, `like_count_desc` (most liked first).
 
-Every card carries `like_count` and `is_liked`. The playlist detail adds `shared_with:
-[{id, username}]` for its owner only.
+Every card carries `like_count` and `is_liked`, and the collaboration fields of
+`docs/COLLABORATIVE_PLAYLISTS.md` (`collaborators`, `my_role`, `items_version`). The playlist
+detail adds `shared_with: [{id, username}]` for its owner only.
 
 ## Likes
 
@@ -130,6 +136,7 @@ playlist that is not public is left as is. Answer `{uuid, visibility}`. The play
 | `playlists:duplicate` | duplicate a playlist one sees (also needs `playlists:create`) | from `playlists:create` |
 | `playlists:moderate` | unpublish other users' public playlists | `moderator` |
 | `playlists:smart_create` | create smart playlists and edit their rules (`docs/SMART_PLAYLISTS.md`) | from `playlists:create` |
+| `playlists:collaborate`, `playlists:invite_collaborators`, `playlists:collaborate_any_user` | collaborative playlists: `docs/COLLABORATIVE_PLAYLISTS.md` | `user`, `moderator` (the last one: `moderator`) |
 
 `playlists:view_public` keeps its name so that existing grants keep working; its meaning widened
 from "public playlists" to "playlists one is in the audience of". Liking used to be part of it

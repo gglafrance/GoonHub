@@ -52,6 +52,11 @@ type PlaylistListItemResponse struct {
 	LikeCount        int64                             `json:"like_count"`
 	CreatedAt        time.Time                         `json:"created_at"`
 	UpdatedAt        time.Time                         `json:"updated_at"`
+	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): the accepted collaborators,
+	// the viewer's role (owner, manager, editor, or "") and the items version
+	Collaborators []core.PlaylistCollaboratorInfo `json:"collaborators"`
+	MyRole        string                          `json:"my_role"`
+	ItemsVersion  int64                           `json:"items_version"`
 }
 
 // PlaylistSceneEntryResponse is the API response for a scene in a playlist
@@ -59,6 +64,8 @@ type PlaylistSceneEntryResponse struct {
 	Position int           `json:"position"`
 	Scene    SceneListItem `json:"scene"`
 	AddedAt  time.Time     `json:"added_at"`
+	// AddedBy is who added the scene (collaborative playlists)
+	AddedBy *core.PlaylistUserInfo `json:"added_by"`
 }
 
 // PlaylistResumeResponse is the API response for playlist resume info
@@ -83,6 +90,12 @@ type PlaylistDetailResponse struct {
 	Smart *core.SmartPlaylistInfo `json:"smart,omitempty"`
 	// WatchedSceneIDs: the scenes of the playlist (of its markers) the viewer watched to the end
 	WatchedSceneIDs []uint `json:"watched_scene_ids"`
+	// Access: what the viewer may do (docs/COLLABORATIVE_PLAYLISTS.md)
+	Access core.PlaylistAccess `json:"access"`
+	// AllCollaborators: every collaborator with the pending invitations (owner and managers)
+	AllCollaborators []core.PlaylistCollaboratorInfo `json:"all_collaborators,omitempty"`
+	// Invitation: the viewer's pending invitation to collaborate on the playlist
+	Invitation *core.PlaylistCollaboratorInfo `json:"invitation,omitempty"`
 }
 
 // NewPlaylistListItemResponse converts a service PlaylistListItem to an API response
@@ -113,6 +126,10 @@ func NewPlaylistListItemResponse(item core.PlaylistListItem) PlaylistListItemRes
 	if kind == "" {
 		kind = "scenes"
 	}
+	collaborators := item.Collaborators
+	if collaborators == nil {
+		collaborators = []core.PlaylistCollaboratorInfo{}
+	}
 
 	return PlaylistListItemResponse{
 		UUID:          item.UUID,
@@ -134,6 +151,9 @@ func NewPlaylistListItemResponse(item core.PlaylistListItem) PlaylistListItemRes
 		LikeCount:        item.LikeCount,
 		CreatedAt:        item.CreatedAt,
 		UpdatedAt:        item.UpdatedAt,
+		Collaborators:    collaborators,
+		MyRole:           item.MyRole,
+		ItemsVersion:     item.ItemsVersion,
 	}
 }
 
@@ -160,6 +180,7 @@ func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) 
 			Position: entry.Position,
 			Scene:    item,
 			AddedAt:  entry.AddedAt,
+			AddedBy:  entry.AddedBy,
 		}
 	}
 
@@ -191,6 +212,9 @@ func NewPlaylistDetailResponse(detail *core.PlaylistDetail, vis FileVisibility) 
 		SharedWith:               sharedWith,
 		Smart:                    detail.Smart,
 		WatchedSceneIDs:          []uint{},
+		Access:                   detail.Access,
+		AllCollaborators:         detail.AllCollaborators,
+		Invitation:               detail.Invitation,
 	}
 }
 

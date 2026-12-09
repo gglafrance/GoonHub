@@ -79,6 +79,9 @@ type Hub struct {
 	publicMu      sync.Mutex
 	publicLast    int64 // last reported count, -1 = none yet
 	onPublicCount func(count int64)
+
+	// onPublicOpened is told when a public lobby is created (the friends activity feed)
+	onPublicOpened func(userID, lobbyID uint, lobbyUUID, name string)
 }
 
 // Defaults of the chat reaction settings when the configuration leaves them unset.
@@ -123,6 +126,13 @@ func (h *Hub) OnPublicCountChange(fn func(count int64)) {
 	h.publicMu.Lock()
 	defer h.publicMu.Unlock()
 	h.onPublicCount = fn
+}
+
+// OnPublicLobbyOpened sets the function told when a user creates a public lobby (the friends
+// activity feed, docs/ACTIVITY_FEED.md). Called after the creation, no lock held. Set it before
+// the hub serves requests.
+func (h *Hub) OnPublicLobbyOpened(fn func(userID, lobbyID uint, lobbyUUID, name string)) {
+	h.onPublicOpened = fn
 }
 
 // PublicLobbyCount counts the public lobbies (GET /together/public-count).
@@ -542,6 +552,9 @@ func (h *Hub) CreateLobby(a Actor, in CreateInput) (*Summary, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if visibility == data.LobbyVisibilityPublic && h.onPublicOpened != nil {
+		h.onPublicOpened(a.ID, row.ID, row.UUID.String(), row.Name)
 	}
 	return &summary, nil
 }

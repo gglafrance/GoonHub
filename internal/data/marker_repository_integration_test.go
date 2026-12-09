@@ -78,6 +78,8 @@ func TestMarkerRepositoryListingFilters(t *testing.T) {
 		{"query on the label, ignoring case", MarkerListOptions{Query: "hUG"}, 1},
 		{"query on the scene title", MarkerListOptions{Query: "b"}, 1},
 		{"live scenes only", MarkerListOptions{LiveScenesOnly: true}, 3},
+		{"marker ids", MarkerListOptions{IDs: []uint{markers[0].ID, markers[2].ID}}, 2},
+		{"marker ids with other filters", MarkerListOptions{IDs: []uint{markers[0].ID, markers[2].ID}, RangesOnly: true}, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -313,9 +315,25 @@ func TestMarkerRepositorySharedMarkersVisibility(t *testing.T) {
 		}
 	}
 
-	t.Run("not shared", func(t *testing.T) { check(t, 1) })
+	// Asking for markers by id never reveals the markers the viewer does not see
+	checkIDs := func(t *testing.T, want int64) {
+		t.Helper()
+		var ids []uint
+		if err := tx.Model(&UserSceneMarker{}).Where("scene_id = ?", scene.ID).Pluck("id", &ids).Error; err != nil {
+			t.Fatalf("pluck marker ids: %v", err)
+		}
+		_, total, err := repo.GetAllMarkersForUser(viewer.ID, 0, 50, MarkerListOptions{IDs: ids})
+		if err != nil {
+			t.Fatalf("GetAllMarkersForUser by ids: %v", err)
+		}
+		if total != want {
+			t.Fatalf("GetAllMarkersForUser by ids: got %d, want %d", total, want)
+		}
+	}
+
+	t.Run("not shared", func(t *testing.T) { check(t, 1); checkIDs(t, 1) })
 	if err := (&UserRepositoryImpl{DB: tx}).UpdateShareMarkers(owner.ID, true); err != nil {
 		t.Fatalf("UpdateShareMarkers: %v", err)
 	}
-	t.Run("shared", func(t *testing.T) { check(t, 3) })
+	t.Run("shared", func(t *testing.T) { check(t, 3); checkIDs(t, 3) })
 }

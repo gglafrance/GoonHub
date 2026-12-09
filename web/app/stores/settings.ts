@@ -83,6 +83,8 @@ export const useSettingsStore = defineStore(
         const ambientGlow = computed(() => settings.value?.ambient_glow ?? true);
         // Progress bar on the cards of the scenes watched partway (on by default)
         const cardWatchProgress = computed(() => settings.value?.card_watch_progress ?? true);
+        // A video playing on the watch page goes on in the floating mini-player (on by default)
+        const miniPlayer = computed(() => settings.value?.mini_player ?? true);
         // Maximum width of the scene list pages (default, wide or full)
         const contentWidth = computed<ContentWidth>(() =>
             normalizeContentWidth(settings.value?.content_width),
@@ -407,6 +409,7 @@ export const useSettingsStore = defineStore(
             scrubberWheel,
             ambientGlow,
             cardWatchProgress,
+            miniPlayer,
             contentWidth,
             setContentWidth,
             videosPerPage,

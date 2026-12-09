@@ -2,6 +2,7 @@
 import type { VttCue } from '~/composables/useVttParser';
 import type { Marker } from '~/types/marker';
 import type { PlaylistQueueItem } from '~/utils/playlistQueue';
+import type { MiniPlayerQueue } from '~/utils/miniPlayer';
 import type ScenePlayer from '~/components/ScenePlayer.vue';
 import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
 
@@ -228,14 +229,41 @@ async function loadWatchLaterQueue() {
 }
 
 // Playlist navigation helpers: a scene plays from its start, a marker from its start time
-const navigateToPlaylistScene = (entry: PlaylistQueueItem | null, index: number) => {
-    if (!entry) return;
+const playlistItemRoute = (entry: PlaylistQueueItem, index: number) => {
     const seed = playlistPlayer.shuffleSeed.value;
     let query: Record<string, string>;
     if (playlistUuid.value) query = playlistItemQuery(playlistUuid.value, entry, index, seed);
     else if (isWatchLaterMode.value) query = watchLaterItemQuery(entry, index, seed);
-    else return;
-    router.push({ path: `/watch/${entry.sceneId}`, query });
+    else return null;
+    return { path: `/watch/${entry.sceneId}`, query };
+};
+
+const navigateToPlaylistScene = (entry: PlaylistQueueItem | null, index: number) => {
+    if (!entry) return;
+    const to = playlistItemRoute(entry, index);
+    if (to) router.push(to);
+};
+
+// What the mini-player shows of the queue when the page is left while playing: the next item
+// (opened on this page) and the end of the marker range played
+const miniPlayerQueue = computed<MiniPlayerQueue | null>(() => {
+    const header = playlistPlayer.header.value;
+    if (!isPlaylistMode.value || !header) return null;
+    const nextItem = playlistPlayer.nextItem.value;
+    const nextIndex = playlistPlayer.nextIndex.value;
+    const nextRoute =
+        nextItem && nextIndex !== null ? playlistItemRoute(nextItem, nextIndex) : null;
+    return {
+        name: header.name,
+        next: nextItem && nextRoute ? { title: nextItem.title, to: nextRoute } : null,
+        rangeEnd: playlistPlayer.currentItem.value?.end ?? null,
+    };
+});
+
+// Minimize: back to the previous page with the video going on in the mini-player
+const minimize = () => {
+    useMiniPlayerStore().requestMinimize();
+    goBack();
 };
 
 // A queued marker played to its end leaves Watch later (or is marked watched, user setting);
@@ -441,6 +469,18 @@ definePageMeta({
                     />
                     <!-- Watch later (W) -->
                     <WatchLaterToggle v-if="scene" :scene-id="scene.id" />
+                    <!-- Mini-player (account setting): browse while the video goes on -->
+                    <button
+                        v-if="scene && settingsStore.miniPlayer && !isProcessing"
+                        class="border-border bg-panel text-dim hover:border-lava/30 hover:text-lava
+                            flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2
+                            text-[11px] font-medium transition-all"
+                        title="Keep the video playing in a mini-player while you browse"
+                        @click="minimize"
+                    >
+                        <Icon name="heroicons:arrow-down-right" size="12" />
+                        <span class="hidden sm:inline">Mini-player</span>
+                    </button>
                     <button
                         v-if="scene && perms.has('goon2gether:use')"
                         class="border-border bg-panel text-dim hover:border-lava/30 hover:text-lava
@@ -638,6 +678,8 @@ definePageMeta({
                                     :has-previous="playlistPlayer.hasPrevious.value"
                                     scrubber-toggle
                                     presence
+                                    mini-player
+                                    :mini-player-queue="miniPlayerQueue"
                                     @play="isScenePlaying = true"
                                     @pause="isScenePlaying = false"
                                     @error="playerError = $event"

@@ -150,7 +150,7 @@ func (h *MarkerHandler) ListLabelSuggestions(c *gin.Context) {
 
 // markerListOptions reads the sort, seed (random sort) and filter query parameters
 // (ranges_only, and comma-separated labels, tags (scene), marker_tags, actors, plus studio,
-// q (label or scene title contains) and live_only).
+// q (label or scene title contains), live_only and ids (only these markers)).
 func markerListOptions(c *gin.Context, defaultSort string) data.MarkerListOptions {
 	seed, _ := strconv.ParseInt(c.Query("seed"), 10, 64)
 	return data.MarkerListOptions{
@@ -165,7 +165,30 @@ func markerListOptions(c *gin.Context, defaultSort string) data.MarkerListOption
 		Query:      strings.TrimSpace(c.Query("q")),
 		// The search picker lists only the markers of scenes still in the library
 		LiveScenesOnly: c.Query("live_only") == "true",
+		IDs:            splitQueryIDs(c.Query("ids"), maxMarkerListIDs),
 	}
+}
+
+// maxMarkerListIDs caps the ids query parameter of the marker listings.
+const maxMarkerListIDs = 100
+
+// splitQueryIDs parses a comma-separated list of positive ids (invalid entries and duplicates
+// dropped, at most max kept).
+func splitQueryIDs(raw string, max int) []uint {
+	var out []uint
+	seen := map[uint]bool{}
+	for _, v := range splitQueryList(raw) {
+		id, err := strconv.ParseUint(v, 10, 32)
+		if err != nil || id == 0 || seen[uint(id)] {
+			continue
+		}
+		seen[uint(id)] = true
+		out = append(out, uint(id))
+		if len(out) >= max {
+			break
+		}
+	}
+	return out
 }
 
 // splitQueryList splits a comma-separated query value, dropping empty entries.

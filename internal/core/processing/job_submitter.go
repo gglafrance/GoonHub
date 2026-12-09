@@ -73,7 +73,7 @@ func (js *JobSubmitter) SubmitPhase(sceneID uint, phase string) error {
 // Used for manual triggers and DLQ retries.
 func (js *JobSubmitter) SubmitPhaseWithPriority(sceneID uint, phase string, priority int) error {
 	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
+	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity":
 	default:
 		return fmt.Errorf("unknown phase: %s", phase)
 	}
@@ -99,7 +99,7 @@ func (js *JobSubmitter) SubmitPhaseWithPriority(sceneID uint, phase string, prio
 // Used for manual per-scene triggers where force regeneration is requested.
 func (js *JobSubmitter) SubmitPhaseWithForce(sceneID uint, phase string, priority int, forceTarget string) error {
 	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
+	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity":
 	default:
 		return fmt.Errorf("unknown phase: %s", phase)
 	}
@@ -128,7 +128,7 @@ func (js *JobSubmitter) SubmitPhaseWithForce(sceneID uint, phase string, priorit
 func (js *JobSubmitter) SubmitPhaseWithRetry(sceneID uint, phase string, retryCount, maxRetries int) error {
 	// Validate the phase
 	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
+	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity":
 		// Valid phases
 	default:
 		return fmt.Errorf("unknown phase: %s", phase)
@@ -346,7 +346,7 @@ func (js *JobSubmitter) createPendingJobs(phase, forceTarget string, scenes []da
 // for a phase that needs it. Returns the number of scenes in error.
 func (js *JobSubmitter) SubmitPhaseForScenes(phase string, scenes []data.Scene) int {
 	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
+	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity":
 	default:
 		js.logger.Error("Failed to submit phase jobs", zap.String("phase", phase), zap.Error(fmt.Errorf("unknown phase: %s", phase)))
 		return len(scenes)
@@ -359,7 +359,8 @@ func (js *JobSubmitter) SubmitPhaseForScenes(phase string, scenes []data.Scene) 
 	targets := make([]data.Scene, 0, len(scenes))
 	failed := 0
 	for _, scene := range scenes {
-		if phase != "metadata" && scene.Duration == 0 {
+		// The integrity check needs no metadata (it is most useful on files without any)
+		if phase != "metadata" && phase != "integrity" && scene.Duration == 0 {
 			js.logger.Error("Failed to submit phase job",
 				zap.Uint("scene_id", scene.ID),
 				zap.String("phase", phase),
@@ -372,6 +373,21 @@ func (js *JobSubmitter) SubmitPhaseForScenes(phase string, scenes []data.Scene) 
 	}
 	_, errors := js.createPendingJobs(phase, "", targets)
 	return failed + errors
+}
+
+// SubmitTargets queues the phase (priority 0, with forceTarget) for the scenes given as they
+// are (the caller selected them), in batches. Scenes with a pending or running job of the phase
+// are skipped.
+func (js *JobSubmitter) SubmitTargets(phase, forceTarget string, scenes []data.Scene) *BulkPhaseResult {
+	result := &BulkPhaseResult{}
+	result.Submitted, result.Errors = js.createPendingJobs(phase, forceTarget, scenes)
+	js.logger.Info("Phase jobs queued for selected scenes",
+		zap.String("phase", phase),
+		zap.String("force_target", forceTarget),
+		zap.Int("submitted", result.Submitted),
+		zap.Int("errors", result.Errors),
+	)
+	return result
 }
 
 // SubmitBulkPhase submits a processing phase for multiple scenes

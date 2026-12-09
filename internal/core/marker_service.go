@@ -42,6 +42,8 @@ type MarkerService struct {
 	markerPreviewCRF            int
 	scenePreviewCRF             int
 	logger                      *zap.Logger
+	// activity records the new markers for the friends feed (nil: not recorded)
+	activity *ActivityService
 
 	// Marker thumbnails are made in the background (ffmpeg takes seconds, the new marker
 	// must show at once). Nil queue (Start not called, as in tests): made inline.
@@ -302,9 +304,13 @@ func (s *MarkerService) CreateMarker(userID, sceneID uint, timestamp int, endTim
 
 	// The thumbnail is made in the background (best effort - the marker is useful without it)
 	s.queueThumbnail(marker, scene)
+	s.activity.MarkerCreated(userID, marker.ID, sceneID)
 
 	return marker, nil
 }
+
+// SetActivity wires the friends activity feed (docs/ACTIVITY_FEED.md): new markers are recorded.
+func (s *MarkerService) SetActivity(a *ActivityService) { s.activity = a }
 
 // UpdateMarker updates the provided fields of a marker. endTimestamp sets the end of the marker
 // range; clearEnd removes it (endTimestamp is then ignored). A new label follows the rules of

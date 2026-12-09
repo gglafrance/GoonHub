@@ -14,15 +14,15 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later))
-6. [Social Graph](#social-graph) (and [Messages](#messages))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later))
+6. [Social Graph](#social-graph) (and [Messages](#messages), [Activity Feed](#activity-feed))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
-9. [Job System](#job-system)
+9. [Job System](#job-system) (and [Integrity Checks](#integrity-checks))
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
-13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new))
+13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new), [Mini-player](#mini-player))
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
 16. [Torrents](#torrents)
@@ -163,6 +163,7 @@ Per-user application preferences.
 | `playlist_view` | VARCHAR(10) | NO | 'player' | View the playlist page opens in: `player`, `gallery`, `list` or `compact` (migration 124, `docs/PLAYLISTS.md` "Views") |
 | `whats_new_auto_open` | BOOLEAN | NO | true | The What's new window opens on its own after an update when something is unread; off, only the dot (migration 119, `docs/WHATS_NEW.md`) |
 | `card_watch_progress` | BOOLEAN | NO | true | Progress bar at the bottom of the scene cards for the scenes whose latest watch stopped partway (`GET /history/progress`, `stores/cardProgress.ts`); off, no bar on any card (migration 130) |
+| `mini_player` | BOOLEAN | NO | true | A video playing on the watch page goes on in a floating mini-player when another page opens; off, leaving the page stops it (migration 131, see [Mini-player](#mini-player)) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
@@ -674,6 +675,7 @@ playlist (its audience, shares by name): migration 114, `docs/PLAYLISTS.md`.
 | `smart_filters` | JSONB | YES | NULL | Rules of a smart playlist: the JSON of `saved_searches.filters`, sort included (migration 115) |
 | `smart_limit` | INT | YES | NULL | Most scenes a smart playlist lists (NULL: the server cap, `app_settings.smart_playlist_max_items` or `playlists.smart_max_items`) |
 | `smart_seed` | BIGINT | NO | 0 | Seed of the random sort of a smart playlist |
+| `items_version` | BIGINT | NO | 0 | Version of the items, bumped by every add, removal and reorder (migration 134, see [Collaborative Playlists](#collaborative-playlists)) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
@@ -700,8 +702,10 @@ Scenes of a scene playlist.
 | `scene_id` | BIGINT | NO | - | FK to `scenes.id` (CASCADE) |
 | `position` | INT | NO | - | Order in the playlist |
 | `added_at` | TIMESTAMPTZ | NO | NOW() | When the scene was added |
+| `added_by` | BIGINT | YES | NULL | Who added it, FK to `users.id` (SET NULL; migration 134). NULL: added before 134 (by the owner) or by a deleted account |
 
-**Indexes:** UNIQUE `(playlist_id, scene_id)`, `(playlist_id)`, `(playlist_id, position)`.
+**Indexes:** UNIQUE `(playlist_id, scene_id)`, `(playlist_id)`, `(playlist_id, position)`,
+`idx_playlist_scenes_added_by` on `added_by` WHERE `added_by IS NOT NULL` (migration 134).
 
 ---
 
@@ -717,10 +721,12 @@ leaves every playlist. Markers of trashed or deleted scenes are kept but not lis
 | `marker_id` | BIGINT | NO | - | FK to `user_scene_markers.id` (CASCADE) |
 | `position` | INT | NO | - | Order in the playlist |
 | `added_at` | TIMESTAMPTZ | NO | NOW() | When the marker was added |
+| `added_by` | BIGINT | YES | NULL | Who added it, FK to `users.id` (SET NULL; migration 134), as in `playlist_scenes` |
 
 **Indexes:** `idx_playlist_markers_unique` UNIQUE on `(playlist_id, marker_id)`,
 `idx_playlist_markers_position` on `(playlist_id, position)`, `idx_playlist_markers_marker_id`
-on `marker_id`.
+on `marker_id`, `idx_playlist_markers_added_by` on `added_by` WHERE `added_by IS NOT NULL`
+(migration 134).
 
 ---
 
@@ -781,6 +787,50 @@ when read, `data.PlaylistOthersVisibleSQL`).
 
 Migration 114 down: the `friends`, `mutuals` and `followers` playlists become `private`, the
 shares are dropped.
+
+## Collaborative Playlists
+
+Several users edit a playlist with its owner (migration 134, `docs/COLLABORATIVE_PLAYLISTS.md`).
+Besides the table below, migration 134 adds `playlist_scenes.added_by` and
+`playlist_markers.added_by` (who added each item) and `playlists.items_version` (columns above).
+
+### `playlist_collaborators`
+
+A user invited to collaborate on a playlist (`pending`) or collaborating (`accepted`). The owner
+has no row. Smart playlists never get rows (refused by the application).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `playlist_id` | BIGINT | NO | - | FK to `playlists.id` (CASCADE) |
+| `user_id` | BIGINT | NO | - | The collaborator, FK to `users.id` (CASCADE) |
+| `role` | VARCHAR(10) | NO | 'editor' | `editor` (items) or `manager` (items, name, description, tags, editors) |
+| `status` | VARCHAR(10) | NO | 'pending' | `pending` (invited) or `accepted` |
+| `invited_by` | BIGINT | YES | NULL | Who sent the invitation (the owner or a manager), FK to `users.id` (SET NULL) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When the invitation was sent |
+| `accepted_at` | TIMESTAMPTZ | YES | NULL | When it was accepted |
+
+**Primary key:** `(playlist_id, user_id)` (one row per user and playlist: a second invitation is
+refused). **Indexes:** `idx_playlist_collaborators_user` on `(user_id, status)` (the playlists a
+user collaborates on, their pending invitations).
+
+**Constraints:** CHECK `chk_playlist_collaborators_role`: `role IN ('editor', 'manager')`, CHECK
+`chk_playlist_collaborators_status`: `status IN ('pending', 'accepted')`, CHECK
+`chk_playlist_collaborators_accepted`: `(status = 'accepted') = (accepted_at IS NOT NULL)`.
+
+Declining an invitation, leaving a playlist and removing a collaborator delete the row.
+`data.PlaylistVisibleSQL` lets an accepted collaborator see the playlist whatever its audience
+(`data.PlaylistCollaboratorSQL`).
+
+Every change of the items runs `UPDATE playlists SET items_version = items_version + 1` first in
+its transaction, which also locks the playlist row (concurrent changes run one after the other);
+a reorder or bulk removal sent with an `expected_version` adds `AND items_version = ?` and is
+refused (409) when no row matches. GORM never writes the column back (`->` read-only field), so
+saving the name or the visibility does not undo a concurrent bump.
+
+Migration 134 down drops the table and the three columns (the collaborations, who added which
+item and the versions are lost).
+
+---
 
 ## Watch Later
 
@@ -1043,6 +1093,50 @@ leaves the kind with a NULL id ("no longer exists"). Retention: none by default
 The soft delete of a message deletes its reactions (same transaction); the caps (distinct keys
 per message, reactions per user) are checked by the application with the message row locked
 (`SELECT ... FOR UPDATE`). Goon2gether chat reactions are not stored (in memory).
+
+---
+
+## Activity Feed
+
+The friends activity feed (migration 133, `docs/ACTIVITY_FEED.md`): one row per action of a
+user, written by the services when it happens, filtered for each viewer when the feed is read
+(privacy of the author, relation, permissions, visibility of the content). Both tables cascade
+on user deletion.
+
+### `user_activities`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `user_id` | BIGINT | NO | - | FK to `users.id` (CASCADE): who did it (the actor) |
+| `kind` | VARCHAR(32) | NO | - | `scene_liked`, `scene_rated`, `scene_jizzed`, `marker_created`, `playlist_published`, `playlist_updated`, `list_created`, `friendship`, `follow`, `lobby_opened` |
+| `subject_type` | VARCHAR(16) | NO | - | `scene`, `marker`, `playlist`, `list` (`user_profile_lists`), `user` or `lobby` |
+| `subject_id` | BIGINT | NO | - | Id of the subject (no foreign key: several tables; a deleted subject is left out when read) |
+| `scene_id` | BIGINT | YES | NULL | FK to `scenes.id` (CASCADE): the scene shown (likes, ratings, O, markers) |
+| `payload` | JSONB | NO | '{}' | Snapshot: `rating`, `count` (O), `added` (playlist items), `title`, `uuid` |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When it happened; moved to the last time by the coalescing |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last write |
+
+**Indexes:** `idx_user_activities_user_created` on `(user_id, created_at DESC, id DESC)` (the
+feed, keyset pagination), `idx_user_activities_user_kind_subject` on `(user_id, kind,
+subject_id, created_at DESC)` (coalescing and retraction), `idx_user_activities_created` on
+`created_at` (retention), `idx_user_activities_scene_id` on `scene_id` WHERE NOT NULL (scene
+deletion cascade).
+
+**Constraints:** CHECK `chk_user_activities_kind`, CHECK `chk_user_activities_subject_type`
+(the values above).
+
+Rows older than `social.activity_retention_days` (90) are deleted by a periodic cleanup. The
+migration backfills the last 30 days (likes, ratings, O grouped per scene and hour, markers,
+playlists not private, profile lists not private, friendships, follows), at most 50 rows per
+user and kind.
+
+### `user_feed_state`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `user_id` | BIGINT | NO | - | Primary key, FK to `users.id` (CASCADE) |
+| `seen_at` | TIMESTAMPTZ | NO | NOW() | When the user last opened their feed (unread count of the Feed entry) |
 
 ---
 
@@ -1691,6 +1785,7 @@ Worker pool configuration (singleton table).
 | `metadata_workers` | INTEGER | NO | 3 | Metadata extraction workers |
 | `thumbnail_workers` | INTEGER | NO | 1 | Thumbnail generation workers |
 | `sprites_workers` | INTEGER | NO | 1 | Sprite sheet generation workers |
+| `integrity_workers` | INTEGER | NO | 1 | Integrity check workers (migration 132, `docs/INTEGRITY_CHECK.md`) |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
 **Constraints:**
@@ -1731,15 +1826,15 @@ Job trigger configuration (when phases execute).
 | `cron_expression` | VARCHAR(100) | YES | NULL | Cron schedule (if scheduled) |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
-**Valid `phase` values:** `metadata`, `thumbnail`, `sprites`, `scan`
+**Valid `phase` values:** `metadata`, `thumbnail`, `sprites`, `animated_thumbnails`, `fingerprint`, `integrity` (migration 132, `manual` by default), `scan`
 
 **Valid `trigger_type` values:** `on_import`, `after_job`, `manual`, `scheduled`
 
 **Constraints:**
 - UNIQUE on `phase`
-- CHECK `phase IN ('metadata', 'thumbnail', 'sprites', 'scan')`
+- CHECK `phase IN ('metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint', 'integrity', 'scan')` (since migration 132)
 - CHECK `trigger_type IN ('on_import', 'after_job', 'manual', 'scheduled')`
-- CHECK `after_phase IS NULL OR after_phase IN ('metadata', 'thumbnail', 'sprites')`
+- CHECK `after_phase IS NULL OR after_phase IN ('metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint', 'integrity')` (since migration 132)
 - CHECK `(trigger_type = 'after_job' AND after_phase IS NOT NULL) OR (trigger_type != 'after_job')`
 - CHECK `(trigger_type = 'scheduled' AND cron_expression IS NOT NULL) OR (trigger_type != 'scheduled')`
 - CHECK `phase != after_phase` (no self-reference)
@@ -1828,6 +1923,44 @@ Per-phase job scheduling settings.
 - CHECK `quiet_workers BETWEEN 0 AND 32`
 
 **Default Configuration:** no window, no quiet hours size; priorities metadata 50, thumbnail 40, animated_thumbnails 30, sprites 20, fingerprint 10.
+
+---
+
+## Integrity Checks
+
+### `scene_integrity_checks`
+
+Result of the last integrity check of each scene (migration 132, `docs/INTEGRITY_CHECK.md`).
+Written by the `integrity` job phase, which only **reads** the media file (ffprobe, then ffmpeg
+decoding to the null muxer). A corrupt file is a result, not a job failure; nothing here ever
+modifies, moves or deletes a file nor trashes a scene. One row per scene, replaced by each check.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `scene_id` | BIGINT | NO | - | PK, FK to `scenes.id` (ON DELETE CASCADE) |
+| `status` | VARCHAR(16) | NO | - | `ok`, `warning`, `corrupt`, `unreadable` (CHECK) |
+| `mode` | VARCHAR(8) | NO | - | `quick` or `full` (CHECK) |
+| `error_count` | INTEGER | NO | 0 | Decode errors counted |
+| `summary` | TEXT | NO | '' | Why, in one sentence (path removed) |
+| `error_excerpt` | TEXT | NO | '' | First ffmpeg/ffprobe error lines (path replaced by `<file>`) |
+| `decoded_seconds` | DOUBLE PRECISION | NO | 0 | Media decoded (full mode: how far the decode went) |
+| `expected_seconds` | DOUBLE PRECISION | NO | 0 | Duration the container declares (0 = unknown) |
+| `file_size` | BIGINT | YES | NULL | File size at check time (NULL: unreadable) |
+| `file_mod_time` | TIMESTAMPTZ | YES | NULL | File modification time at check time (microseconds) |
+| `checked_at` | TIMESTAMPTZ | NO | NOW() | When the check ended |
+| `check_duration_ms` | BIGINT | NO | 0 | How long the check took |
+
+A result is **stale** (the scene counts as unchecked again) when `file_size` differs from
+`scenes.size` (database, used by the "missing" runs and the counts) or when the file on disk
+has another size or modification time (one stat, when a page of the list or a scene is shown).
+
+**Indexes:**
+- `idx_scene_integrity_checks_status_checked` on `(status, checked_at DESC)`
+
+Migration 132 also adds `integrity` to the phase CHECKs of `trigger_config` (`phase`,
+`after_phase`), `retry_config` and `job_phase_schedules`, with the rows `trigger_config`
+(`manual`), `retry_config` (1 retry: a failed integrity job is a system error) and
+`job_phase_schedules` (priority 5), and `pool_config.integrity_workers`.
 
 ---
 
@@ -2350,6 +2483,22 @@ Announcements published by the users holding `announcements:publish`, shown to e
 
 **Indexes:** `idx_announcements_created_at` on `created_at DESC`. **Constraints:** CHECK
 `chk_announcements_title` (not blank), `chk_announcements_body` (length).
+
+---
+
+## Mini-player
+
+Per-account switch of the floating mini-player (migration 131, `docs/MINI_PLAYER.md`): leaving
+the watch page while the video plays keeps it playing in a corner of the app. Read and written
+through the user settings API (`GET/PUT/PATCH /api/v1/settings`, field `mini_player`); the
+player itself is frontend only, nothing else is stored (the corner it was dropped in is kept in
+the browser's localStorage).
+
+**Columns of `user_settings`:**
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `mini_player` | BOOLEAN | NO | true | Mini-player on; existing rows get it on. No gorm default on the model so that `false` is written when the row is created (like `ambient_glow`) |
 
 ---
 

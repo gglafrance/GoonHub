@@ -13,6 +13,7 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 
+	"goonhub/internal/api/middleware"
 	"goonhub/internal/config"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
@@ -26,10 +27,12 @@ func newPlaylistMarkerHandlerForTest(t *testing.T) (*gin.Engine, *mocks.MockPlay
 	repo := mocks.NewMockPlaylistRepository(ctrl)
 	svc := core.NewPlaylistService(repo, mocks.NewMockSceneRepository(ctrl), mocks.NewMockTagRepository(ctrl),
 		nil, config.PlaylistsConfig{MaxMarkers: 100, MarkerDefaultDuration: 20}, zap.NewNop())
+	allowPlaylistCollabReads(repo)
 	h := NewPlaylistHandler(svc, 100)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		c.Set("user", &core.UserPayload{UserID: 1, Username: "u", Role: "user"})
+		middleware.SetAccess(c, core.NewUserAccess(1, "user", false, core.PermScenesView, core.PermPlaylistsEdit))
 		c.Next()
 	})
 	r.GET("/playlists/:uuid", h.GetByUUID)
@@ -79,7 +82,7 @@ func TestPlaylistMarkerHandler_AddMarkers(t *testing.T) {
 	p := ownMarkerPlaylist()
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 	repo.EXPECT().FilterVisibleMarkerIDs(uint(1), []uint{5, 6}).Return([]uint{5, 6}, nil)
-	repo.EXPECT().AddMarkers(uint(3), []uint{5, 6}, 100).Return(1, nil)
+	repo.EXPECT().AddMarkers(uint(3), []uint{5, 6}, 100, gomock.Any()).Return(1, nil)
 
 	w := doPlaylistRequest(r, http.MethodPost, "/playlists/"+p.UUID.String()+"/markers", `{"marker_ids":[5,6]}`)
 	if w.Code != http.StatusOK {
@@ -112,7 +115,7 @@ func TestPlaylistMarkerHandler_AddFromFilter(t *testing.T) {
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 	want := data.MarkerListOptions{SortBy: "random", Seed: 7, RangesOnly: true, Labels: []string{"Kiss", "Hug"}, Tags: []string{"t1"}, Studio: "S"}
 	repo.EXPECT().ResolveVisibleMarkerIDs(uint(1), "", want, 101).Return([]uint{4}, nil)
-	repo.EXPECT().AddMarkers(uint(3), []uint{4}, 100).Return(1, nil)
+	repo.EXPECT().AddMarkers(uint(3), []uint{4}, 100, gomock.Any()).Return(1, nil)
 
 	body := `{"labels":"Kiss, Hug","tags":"t1","studio":" S ","ranges_only":true,"sort":"random","seed":7}`
 	w := doPlaylistRequest(r, http.MethodPost, "/playlists/"+p.UUID.String()+"/markers/from-filter", body)
@@ -125,9 +128,9 @@ func TestPlaylistMarkerHandler_RemoveAndReorder(t *testing.T) {
 	r, repo := newPlaylistMarkerHandlerForTest(t)
 	p := ownMarkerPlaylist()
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil).Times(3)
-	repo.EXPECT().RemoveMarkers(uint(3), []uint{5}).Return(int64(1), nil)
-	repo.EXPECT().RemoveMarkers(uint(3), []uint{6, 7}).Return(int64(2), nil)
-	repo.EXPECT().ReorderMarkers(uint(3), []uint{7, 6}).Return(nil)
+	repo.EXPECT().RemoveMarkers(uint(3), []uint{5}, gomock.Any()).Return(int64(1), nil)
+	repo.EXPECT().RemoveMarkers(uint(3), []uint{6, 7}, gomock.Any()).Return(int64(2), nil)
+	repo.EXPECT().ReorderMarkers(uint(3), []uint{7, 6}, gomock.Any()).Return(nil)
 
 	base := "/playlists/" + p.UUID.String() + "/markers"
 	if w := doPlaylistRequest(r, http.MethodDelete, base+"/5", ``); w.Code != http.StatusNoContent {

@@ -16,7 +16,8 @@ interface TagItem {
 
 // Creates a playlist, or adds items to one: scenes (prefillSceneIds) or markers (prefillMarkerIds,
 // or every marker of a listing: markerFilter). The existing playlists offered are those of the
-// items' kind (docs/MARKER_PLAYLISTS.md).
+// items' kind (docs/MARKER_PLAYLISTS.md) whose items the user may change: theirs, then those
+// they collaborate on (docs/COLLABORATIVE_PLAYLISTS.md).
 const props = defineProps<{
     visible: boolean;
     prefillName?: string;
@@ -107,6 +108,14 @@ const initialLoad = ref(true);
 const actionLoading = ref(false);
 
 const showSkeleton = computed(() => loadingPlaylists.value && initialLoad.value);
+// Mine first, then the collaborations (headers only when there are both kinds)
+const playlistGroups = computed(() => {
+    const { mine, shared } = groupEditablePlaylists(existingPlaylists.value);
+    return [
+        { key: 'mine', label: 'My playlists', items: mine },
+        { key: 'shared', label: 'Shared with me to edit', items: shared },
+    ].filter((g) => g.items.length > 0);
+});
 
 const tabOptions = [
     { key: 'existing' as const, label: 'Existing', icon: 'heroicons:queue-list' },
@@ -125,7 +134,12 @@ const loadTags = async () => {
 const loadExistingPlaylists = async () => {
     loadingPlaylists.value = true;
     try {
-        const result = await fetchPlaylists({ owner: 'me', limit: 50, kind: effectiveKind.value });
+        const result = await fetchPlaylists({
+            owner: 'editable',
+            limit: 100,
+            kind: effectiveKind.value,
+            sort: 'updated_at_desc',
+        });
         existingPlaylists.value = result.data;
         initialLoad.value = false;
     } catch (e: unknown) {
@@ -405,81 +419,100 @@ const toggleTag = (tagId: number) => {
                                 class="transition-opacity duration-150"
                                 :class="loadingPlaylists ? 'pointer-events-none opacity-40' : ''"
                             >
-                                <button
-                                    v-for="p in existingPlaylists"
-                                    :key="p.uuid"
-                                    :disabled="actionLoading"
-                                    class="group relative flex w-full items-center gap-2.5
-                                        rounded-lg px-2 py-2 text-left transition-all
-                                        hover:bg-white/3 disabled:opacity-50"
-                                    @click="handleAddToExisting(p.uuid, p.name)"
-                                >
-                                    <!-- Thumbnail -->
-                                    <div
-                                        class="bg-surface flex h-8 w-8 shrink-0 items-center
-                                            justify-center overflow-hidden rounded ring-1
-                                            ring-white/6 transition-all group-hover:ring-white/10"
+                                <template v-for="group in playlistGroups" :key="group.key">
+                                    <p
+                                        v-if="playlistGroups.length > 1"
+                                        class="text-dim px-2 pt-2 pb-1 text-[10px] font-medium
+                                            tracking-wider uppercase"
                                     >
-                                        <img
-                                            v-if="p.kind === 'markers' && p.thumbnail_markers?.[0]"
-                                            :src="
-                                                markerThumbnailUrl(
-                                                    p.thumbnail_markers[0].id,
-                                                    p.thumbnail_markers[0].version,
-                                                )
-                                            "
-                                            class="h-full w-full object-cover"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                        <img
-                                            v-else-if="p.thumbnail_scenes.length > 0"
-                                            :src="`/thumbnails/${p.thumbnail_scenes[0]?.id}`"
-                                            class="h-full w-full object-cover"
-                                            alt=""
-                                            loading="lazy"
-                                        />
-                                        <Icon
-                                            v-else
-                                            name="heroicons:queue-list"
-                                            size="12"
-                                            class="text-dim"
-                                        />
-                                    </div>
-
-                                    <!-- Info -->
-                                    <div class="min-w-0 flex-1">
-                                        <p
-                                            class="truncate text-xs font-medium text-white/80
-                                                transition-colors group-hover:text-white"
+                                        {{ group.label }}
+                                    </p>
+                                    <button
+                                        v-for="p in group.items"
+                                        :key="p.uuid"
+                                        :disabled="actionLoading"
+                                        class="group relative flex w-full items-center gap-2.5
+                                            rounded-lg px-2 py-2 text-left transition-all
+                                            hover:bg-white/3 disabled:opacity-50"
+                                        @click="handleAddToExisting(p.uuid, p.name)"
+                                    >
+                                        <!-- Thumbnail -->
+                                        <div
+                                            class="bg-surface flex h-8 w-8 shrink-0 items-center
+                                                justify-center overflow-hidden rounded ring-1
+                                                ring-white/6 transition-all
+                                                group-hover:ring-white/10"
                                         >
-                                            {{ p.name }}
-                                        </p>
-                                        <p class="text-dim text-[10px]">
-                                            <template v-if="p.kind === 'markers'">
-                                                {{ p.marker_count }}
-                                                {{ p.marker_count === 1 ? 'marker' : 'markers' }}
-                                            </template>
-                                            <template v-else>
-                                                {{ p.scene_count }}
-                                                {{ p.scene_count === 1 ? 'scene' : 'scenes' }}
-                                            </template>
-                                        </p>
-                                    </div>
+                                            <img
+                                                v-if="
+                                                    p.kind === 'markers' && p.thumbnail_markers?.[0]
+                                                "
+                                                :src="
+                                                    markerThumbnailUrl(
+                                                        p.thumbnail_markers[0].id,
+                                                        p.thumbnail_markers[0].version,
+                                                    )
+                                                "
+                                                class="h-full w-full object-cover"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                            <img
+                                                v-else-if="p.thumbnail_scenes.length > 0"
+                                                :src="`/thumbnails/${p.thumbnail_scenes[0]?.id}`"
+                                                class="h-full w-full object-cover"
+                                                alt=""
+                                                loading="lazy"
+                                            />
+                                            <Icon
+                                                v-else
+                                                name="heroicons:queue-list"
+                                                size="12"
+                                                class="text-dim"
+                                            />
+                                        </div>
 
-                                    <!-- Add indicator -->
-                                    <div
-                                        class="bg-lava/5 group-hover:bg-lava/10 flex h-5 w-5
-                                            shrink-0 items-center justify-center rounded-full
-                                            transition-all"
-                                    >
-                                        <Icon
-                                            name="heroicons:plus"
-                                            size="11"
-                                            class="text-dim group-hover:text-lava transition-colors"
-                                        />
-                                    </div>
-                                </button>
+                                        <!-- Info -->
+                                        <div class="min-w-0 flex-1">
+                                            <p
+                                                class="truncate text-xs font-medium text-white/80
+                                                    transition-colors group-hover:text-white"
+                                            >
+                                                {{ p.name }}
+                                            </p>
+                                            <p class="text-dim text-[10px]">
+                                                <template v-if="p.kind === 'markers'">
+                                                    {{ p.marker_count }}
+                                                    {{
+                                                        p.marker_count === 1 ? 'marker' : 'markers'
+                                                    }}
+                                                </template>
+                                                <template v-else>
+                                                    {{ p.scene_count }}
+                                                    {{ p.scene_count === 1 ? 'scene' : 'scenes' }}
+                                                </template>
+                                                <template v-if="group.key === 'shared'">
+                                                    · {{ p.owner.username }},
+                                                    {{ playlistRoleLabel(p.my_role).toLowerCase() }}
+                                                </template>
+                                            </p>
+                                        </div>
+
+                                        <!-- Add indicator -->
+                                        <div
+                                            class="bg-lava/5 group-hover:bg-lava/10 flex h-5 w-5
+                                                shrink-0 items-center justify-center rounded-full
+                                                transition-all"
+                                        >
+                                            <Icon
+                                                name="heroicons:plus"
+                                                size="11"
+                                                class="text-dim group-hover:text-lava
+                                                    transition-colors"
+                                            />
+                                        </div>
+                                    </button>
+                                </template>
                             </div>
                         </div>
 

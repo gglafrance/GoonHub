@@ -134,8 +134,15 @@ var auditRoutes = map[string]auditRoute{
 	"PUT " + v1 + "/playlists/:uuid/shares":               {Action: "playlist.shares_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_ids"}},
 	"POST " + v1 + "/playlists/:uuid/unpublish":           {Action: "playlist.unpublish", Resource: "playlist", IDParam: "uuid"},
 	"PUT " + v1 + "/playlists/:uuid/smart":                {Action: "playlist.rules_change", Resource: "playlist", IDParam: "uuid"},
-	"POST " + v1 + "/scenes/:id/shares":                   {Action: "share.create", Resource: "scene", IDParam: "id", Fields: []string{"share_type", "expires_in", "start", "marker_id"}},
-	"DELETE " + v1 + "/shares/:id":                        {Action: "share.delete"},
+	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
+	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
+	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
+	"DELETE " + v1 + "/playlists/:uuid/collaborators/:userId": {Action: "playlist.collaborator_remove", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/invitation/accept":       {Action: "playlist.invitation_accept", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/invitation/decline":      {Action: "playlist.invitation_decline", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/playlists/:uuid/leave":                   {Action: "playlist.leave", Resource: "playlist", IDParam: "uuid"},
+	"POST " + v1 + "/scenes/:id/shares":                       {Action: "share.create", Resource: "scene", IDParam: "id", Fields: []string{"share_type", "expires_in", "start", "marker_id"}},
+	"DELETE " + v1 + "/shares/:id":                            {Action: "share.delete"},
 
 	// Jobs, processing and workers
 	"PUT " + v1 + "/admin/pool-config":             {Action: "jobs.pool_config_update"},
@@ -166,6 +173,8 @@ var auditRoutes = map[string]auditRoute{
 	// Other admin areas
 	"POST " + v1 + "/admin/library-health/tasks":        {Action: "library_health.task_start", Fields: []string{"kind"}},
 	"POST " + v1 + "/admin/library-health/tasks/cancel": {Action: "library_health.task_cancel"},
+	"POST " + v1 + "/admin/integrity/check":             {Action: "integrity.run", Resource: "scene", IDsField: "scene_ids", Fields: []string{"mode", "scope"}},
+	"POST " + v1 + "/admin/integrity/scenes/:id/check":  {Action: "integrity.check_scene", Resource: "scene", IDParam: "id", Fields: []string{"mode"}},
 	"POST " + v1 + "/admin/import/scenes":               {Action: "import.scene"},
 	"POST " + v1 + "/admin/import/markers":              {Action: "import.marker"},
 
@@ -328,6 +337,7 @@ var auditExcludedRoutes = []string{
 	"PUT " + v1 + "/social/presence/activity",
 	"DELETE " + v1 + "/social/presence/activity",
 	"PUT " + v1 + "/social/presence/settings",
+	"POST " + v1 + "/social/feed/seen",
 	// Messages (private to the participants)
 	"PUT " + v1 + "/messages/settings",
 	"POST " + v1 + "/messages/share",

@@ -26,6 +26,7 @@ func newPlaylistSocialHandlerForTest(t *testing.T) (*gin.Engine, *mocks.MockPlay
 	repo := mocks.NewMockPlaylistRepository(ctrl)
 	svc := core.NewPlaylistService(repo, mocks.NewMockSceneRepository(ctrl), mocks.NewMockTagRepository(ctrl),
 		mocks.NewMockSocialRepository(ctrl), config.PlaylistsConfig{MaxMarkers: 100, MarkerDefaultDuration: 20}, zap.NewNop())
+	allowPlaylistCollabReads(repo)
 	h := NewPlaylistHandler(svc, 100)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {

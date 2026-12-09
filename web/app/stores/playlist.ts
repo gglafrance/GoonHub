@@ -31,6 +31,23 @@ export const usePlaylistStore = defineStore('playlist', () => {
     // Rules handed from the search page to a new smart playlist ("Smart playlist" button)
     const smartDraft = ref<SavedSearchFilters | null>(null);
 
+    // Edits of a collaborative playlist (docs/COLLABORATIVE_PLAYLISTS.md): a reorder or bulk
+    // removal made on an older version of the items is refused (409); the playlist is reloaded
+    // and this notice tells the user
+    const editNotice = ref('');
+    const versionOf = (uuid: string) =>
+        currentPlaylist.value?.uuid === uuid ? currentPlaylist.value.items_version : undefined;
+    const editFailed = async (uuid: string, e: unknown, failure: string) => {
+        if (isPlaylistVersionConflict(e)) {
+            editNotice.value =
+                'Someone else changed this playlist meanwhile: it was reloaded, try again.';
+        } else {
+            error.value = e instanceof Error ? e.message : failure;
+            editNotice.value = error.value;
+        }
+        if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid, true);
+    };
+
     // Filters
     const ownerFilter = ref<PlaylistOwnerFilter>('me');
     // The user listed by the 'user' scope (a profile's "See all")
@@ -189,6 +206,8 @@ export const usePlaylistStore = defineStore('playlist', () => {
                     (s) => s.scene.id !== sceneID,
                 );
                 currentPlaylist.value.scene_count--;
+                // The items version moved on
+                void loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
@@ -199,17 +218,18 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     const removeScenes = async (uuid: string, sceneIDs: number[]): Promise<boolean> => {
         try {
-            await api.removeScenes(uuid, sceneIDs);
+            await api.removeScenes(uuid, sceneIDs, versionOf(uuid));
             if (currentPlaylist.value?.uuid === uuid) {
                 const removedSet = new Set(sceneIDs);
                 currentPlaylist.value.scenes = currentPlaylist.value.scenes.filter(
                     (s) => !removedSet.has(s.scene.id),
                 );
                 currentPlaylist.value.scene_count -= sceneIDs.length;
+                void loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
-            error.value = e instanceof Error ? e.message : 'Failed to remove scenes';
+            await editFailed(uuid, e, 'Failed to remove scenes');
             return false;
         }
     };
@@ -223,14 +243,17 @@ export const usePlaylistStore = defineStore('playlist', () => {
             if (next.length === held.scenes.length) held.scenes = next;
         }
         try {
-            await api.reorderScenes(uuid, sceneIDs);
+            await api.reorderScenes(
+                uuid,
+                sceneIDs,
+                held?.uuid === uuid ? held.items_version : undefined,
+            );
             if (currentPlaylist.value?.uuid === uuid) {
                 await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
-            error.value = e instanceof Error ? e.message : 'Failed to reorder scenes';
-            if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid, true);
+            await editFailed(uuid, e, 'Failed to reorder scenes');
             return false;
         }
     };
@@ -239,14 +262,14 @@ export const usePlaylistStore = defineStore('playlist', () => {
     const removeMarkers = async (uuid: string, markerIDs: number[]): Promise<boolean> => {
         try {
             if (markerIDs.length === 1) await api.removeMarker(uuid, markerIDs[0]!);
-            else await api.removeMarkers(uuid, markerIDs);
+            else await api.removeMarkers(uuid, markerIDs, versionOf(uuid));
             if (currentPlaylist.value?.uuid === uuid) {
                 // Counts and duration come from the server
                 await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
-            error.value = e instanceof Error ? e.message : 'Failed to remove markers';
+            await editFailed(uuid, e, 'Failed to remove markers');
             return false;
         }
     };
@@ -260,14 +283,17 @@ export const usePlaylistStore = defineStore('playlist', () => {
             if (next.length === held.markers.length) held.markers = next;
         }
         try {
-            await api.reorderMarkers(uuid, markerIDs);
+            await api.reorderMarkers(
+                uuid,
+                markerIDs,
+                held?.uuid === uuid ? held.items_version : undefined,
+            );
             if (currentPlaylist.value?.uuid === uuid) {
                 await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
-            error.value = e instanceof Error ? e.message : 'Failed to reorder markers';
-            if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid, true);
+            await editFailed(uuid, e, 'Failed to reorder markers');
             return false;
         }
     };
@@ -333,6 +359,7 @@ export const usePlaylistStore = defineStore('playlist', () => {
         detailError,
 
         smartDraft,
+        editNotice,
 
         // Filters
         ownerFilter,

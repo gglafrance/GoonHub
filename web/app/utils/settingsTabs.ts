@@ -142,7 +142,8 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'Health',
         icon: 'heroicons:heart',
         admin: true,
-        permissions: ['library:health'],
+        // the Corrupt files section (integrity checks) is shown with integrity:view alone
+        permissions: ['library:health', 'integrity:view'],
     },
     {
         id: 'trash',

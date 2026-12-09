@@ -11,8 +11,6 @@ const TRANSCODE_MIME = 'video/x-goonhub-transcode';
 // loads at once, but seeks while dragging the progress bar or in a quick series (repeated
 // arrow keys) are debounced, the last one wins.
 const SEEK_DEBOUNCE_MS = 350;
-// A conversion that ends this many seconds before the end of the scene broke off
-const PREMATURE_END_MARGIN_S = 5;
 
 interface TranscodeSource {
     src: string;
@@ -57,31 +55,10 @@ const playerState = (p: Player) => p as unknown as PlayerStateApi;
 
 const controllers = new WeakMap<Player, TranscodeController>();
 
-// Whether this browser decodes HEVC in MP4 (Safari, Chrome and Edge with hardware support).
-// Then HEVC scenes play without re-encoding: directly, or remuxed from other containers.
-let hevcSupport: boolean | null = null;
-const browserPlaysHevc = () => {
-    if (hevcSupport !== null) return hevcSupport;
-    hevcSupport = false;
-    try {
-        // Main profile, level 4 (1080p); hvc1 is the tag the remux uses
-        const type = 'video/mp4; codecs="hvc1.1.6.L120.90"';
-        const mse = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type);
-        hevcSupport = mse || document.createElement('video').canPlayType(type) === 'probably';
-    } catch {
-        hevcSupport = false;
-    }
-    return hevcSupport;
-};
 let middlewareRegistered = false;
 
 const createTimeRanges = (ranges: number[][]) =>
     (videojs.time.createTimeRanges as unknown as (r: number[][]) => TimeRangesLike)(ranges);
-
-const transcodeUrl = (baseUrl: string, start: number) => {
-    if (start <= 0) return baseUrl;
-    return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}start=${start.toFixed(3)}`;
-};
 
 // The stream of a conversion starts at the requested position (0 for the browser), so the
 // middleware adds the offset to the time and duration the player sees, and turns seeks into
@@ -102,7 +79,7 @@ const registerMiddleware = () => {
                 c.offset = Math.max(0, Number(src.goonhubStart) || 0);
                 c.pendingSeek = null;
                 c.skipTechSeek = false;
-                next(null, { src: transcodeUrl(c.baseUrl, c.offset), type: 'video/mp4' });
+                next(null, { src: transcodeStartUrl(c.baseUrl, c.offset), type: 'video/mp4' });
             },
             setTech(tech: TechLike) {
                 const c = ctl();
@@ -172,7 +149,7 @@ export const useTranscodePlayback = (
     options: UseTranscodePlaybackOptions,
 ) => {
     // Random id of this player: the server replaces the conversion of the same player on seek
-    const sessionId = Math.random().toString(36).slice(2, 12);
+    const sessionId = newPlaybackSessionId();
 
     // Mode of the current source (null: nothing playable loaded)
     const mode = ref<ScenePlaybackMode | null>(null);
@@ -190,30 +167,24 @@ export const useTranscodePlayback = (
     let lastAutoRetry = 0;
 
     // Whether the HEVC plan is used (the scene has one and the browser decodes HEVC)
-    const usesHevc = () => {
-        const playback = options.playback();
-        return !!playback?.hevc_mode && !hevcFailed && browserPlaysHevc();
-    };
+    const usesHevc = () => usesHevcPlan(options.playback(), hevcFailed, browserPlaysHevc());
 
     // The playback plan for this browser
-    const playbackPlan = (): ScenePlayback | null | undefined => {
-        const playback = options.playback();
-        if (playback?.hevc_mode && usesHevc()) return { ...playback, mode: playback.hevc_mode };
-        return playback;
-    };
+    const playbackPlan = (): ScenePlayback | null | undefined =>
+        effectivePlayback(options.playback(), usesHevc());
 
-    const needsConversion = (playback: ScenePlayback | null | undefined) =>
-        !!playback && playback.mode !== 'direct' && !!options.transcodeUrl();
+    const needsConversionNow = (playback: ScenePlayback | null | undefined) =>
+        needsConversion(playback, !!options.transcodeUrl());
 
     // Whether the original can be loaded as is (computed before the player exists, so that the
     // <source> of a file that needs a conversion is never downloaded)
-    const startsDirect = !needsConversion(playbackPlan());
+    const startsDirect = !needsConversionNow(playbackPlan());
 
-    const baseUrl = () => {
-        const url = options.transcodeUrl() ?? '';
-        const params = `sid=${sessionId}${forceTranscode ? '&mode=transcode' : ''}${usesHevc() ? '&hevc=1' : ''}`;
-        return `${url}${url.includes('?') ? '&' : '?'}${params}`;
-    };
+    const baseUrl = () =>
+        conversionBaseUrl(options.transcodeUrl() ?? '', sessionId, {
+            forceTranscode,
+            hevc: usesHevc(),
+        });
 
     const clearSeekTimer = () => {
         if (seekTimer) {
@@ -241,16 +212,8 @@ export const useTranscodePlayback = (
 
     // Asks the server (HEAD) whether a conversion slot is free and where the stream really
     // starts (a remux can only start on a keyframe, up to a few seconds before).
-    const preflight = async (start: number) => {
-        const url = controller ? transcodeUrl(controller.baseUrl, start) : '';
-        try {
-            const res = await fetch(url, { method: 'HEAD', credentials: 'include' });
-            const realStart = Number.parseFloat(res.headers.get('X-Transcode-Start') ?? '');
-            return { status: res.status, start: Number.isFinite(realStart) ? realStart : start };
-        } catch {
-            return { status: 0, start };
-        }
-    };
+    const preflight = (start: number) =>
+        probeConversion(controller ? transcodeStartUrl(controller.baseUrl, start) : '', start);
 
     let loadToken = 0;
 
@@ -269,13 +232,14 @@ export const useTranscodePlayback = (
         const check = await preflight(start);
         // A newer load (seek, scene change) took over meanwhile
         if (token !== loadToken || player.value !== p || !controller) return;
-        if (check.status === 503) {
+        const outcome = preflightOutcome(check.status);
+        if (outcome === 'limit') {
             controller.pendingSeek = null;
             p.pause();
             notice.value = { kind: 'limit' };
             return;
         }
-        if (check.status === 403) {
+        if (outcome === 'disabled') {
             p.pause();
             showDisabled(options.playback()?.reason);
             return;
@@ -389,7 +353,7 @@ export const useTranscodePlayback = (
             if (!active.value || !controller) return;
             const reached = p.currentTime() ?? lastTime;
             const duration = options.duration();
-            if (duration > 0 && reached < duration - PREMATURE_END_MARGIN_S) {
+            if (conversionEndedEarly(reached, duration)) {
                 // The conversion stopped well before the end of the scene: ffmpeg failed
                 // on this file. Never loop on it (that restarted it forever).
                 conversionFailed(reached);
@@ -409,7 +373,7 @@ export const useTranscodePlayback = (
         forceTranscode = false;
         notice.value = null;
         const playback = playbackPlan();
-        if (needsConversion(playback)) {
+        if (needsConversionNow(playback)) {
             if (!playback!.transcode_enabled) {
                 p.pause();
                 showDisabled(playback!.reason);
@@ -448,22 +412,20 @@ export const useTranscodePlayback = (
     };
 
     const diagnose = async (start: number, play: boolean) => {
-        const url = controller ? transcodeUrl(controller.baseUrl, start) : '';
-        let status = 0;
-        try {
-            const res = await fetch(url, { method: 'HEAD', credentials: 'include' });
-            status = res.status;
-        } catch {
-            status = 0;
-        }
-        if (status === 503) {
+        const { status } = await preflight(start);
+        const action = conversionFailureAction(status, {
+            forceTranscode,
+            mode: mode.value,
+            msSinceLastRetry: Date.now() - lastAutoRetry,
+        });
+        if (action === 'limit') {
             notice.value = { kind: 'limit' };
-        } else if (status === 403) {
+        } else if (action === 'disabled') {
             showDisabled(options.playback()?.reason);
-        } else if (status === 200 && !forceTranscode && mode.value === 'remux') {
+        } else if (action === 'retranscode') {
             // The copied streams can't be packaged: re-encode them instead
             conversionFailed(start);
-        } else if (status === 200 && Date.now() - lastAutoRetry > 15000) {
+        } else if (action === 'retry') {
             // Transient failure (e.g. the browser lost the stream): start again where it was
             lastAutoRetry = Date.now();
             loadTranscode(start, play);
@@ -479,14 +441,14 @@ export const useTranscodePlayback = (
         const code = p.error()?.code ?? 0;
         // 3: decode error, 4: source not supported
         if (
-            (code === 3 || code === 4) &&
+            isDecodeError(code) &&
             options.transcodeUrl() &&
             hevcFallback(controller?.pendingSeek ?? lastTime)
         ) {
             return true;
         }
         if (mode.value === 'direct') {
-            if ((code !== 3 && code !== 4) || !options.transcodeUrl()) return false;
+            if (!isDecodeError(code) || !options.transcodeUrl()) return false;
             const playback = options.playback();
             playerState(p).error(null);
             if (playback && !playback.transcode_enabled) {

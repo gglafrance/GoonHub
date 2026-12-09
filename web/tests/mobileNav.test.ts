@@ -29,6 +29,8 @@ describe('buildMobileNav', () => {
         expect(ids(nav.sections[0]!.items)).toEqual([
             'watch_later',
             'together',
+            'mosaic',
+            'feed',
             'history',
             'actors',
             'studios',
@@ -92,7 +94,16 @@ describe('buildMobileNav', () => {
         let layout = defaultNavLayout();
         layout = createNavFolder(layout, 'Browse', 'heroicons:star', { bar: 'nav', zone: 'left' });
         const folderId = layout.folders.find((f) => f.name === 'Browse')!.id;
-        const moved = ['search', 'markers', 'playlists', 'watch_later', 'together', 'history'];
+        const moved = [
+            'search',
+            'markers',
+            'playlists',
+            'watch_later',
+            'together',
+            'mosaic',
+            'feed',
+            'history',
+        ];
         for (const id of [...moved, 'actors']) {
             layout = moveNavEntry(layout, id, { kind: 'folder', folderId });
         }
@@ -115,6 +126,8 @@ describe('buildMobileNav', () => {
             'playlists',
             'watch_later',
             'together',
+            'mosaic',
+            'feed',
             'history',
             'actors',
         ]);

@@ -16,7 +16,14 @@ const jobStatusStore = useJobStatusStore();
 const cancellingJobId = ref<string | null>(null);
 const expandedPhases = ref<Set<string>>(new Set());
 
-const phaseOrder = ['metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint'];
+const phaseOrder = [
+    'metadata',
+    'thumbnail',
+    'sprites',
+    'animated_thumbnails',
+    'fingerprint',
+    'integrity',
+];
 
 const groupedJobs = computed(() => {
     const groups: Record<string, JobHistory[]> = {};

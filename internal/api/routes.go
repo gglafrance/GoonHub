@@ -274,20 +274,34 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					playlists.GET("", playlistHandler.List)
 					playlists.GET("/:uuid", perm(core.PermScenesView), playlistHandler.GetByUUID)
 					playlists.POST("", perm(core.PermPlaylistsCreate), playlistHandler.Create)
-					playlists.PUT("/:uuid", perm(core.PermPlaylistsEdit), playlistHandler.Update)
+					// Owners edit with playlists:edit, collaborators with playlists:collaborate; the
+					// service checks the ownership or the collaborator role
+					// (docs/COLLABORATIVE_PLAYLISTS.md)
+					editOrCollab := anyPerm(core.PermPlaylistsEdit, core.PermPlaylistsCollaborate)
+					playlists.PUT("/:uuid", editOrCollab, playlistHandler.Update)
 					playlists.DELETE("/:uuid", perm(core.PermPlaylistsDelete), playlistHandler.Delete)
-					playlists.POST("/:uuid/scenes", perm(core.PermPlaylistsEdit), playlistHandler.AddScenes)
-					playlists.DELETE("/:uuid/scenes/:sceneId", perm(core.PermPlaylistsEdit), playlistHandler.RemoveScene)
-					playlists.POST("/:uuid/scenes/remove", perm(core.PermPlaylistsEdit), playlistHandler.RemoveScenes)
-					playlists.PUT("/:uuid/scenes/reorder", perm(core.PermPlaylistsEdit), playlistHandler.ReorderScenes)
+					playlists.POST("/:uuid/scenes", editOrCollab, playlistHandler.AddScenes)
+					playlists.DELETE("/:uuid/scenes/:sceneId", editOrCollab, playlistHandler.RemoveScene)
+					playlists.POST("/:uuid/scenes/remove", editOrCollab, playlistHandler.RemoveScenes)
+					playlists.PUT("/:uuid/scenes/reorder", editOrCollab, playlistHandler.ReorderScenes)
 					// Marker playlists (docs/MARKER_PLAYLISTS.md)
-					playlists.POST("/:uuid/markers", perm(core.PermPlaylistsEdit), playlistHandler.AddMarkers)
-					playlists.POST("/:uuid/markers/from-filter", perm(core.PermPlaylistsEdit), playlistHandler.AddMarkersFromFilter)
-					playlists.DELETE("/:uuid/markers/:markerId", perm(core.PermPlaylistsEdit), playlistHandler.RemoveMarker)
-					playlists.POST("/:uuid/markers/remove", perm(core.PermPlaylistsEdit), playlistHandler.RemoveMarkers)
-					playlists.PUT("/:uuid/markers/reorder", perm(core.PermPlaylistsEdit), playlistHandler.ReorderMarkers)
+					playlists.POST("/:uuid/markers", editOrCollab, playlistHandler.AddMarkers)
+					playlists.POST("/:uuid/markers/from-filter", editOrCollab, playlistHandler.AddMarkersFromFilter)
+					playlists.DELETE("/:uuid/markers/:markerId", editOrCollab, playlistHandler.RemoveMarker)
+					playlists.POST("/:uuid/markers/remove", editOrCollab, playlistHandler.RemoveMarkers)
+					playlists.PUT("/:uuid/markers/reorder", editOrCollab, playlistHandler.ReorderMarkers)
 					playlists.GET("/:uuid/tags", playlistHandler.GetTags)
-					playlists.PUT("/:uuid/tags", perm(core.PermPlaylistsEdit), playlistHandler.SetTags)
+					playlists.PUT("/:uuid/tags", editOrCollab, playlistHandler.SetTags)
+					// Collaborators and invitations (docs/COLLABORATIVE_PLAYLISTS.md)
+					playlists.GET("/invitations", perm(core.PermPlaylistsCollaborate), playlistHandler.ListInvitations)
+					playlists.GET("/:uuid/collaborators", playlistHandler.ListCollaborators)
+					playlists.GET("/:uuid/collaborators/candidates", perm(core.PermPlaylistsInviteCollab), playlistHandler.CollaboratorCandidates)
+					playlists.POST("/:uuid/collaborators", perm(core.PermPlaylistsInviteCollab), playlistHandler.InviteCollaborator)
+					playlists.PATCH("/:uuid/collaborators/:userId", perm(core.PermPlaylistsInviteCollab), playlistHandler.SetCollaboratorRole)
+					playlists.DELETE("/:uuid/collaborators/:userId", editOrCollab, playlistHandler.RemoveCollaborator)
+					playlists.POST("/:uuid/invitation/accept", perm(core.PermPlaylistsCollaborate), playlistHandler.AcceptInvitation)
+					playlists.POST("/:uuid/invitation/decline", playlistHandler.DeclineInvitation)
+					playlists.POST("/:uuid/leave", playlistHandler.LeavePlaylist)
 					playlists.POST("/:uuid/like", perm(core.PermPlaylistsLike), playlistHandler.ToggleLike)
 					// Sharing (docs/PLAYLISTS.md): duplicate, explicit shares, moderation
 					playlists.POST("/:uuid/duplicate", perm(core.PermPlaylistsDuplicate), perm(core.PermPlaylistsCreate), playlistHandler.Duplicate)
@@ -424,9 +438,32 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Friends activity feed (docs/ACTIVITY_FEED.md): feed:view; each activity follows its
+				// author's privacy and the viewer's permissions (service)
+				if extras.FeedHandler != nil {
+					feed := protected.Group("/social/feed", perm(core.PermFeedView))
+					{
+						feed.GET("", extras.FeedHandler.Feed)
+						feed.GET("/people", extras.FeedHandler.People)
+						feed.GET("/unread", extras.FeedHandler.Unread)
+						feed.POST("/seen", extras.FeedHandler.Seen)
+					}
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)
+				}
+
+				// Integrity check of the media files (docs/INTEGRITY_CHECK.md): the checks only
+				// read the files; results need integrity:view, launching integrity:run
+				if ih := extras.IntegrityHandler; ih != nil {
+					protected.GET("/scenes/:id/integrity", perm(core.PermScenesView), perm(core.PermIntegrityView), ih.GetScene)
+					integ := protected.Group("/admin/integrity")
+					integ.GET("", perm(core.PermIntegrityView), ih.GetSummary)
+					integ.GET("/scenes", perm(core.PermIntegrityView), ih.ListScenes)
+					integ.POST("/check", perm(core.PermIntegrityRun), ih.Run)
+					integ.POST("/scenes/:id/check", perm(core.PermIntegrityRun), ih.CheckScene)
 				}
 
 				// Audit log (docs/AUDIT_LOG.md): audit:view sees everything, audit:view_own one's

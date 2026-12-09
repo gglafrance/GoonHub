@@ -119,6 +119,8 @@ const phaseIcon = (phase: string): string => {
             return 'heroicons:squares-2x2';
         case 'animated_thumbnails':
             return 'heroicons:play-circle';
+        case 'integrity':
+            return 'heroicons:shield-check';
         default:
             return 'heroicons:cog-6-tooth';
     }

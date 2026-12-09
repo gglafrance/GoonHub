@@ -996,6 +996,21 @@ func TestRouterModes(t *testing.T) {
 	}
 }
 
+// The integrity check phase (docs/INTEGRITY_CHECK.md) is local only: no remote worker may
+// claim it, whatever the config or the admin overrides say.
+func TestRouterIntegrityIsLocalOnly(t *testing.T) {
+	r := NewRouter(true, []string{"integrity"}, nil)
+	if r.Mode("integrity") != RouteLocal || r.RemoteAllowed("integrity") || !r.LocalAllowed("integrity") {
+		t.Fatalf("integrity routed %s", r.Mode("integrity"))
+	}
+	if _, err := r.Update(map[string]string{"integrity": "remote"}); err == nil {
+		t.Fatal("integrity routed remotely")
+	}
+	if workerproto.Phase("integrity").Valid() {
+		t.Fatal("integrity must not be a remote phase")
+	}
+}
+
 func TestTokens(t *testing.T) {
 	token, hash, err := NewToken(42)
 	if err != nil {

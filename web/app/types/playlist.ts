@@ -106,12 +106,20 @@ export interface PlaylistListItem {
     like_count: number;
     created_at: string;
     updated_at: string;
+    /** Accepted collaborators (docs/COLLABORATIVE_PLAYLISTS.md) */
+    collaborators?: PlaylistCollaborator[];
+    /** The viewer's role: owner, manager, editor, or '' (not a member) */
+    my_role?: PlaylistRole | '';
+    /** Version of the items: sent back with reorders and bulk removals */
+    items_version?: number;
 }
 
 export interface PlaylistSceneEntry {
     position: number;
     scene: SceneListItem;
     added_at: string;
+    /** Who added it (the owner for the items added before the collaborations) */
+    added_by?: PlaylistUserInfo | null;
 }
 
 /** A marker of a marker playlist; it plays from `start` to `end` (seconds of its scene). */
@@ -138,6 +146,68 @@ export interface PlaylistMarkerEntry {
     };
     start: number;
     end: number;
+    /** Who added it (the owner for the items added before the collaborations) */
+    added_by?: PlaylistUserInfo | null;
+}
+
+/**
+ * Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): editors change the items,
+ * managers also the name, description, tags and editors; the owner does everything.
+ */
+export type PlaylistRole = 'owner' | 'manager' | 'editor';
+export type PlaylistCollaboratorRole = 'editor' | 'manager';
+
+/** A user shown on a playlist (collaborator, who added an item, inviter). */
+export interface PlaylistUserInfo {
+    id: number;
+    username: string;
+    display_name: string;
+    avatar_version: number;
+}
+
+/** A collaborator of a playlist, or a pending invitation (owner and managers only). */
+export interface PlaylistCollaborator extends PlaylistUserInfo {
+    role: PlaylistCollaboratorRole;
+    status: 'pending' | 'accepted';
+    invited_by?: number;
+    created_at: string;
+    accepted_at?: string;
+}
+
+/** What the viewer may do on a playlist. */
+export interface PlaylistAccess {
+    my_role: PlaylistRole | '';
+    can_edit_items: boolean;
+    can_manage: boolean;
+    can_invite: boolean;
+}
+
+/** A pending invitation of the signed-in user (GET /playlists/invitations, playlist:invited). */
+export interface PlaylistInvitation {
+    uuid: string;
+    name: string;
+    kind: PlaylistKind;
+    role: PlaylistCollaboratorRole;
+    owner: PlaylistOwner;
+    inviter: PlaylistUserInfo | null;
+    created_at: string;
+}
+
+/** Why a user cannot be invited ('' when they can). */
+export type PlaylistInviteBlocker =
+    | ''
+    | 'owner'
+    | 'member'
+    | 'pending'
+    | 'privacy'
+    | 'permission'
+    | 'not_friend';
+
+/** A user of the invitation picker. */
+export interface PlaylistCollabCandidate extends PlaylistUserInfo {
+    friend: boolean;
+    can_invite: boolean;
+    reason?: PlaylistInviteBlocker;
 }
 
 export interface PlaylistResume {
@@ -161,6 +231,12 @@ export interface PlaylistDetail extends PlaylistListItem {
     smart?: SmartPlaylistInfo;
     /** Scenes of the playlist (of its markers) the viewer watched to the end */
     watched_scene_ids?: number[];
+    /** What the viewer may do (collaborative playlists) */
+    access?: PlaylistAccess;
+    /** Every collaborator with the pending invitations: owner and managers only */
+    all_collaborators?: PlaylistCollaborator[];
+    /** The viewer's pending invitation to collaborate on it */
+    invitation?: PlaylistCollaborator;
 }
 
 /**
@@ -238,9 +314,19 @@ export type PlaylistSortOption =
 
 /**
  * List scope (GET /playlists `owner`): mine, liked, shared with me (and from the people I
- * follow), instance-public, everything I can see, or one user's (`user_id`).
+ * follow), instance-public, everything I can see, one user's (`user_id`), those I collaborate
+ * on, or those whose items I may change (mine and the collaborations: the "Add to playlist"
+ * pickers).
  */
-export type PlaylistOwnerFilter = 'me' | 'liked' | 'shared' | 'public' | 'all' | 'user';
+export type PlaylistOwnerFilter =
+    | 'me'
+    | 'liked'
+    | 'shared'
+    | 'public'
+    | 'all'
+    | 'user'
+    | 'collab'
+    | 'editable';
 export type PlaylistKindFilter = '' | PlaylistKind;
 export type PlaylistVisibilityFilter = '' | PlaylistVisibility;
 

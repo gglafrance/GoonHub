@@ -54,6 +54,7 @@ type PatchSettingsRequest struct {
 	AmbientGlow              *bool                         `json:"ambient_glow"`
 	WhatsNewAutoOpen         *bool                         `json:"whats_new_auto_open"`
 	CardWatchProgress        *bool                         `json:"card_watch_progress"`
+	MiniPlayer               *bool                         `json:"mini_player"`
 	ContentWidth             *string                       `json:"content_width"`
 	WatchLaterAutoRemove     *bool                         `json:"watch_later_auto_remove"`
 	WatchLaterAddPosition    *string                       `json:"watch_later_add_position"`

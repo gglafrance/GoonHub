@@ -14,6 +14,7 @@ type PoolConfigRecord struct {
 	SpritesWorkers            int       `gorm:"column:sprites_workers" json:"sprites_workers"`
 	AnimatedThumbnailsWorkers int       `gorm:"column:animated_thumbnails_workers" json:"animated_thumbnails_workers"`
 	FingerprintWorkers        int       `gorm:"column:fingerprint_workers" json:"fingerprint_workers"`
+	IntegrityWorkers          int       `gorm:"column:integrity_workers" json:"integrity_workers"`
 	UpdatedAt                 time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
 
@@ -51,6 +52,6 @@ func (r *PoolConfigRepositoryImpl) Upsert(record *PoolConfigRecord) error {
 	record.UpdatedAt = time.Now()
 	return r.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"metadata_workers", "thumbnail_workers", "sprites_workers", "animated_thumbnails_workers", "fingerprint_workers", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"metadata_workers", "thumbnail_workers", "sprites_workers", "animated_thumbnails_workers", "fingerprint_workers", "integrity_workers", "updated_at"}),
 	}).Create(record).Error
 }

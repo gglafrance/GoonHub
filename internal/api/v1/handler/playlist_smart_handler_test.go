@@ -38,6 +38,7 @@ func newSmartHandlerForTest(t *testing.T) (*gin.Engine, *mocks.MockPlaylistRepos
 		config.PlaylistsConfig{MaxMarkers: 10, MarkerDefaultDuration: 20, SmartMaxItems: 100}, zap.NewNop())
 	searcher := &stubSmartSearcher{}
 	svc.SetSmartSearcher(searcher)
+	allowPlaylistCollabReads(repo)
 	h := NewPlaylistHandler(svc, 100)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {

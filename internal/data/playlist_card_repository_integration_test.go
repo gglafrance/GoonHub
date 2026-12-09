@@ -55,13 +55,13 @@ func TestPlaylistCardQueries(t *testing.T) {
 
 	// big: the deleted scene and a scene without thumbnail come first, then 4 thumbnails
 	// (one past the limit)
-	if err := repo.AddScenes(big.ID, []uint{deleted.ID, s2.ID, s6.ID, s5.ID, s4.ID, s3.ID, s1.ID}); err != nil {
+	if err := repo.AddScenes(big.ID, []uint{deleted.ID, s2.ID, s6.ID, s5.ID, s4.ID, s3.ID, s1.ID}, 0); err != nil {
 		t.Fatalf("AddScenes: %v", err)
 	}
-	if err := repo.AddScenes(small.ID, []uint{s3.ID}); err != nil {
+	if err := repo.AddScenes(small.ID, []uint{s3.ID}, 0); err != nil {
 		t.Fatalf("AddScenes: %v", err)
 	}
-	if _, err := repo.AddMarkers(markers.ID, []uint{marker.ID}, 0); err != nil {
+	if _, err := repo.AddMarkers(markers.ID, []uint{marker.ID}, 0, 0); err != nil {
 		t.Fatalf("AddMarkers: %v", err)
 	}
 	if err := repo.SetPlaylistTags(big.ID, []uint{f.tags[1].ID, f.tags[0].ID}); err != nil {

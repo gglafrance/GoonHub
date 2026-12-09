@@ -3,7 +3,7 @@
 `PickerModal` (`web/app/components/picker/`) is a large modal (full screen on mobile) to pick
 videos and markers with the interface of the search page. It is used by the Goon2gether queue
 ("Add to queue", see `docs/GOON2GETHER.md`), the Watch later page ("Add", see
-`docs/WATCH_LATER.md`) and the profile showcases (favorite videos and
+`docs/WATCH_LATER.md`), the mosaic ("Add" and "Replace", see `docs/MOSAIC.md`) and the profile showcases (favorite videos and
 markers, see `docs/PROFILES.md`). Its props and events are documented at the top of
 `PickerModal.vue`; the selection rules and the mapping of picked markers to queue items are in
 `utils/picker.ts` (tests in `web/tests/picker.test.ts`).
@@ -38,6 +38,7 @@ the marker filters out of the URL the same way.
 |---|---|
 | `q` | label or scene title contains the text (ignoring case) |
 | `live_only=true` | only markers of scenes still in the library (not trashed, not deleted) |
+| `ids` | only these markers (comma-separated ids, at most 100; still only those the user sees). Used by the mosaic to resolve the markers of its URL |
 
 The picker always sends `live_only=true`: trashed scenes cannot be queued, nor showcased, and
 the markers it lists are then exactly the ones `GET /profiles/me/marker-candidates` allows
