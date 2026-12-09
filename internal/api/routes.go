@@ -450,6 +450,24 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Saved mosaics (docs/MOSAIC.md): the user's own only; mosaic:use and mosaic:save,
+				// scenes:view for everything but the deletion (new tiles are checked against what
+				// the user sees by the service)
+				if mh := extras.MosaicHandler; mh != nil {
+					mos := protected.Group("/mosaics", perm(core.PermMosaicUse), perm(core.PermMosaicSave))
+					{
+						mos.GET("", perm(core.PermScenesView), mh.List)
+						mos.POST("", perm(core.PermScenesView), mh.Create)
+						mos.GET("/:uuid", perm(core.PermScenesView), mh.Get)
+						mos.PUT("/:uuid", perm(core.PermScenesView), mh.Update)
+						mos.DELETE("/:uuid", mh.Delete)
+						mos.POST("/:uuid/tiles", perm(core.PermScenesView), mh.AddTiles)
+						mos.POST("/:uuid/tiles/remove", perm(core.PermScenesView), mh.RemoveTiles)
+						mos.POST("/:uuid/duplicate", perm(core.PermScenesView), mh.Duplicate)
+						mos.POST("/:uuid/opened", perm(core.PermScenesView), mh.Opened)
+					}
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

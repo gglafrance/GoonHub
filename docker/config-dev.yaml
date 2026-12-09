@@ -114,6 +114,9 @@ playlists:
 watch_later:
   max_items: 1000 # most scenes and markers in a user's Watch later queue (0 = no limit)
 
+mosaic:
+  max_per_user: 20 # saved mosaics a user keeps (docs/MOSAIC.md; 0 = no limit)
+
 streaming:
   max_global_streams: 100             # total concurrent streams allowed
   max_streams_per_ip: 10              # per-IP limit

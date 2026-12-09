@@ -25,6 +25,7 @@ type Config struct {
 	Pagination    PaginationConfig    `mapstructure:"pagination"`
 	Playlists     PlaylistsConfig     `mapstructure:"playlists"`
 	WatchLater    WatchLaterConfig    `mapstructure:"watch_later"`
+	Mosaic        MosaicConfig        `mapstructure:"mosaic"`
 	Sharing       SharingConfig       `mapstructure:"sharing"`
 	Duplication   DuplicationConfig   `mapstructure:"duplication"`
 	ClickHouse    ClickHouseConfig    `mapstructure:"clickhouse"`
@@ -331,6 +332,12 @@ type PlaylistsConfig struct {
 	MaxCollaborators int `mapstructure:"max_collaborators"`
 }
 
+// MosaicConfig configures the saved mosaics (docs/MOSAIC.md).
+type MosaicConfig struct {
+	// MaxPerUser is the most saved mosaics a user keeps (0 = no limit).
+	MaxPerUser int `mapstructure:"max_per_user"`
+}
+
 // WatchLaterConfig configures the watch later queues (docs/WATCH_LATER.md).
 type WatchLaterConfig struct {
 	// MaxItems is the most items (scenes and markers) a user's queue holds (0 = no limit).
@@ -629,6 +636,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("playlists.smart_max_items", 1000)
 	v.SetDefault("playlists.max_collaborators", 50)
 	v.SetDefault("watch_later.max_items", 1000)
+	v.SetDefault("mosaic.max_per_user", 20)
 	v.SetDefault("sharing.base_url", "")
 	v.SetDefault("sharing.port", "")
 
