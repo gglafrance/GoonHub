@@ -3,13 +3,14 @@ const URL_WRITE_DELAY_MS = 300;
 
 /**
  * Keeps an unsaved mosaic (the draft page, docs/MOSAIC.md "URL state") in the URL: `t` (tiles),
- * `a` (sound per tile), `mv` (master volume) and `f` (big tile), so that it can be bookmarked
+ * `a` (sound per tile), `mv` (master volume), `f` (big tile) and `l` (`grid`; absent: the smart
+ * layout), so that it can be bookmarked
  * and shared. Back and forward re-read the URL; tiles whose source did not change keep playing.
  */
 export const useMosaicUrlState = (mosaic: ReturnType<typeof useMosaic>) => {
     const route = useRoute();
     const patch = useUrlQueryPatch();
-    const { tiles, master, focusIndex } = mosaic;
+    const { tiles, master, focusIndex, layout } = mosaic;
     // The page's own path: a route change to another page is not a new state
     const path = route.path;
 
@@ -18,15 +19,17 @@ export const useMosaicUrlState = (mosaic: ReturnType<typeof useMosaic>) => {
         a: serializeMosaicAudio(tiles.value.map((t) => t.audio)),
         mv: serializeMasterVolume(master.value),
         f: serializeMosaicFocus(focusIndex.value),
+        l: serializeMosaicLayout(layout.value),
     }));
     const urlState = () => ({
         t: serializeMosaicSources(parseMosaicSources(queryString(route.query.t))),
         a: queryString(route.query.a),
         mv: queryString(route.query.mv),
         f: queryString(route.query.f),
+        l: serializeMosaicLayout(normalizeMosaicLayout(queryString(route.query.l))),
     });
     const sameState = (a: Record<string, string>, b: Record<string, string>) =>
-        a.t === b.t && a.a === b.a && a.mv === b.mv && a.f === b.f;
+        a.t === b.t && a.a === b.a && a.mv === b.mv && a.f === b.f && a.l === b.l;
 
     const readUrl = () => {
         const sources = parseMosaicSources(queryString(route.query.t));
@@ -35,6 +38,7 @@ export const useMosaicUrlState = (mosaic: ReturnType<typeof useMosaic>) => {
             audios: parseMosaicAudio(queryString(route.query.a), sources.length),
             master: parseMasterVolume(queryString(route.query.mv)),
             focus: parseMosaicFocus(queryString(route.query.f), sources.length),
+            layout: normalizeMosaicLayout(queryString(route.query.l)),
         });
     };
 
@@ -49,6 +53,7 @@ export const useMosaicUrlState = (mosaic: ReturnType<typeof useMosaic>) => {
             a: s.a || undefined,
             mv: s.mv || undefined,
             f: s.f || undefined,
+            l: s.l || undefined,
         });
     };
     watch(serialized, () => {

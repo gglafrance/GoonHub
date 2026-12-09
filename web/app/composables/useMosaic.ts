@@ -2,6 +2,7 @@ import type { Scene } from '~/types/scene';
 import type { MarkerWithScene } from '~/types/marker';
 import type { MosaicAudio, MosaicRange, MosaicSource, MosaicTile } from '~/utils/mosaic';
 import type { MosaicState } from '~/utils/mosaicCollections';
+import type { MosaicLayoutMode } from '~/utils/mosaicLayout';
 
 /** What a tile shows once its source is resolved for the viewer. */
 export interface MosaicTileInfo {
@@ -39,6 +40,8 @@ export const useMosaic = () => {
 
     const tiles = ref<MosaicTile[]>([]);
     const master = ref(1);
+    // smart: every video as big as possible; grid: uniform cells (utils/mosaicLayout.ts)
+    const layout = ref<MosaicLayoutMode>(MOSAIC_LAYOUT_DEFAULT);
     const focusUid = ref<number | null>(null);
     const infos = reactive(new Map<string, MosaicTileInfo>());
     // Mix before "mute all" or a solo, restored by toggling them back
@@ -51,6 +54,9 @@ export const useMosaic = () => {
     const full = computed(() => tiles.value.length >= MOSAIC_MAX_TILES);
     const audios = computed(() => tiles.value.map((t) => t.audio));
     const anyAudible = computed(() => audios.value.some((a) => isAudible(a, master.value)));
+    const allAudible = computed(
+        () => audios.value.length > 0 && audios.value.every((a) => isAudible(a, master.value)),
+    );
 
     const info = (tile: MosaicTile): MosaicTileInfo =>
         infos.get(mosaicSourceKey(tile.source)) ?? loadingInfo();
@@ -170,6 +176,7 @@ export const useMosaic = () => {
         audios: tiles.value.map((t) => ({ ...t.audio })),
         master: master.value,
         focus: focusIndex.value,
+        layout: layout.value,
     });
 
     /**
@@ -197,6 +204,7 @@ export const useMosaic = () => {
                 : null;
         tiles.value = next;
         master.value = Math.min(1, Math.max(0, state.master));
+        layout.value = normalizeMosaicLayout(state.layout);
         const focused = focusKey ? next.find((t) => mosaicSourceKey(t.source) === focusKey) : null;
         focusUid.value = focused ? focused.uid : null;
         void resolve();
@@ -325,12 +333,14 @@ export const useMosaic = () => {
     return {
         tiles,
         master,
+        layout,
         snapshot,
         applyState,
         focusUid,
         focusIndex,
         full,
         anyAudible,
+        allAudible,
         info,
         reloadTile,
         add,

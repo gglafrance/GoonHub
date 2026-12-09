@@ -34,6 +34,8 @@ export interface SavedMosaic {
     tiles: SavedMosaicTile[];
     master_volume: number;
     focus_index: number;
+    /** smart (each video as big as possible) or grid (uniform cells) */
+    layout: 'smart' | 'grid';
     version: number;
     created_at: string;
     updated_at: string;
@@ -59,6 +61,7 @@ export interface MosaicUpdateBody {
     tiles?: MosaicTileInput[];
     master_volume?: number;
     focus_index?: number;
+    layout?: 'smart' | 'grid';
 }
 
 export interface MosaicCreateBody {
@@ -66,4 +69,5 @@ export interface MosaicCreateBody {
     tiles?: MosaicTileInput[];
     master_volume?: number;
     focus_index?: number;
+    layout?: 'smart' | 'grid';
 }

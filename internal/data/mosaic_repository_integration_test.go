@@ -70,7 +70,7 @@ func TestMosaicRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if len(got.Tiles) != 3 || got.Tiles[1] != first.Tiles[1] || got.MasterVolume != 80 || got.Name != "First" {
+	if len(got.Tiles) != 3 || got.Tiles[1] != first.Tiles[1] || got.MasterVolume != 80 || got.Name != "First" || got.Layout != MosaicLayoutSmart {
 		t.Fatalf("round trip = %+v", got)
 	}
 	if _, err := repo.Get(other.ID, first.UUID); !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -115,6 +115,7 @@ func TestMosaicRepository(t *testing.T) {
 		m.Name = "Renamed"
 		m.Tiles = m.Tiles[:2]
 		m.FocusIndex = 1
+		m.Layout = MosaicLayoutGrid
 		return nil
 	})
 	if err != nil || updated.Version != 2 || updated.Name != "Renamed" || len(updated.Tiles) != 2 {
@@ -128,7 +129,7 @@ func TestMosaicRepository(t *testing.T) {
 	if _, err := repo.Mutate(userID, first.UUID, func(m *UserMosaic) error { m.Name = "x"; return boom }); !errors.Is(err, boom) {
 		t.Fatalf("mutate error = %v", err)
 	}
-	if got, _ := repo.Get(userID, first.UUID); got.Name != "Renamed" || got.Version != 2 || got.FocusIndex != 1 {
+	if got, _ := repo.Get(userID, first.UUID); got.Name != "Renamed" || got.Version != 2 || got.FocusIndex != 1 || got.Layout != MosaicLayoutGrid {
 		t.Fatalf("after a failed mutate = %+v", got)
 	}
 	if _, err := repo.Mutate(other.ID, first.UUID, func(m *UserMosaic) error { return nil }); !errors.Is(err, gorm.ErrRecordNotFound) {

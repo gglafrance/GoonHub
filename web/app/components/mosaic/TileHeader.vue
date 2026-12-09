@@ -51,8 +51,8 @@ const buttonClass = `flex h-7 w-7 shrink-0 items-center justify-center rounded-m
             <button
                 type="button"
                 :class="buttonClass"
-                :title="focused ? 'Back to the grid (Z)' : 'Make bigger (Z)'"
-                :aria-label="focused ? 'Back to the grid' : 'Make bigger'"
+                :title="focused ? 'Back to the same size (Z)' : 'Make bigger (Z)'"
+                :aria-label="focused ? 'Back to the same size' : 'Make bigger'"
                 :aria-pressed="focused"
                 @click="emit('focus')"
             >

@@ -20,7 +20,8 @@ const { shortcutsVisible } = useCommandPalette();
 
 const rootEl = ref<HTMLElement | null>(null);
 const gridEl = ref<HTMLElement | null>(null);
-const gridSize = ref({ width: 0, height: 0 });
+// Where each tile goes (smart or grid layout), from the size of the grid box
+const tileLayout = useMosaicTileLayout(mosaic, gridEl);
 const selectedUid = ref<number | null>(null);
 const pausedByUid = reactive(new Map<number, boolean>());
 const tileRefs = new Map<number, TileApi>();
@@ -31,14 +32,6 @@ const pickerMode = ref<'add' | 'replace' | null>(null);
 const replaceUid = ref<number | null>(null);
 
 const playing = computed(() => tiles.value.some((t) => pausedByUid.get(t.uid) === false));
-const gridStyle = computed(() =>
-    mosaicGridStyle(
-        tiles.value.length,
-        focusIndex.value,
-        gridSize.value.width,
-        gridSize.value.height,
-    ),
-);
 const pickerExclude = computed(() => ({
     scenes: tiles.value.flatMap((t) => (t.source.kind === 'scene' ? [t.source.sceneId] : [])),
     markers: tiles.value.flatMap((t) => (t.source.kind === 'marker' ? [t.source.markerId] : [])),
@@ -175,6 +168,12 @@ const onKeydown = (e: KeyboardEvent) => {
         case 'muteAll':
             mosaic.toggleMuteAll();
             break;
+        case 'unmuteAll':
+            mosaic.setAllMuted(false);
+            break;
+        case 'layout':
+            if (tiles.value.length > 1) tileLayout.toggleLayout();
+            break;
         case 'muteSelected':
             if (sel) {
                 const a = sel.audio;
@@ -227,24 +226,13 @@ const onKeydown = (e: KeyboardEvent) => {
     }
 };
 
-let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
     window.addEventListener('keydown', onKeydown);
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    resizeObserver = new ResizeObserver((entries) => {
-        const rect = entries[0]?.contentRect;
-        if (rect) gridSize.value = { width: rect.width, height: rect.height };
-    });
-    if (gridEl.value) resizeObserver.observe(gridEl.value);
-});
-watch(gridEl, (el, old) => {
-    if (old) resizeObserver?.unobserve(old);
-    if (el) resizeObserver?.observe(el);
 });
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeydown);
     document.removeEventListener('fullscreenchange', onFullscreenChange);
-    resizeObserver?.disconnect();
     if (fullscreen.value) leaveFullscreen();
 });
 </script>
@@ -264,6 +252,8 @@ onBeforeUnmount(() => {
             :max="maxTiles"
             :playing="playing"
             :any-audible="mosaic.anyAudible.value"
+            :all-audible="mosaic.allAudible.value"
+            :layout="mosaic.layout.value"
             :master="master"
             :focused="focusIndex >= 0"
             :fullscreen="fullscreen"
@@ -272,6 +262,8 @@ onBeforeUnmount(() => {
             @random-all="randomAll"
             @shuffle="mosaic.shuffle()"
             @toggle-mute="mosaic.toggleMuteAll()"
+            @unmute-all="mosaic.setAllMuted(false)"
+            @update:layout="mosaic.layout.value = $event"
             @update:master="master = $event"
             @exit-focus="mosaic.focusUid.value = null"
             @fullscreen="toggleFullscreen"
@@ -285,26 +277,24 @@ onBeforeUnmount(() => {
 
         <MosaicEmptyState v-if="tiles.length === 0" class="min-h-0 flex-1" @add="openAdd" />
 
-        <div
-            v-else
-            ref="gridEl"
-            class="grid min-h-0 flex-1 gap-1.5"
-            :style="{ gridTemplateColumns: gridStyle.columns, gridTemplateRows: gridStyle.rows }"
-        >
+        <!-- Tiles placed by the layout (absolute boxes); the DOM order never changes, so
+             moving a tile never reloads its video -->
+        <div v-else ref="gridEl" class="relative min-h-0 flex-1">
             <div
-                v-for="(tile, i) in tiles"
+                v-for="tile in tileLayout.stableTiles.value"
                 :key="tile.uid"
-                class="min-h-0 min-w-0"
-                :style="i === focusIndex && gridStyle.focused ? gridStyle.focused : undefined"
+                class="absolute"
+                :class="{ 'mosaic-tile-glide': !tileLayout.resizing.value }"
+                :style="tileLayout.tileStyle(tile.uid)"
             >
                 <MosaicTile
                     :ref="(el) => setTileRef(tile.uid, el)"
                     :tile="tile"
                     :info="mosaic.info(tile)"
-                    :index="i"
+                    :index="tileLayout.tileIndex(tile.uid)"
                     :master="master"
                     :selected="selectedUid === tile.uid"
-                    :focused="i === focusIndex"
+                    :focused="tileLayout.tileIndex(tile.uid) === focusIndex"
                     :solo="mosaic.isSoloTile(tile.uid)"
                     @select="selectTile(tile.uid)"
                     @update:audio="mosaic.setAudio(tile.uid, $event)"
@@ -332,3 +322,20 @@ onBeforeUnmount(() => {
         />
     </div>
 </template>
+
+<style scoped>
+/* A tile moved by the layout glides to its new place (its video goes on playing) */
+.mosaic-tile-glide {
+    transition:
+        left 0.22s ease,
+        top 0.22s ease,
+        width 0.22s ease,
+        height 0.22s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mosaic-tile-glide {
+        transition: none;
+    }
+}
+</style>

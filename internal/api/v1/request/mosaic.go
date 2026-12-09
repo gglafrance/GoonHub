@@ -10,6 +10,8 @@ type MosaicCreateRequest struct {
 	Tiles        []core.MosaicTileInput `json:"tiles"`
 	MasterVolume *int                   `json:"master_volume"`
 	FocusIndex   *int                   `json:"focus_index"`
+	// Layout is "smart" (default) or "grid"
+	Layout string `json:"layout"`
 }
 
 // MosaicUpdateRequest is PUT /mosaics/:uuid: the fields given replace the stored ones; tiles is
@@ -20,6 +22,7 @@ type MosaicUpdateRequest struct {
 	Tiles           *[]core.MosaicTileInput `json:"tiles"`
 	MasterVolume    *int                    `json:"master_volume"`
 	FocusIndex      *int                    `json:"focus_index"`
+	Layout          *string                 `json:"layout"`
 }
 
 // MosaicAddTilesRequest is POST /mosaics/:uuid/tiles: tiles appended to the mosaic.

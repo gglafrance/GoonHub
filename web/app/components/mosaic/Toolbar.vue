@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { MosaicLayoutMode } from '~/utils/mosaicLayout';
+
 // Global controls of the mosaic (docs/MOSAIC.md): the title (slot), add, play/pause all, random seek all, shuffle
 // the places, mute all / bring the mix back, master volume, back to the grid, fullscreen,
 // shortcuts and clear.
@@ -7,6 +9,9 @@ const props = defineProps<{
     max: number;
     playing: boolean;
     anyAudible: boolean;
+    /** Every tile is heard */
+    allAudible: boolean;
+    layout: MosaicLayoutMode;
     master: number;
     focused: boolean;
     fullscreen: boolean;
@@ -18,6 +23,8 @@ const emit = defineEmits<{
     randomAll: [];
     shuffle: [];
     toggleMute: [];
+    unmuteAll: [];
+    'update:layout': [layout: MosaicLayoutMode];
     'update:master': [volume: number];
     exitFocus: [];
     fullscreen: [];
@@ -30,6 +37,21 @@ const masterPercent = computed(() => Math.round(props.master * 100));
 const onMaster = (e: Event) => {
     emit('update:master', Number((e.target as HTMLInputElement).value) / 100);
 };
+
+const layoutOptions: { value: MosaicLayoutMode; label: string; icon: string; title: string }[] = [
+    {
+        value: 'smart',
+        label: 'Smart',
+        icon: 'heroicons:sparkles',
+        title: 'Smart layout: every video as big as possible',
+    },
+    {
+        value: 'grid',
+        label: 'Grid',
+        icon: 'heroicons:squares-2x2',
+        title: 'Grid layout: cells of the same size',
+    },
+];
 
 const buttonClass = `border-border bg-panel/80 hover:border-lava/30 hover:text-lava flex h-8
     items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium text-white transition-all
@@ -94,17 +116,34 @@ const buttonClass = `border-border bg-panel/80 hover:border-lava/30 hover:text-l
 
             <div class="border-border mx-0.5 h-5 border-l" />
 
+            <!-- Mute all remembers the mix, Restore mix brings it back -->
             <button
                 type="button"
                 :class="buttonClass"
-                :title="anyAudible ? 'Mute all (M)' : 'Sound back on (M)'"
+                :title="
+                    anyAudible
+                        ? 'Mute all (M)'
+                        : 'Restore mix: the sound of the tiles heard before Mute all (M)'
+                "
+                :aria-label="anyAudible ? 'Mute all' : 'Restore mix'"
                 @click="emit('toggleMute')"
             >
                 <Icon
-                    :name="anyAudible ? 'heroicons:speaker-x-mark' : 'heroicons:speaker-wave'"
+                    :name="anyAudible ? 'heroicons:speaker-x-mark' : 'heroicons:arrow-uturn-left'"
                     size="14"
                 />
-                <span class="hidden sm:inline">{{ anyAudible ? 'Mute all' : 'Unmute' }}</span>
+                <span class="hidden sm:inline">{{ anyAudible ? 'Mute all' : 'Restore mix' }}</span>
+            </button>
+            <button
+                type="button"
+                :class="buttonClass"
+                :disabled="allAudible"
+                title="Unmute all: the sound of every tile on at once (Shift+M)"
+                aria-label="Unmute all"
+                @click="emit('unmuteAll')"
+            >
+                <Icon name="heroicons:speaker-wave" size="14" />
+                <span class="hidden md:inline">Unmute all</span>
             </button>
             <label class="flex items-center gap-1.5" title="Master volume">
                 <span class="text-dim hidden text-[11px] md:inline">Master</span>
@@ -123,15 +162,42 @@ const buttonClass = `border-border bg-panel/80 hover:border-lava/30 hover:text-l
         </template>
 
         <div class="ml-auto flex items-center gap-2">
+            <!-- Layout: smart (every video as big as possible) or grid -->
+            <div
+                v-if="count > 1"
+                class="border-border bg-panel/80 flex h-8 items-center rounded-lg border p-0.5"
+                role="radiogroup"
+                aria-label="Layout (L)"
+            >
+                <button
+                    v-for="option in layoutOptions"
+                    :key="option.value"
+                    type="button"
+                    role="radio"
+                    :aria-checked="layout === option.value"
+                    class="flex h-full items-center gap-1 rounded-md px-2 text-[11px] font-medium
+                        transition-colors"
+                    :class="
+                        layout === option.value
+                            ? 'bg-lava/15 text-lava'
+                            : 'text-dim hover:text-white'
+                    "
+                    :title="`${option.title} (L)`"
+                    @click="emit('update:layout', option.value)"
+                >
+                    <Icon :name="option.icon" size="13" />
+                    <span class="hidden lg:inline">{{ option.label }}</span>
+                </button>
+            </div>
             <button
                 v-if="focused"
                 type="button"
                 :class="buttonClass"
-                title="Back to the grid (Z)"
+                title="Every tile the same size again (Z)"
                 @click="emit('exitFocus')"
             >
-                <Icon name="heroicons:squares-2x2" size="14" />
-                <span class="hidden sm:inline">Grid</span>
+                <Icon name="heroicons:rectangle-group" size="14" />
+                <span class="hidden sm:inline">Exit focus</span>
             </button>
             <button
                 type="button"

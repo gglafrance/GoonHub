@@ -88,6 +88,9 @@ func TestMosaicHandler_CreateAndList(t *testing.T) {
 		created.Tiles[1].Key != "m56" || created.Tiles[1].PreviewSceneID != 40 || !created.Tiles[1].Muted || created.Version != 1 {
 		t.Fatalf("created = %s", w.Body.String())
 	}
+	if !strings.Contains(w.Body.String(), `"layout":"smart"`) {
+		t.Fatalf("default layout missing in %s", w.Body.String())
+	}
 	// No file information in a mosaic payload
 	for _, field := range []string{"stored_path", "size", "video_codec", "user_id"} {
 		if strings.Contains(w.Body.String(), `"`+field+`"`) {

@@ -249,6 +249,16 @@ describe('keyboard', () => {
         expect(key('?', { shiftKey: true })).toEqual({ kind: 'help' });
     });
 
+    test('mute all, unmute all and the layout', () => {
+        expect(key('m')).toEqual({ kind: 'muteAll' });
+        expect(key('M', { shiftKey: true })).toEqual({ kind: 'unmuteAll' });
+        expect(key('l')).toEqual({ kind: 'layout' });
+        expect(key('L')).toEqual({ kind: 'layout' });
+        const listed = MOSAIC_SHORTCUTS.flatMap((s) => s.keys);
+        expect(listed).toContain('Shift M');
+        expect(listed).toContain('L');
+    });
+
     test('modifiers and other keys are left alone', () => {
         expect(key('k', { ctrlKey: true })).toBeNull();
         expect(key('m', { altKey: true })).toBeNull();

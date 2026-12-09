@@ -29,6 +29,7 @@ type MosaicResponse struct {
 	Tiles        []MosaicTileResponse `json:"tiles"`
 	MasterVolume int                  `json:"master_volume"`
 	FocusIndex   int                  `json:"focus_index"`
+	Layout       string               `json:"layout"`
 	Version      int64                `json:"version"`
 	CreatedAt    time.Time            `json:"created_at"`
 	UpdatedAt    time.Time            `json:"updated_at"`
@@ -80,6 +81,7 @@ func NewMosaicResponse(v *core.MosaicView) MosaicResponse {
 		Tiles:        tiles,
 		MasterVolume: v.MasterVolume,
 		FocusIndex:   v.FocusIndex,
+		Layout:       mosaicLayout(v.Layout),
 		Version:      v.Version,
 		CreatedAt:    v.CreatedAt,
 		UpdatedAt:    v.UpdatedAt,
@@ -94,4 +96,12 @@ func NewMosaicListResponse(views []core.MosaicView, maxPerUser int) MosaicListRe
 		out[i] = NewMosaicResponse(&views[i])
 	}
 	return MosaicListResponse{Mosaics: out, MaxPerUser: maxPerUser, MaxTiles: core.MosaicMaxTiles}
+}
+
+// mosaicLayout is the layout of a mosaic ("smart" when unset).
+func mosaicLayout(layout string) string {
+	if layout == data.MosaicLayoutGrid {
+		return data.MosaicLayoutGrid
+	}
+	return data.MosaicLayoutSmart
 }

@@ -32,6 +32,7 @@ const keepAsNew = async () => {
             tiles: body.tiles,
             master_volume: body.master_volume,
             focus_index: body.focus_index,
+            layout: body.layout,
         });
         store.upsert(created);
         await router.replace(mosaicPath(created.uuid));

@@ -1,0 +1,1 @@
+ALTER TABLE user_mosaics DROP COLUMN IF EXISTS layout;

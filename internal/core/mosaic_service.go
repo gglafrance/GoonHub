@@ -71,6 +71,8 @@ type MosaicCreateInput struct {
 	Tiles        []MosaicTileInput
 	MasterVolume *int
 	FocusIndex   *int
+	// Layout is "smart" (default) or "grid"
+	Layout string
 }
 
 // MosaicUpdateInput changes a mosaic: the fields given replace the stored ones. Tiles is the
@@ -81,6 +83,7 @@ type MosaicUpdateInput struct {
 	Tiles           *[]MosaicTileInput
 	MasterVolume    *int
 	FocusIndex      *int
+	Layout          *string
 }
 
 // MosaicView is a mosaic with, for each tile, the scene to show as its preview: 0 when the
@@ -354,6 +357,17 @@ func checkMasterVolume(v *int) error {
 	return nil
 }
 
+// normalizeLayout checks a layout; "" is the default (smart).
+func normalizeLayout(layout string) (string, error) {
+	switch strings.TrimSpace(layout) {
+	case "", data.MosaicLayoutSmart:
+		return data.MosaicLayoutSmart, nil
+	case data.MosaicLayoutGrid:
+		return data.MosaicLayoutGrid, nil
+	}
+	return "", apperrors.NewValidationErrorWithField("layout", "the layout is smart or grid")
+}
+
 func checkFocus(focus *int, count int) error {
 	if focus != nil && (*focus < -1 || *focus >= count) {
 		return apperrors.NewValidationErrorWithField("focus_index", "the focused tile is -1 or the index of a tile")
@@ -377,6 +391,10 @@ func (s *MosaicService) Create(userID uint, in MosaicCreateInput) (*MosaicView, 
 	if err := checkFocus(in.FocusIndex, len(tiles)); err != nil {
 		return nil, err
 	}
+	layout, err := normalizeLayout(in.Layout)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.checkPlayable(userID, tiles); err != nil {
 		return nil, err
 	}
@@ -386,7 +404,7 @@ func (s *MosaicService) Create(userID uint, in MosaicCreateInput) (*MosaicView, 
 			return nil, err
 		}
 	}
-	m := &data.UserMosaic{UserID: userID, Name: name, Tiles: tiles, MasterVolume: 100, FocusIndex: -1}
+	m := &data.UserMosaic{UserID: userID, Name: name, Tiles: tiles, MasterVolume: 100, FocusIndex: -1, Layout: layout}
 	if in.MasterVolume != nil {
 		m.MasterVolume = *in.MasterVolume
 	}
@@ -453,6 +471,14 @@ func (s *MosaicService) Update(userID uint, rawID string, in MosaicUpdateInput) 
 	if err := checkMasterVolume(in.MasterVolume); err != nil {
 		return nil, err
 	}
+	var layout *string
+	if in.Layout != nil {
+		l, err := normalizeLayout(*in.Layout)
+		if err != nil {
+			return nil, err
+		}
+		layout = &l
+	}
 	var tiles data.MosaicTiles
 	if in.Tiles != nil {
 		normalized, _, err := normalizeTiles(*in.Tiles, 0, nil)
@@ -502,6 +528,9 @@ func (s *MosaicService) Update(userID uint, rawID string, in MosaicUpdateInput) 
 		if in.FocusIndex != nil {
 			m.FocusIndex = *in.FocusIndex
 		}
+		if layout != nil {
+			m.Layout = *layout
+		}
 		if sameMosaicState(&before, m) {
 			return data.ErrMosaicStop
 		}
@@ -517,7 +546,7 @@ func (s *MosaicService) Update(userID uint, rawID string, in MosaicUpdateInput) 
 }
 
 func sameMosaicState(a, b *data.UserMosaic) bool {
-	if a.Name != b.Name || a.MasterVolume != b.MasterVolume || a.FocusIndex != b.FocusIndex || len(a.Tiles) != len(b.Tiles) {
+	if a.Name != b.Name || a.MasterVolume != b.MasterVolume || a.FocusIndex != b.FocusIndex || a.Layout != b.Layout || len(a.Tiles) != len(b.Tiles) {
 		return false
 	}
 	for i := range a.Tiles {
@@ -656,6 +685,7 @@ func (s *MosaicService) Duplicate(userID uint, rawID, name string) (*MosaicView,
 		Tiles:        append(data.MosaicTiles{}, src.Tiles...),
 		MasterVolume: src.MasterVolume,
 		FocusIndex:   src.FocusIndex,
+		Layout:       src.Layout,
 	}
 	return s.create(m)
 }

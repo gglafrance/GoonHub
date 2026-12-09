@@ -74,6 +74,7 @@ func (h *MosaicHandler) Create(c *gin.Context) {
 		Tiles:        req.Tiles,
 		MasterVolume: req.MasterVolume,
 		FocusIndex:   req.FocusIndex,
+		Layout:       req.Layout,
 	})
 	if err != nil {
 		response.Error(c, err)
@@ -100,6 +101,7 @@ func (h *MosaicHandler) Update(c *gin.Context) {
 		Tiles:           req.Tiles,
 		MasterVolume:    req.MasterVolume,
 		FocusIndex:      req.FocusIndex,
+		Layout:          req.Layout,
 	})
 	if err != nil {
 		response.Error(c, err)

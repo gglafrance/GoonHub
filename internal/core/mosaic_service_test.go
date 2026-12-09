@@ -437,3 +437,37 @@ func TestMosaicCopyName(t *testing.T) {
 		t.Fatalf("copy name = %q", got)
 	}
 }
+
+func TestMosaicLayout(t *testing.T) {
+	svc, deps := newMosaicTestService(t, 0)
+	deps.allPlayable()
+	deps.repo.EXPECT().Create(gomock.Any(), 0).DoAndReturn(func(m *data.UserMosaic, _ int) error {
+		if m.Layout != data.MosaicLayoutGrid {
+			t.Fatalf("created layout = %q", m.Layout)
+		}
+		m.UUID = uuid.New()
+		return nil
+	})
+	if _, err := svc.Create(7, MosaicCreateInput{Name: "x", Layout: "grid"}); err != nil {
+		t.Fatalf("create grid: %v", err)
+	}
+	if _, err := svc.Create(7, MosaicCreateInput{Name: "x", Layout: "spiral"}); !apperrors.IsValidation(err) {
+		t.Fatalf("unknown layout = %v", err)
+	}
+	if l, err := normalizeLayout(""); err != nil || l != data.MosaicLayoutSmart {
+		t.Fatalf("default layout = %q %v", l, err)
+	}
+
+	m := deps.seed()
+	deps.store.m.Layout = data.MosaicLayoutSmart
+	grid := "grid"
+	view, err := svc.Update(7, m.UUID.String(), MosaicUpdateInput{ExpectedVersion: 3, Layout: &grid})
+	if err != nil || view.Layout != data.MosaicLayoutGrid || view.Version != 4 {
+		t.Fatalf("switch to grid = %+v %v", view, err)
+	}
+	nextMosaicEvent(t, deps.events)
+	bad := "x"
+	if _, err := svc.Update(7, m.UUID.String(), MosaicUpdateInput{ExpectedVersion: 4, Layout: &bad}); !apperrors.IsValidation(err) {
+		t.Fatalf("bad layout = %v", err)
+	}
+}

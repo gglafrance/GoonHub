@@ -12,19 +12,21 @@ export const MOSAIC_SHORTCUTS: MosaicShortcut[] = [
     { keys: ['Space'], description: 'Play / pause every tile' },
     { keys: ['K'], description: 'Play / pause the selected tile' },
     { keys: ['1-9'], description: 'Select a tile (again: unselect)' },
-    { keys: ['M'], description: 'Mute every tile / bring the mix back' },
+    { keys: ['M'], description: 'Mute all / restore the mix' },
+    { keys: ['Shift M'], description: 'Unmute all: the sound of every tile on' },
     { keys: ['U'], description: 'Mute / unmute the selected tile' },
     { keys: ['S'], description: 'Solo the selected tile / previous mix' },
     { keys: ['↑', '↓'], description: 'Volume of the selected tile (master without one)' },
     { keys: ['←', '→'], description: 'Seek 10 s (selected tile, else every tile)' },
     { keys: ['R'], description: 'Random moment (selected tile, else every tile)' },
     { keys: ['Shift R'], description: 'Random moment for every tile' },
-    { keys: ['Z'], description: 'Make the selected tile bigger / back to the grid' },
+    { keys: ['Z'], description: 'Make the selected tile bigger / exit focus' },
     { keys: ['Shift S'], description: 'Shuffle the places of the tiles' },
     { keys: ['A'], description: 'Add videos or markers' },
     { keys: ['X', 'Del'], description: 'Remove the selected tile' },
     { keys: ['F'], description: 'Fullscreen' },
-    { keys: ['Esc'], description: 'Unselect, back to the grid' },
+    { keys: ['L'], description: 'Layout: smart / grid' },
+    { keys: ['Esc'], description: 'Unselect, then exit focus' },
     { keys: ['?'], description: 'Show the shortcuts' },
 ];
 
@@ -34,6 +36,8 @@ export type MosaicKeyAction =
     | { kind: 'toggleSelected' }
     | { kind: 'select'; index: number }
     | { kind: 'muteAll' }
+    | { kind: 'unmuteAll' }
+    | { kind: 'layout' }
     | { kind: 'muteSelected' }
     | { kind: 'solo' }
     | { kind: 'volume'; delta: number }
@@ -79,7 +83,9 @@ export function mosaicKeyAction(e: {
         case 'k':
             return { kind: 'toggleSelected' };
         case 'm':
-            return { kind: 'muteAll' };
+            return e.shiftKey ? { kind: 'unmuteAll' } : { kind: 'muteAll' };
+        case 'l':
+            return { kind: 'layout' };
         case 'u':
             return { kind: 'muteSelected' };
         case 's':

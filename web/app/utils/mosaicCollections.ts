@@ -10,6 +10,7 @@ import {
     type MosaicAudio,
     type MosaicSource,
 } from './mosaic';
+import { normalizeMosaicLayout, type MosaicLayoutMode } from './mosaicLayout';
 
 /** SSE event: a mosaic of the user was created, changed or deleted (targeted). */
 export const MOSAIC_SSE_EVENT = 'mosaic:changed';
@@ -158,6 +159,8 @@ export interface MosaicState {
     master: number;
     /** Index of the big tile, -1 for the grid */
     focus: number;
+    /** smart or grid (utils/mosaicLayout.ts) */
+    layout: MosaicLayoutMode;
 }
 
 /** The state of a saved mosaic (malformed tiles left out). */
@@ -178,6 +181,7 @@ export function savedMosaicState(m: SavedMosaic): MosaicState {
         audios,
         master: Math.min(1, Math.max(0, m.master_volume / 100)),
         focus,
+        layout: normalizeMosaicLayout(m.layout),
     };
 }
 
@@ -189,6 +193,7 @@ export function mosaicStateBody(state: MosaicState, expectedVersion: number) {
         tiles: state.sources.map((s, i) => sourceTileInput(s, state.audios[i] ?? newTileAudio(i))),
         master_volume: pct(state.master),
         focus_index: state.focus >= 0 && state.focus < state.sources.length ? state.focus : -1,
+        layout: state.layout,
     };
 }
 
@@ -197,6 +202,7 @@ const audioKey = (a: MosaicAudio | undefined) => (a ? `${a.muted ? 'x' : ''}${pc
 /** Whether two states save the same (volumes compared in percent). */
 export function sameMosaicState(a: MosaicState, b: MosaicState): boolean {
     if (a.name !== b.name || pct(a.master) !== pct(b.master) || a.focus !== b.focus) return false;
+    if (a.layout !== b.layout) return false;
     if (a.sources.length !== b.sources.length) return false;
     return a.sources.every(
         (s, i) =>
@@ -211,7 +217,7 @@ export function sameMosaicState(a: MosaicState, b: MosaicState): boolean {
  *   - tiles removed on either side are gone; tiles added on either side are kept; the order
  *     is the page's when it reordered its tiles, else the saved one (local additions at the
  *     end); over the cap, the tiles added elsewhere give way first;
- *   - the sound of a tile, the master volume, the big tile and the name: the local value when
+ *   - the sound of a tile, the master volume, the big tile, the layout and the name: the local value when
  *     the page changed it, else the saved one;
  *   - at most MOSAIC_MAX_TILES tiles.
  */
@@ -285,6 +291,7 @@ export function rebaseMosaicState(
         audios,
         master: pct(local.master) !== pct(base.master) ? local.master : server.master,
         focus: wantFocus ? kept.indexOf(wantFocus) : -1,
+        layout: local.layout !== base.layout ? local.layout : server.layout,
     };
 }
 

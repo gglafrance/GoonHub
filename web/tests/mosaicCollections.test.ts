@@ -46,6 +46,7 @@ const saved = (
     tiles: keys.map((k) => tile(k)),
     master_volume: 100,
     focus_index: -1,
+    layout: 'smart',
     version: 1,
     created_at: lastUsed,
     updated_at: lastUsed,
@@ -59,6 +60,7 @@ const state = (keys: MosaicSource[], extra: Partial<MosaicState> = {}): MosaicSt
     audios: keys.map((_, i) => ({ volume: 1, muted: i > 0 })),
     master: 1,
     focus: -1,
+    layout: 'smart',
     ...extra,
 });
 
@@ -159,7 +161,9 @@ describe('state', () => {
             ],
             master_volume: 70,
             focus_index: 1,
+            layout: 'smart',
         });
+        expect(savedMosaicState({ ...m, layout: 'grid' }).layout).toBe('grid');
     });
 
     test('a malformed tile is left out, the focus follows', () => {
@@ -176,6 +180,7 @@ describe('state', () => {
         expect(sameMosaicState(a, { ...a, audios: [{ volume: 0.9, muted: false }] })).toBe(false);
         expect(sameMosaicState(a, { ...a, name: 'N' })).toBe(false);
         expect(sameMosaicState(a, { ...a, focus: 0 })).toBe(false);
+        expect(sameMosaicState(a, { ...a, layout: 'grid' })).toBe(false);
         expect(sameMosaicState(a, state([scene(2)]))).toBe(false);
     });
 });
@@ -219,6 +224,14 @@ describe('rebaseMosaicState', () => {
         expect(out.audios[1]).toEqual({ volume: 0.2, muted: false });
         expect(out.master).toBe(0.6);
         expect(out.name).toBe('Renamed');
+    });
+
+    test('the layout: the local choice when changed, else the saved one', () => {
+        const server = state([scene(1), scene(2), scene(3)], { layout: 'grid' });
+        expect(rebaseMosaicState(base, base, server).layout).toBe('grid');
+        const local = state([scene(1), scene(2), scene(3)], { layout: 'grid' });
+        const smartServer = state([scene(1), scene(2), scene(3)], { name: 'X' });
+        expect(rebaseMosaicState(base, local, smartServer).layout).toBe('grid');
     });
 
     test('the big tile follows its tile, the local choice wins', () => {

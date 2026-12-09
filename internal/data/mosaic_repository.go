@@ -16,6 +16,13 @@ import (
 // the sound of each tile, a master volume and the big tile. The tiles are one JSON list written
 // as a whole; version is bumped by every change (optimistic concurrency between tabs).
 
+// Layouts of a mosaic (migration 137): smart places each video as big as possible from its
+// aspect ratio, grid uses uniform cells.
+const (
+	MosaicLayoutSmart = "smart"
+	MosaicLayoutGrid  = "grid"
+)
+
 // Kinds of mosaic tiles.
 const (
 	MosaicTileScene  = "scene"
@@ -82,6 +89,7 @@ type UserMosaic struct {
 	Tiles        MosaicTiles `gorm:"type:jsonb;not null"`
 	MasterVolume int         `gorm:"not null"`
 	FocusIndex   int         `gorm:"not null"`
+	Layout       string      `gorm:"size:10;not null"`
 	Version      int64       `gorm:"not null"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
@@ -184,6 +192,9 @@ func (r *MosaicRepositoryImpl) Create(m *UserMosaic, maxPerUser int) error {
 		if m.Tiles == nil {
 			m.Tiles = MosaicTiles{}
 		}
+		if m.Layout == "" {
+			m.Layout = MosaicLayoutSmart
+		}
 		return tx.Create(m).Error
 	})
 }
@@ -216,6 +227,7 @@ func (r *MosaicRepositoryImpl) Mutate(userID uint, id uuid.UUID, fn func(m *User
 			"tiles":         m.Tiles,
 			"master_volume": m.MasterVolume,
 			"focus_index":   m.FocusIndex,
+			"layout":        m.Layout,
 			"version":       m.Version,
 			"updated_at":    m.UpdatedAt,
 			"last_used_at":  m.LastUsedAt,

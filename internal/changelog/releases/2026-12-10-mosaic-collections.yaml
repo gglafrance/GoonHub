@@ -26,3 +26,25 @@ entries:
       buttons of the scene cards and of the markers, the playlist rows and the selection bar.
       A full mosaic (9 tiles) says so.
     permissions: [mosaic:save]
+
+  - id: mosaic-smart-layout
+    category: new
+    icon: heroicons:sparkles
+    title: Smart mosaic layout
+    description: >-
+      The mosaic now places the videos so that each one is as big as possible: portrait and
+      landscape videos get rows or columns that fit them instead of black bars, on a big screen,
+      in fullscreen and on a phone. The **Smart** / **Grid** switch of the toolbar (L) goes back
+      to cells of the same size; each mosaic keeps its choice. Moving tiles keeps them playing.
+    link: /mosaic
+    link_label: Open Mosaics
+    permissions: [mosaic:use]
+
+  - id: mosaic-unmute-all
+    category: improved
+    icon: heroicons:speaker-wave
+    title: Unmute all in the mosaic
+    description: >-
+      **Unmute all** (Shift+M) turns the sound of every tile on at once. **Mute all** (M) still
+      remembers your mix, and **Restore mix** brings it back.
+    permissions: [mosaic:use]
