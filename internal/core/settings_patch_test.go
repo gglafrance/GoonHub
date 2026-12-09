@@ -50,6 +50,7 @@ func storedSettings() *data.UserSettings {
 		AmbientGlow:              true,
 		WhatsNewAutoOpen:         true,
 		CardWatchProgress:        true,
+		MiniPlayer:               true,
 		ContentWidth:             "wide",
 		PlaylistView:             "list",
 	}
@@ -69,6 +70,7 @@ func TestUpdateSettings_AbsentFieldsUntouched(t *testing.T) {
 		{"ambient glow", WithAmbientGlow(&off), func(s *data.UserSettings) { s.AmbientGlow = false }},
 		{"whats new auto open", WithWhatsNewAutoOpen(&off), func(s *data.UserSettings) { s.WhatsNewAutoOpen = false }},
 		{"card watch progress", WithCardWatchProgress(&off), func(s *data.UserSettings) { s.CardWatchProgress = false }},
+		{"mini player", WithMiniPlayer(&off), func(s *data.UserSettings) { s.MiniPlayer = false }},
 		{"content width", WithContentWidth(ptr(ContentWidthFull)), func(s *data.UserSettings) { s.ContentWidth = "full" }},
 		{"playlist view", WithPlaylistView(ptr(PlaylistViewGallery)), func(s *data.UserSettings) { s.PlaylistView = "gallery" }},
 		{"infinite scroll", WithInfiniteScroll(&off), func(s *data.UserSettings) { s.InfiniteScroll = false }},
