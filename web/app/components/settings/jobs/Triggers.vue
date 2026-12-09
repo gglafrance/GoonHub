@@ -95,6 +95,8 @@ const phaseLabel = (phase: string): string => {
             return 'Previews & Clips';
         case 'fingerprint':
             return 'Fingerprint';
+        case 'integrity':
+            return 'Integrity Check';
         case 'scan':
             return 'Library Scan';
         default:
@@ -114,6 +116,8 @@ const phaseIcon = (phase: string): string => {
             return 'heroicons:play-circle';
         case 'fingerprint':
             return 'heroicons:finger-print';
+        case 'integrity':
+            return 'heroicons:shield-check';
         case 'scan':
             return 'heroicons:folder-open';
         default:
@@ -133,6 +137,8 @@ const phaseDescription = (phase: string): string => {
             return 'Hover preview videos and animated marker clips';
         case 'fingerprint':
             return 'Audio/visual fingerprint for duplication detection';
+        case 'integrity':
+            return 'Corrupt file detection (quick mode, read only). Manual by default';
         case 'scan':
             return 'Discover new videos in storage paths';
         default:
@@ -171,9 +177,14 @@ const triggerLabel = (type: string): string => {
 };
 
 const availableAfterPhases = (currentPhase: string) => {
-    return ['metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint'].filter(
-        (p) => p !== currentPhase,
-    );
+    return [
+        'metadata',
+        'thumbnail',
+        'sprites',
+        'animated_thumbnails',
+        'fingerprint',
+        'integrity',
+    ].filter((p) => p !== currentPhase);
 };
 
 const triggerTypes = (phase: string) => {

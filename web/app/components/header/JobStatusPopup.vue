@@ -18,7 +18,14 @@ const { fetchRecentFailedJobs, retryJob } = useApiJobs();
 const popupRef = ref<HTMLDivElement | null>(null);
 const position = ref({ top: 0, left: 0 });
 
-const phases = ['metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint'] as const;
+const phases = [
+    'metadata',
+    'thumbnail',
+    'sprites',
+    'animated_thumbnails',
+    'fingerprint',
+    'integrity',
+] as const;
 
 const phaseLabels: Record<string, string> = {
     metadata: 'Metadata',
@@ -26,6 +33,7 @@ const phaseLabels: Record<string, string> = {
     sprites: 'Sprites',
     animated_thumbnails: 'Previews',
     fingerprint: 'Fingerprint',
+    integrity: 'Integrity',
 };
 
 const phaseIcons: Record<string, string> = {
@@ -34,6 +42,7 @@ const phaseIcons: Record<string, string> = {
     sprites: 'heroicons:squares-2x2',
     animated_thumbnails: 'heroicons:play-circle',
     fingerprint: 'heroicons:finger-print',
+    integrity: 'heroicons:shield-check',
 };
 
 const recentFailures = ref<JobHistory[]>([]);

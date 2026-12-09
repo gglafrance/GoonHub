@@ -166,6 +166,8 @@ var auditRoutes = map[string]auditRoute{
 	// Other admin areas
 	"POST " + v1 + "/admin/library-health/tasks":        {Action: "library_health.task_start", Fields: []string{"kind"}},
 	"POST " + v1 + "/admin/library-health/tasks/cancel": {Action: "library_health.task_cancel"},
+	"POST " + v1 + "/admin/integrity/check":             {Action: "integrity.run", Resource: "scene", IDsField: "scene_ids", Fields: []string{"mode", "scope"}},
+	"POST " + v1 + "/admin/integrity/scenes/:id/check":  {Action: "integrity.check_scene", Resource: "scene", IDParam: "id", Fields: []string{"mode"}},
 	"POST " + v1 + "/admin/import/scenes":               {Action: "import.scene"},
 	"POST " + v1 + "/admin/import/markers":              {Action: "import.marker"},
 

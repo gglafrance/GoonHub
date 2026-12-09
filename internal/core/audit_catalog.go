@@ -246,6 +246,8 @@ var auditActionList = []AuditAction{
 	// Other admin areas
 	{"library_health.task_start", "library_health", "Started a library health task", sevNotice},
 	{"library_health.task_cancel", "library_health", "Cancelled a library health task", sevInfo},
+	{"integrity.check_scene", "library_health", "Queued an integrity check of a scene", sevInfo},
+	{"integrity.run", "library_health", "Queued integrity checks", sevNotice},
 	{"import.scene", "import", "Imported a scene", sevInfo},
 	{"import.marker", "import", "Imported a marker", sevInfo},
 	{"together.lobby_create", "together", "Opened a watch lobby", sevInfo},

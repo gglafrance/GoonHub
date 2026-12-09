@@ -7,6 +7,7 @@ import (
 	"goonhub/internal/data"
 	"goonhub/internal/jobs"
 	"goonhub/pkg/ffmpeg"
+	"goonhub/pkg/integrity"
 	"reflect"
 	"sync"
 	"time"
@@ -35,6 +36,10 @@ type JobQueueFeeder struct {
 	duplicationEnabled bool
 	dupConfigRepo      data.DuplicationConfigRepository
 	logger             *zap.Logger
+
+	// Integrity checks (docs/INTEGRITY_CHECK.md): where results go and what runs the check
+	integrityStore   jobs.IntegrityStore
+	integrityChecker jobs.IntegrityFileChecker
 
 	pollInterval     time.Duration
 	batchSize        int
@@ -110,6 +115,13 @@ func (f *JobQueueFeeder) SetScheduler(planner JobSchedulePlanner) {
 	f.planner = planner
 }
 
+// SetIntegrity sets what the integrity jobs save their results to and run the check with.
+// Without it, integrity jobs fail. Must be called before Start.
+func (f *JobQueueFeeder) SetIntegrity(store jobs.IntegrityStore, checker jobs.IntegrityFileChecker) {
+	f.integrityStore = store
+	f.integrityChecker = checker
+}
+
 // SetOrphanTimeout sets the timeout for detecting orphaned running jobs
 func (f *JobQueueFeeder) SetOrphanTimeout(d time.Duration) {
 	f.orphanTimeout = d
@@ -131,7 +143,7 @@ func (f *JobQueueFeeder) Start() {
 	f.recoverOrphanedJobs()
 
 	// Start a feeder goroutine for each phase
-	phases := []string{"metadata", "thumbnail", "sprites", "animated_thumbnails"}
+	phases := []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "integrity"}
 	if f.duplicationEnabled {
 		phases = append(phases, "fingerprint")
 	}
@@ -392,6 +404,9 @@ func (f *JobQueueFeeder) feedPhase(phase string) {
 	case "fingerprint":
 		currentQueued = queueStatus.FingerprintQueued
 		workerCount = poolConfig.FingerprintWorkers
+	case "integrity":
+		currentQueued = queueStatus.IntegrityQueued
+		workerCount = poolConfig.IntegrityWorkers
 	}
 
 	// Dynamic threshold: only buffer a small multiple of the worker count.
@@ -614,6 +629,32 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 		fpJob.SetCommitter(f.poolManager.FingerprintCommitter())
 		job = fpJob
 		return f.poolManager.SubmitToFingerprintPool(job)
+
+	case "integrity":
+		// Only reads the file (docs/INTEGRITY_CHECK.md); force_target carries the mode
+		if f.integrityStore == nil || f.integrityChecker == nil {
+			return fmt.Errorf("integrity check not configured")
+		}
+		icfg := f.poolManager.IntegrityConfig()
+		intJob := jobs.NewIntegrityJobWithID(
+			jobRecord.JobID,
+			jobRecord.SceneID,
+			scene.StoredPath,
+			jobRecord.ForceTarget,
+			integrity.Options{
+				Threads:               icfg.Threads,
+				QuickSamples:          icfg.QuickSamples,
+				QuickWindow:           icfg.QuickWindowSeconds,
+				QuickTail:             icfg.QuickTailSeconds,
+				CorruptErrorThreshold: icfg.CorruptErrorThreshold,
+				ExcerptLines:          icfg.ExcerptLines,
+			},
+			f.integrityChecker,
+			f.integrityStore,
+			f.logger,
+		)
+		intJob.SetFullTimeout(scene.Duration, icfg.FullTimeoutPerVideoSecond)
+		return f.poolManager.SubmitToIntegrityPool(intJob)
 	}
 
 	return nil

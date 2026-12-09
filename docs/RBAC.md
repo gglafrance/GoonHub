@@ -142,6 +142,8 @@ grant (superuser roles never get a grant row).
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
 | `explorer:access` | File info | Folder explorer (pages and API); bulk tags/actors/studio also need `scenes:edit`, bulk delete `scenes:delete` | moderator |
 | `jobs:view_status` | Processing | Job status in the header and its live events | moderator |
+| `integrity:view` | Processing | Integrity check results (`docs/INTEGRITY_CHECK.md`): the Corrupt files section of Settings > Health, `GET /admin/integrity`, `/admin/integrity/scenes`, the integrity line of the watch page (`GET /scenes/:id/integrity`, also needs `scenes:view`), the `scene:integrity_complete` event. The summary, error lines, durations and suspect errors also need `files:view_technical`, the file size `files:view_size` | moderator |
+| `integrity:run` | Processing | Launch integrity checks, read only (`POST /admin/integrity/check` on the library or a selection, scope missing/all/non_ok/suspect, quick or full; `POST /admin/integrity/scenes/:id/check`). The integrity phase in Settings > Jobs (workers, triggers, manual runs, history, cancel) stays under `jobs:manage` | none |
 | `jobs:manage` | Admin | Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases | none |
 | `users:manage` | Admin | Users, their role, overrides, password, marker sharing | existing |
 | `roles:manage` | Admin | Roles, parents and role permissions | existing |
@@ -219,6 +221,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   duration only; it never tells who liked, rated or watched a scene.
 - `library:insights`: the trashed scenes in `GET /scenes/:id/similar` and the details of the
   curation and processing homepage widgets.
+- Integrity checks (`docs/INTEGRITY_CHECK.md`): `integrity:view` gives the status, mode, error
+  count and check date; the summary, the error lines (path already replaced by `<file>`), the
+  decoded and declared durations, the modification time and the suspect processing error need
+  `files:view_technical`, the file size `files:view_size`. The stored path is never sent.
 - Torrents (`docs/TORRENTS.md`): the torrent payloads follow the same rules: sizes (torrent
   and file sizes, downloaded/uploaded/left, transfer totals, the `sizes` of `torrent:updated`)
   need `files:view_size`; paths (`save_path`, `storage_path_id`, local paths, storage path
@@ -269,7 +275,8 @@ a field added later stays private until it is listed. An unknown event type is s
 data. Superusers get every event as is. Notable rules: `scan:*` need `storage:manage`; job
 events need `jobs:view_status`; `fingerprint_type` of `scene:fingerprint_complete` needs
 `files:view_technical`; the `error` of `scene:failed` needs `files:view_technical` and
-`files:view_paths`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
+`files:view_paths`; `scene:integrity_complete` (status, mode, error count of a check) needs
+`integrity:view`; `together:public_count` (number of public lobbies) needs `goon2gether:use`; `invite:redeemed`
 (account created through an invite) needs `invites:manage_all` (the inviter gets their own copy,
 targeted at them).
 

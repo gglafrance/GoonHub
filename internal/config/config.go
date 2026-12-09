@@ -29,6 +29,7 @@ type Config struct {
 	Duplication   DuplicationConfig   `mapstructure:"duplication"`
 	ClickHouse    ClickHouseConfig    `mapstructure:"clickhouse"`
 	LibraryHealth LibraryHealthConfig `mapstructure:"library_health"`
+	Integrity     IntegrityConfig     `mapstructure:"integrity"`
 	Workers       WorkersConfig       `mapstructure:"workers"`
 	Goon2gether   Goon2getherConfig   `mapstructure:"goon2gether"`
 	Social        SocialConfig        `mapstructure:"social"`
@@ -251,6 +252,31 @@ type LibraryHealthConfig struct {
 	// StatConcurrency is the number of files stat'ed at once by the missing-file check and the
 	// fix-sizes task. Keep it low on NFS, where each stat is a network round trip.
 	StatConcurrency int `mapstructure:"stat_concurrency"`
+}
+
+// IntegrityConfig configures the integrity check of the media files (docs/INTEGRITY_CHECK.md).
+// The check only reads the files. The pool size is also editable in Settings > Jobs (the
+// database value wins); Workers is the size before it was ever saved.
+type IntegrityConfig struct {
+	Workers int `mapstructure:"workers"` // concurrent integrity jobs (default 1)
+	// Timeout is the time allowed to a quick check, and the least time allowed to a full one
+	Timeout time.Duration `mapstructure:"timeout"`
+	// FullTimeoutPerVideoSecond is the time allowed per second of video to a full check (a
+	// long video gets more than Timeout)
+	FullTimeoutPerVideoSecond time.Duration `mapstructure:"full_timeout_per_video_second"`
+	// Threads limits the decoding threads of one check (0 = ffmpeg's choice, all the cores):
+	// keep it low, the server runs heavier jobs at the same time
+	Threads int `mapstructure:"threads"`
+	// QuickSamples is the number of windows decoded between the start and the end in quick
+	// mode, QuickWindowSeconds their length, QuickTailSeconds the length of the last window
+	QuickSamples       int     `mapstructure:"quick_samples"`
+	QuickWindowSeconds float64 `mapstructure:"quick_window_seconds"`
+	QuickTailSeconds   float64 `mapstructure:"quick_tail_seconds"`
+	// CorruptErrorThreshold is the number of decode errors from which a file is corrupt rather
+	// than a warning
+	CorruptErrorThreshold int `mapstructure:"corrupt_error_threshold"`
+	// ExcerptLines is the number of error lines kept with the result
+	ExcerptLines int `mapstructure:"excerpt_lines"`
 }
 
 type DuplicationConfig struct {
@@ -675,6 +701,15 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("presence.max_tabs_per_user", 8)
 	v.SetDefault("duplication.enabled", false)
 	v.SetDefault("library_health.stat_concurrency", 8)
+	v.SetDefault("integrity.workers", 1)
+	v.SetDefault("integrity.timeout", 10*time.Minute)
+	v.SetDefault("integrity.full_timeout_per_video_second", 1500*time.Millisecond)
+	v.SetDefault("integrity.threads", 2)
+	v.SetDefault("integrity.quick_samples", 3)
+	v.SetDefault("integrity.quick_window_seconds", 5.0)
+	v.SetDefault("integrity.quick_tail_seconds", 30.0)
+	v.SetDefault("integrity.corrupt_error_threshold", 50)
+	v.SetDefault("integrity.excerpt_lines", 20)
 	v.SetDefault("workers.enabled", false)
 	v.SetDefault("goon2gether.enabled", true)
 	v.SetDefault("goon2gether.emote_dir", "./data/emotes")

@@ -18,7 +18,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 6. [Social Graph](#social-graph) (and [Messages](#messages))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
-9. [Job System](#job-system)
+9. [Job System](#job-system) (and [Integrity Checks](#integrity-checks))
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
@@ -1691,6 +1691,7 @@ Worker pool configuration (singleton table).
 | `metadata_workers` | INTEGER | NO | 3 | Metadata extraction workers |
 | `thumbnail_workers` | INTEGER | NO | 1 | Thumbnail generation workers |
 | `sprites_workers` | INTEGER | NO | 1 | Sprite sheet generation workers |
+| `integrity_workers` | INTEGER | NO | 1 | Integrity check workers (migration 132, `docs/INTEGRITY_CHECK.md`) |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
 **Constraints:**
@@ -1731,15 +1732,15 @@ Job trigger configuration (when phases execute).
 | `cron_expression` | VARCHAR(100) | YES | NULL | Cron schedule (if scheduled) |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
-**Valid `phase` values:** `metadata`, `thumbnail`, `sprites`, `scan`
+**Valid `phase` values:** `metadata`, `thumbnail`, `sprites`, `animated_thumbnails`, `fingerprint`, `integrity` (migration 132, `manual` by default), `scan`
 
 **Valid `trigger_type` values:** `on_import`, `after_job`, `manual`, `scheduled`
 
 **Constraints:**
 - UNIQUE on `phase`
-- CHECK `phase IN ('metadata', 'thumbnail', 'sprites', 'scan')`
+- CHECK `phase IN ('metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint', 'integrity', 'scan')` (since migration 132)
 - CHECK `trigger_type IN ('on_import', 'after_job', 'manual', 'scheduled')`
-- CHECK `after_phase IS NULL OR after_phase IN ('metadata', 'thumbnail', 'sprites')`
+- CHECK `after_phase IS NULL OR after_phase IN ('metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint', 'integrity')` (since migration 132)
 - CHECK `(trigger_type = 'after_job' AND after_phase IS NOT NULL) OR (trigger_type != 'after_job')`
 - CHECK `(trigger_type = 'scheduled' AND cron_expression IS NOT NULL) OR (trigger_type != 'scheduled')`
 - CHECK `phase != after_phase` (no self-reference)
@@ -1828,6 +1829,44 @@ Per-phase job scheduling settings.
 - CHECK `quiet_workers BETWEEN 0 AND 32`
 
 **Default Configuration:** no window, no quiet hours size; priorities metadata 50, thumbnail 40, animated_thumbnails 30, sprites 20, fingerprint 10.
+
+---
+
+## Integrity Checks
+
+### `scene_integrity_checks`
+
+Result of the last integrity check of each scene (migration 132, `docs/INTEGRITY_CHECK.md`).
+Written by the `integrity` job phase, which only **reads** the media file (ffprobe, then ffmpeg
+decoding to the null muxer). A corrupt file is a result, not a job failure; nothing here ever
+modifies, moves or deletes a file nor trashes a scene. One row per scene, replaced by each check.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `scene_id` | BIGINT | NO | - | PK, FK to `scenes.id` (ON DELETE CASCADE) |
+| `status` | VARCHAR(16) | NO | - | `ok`, `warning`, `corrupt`, `unreadable` (CHECK) |
+| `mode` | VARCHAR(8) | NO | - | `quick` or `full` (CHECK) |
+| `error_count` | INTEGER | NO | 0 | Decode errors counted |
+| `summary` | TEXT | NO | '' | Why, in one sentence (path removed) |
+| `error_excerpt` | TEXT | NO | '' | First ffmpeg/ffprobe error lines (path replaced by `<file>`) |
+| `decoded_seconds` | DOUBLE PRECISION | NO | 0 | Media decoded (full mode: how far the decode went) |
+| `expected_seconds` | DOUBLE PRECISION | NO | 0 | Duration the container declares (0 = unknown) |
+| `file_size` | BIGINT | YES | NULL | File size at check time (NULL: unreadable) |
+| `file_mod_time` | TIMESTAMPTZ | YES | NULL | File modification time at check time (microseconds) |
+| `checked_at` | TIMESTAMPTZ | NO | NOW() | When the check ended |
+| `check_duration_ms` | BIGINT | NO | 0 | How long the check took |
+
+A result is **stale** (the scene counts as unchecked again) when `file_size` differs from
+`scenes.size` (database, used by the "missing" runs and the counts) or when the file on disk
+has another size or modification time (one stat, when a page of the list or a scene is shown).
+
+**Indexes:**
+- `idx_scene_integrity_checks_status_checked` on `(status, checked_at DESC)`
+
+Migration 132 also adds `integrity` to the phase CHECKs of `trigger_config` (`phase`,
+`after_phase`), `retry_config` and `job_phase_schedules`, with the rows `trigger_config`
+(`manual`), `retry_config` (1 retry: a failed integrity job is a system error) and
+`job_phase_schedules` (priority 5), and `pool_config.integrity_workers`.
 
 ---
 

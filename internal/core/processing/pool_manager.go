@@ -21,6 +21,9 @@ type PoolManager struct {
 	spritesPool             *jobs.WorkerPool
 	animatedThumbnailsPool  *jobs.WorkerPool
 	fingerprintPool         *jobs.WorkerPool
+	integrityPool           *jobs.WorkerPool
+	integrityConfig         config.IntegrityConfig
+	integrityWorkersSaved   bool // the integrity pool size comes from pool_config
 	duplicationEnabled      bool
 	mu                      sync.RWMutex
 	config                  config.ProcessingConfig
@@ -234,6 +237,19 @@ func NewPoolManager(
 		}
 	}
 
+	// Integrity check pool (docs/INTEGRITY_CHECK.md): 1 worker unless saved in pool_config;
+	// SetIntegrityConfig applies the timeout and the configured size.
+	integrityWorkers := 1
+	integrityWorkersSaved := false
+	if poolConfigRepo != nil {
+		if dbConfig, err := poolConfigRepo.Get(); err == nil && dbConfig != nil && dbConfig.IntegrityWorkers > 0 {
+			integrityWorkers = dbConfig.IntegrityWorkers
+			integrityWorkersSaved = true
+		}
+	}
+	integrityPool := jobs.NewWorkerPool(integrityWorkers, queueBufferSize)
+	integrityPool.SetLogger(logger.With(zap.String("pool", "integrity")))
+
 	// One limiter shared by all pools enforces the optional global cap on running jobs.
 	slotLimiter := jobs.NewSlotLimiter(0)
 	baseWorkers := map[string]int{
@@ -241,8 +257,9 @@ func NewPoolManager(
 		"thumbnail":           thumbnailWorkers,
 		"sprites":             spritesWorkers,
 		"animated_thumbnails": animatedThumbnailsWorkers,
+		"integrity":           integrityWorkers,
 	}
-	for _, pool := range []*jobs.WorkerPool{metadataPool, thumbnailPool, spritesPool, animatedThumbnailsPool} {
+	for _, pool := range []*jobs.WorkerPool{metadataPool, thumbnailPool, spritesPool, animatedThumbnailsPool, integrityPool} {
 		pool.SetSlotLimiter(slotLimiter)
 	}
 	if fingerprintPool != nil {
@@ -263,6 +280,8 @@ func NewPoolManager(
 		spritesPool:            spritesPool,
 		animatedThumbnailsPool: animatedThumbnailsPool,
 		fingerprintPool:        fingerprintPool,
+		integrityPool:          integrityPool,
+		integrityWorkersSaved:  integrityWorkersSaved,
 		duplicationEnabled:     duplicationCfg != nil && duplicationCfg.Enabled,
 		config:                 cfg,
 		qualityConfig:          qualityConfig,
@@ -284,7 +303,28 @@ func createDirIfNotExists(dir string, logger *zap.Logger) {
 	}
 }
 
-// SetResultHandler sets the function to be called for processing results from each pool
+// SetIntegrityConfig applies the integrity check settings: the job timeout, and the pool size
+// when none was saved in Settings > Jobs. Call before Start.
+func (pm *PoolManager) SetIntegrityConfig(cfg config.IntegrityConfig) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	pm.integrityConfig = cfg
+	if cfg.Timeout > 0 {
+		pm.integrityPool.SetTimeout(cfg.Timeout)
+	}
+	if !pm.integrityWorkersSaved && cfg.Workers > 0 {
+		pm.baseWorkers["integrity"] = min(cfg.Workers, 10)
+		pm.applyWorkersLocked()
+	}
+}
+
+// IntegrityConfig returns the integrity check settings.
+func (pm *PoolManager) IntegrityConfig() config.IntegrityConfig {
+	pm.mu.RLock()
+	defer pm.mu.RUnlock()
+	return pm.integrityConfig
+}
+
 // SetFingerprintCommitter sets the commit step of the fingerprint phase.
 func (pm *PoolManager) SetFingerprintCommitter(c *jobs.FingerprintCommitter) {
 	pm.mu.Lock()
@@ -299,6 +339,7 @@ func (pm *PoolManager) FingerprintCommitter() *jobs.FingerprintCommitter {
 	return pm.fingerprintCommitter
 }
 
+// SetResultHandler sets the function to be called for processing results from each pool
 func (pm *PoolManager) SetResultHandler(handler func(*jobs.WorkerPool)) {
 	pm.resultHandler = handler
 }
@@ -311,6 +352,7 @@ func (pm *PoolManager) SetOnJobExecuting(fn func(jobID string)) {
 	pm.thumbnailPool.SetOnJobExecuting(fn)
 	pm.spritesPool.SetOnJobExecuting(fn)
 	pm.animatedThumbnailsPool.SetOnJobExecuting(fn)
+	pm.integrityPool.SetOnJobExecuting(fn)
 	if pm.fingerprintPool != nil {
 		pm.fingerprintPool.SetOnJobExecuting(fn)
 	}
@@ -324,12 +366,14 @@ func (pm *PoolManager) Start() {
 	pm.thumbnailPool.Start()
 	pm.spritesPool.Start()
 	pm.animatedThumbnailsPool.Start()
+	pm.integrityPool.Start()
 
 	if pm.resultHandler != nil {
 		go pm.resultHandler(pm.metadataPool)
 		go pm.resultHandler(pm.thumbnailPool)
 		go pm.resultHandler(pm.spritesPool)
 		go pm.resultHandler(pm.animatedThumbnailsPool)
+		go pm.resultHandler(pm.integrityPool)
 	}
 
 	if pm.fingerprintPool != nil {
@@ -344,6 +388,7 @@ func (pm *PoolManager) Start() {
 		zap.Int("thumbnail_workers", pm.thumbnailPool.ActiveWorkers()),
 		zap.Int("sprites_workers", pm.spritesPool.ActiveWorkers()),
 		zap.Int("animated_thumbnails_workers", pm.animatedThumbnailsPool.ActiveWorkers()),
+		zap.Int("integrity_workers", pm.integrityPool.ActiveWorkers()),
 	}
 	if pm.fingerprintPool != nil {
 		logFields = append(logFields, zap.Int("fingerprint_workers", pm.fingerprintPool.ActiveWorkers()))
@@ -358,6 +403,7 @@ func (pm *PoolManager) Stop() {
 	pm.thumbnailPool.Stop()
 	pm.spritesPool.Stop()
 	pm.animatedThumbnailsPool.Stop()
+	pm.integrityPool.Stop()
 	if pm.fingerprintPool != nil {
 		pm.fingerprintPool.Stop()
 	}
@@ -384,9 +430,9 @@ func (pm *PoolManager) GracefulStop(timeout time.Duration) map[string][]string {
 		jobIDs []string
 	}
 
-	poolCount := 4
+	poolCount := 5
 	if pm.fingerprintPool != nil {
-		poolCount = 5
+		poolCount = 6
 	}
 	resultChan := make(chan poolResult, poolCount)
 
@@ -406,6 +452,10 @@ func (pm *PoolManager) GracefulStop(timeout time.Duration) map[string][]string {
 	go func() {
 		jobIDs := pm.animatedThumbnailsPool.GracefulStop(timeout)
 		resultChan <- poolResult{phase: "animated_thumbnails", jobIDs: jobIDs}
+	}()
+	go func() {
+		jobIDs := pm.integrityPool.GracefulStop(timeout)
+		resultChan <- poolResult{phase: "integrity", jobIDs: jobIDs}
 	}()
 	if pm.fingerprintPool != nil {
 		go func() {
@@ -433,6 +483,7 @@ func (pm *PoolManager) GracefulStop(timeout time.Duration) map[string][]string {
 		zap.Int("thumbnail_reclaimed", len(result["thumbnail"])),
 		zap.Int("sprites_reclaimed", len(result["sprites"])),
 		zap.Int("animated_thumbnails_reclaimed", len(result["animated_thumbnails"])),
+		zap.Int("integrity_reclaimed", len(result["integrity"])),
 	}
 	if pm.fingerprintPool != nil {
 		logFields = append(logFields, zap.Int("fingerprint_reclaimed", len(result["fingerprint"])))
@@ -483,6 +534,7 @@ func (pm *PoolManager) GetPoolConfig() PoolConfig {
 		ThumbnailWorkers:          pm.thumbnailPool.ActiveWorkers(),
 		SpritesWorkers:            pm.spritesPool.ActiveWorkers(),
 		AnimatedThumbnailsWorkers: pm.animatedThumbnailsPool.ActiveWorkers(),
+		IntegrityWorkers:          pm.integrityPool.ActiveWorkers(),
 		DuplicationEnabled:        pm.duplicationEnabled,
 	}
 	if pm.fingerprintPool != nil {
@@ -502,6 +554,7 @@ func (pm *PoolManager) GetBasePoolConfig() PoolConfig {
 		SpritesWorkers:            pm.baseWorkers["sprites"],
 		AnimatedThumbnailsWorkers: pm.baseWorkers["animated_thumbnails"],
 		FingerprintWorkers:        pm.baseWorkers["fingerprint"],
+		IntegrityWorkers:          pm.baseWorkers["integrity"],
 		DuplicationEnabled:        pm.duplicationEnabled,
 	}
 }
@@ -519,6 +572,8 @@ func (pm *PoolManager) GetQueueStatus() QueueStatus {
 		ThumbnailActive:          pm.thumbnailPool.ActiveJobCount(),
 		SpritesActive:            pm.spritesPool.ActiveJobCount(),
 		AnimatedThumbnailsActive: pm.animatedThumbnailsPool.ActiveJobCount(),
+		IntegrityQueued:          pm.integrityPool.QueueSize(),
+		IntegrityActive:          pm.integrityPool.ActiveJobCount(),
 	}
 	if pm.fingerprintPool != nil {
 		qs.FingerprintQueued = pm.fingerprintPool.QueueSize()
@@ -623,6 +678,9 @@ func (pm *PoolManager) UpdatePoolConfig(cfg PoolConfig) error {
 	if pm.duplicationEnabled && (cfg.FingerprintWorkers < 1 || cfg.FingerprintWorkers > 10) {
 		return fmt.Errorf("fingerprint_workers must be between 1 and 10")
 	}
+	if cfg.IntegrityWorkers < 0 || cfg.IntegrityWorkers > 10 {
+		return fmt.Errorf("integrity_workers must be between 1 and 10")
+	}
 
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
@@ -633,6 +691,11 @@ func (pm *PoolManager) UpdatePoolConfig(cfg PoolConfig) error {
 	pm.baseWorkers["animated_thumbnails"] = cfg.AnimatedThumbnailsWorkers
 	if pm.fingerprintPool != nil {
 		pm.baseWorkers["fingerprint"] = cfg.FingerprintWorkers
+	}
+	// 0 keeps the current size (clients from before the integrity phase do not send it)
+	if cfg.IntegrityWorkers > 0 {
+		pm.baseWorkers["integrity"] = cfg.IntegrityWorkers
+		pm.integrityWorkersSaved = true
 	}
 	pm.applyWorkersLocked()
 
@@ -652,6 +715,8 @@ func (pm *PoolManager) poolForPhaseLocked(phase string) *jobs.WorkerPool {
 		return pm.animatedThumbnailsPool
 	case "fingerprint":
 		return pm.fingerprintPool
+	case "integrity":
+		return pm.integrityPool
 	}
 	return nil
 }
@@ -779,6 +844,11 @@ func (pm *PoolManager) CancelJob(jobID string) error {
 		return nil
 	}
 
+	if err := pm.integrityPool.CancelJob(jobID); err == nil {
+		pm.logger.Info("Job cancelled in integrity pool", zap.String("job_id", jobID))
+		return nil
+	}
+
 	if pm.fingerprintPool != nil {
 		if err := pm.fingerprintPool.CancelJob(jobID); err == nil {
 			pm.logger.Info("Job cancelled in fingerprint pool", zap.String("job_id", jobID))
@@ -806,6 +876,9 @@ func (pm *PoolManager) GetJob(jobID string) (jobs.Job, bool) {
 	if job, ok := pm.animatedThumbnailsPool.GetJob(jobID); ok {
 		return job, true
 	}
+	if job, ok := pm.integrityPool.GetJob(jobID); ok {
+		return job, true
+	}
 	if pm.fingerprintPool != nil {
 		if job, ok := pm.fingerprintPool.GetJob(jobID); ok {
 			return job, true
@@ -830,6 +903,9 @@ func (pm *PoolManager) GetExecutingJob(jobID string) (jobs.Job, bool) {
 		return job, true
 	}
 	if job, ok := pm.animatedThumbnailsPool.GetExecutingJob(jobID); ok {
+		return job, true
+	}
+	if job, ok := pm.integrityPool.GetExecutingJob(jobID); ok {
 		return job, true
 	}
 	if pm.fingerprintPool != nil {
@@ -868,6 +944,13 @@ func (pm *PoolManager) SubmitToAnimatedThumbnailsPool(job jobs.Job) error {
 	return pm.animatedThumbnailsPool.Submit(job)
 }
 
+// SubmitToIntegrityPool submits a job to the integrity check pool
+func (pm *PoolManager) SubmitToIntegrityPool(job jobs.Job) error {
+	pm.mu.RLock()
+	defer pm.mu.RUnlock()
+	return pm.integrityPool.Submit(job)
+}
+
 // SubmitToFingerprintPool submits a job to the fingerprint pool
 func (pm *PoolManager) SubmitToFingerprintPool(job jobs.Job) error {
 	pm.mu.RLock()
@@ -892,6 +975,7 @@ func (pm *PoolManager) LogStatus() {
 	pm.thumbnailPool.LogStatus()
 	pm.spritesPool.LogStatus()
 	pm.animatedThumbnailsPool.LogStatus()
+	pm.integrityPool.LogStatus()
 	if pm.fingerprintPool != nil {
 		pm.fingerprintPool.LogStatus()
 	}

@@ -429,6 +429,17 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)
 				}
 
+				// Integrity check of the media files (docs/INTEGRITY_CHECK.md): the checks only
+				// read the files; results need integrity:view, launching integrity:run
+				if ih := extras.IntegrityHandler; ih != nil {
+					protected.GET("/scenes/:id/integrity", perm(core.PermScenesView), perm(core.PermIntegrityView), ih.GetScene)
+					integ := protected.Group("/admin/integrity")
+					integ.GET("", perm(core.PermIntegrityView), ih.GetSummary)
+					integ.GET("/scenes", perm(core.PermIntegrityView), ih.ListScenes)
+					integ.POST("/check", perm(core.PermIntegrityRun), ih.Run)
+					integ.POST("/scenes/:id/check", perm(core.PermIntegrityRun), ih.CheckScene)
+				}
+
 				// Audit log (docs/AUDIT_LOG.md): audit:view sees everything, audit:view_own one's
 				// own entries (the scope is applied by the handler)
 				if extras.AuditHandler != nil {

@@ -24,6 +24,9 @@ type RouterExtras struct {
 	WebhookHandler *handler.WebhookHandler
 	// TorrentHandler serves /torrents and /admin/torrents (docs/TORRENTS.md); nil: no routes
 	TorrentHandler *handler.TorrentHandler
+	// IntegrityHandler serves /admin/integrity and /scenes/:id/integrity
+	// (docs/INTEGRITY_CHECK.md); nil: no routes
+	IntegrityHandler *handler.IntegrityHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {
