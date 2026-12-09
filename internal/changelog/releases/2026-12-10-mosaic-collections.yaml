@@ -1,0 +1,28 @@
+# Saved mosaics and "Add to mosaic". How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-mosaic-collections
+date: 2026-12-10
+title: Saved mosaics
+entries:
+  - id: mosaic-saved
+    category: new
+    icon: heroicons:squares-2x2
+    title: Several mosaics, saved on your account
+    description: >-
+      **Mosaic** now lists your mosaics: create, rename, duplicate and delete them, and open
+      several at once, each in its own tab. Every change (tiles, order, volumes, the big tile)
+      is saved as you go and shows up live in your other tabs and devices. A mosaic opened from
+      a link stays unsaved until you press **Save as mosaic**.
+    link: /mosaic
+    link_label: Open Mosaics
+    permissions: [mosaic:save]
+
+  - id: mosaic-add-to
+    category: new
+    icon: heroicons:squares-plus
+    title: Add to mosaic
+    description: >-
+      Add a video, a marker or an **A-B loop** to one of your mosaics, or to a new one: the
+      **Mosaic** button of the video page (Shift+O, the A-B loop when it is set), the hover
+      buttons of the scene cards and of the markers, the playlist rows and the selection bar.
+      A full mosaic (9 tiles) says so.
+    permissions: [mosaic:save]

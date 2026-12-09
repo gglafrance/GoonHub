@@ -1,24 +1,78 @@
 # Mosaic player
 
-The `/mosaic` page plays up to 9 scenes and markers at once in a grid. Each tile has its own
-sound: any number of tiles can be heard together, each at its own volume.
+A mosaic plays up to 9 scenes, markers and ranges of scenes at once in a grid. Each tile has its
+own sound: any number of tiles can be heard together, each at its own volume. A user keeps
+several **saved mosaics** on their account and can open them in parallel, each in its own tab.
 
-## Opening a mosaic
+## Pages
 
-- The **Mosaic** nav entry (permission `mosaic:use`, default place: the nav row after
-  Together; it can be moved or hidden in Settings > Navigation) and the command palette.
-- **Add** on the page: the search picker (`docs/SEARCH_PICKER.md`), Videos and Markers tabs,
-  several at once up to the free tiles. **Replace** on a tile picks one item.
-- **Mosaic** buttons elsewhere, each taking the first 9 items:
-  - the selection bar of the scene lists (search, explorer, actor and studio pages);
-  - a playlist (hero actions): its scenes, or its markers as ranges of their scenes (so the
-    markers of other users a playlist shows play too);
-  - a marker label page: the markers of the current page.
+| Path | What |
+|---|---|
+| `/mosaic` | The hub: the user's saved mosaics (cards with a small grid of their tiles, name, tile count, last change; open, rename, duplicate, delete with a confirmation), **New mosaic** and **Quick mosaic** (an unsaved one). Old links `/mosaic?t=...` are redirected to `/mosaic/new` with the same query |
+| `/mosaic/new` | An unsaved mosaic (a draft): its whole state is in the URL (below), so it can be bookmarked and shared. **Save as mosaic** keeps it on the account (it then opens at its own address) |
+| `/mosaic/<uuid>` | A saved mosaic: every change is saved on the account (below) |
 
-## URL state
+The **Mosaic** nav entry (permission `mosaic:use`, default place: the nav row after Together;
+it can be moved or hidden in Settings > Navigation) and the command palette open the hub.
+Without `mosaic:save`, the hub only offers an unsaved mosaic.
 
-The whole state is in the URL (history replace, written 300 ms after the last change), so a
-mosaic can be bookmarked or shared (each viewer gets only what the API lets them see):
+## Saved mosaics
+
+- Each account keeps up to `mosaic.max_per_user` mosaics (20 by default, 0 = no limit; the hub
+  shows the count and disables New mosaic at the limit, the API answers `400 MOSAIC_LIMIT`). A
+  new mosaic without a name is called "Mosaic N".
+- A saved mosaic stores its tiles in order (scene, marker or range, with the volume and mute of
+  each), the master volume and the big tile, in one row (`user_mosaics`, migration 136,
+  `docs/DATABASE.md`).
+- **Autosave**: the page saves the whole state 600 ms after the last change (tiles added,
+  removed, replaced or shuffled, volumes, mute, solo, master volume, big tile, name: click the
+  name in the toolbar to rename). The toolbar shows Saving, Saved, or the error with Try again.
+  A pending change is saved when the page is left.
+- **Versions**: every change of a mosaic bumps its version. The page saves with the version it
+  last read (`expected_version`); when the mosaic changed meanwhile (another tab, another
+  device), the server answers `409 MOSAIC_VERSION_CONFLICT`, the page reads the mosaic again,
+  merges its own unsaved changes into it and saves the result (up to three tries). Adds and
+  removals from the "Add to mosaic" menus apply to the current version (no conflict).
+- **Live**: every change is published to the user's tabs and devices (`mosaic:changed`, below).
+  An open mosaic changed elsewhere (a tile added with "Add to mosaic" in another tab...) reads
+  it again and merges it with its unsaved changes; tiles whose source did not change keep
+  playing (no reload), the toolbar shows "Updated" for a moment. A mosaic deleted elsewhere
+  shows "This mosaic is gone" with **Keep as a new mosaic**.
+- **Merge** (`rebaseMosaicState`, `utils/mosaicCollections.ts`): tiles removed on either side
+  are gone, tiles added on either side are kept; the order is the page's when it reordered its
+  tiles, else the saved one; the sound of a tile, the master volume, the big tile and the name
+  are the page's when it changed them, else the saved ones; over 9 tiles, the tiles added
+  elsewhere give way first.
+- A tile whose scene was trashed or whose marker is no longer shared stays in the mosaic (an
+  error tile on the page, a crossed eye on the hub card) until removed; the mosaic can still be
+  saved with it. Only tiles new to the mosaic are checked.
+
+## Add to mosaic
+
+One menu (`components/mosaic/AddMenu.vue`) everywhere: the user's mosaics, most recently used
+first (a change or an opening counts as a use), with their tile count; a mosaic that already
+has the item shows "Already in", one where it does not fit shows "Full" (9 tiles), both
+disabled. **New mosaic** creates one with the item, **Open without saving** plays it in an
+unsaved mosaic. After an add, a toast says "Added to X" with **Open**. On a phone the menu is a
+bottom sheet. Without `mosaic:save` the menu only has Open without saving.
+
+| Where | Adds |
+|---|---|
+| Watch page bar, **Mosaic** button (Shift+O) | the A-B loop of the player when both points are set (a range tile, the button shows "A-B"), else the whole video; the menu lets the user pick either |
+| Scene cards (hover, top right, beside Watch later) | the scene |
+| Markers page and marker label pages (hover actions of the cards) | the marker |
+| Watch page Markers tab (row actions) | the marker |
+| Playlist page, List view (row actions) | the scene or the marker |
+| Selection bar of the scene lists, **Add to mosaic** (beside Mosaic) | the first 9 scenes of the selection |
+
+The **Mosaic** buttons (selection bar, playlist hero, marker label page) still open an unsaved
+mosaic with the first 9 items (`/mosaic/new?t=...`), saved with **Save as mosaic**.
+
+## URL state (unsaved mosaic)
+
+The whole state of `/mosaic/new` is in the URL (history replace, written 300 ms after the last
+change, `composables/useMosaicUrlState.ts`), so a mosaic can be bookmarked or shared (each
+viewer gets only what the API lets them see):
 
 | Param | Meaning |
 |---|---|
@@ -108,17 +162,63 @@ tile.
 | F | fullscreen (the whole mosaic) |
 | Esc | unselect, then back to the grid |
 
+On the watch page, **Shift+O** opens the "Add to mosaic" menu (the A-B loop when it is set;
+it leaves the player's fullscreen first). It is listed in the shortcuts modal.
+
 ## Permissions
 
-`mosaic:use` (group Mosaic, granted to `user` and to every role with `scenes:view` when it is
-first inserted) gates the page, the nav entry, the palette entry and the Mosaic buttons. The
-page has no route of its own: tiles use `GET /scenes/:id`, `GET /markers/all?ids=` and the
-streaming routes, with their permissions and server-side hiding. See `docs/RBAC.md`.
+- `mosaic:use` (group Mosaic, granted to `user` and to every role with `scenes:view` when it is
+  first inserted) gates the pages, the nav entry, the palette entry, the Mosaic buttons and the
+  "Add to mosaic" menus (Open without saving).
+- `mosaic:save` (group Mosaic, granted to `user` and to every role with `mosaic:use` when it is
+  first inserted) gives the saved mosaics: the hub list, New mosaic, Save as mosaic, the saved
+  mosaic pages and the mosaics of the "Add to mosaic" menus. Every `/mosaics` route needs
+  `mosaic:use` and `mosaic:save`, and `scenes:view` except the deletion.
+- A mosaic is only ever read and changed by its owner (no sharing, no administrator access).
+  A new tile must be playable for its owner: its scene neither trashed nor deleted, its marker
+  one the user sees (their own or a shared one, on a live scene), a range inside its scene (up
+  to one second past the stored duration); otherwise `404 MOSAIC_SCENE_NOT_FOUND` /
+  `MOSAIC_MARKER_NOT_FOUND` or `400`. The payloads carry ids, ranges, volumes and the preview
+  scene of each tile, never file information.
+- The tiles themselves use `GET /scenes/:id`, `GET /markers/all?ids=` and the streaming routes,
+  with their permissions and server-side hiding. See `docs/RBAC.md`.
+
+## API
+
+All under `/api/v1/mosaics` (`core/mosaic_service.go`, `api/v1/handler/mosaic.go`). A mosaic:
+`{uuid, name, tiles: [{kind, scene_id, marker_id, start, end, volume, muted, key,
+preview_scene_id}], master_volume, focus_index, version, created_at, updated_at, last_used_at}`
+(`key` is the URL key of the tile, `preview_scene_id` the scene whose thumbnail stands for it,
+0 when it is not playable anymore; `volume` and `master_volume` in percent, `focus_index` -1
+for the grid).
+
+| Route | What |
+|---|---|
+| `GET /mosaics` | `{mosaics, max_per_user, max_tiles}`, most recently used first |
+| `POST /mosaics` | `{name?, tiles?, master_volume?, focus_index?}`: `201` with the mosaic. New tiles without `volume`/`muted` get 100, muted unless first. `400 MOSAIC_LIMIT`, `400 MOSAIC_FULL` (over 9 tiles; duplicates are dropped) |
+| `GET /mosaics/:uuid` | the mosaic (`404 MOSAIC_NOT_FOUND`, also for another user's) |
+| `PUT /mosaics/:uuid` | `{expected_version, name?, tiles?, master_volume?, focus_index?}`: the fields given replace the stored ones (`tiles` is the whole list); `409 MOSAIC_VERSION_CONFLICT` when the mosaic is not at `expected_version`. A change that changes nothing keeps the version |
+| `POST /mosaics/:uuid/tiles` | `{tiles}`: appended, those already in skipped: `{mosaic, added, skipped}`; `400 MOSAIC_FULL` when they don't fit (nothing added) |
+| `POST /mosaics/:uuid/tiles/remove` | `{keys: ["s12", "m56"]}`: the mosaic (unknown keys ignored, the big tile follows) |
+| `POST /mosaics/:uuid/duplicate` | `{name?}` ("<name> (copy)"): `201` with the copy |
+| `POST /mosaics/:uuid/opened` | the mosaic was opened (most recently used first): `204` |
+| `DELETE /mosaics/:uuid` | `204` |
+
+Live event `mosaic:changed` `{uuid, version, what: created|updated|deleted}`: personal
+(`EventBus.PublishToUser`, targeted prefix `mosaic:` in the SSE filter), sent on every change
+that makes a new version. The audit log records create, delete, tiles add and remove, and
+duplicate; the autosave `PUT` and `opened` are excluded (noise).
 
 ## Files
 
-`pages/mosaic.vue` (orchestrator, keyboard, fullscreen, picker), `composables/useMosaic.ts`
-(tiles, URL state, sources resolved for the viewer, mix), `composables/useMosaicPlayback.ts`,
-`components/mosaic/` (`Tile`, `TileHeader`, `TileControls`, `TileSeekBar`, `AudioControl`,
-`Toolbar`, `EmptyState`, `OpenButton`), `utils/mosaic.ts`, `utils/mosaicShortcuts.ts`,
-`utils/playbackPlan.ts`.
+Pages `pages/mosaic/index.vue` (hub), `new.vue` (unsaved), `[uuid].vue` (saved);
+`components/mosaic/Player.vue` (the player: orchestrator, keyboard, fullscreen, picker),
+`composables/useMosaic.ts` (tiles, sources resolved for the viewer, mix, `snapshot()` /
+`applyState()`), `useMosaicUrlState.ts` (draft in the URL), `useMosaicServerSync.ts` (load,
+autosave, conflicts, live changes), `useMosaicPlayback.ts`, `stores/mosaics.ts` (the list of the
+menus and the hub, adds, toasts), `components/mosaic/` (`Tile`, `TileHeader`, `TileControls`,
+`TileSeekBar`, `AudioControl`, `Toolbar`, `EmptyState`, `OpenButton`, `AddMenu`, `AddMenuBody`,
+`Toasts`, `SavedTitle`, `hub/Card`), `utils/mosaic.ts`, `utils/mosaicCollections.ts` (tests in
+`web/tests/mosaicCollections.test.ts`), `utils/mosaicShortcuts.ts`, `utils/playbackPlan.ts`.
+Server: migration 136, `data/mosaic_repository.go`, `core/mosaic_service.go`,
+`api/v1/handler/mosaic.go`, config `mosaic.max_per_user`.
