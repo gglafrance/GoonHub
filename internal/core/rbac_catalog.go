@@ -45,6 +45,7 @@ const (
 	PermStatsViewStreams   = "stats:view_streams"
 	PermSocialUse          = "social:use"
 	PermMessagesUse        = "messages:use"
+	PermFeedView           = "feed:view"
 	PermTogetherUse        = "goon2gether:use"
 	PermTogetherHost       = "goon2gether:host"
 	PermTogetherModerate   = "goon2gether:moderate"
@@ -186,6 +187,7 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermFeedView, Group: PermGroupSocial, Description: "See the activity feed of the people one follows and one's friends (what they like, rate, mark, share), and the Friends activity homepage widget; each activity still follows its author's privacy", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermAnnouncementsPublish, Group: PermGroupWhatsNew, Description: "Publish announcements in everyone's What's new window, edit and delete one's own"},
 	{Name: PermAnnouncementsManage, Group: PermGroupWhatsNew, Description: "Edit and delete the announcements of every user"},
 	{Name: PermProfilesEdit, Group: PermGroupProfile, Description: "Edit one's own profile: display name, bio, banner from a video, favorite videos and markers", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},

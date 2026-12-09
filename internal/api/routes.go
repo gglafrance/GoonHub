@@ -424,6 +424,18 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Friends activity feed (docs/ACTIVITY_FEED.md): feed:view; each activity follows its
+				// author's privacy and the viewer's permissions (service)
+				if extras.FeedHandler != nil {
+					feed := protected.Group("/social/feed", perm(core.PermFeedView))
+					{
+						feed.GET("", extras.FeedHandler.Feed)
+						feed.GET("/people", extras.FeedHandler.People)
+						feed.GET("/unread", extras.FeedHandler.Unread)
+						feed.POST("/seen", extras.FeedHandler.Seen)
+					}
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

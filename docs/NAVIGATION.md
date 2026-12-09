@@ -111,7 +111,7 @@ Storage: table `user_nav_layouts` (migration 106, `docs/DATABASE.md`).
   click to open, Esc, outside click, Tab out, arrows, Home and End; a dot when an item inside has
   a badge), `header/FolderItem.vue` a menu row.
 - `header/LiveSources.vue` starts the live state behind the items once (social summary, messages
-  and their toasts, presence, public lobby count, the Watch later queue, the layout), whatever is shown: badges work
+  and their toasts, presence, public lobby count, the Watch later queue, the feed unread count, the layout), whatever is shown: badges work
   wherever an item is placed, even in a folder or hidden.
 - `useHeaderItems()`: badges, menu row labels (toggles show their state) and actions.
 - Settings > Navigation (`settings/Navigation.vue`, `settings/navigation/*`): live preview with

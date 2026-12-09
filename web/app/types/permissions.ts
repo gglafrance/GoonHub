@@ -45,6 +45,7 @@ export type PermissionName =
     | 'stats:view_streams'
     | 'social:use'
     | 'messages:use'
+    | 'feed:view'
     | 'goon2gether:use'
     | 'goon2gether:host'
     | 'goon2gether:moderate'

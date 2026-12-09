@@ -110,6 +110,7 @@ grant (superuser roles never get a grant row).
 | `playlists:smart_create` | Playlists | create smart playlists (scenes picked by search rules, `docs/SMART_PLAYLISTS.md`), edit their rules, preview rules, duplicate a smart playlist | from `playlists:create` |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
+| `feed:view` | Social | The friends activity feed: the `/feed` page and nav entry, its unread badge and live events, the Friends Activity homepage widget (`GET /social/feed`, `/people`, `/unread`, `POST /seen`; `docs/ACTIVITY_FEED.md`). What each activity shows still follows its author's privacy and the viewer's permissions (`scenes:view` for videos, markers and lists, `playlists:view_public` for others' playlists, `goon2gether:use` for lobbies) | `user`, from `scenes:view` |
 | `profiles:edit` | Profile | Edit one's own profile: display name and bio, a favorite video as the banner, the favorite videos and markers showcases (the last two also need `scenes:view`). See `docs/PROFILES.md`, "Permissions" | `user`, from `scenes:view` |
 | `profiles:customize_layout` | Profile | Arrange one's own profile: show, hide and reorder the tabs, add, move, configure and remove sections and blocks (`PUT /profiles/me/tabs`, `/layout`, the tabs of the editor save, the block previews) | `user`, from `scenes:view` |
 | `profiles:custom_tabs` | Profile | Add custom tabs to one's own profile (with `profiles:customize_layout`; existing custom tabs may be edited, hidden or deleted without it) | `user`, from `scenes:view` |
@@ -280,6 +281,12 @@ is not governed by permissions but by that user's privacy settings (`docs/SOCIAL
 has **no administrator bypass**: a superuser is a viewer like any other and does not see what a
 user keeps private. Social live events (`social:*`, `presence:*`, `chat:*`) are personal: they only reach the user they
 are for, superusers included (`EventBus.PublishToUser`).
+
+The friends activity feed (`docs/ACTIVITY_FEED.md`) follows the same rules: every activity is
+filtered when it is read by its author's privacy (the `feed` item and the item of its kind, no
+administrator bypass) and by the viewer's permissions and the visibility of its content (trashed
+scenes, playlist audiences, closed lobbies). A feed item never carries file information, and its
+live event `feed:new` is personal and carries no data.
 
 Messages (`docs/MESSAGES.md`) are private too: only the participants of a conversation read it.
 No permission (not even a superuser role) reads other users' messages, and there is no admin

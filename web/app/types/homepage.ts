@@ -33,6 +33,7 @@ export type WidgetSectionType =
     | 'hero'
     | 'preview_wall'
     | 'quick_rate'
+    | 'friends_activity'
     // Markers
     | 'moments'
     | 'marker_compilation'
@@ -335,6 +336,18 @@ export const SECTION_TYPE_META: Record<SectionType, SectionTypeMeta> = {
         usesLimit: true,
         widget: true,
         permission: 'watch_later:use',
+    },
+    friends_activity: {
+        label: 'Friends Activity',
+        description: 'What the people you follow and your friends did lately',
+        icon: 'heroicons:rss',
+        color: 'text-lava bg-lava/10',
+        category: 'scenes',
+        sort: noSort,
+        defaultLimit: 6,
+        usesLimit: true,
+        widget: true,
+        permission: 'feed:view',
     },
     showcase_4k: {
         label: '4K Showcase',

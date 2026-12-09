@@ -15,7 +15,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
 5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later))
-6. [Social Graph](#social-graph) (and [Messages](#messages))
+6. [Social Graph](#social-graph) (and [Messages](#messages), [Activity Feed](#activity-feed))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
 9. [Job System](#job-system)
@@ -1043,6 +1043,50 @@ leaves the kind with a NULL id ("no longer exists"). Retention: none by default
 The soft delete of a message deletes its reactions (same transaction); the caps (distinct keys
 per message, reactions per user) are checked by the application with the message row locked
 (`SELECT ... FOR UPDATE`). Goon2gether chat reactions are not stored (in memory).
+
+---
+
+## Activity Feed
+
+The friends activity feed (migration 133, `docs/ACTIVITY_FEED.md`): one row per action of a
+user, written by the services when it happens, filtered for each viewer when the feed is read
+(privacy of the author, relation, permissions, visibility of the content). Both tables cascade
+on user deletion.
+
+### `user_activities`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `user_id` | BIGINT | NO | - | FK to `users.id` (CASCADE): who did it (the actor) |
+| `kind` | VARCHAR(32) | NO | - | `scene_liked`, `scene_rated`, `scene_jizzed`, `marker_created`, `playlist_published`, `playlist_updated`, `list_created`, `friendship`, `follow`, `lobby_opened` |
+| `subject_type` | VARCHAR(16) | NO | - | `scene`, `marker`, `playlist`, `list` (`user_profile_lists`), `user` or `lobby` |
+| `subject_id` | BIGINT | NO | - | Id of the subject (no foreign key: several tables; a deleted subject is left out when read) |
+| `scene_id` | BIGINT | YES | NULL | FK to `scenes.id` (CASCADE): the scene shown (likes, ratings, O, markers) |
+| `payload` | JSONB | NO | '{}' | Snapshot: `rating`, `count` (O), `added` (playlist items), `title`, `uuid` |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | When it happened; moved to the last time by the coalescing |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last write |
+
+**Indexes:** `idx_user_activities_user_created` on `(user_id, created_at DESC, id DESC)` (the
+feed, keyset pagination), `idx_user_activities_user_kind_subject` on `(user_id, kind,
+subject_id, created_at DESC)` (coalescing and retraction), `idx_user_activities_created` on
+`created_at` (retention), `idx_user_activities_scene_id` on `scene_id` WHERE NOT NULL (scene
+deletion cascade).
+
+**Constraints:** CHECK `chk_user_activities_kind`, CHECK `chk_user_activities_subject_type`
+(the values above).
+
+Rows older than `social.activity_retention_days` (90) are deleted by a periodic cleanup. The
+migration backfills the last 30 days (likes, ratings, O grouped per scene and hour, markers,
+playlists not private, profile lists not private, friendships, follows), at most 50 rows per
+user and kind.
+
+### `user_feed_state`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `user_id` | BIGINT | NO | - | Primary key, FK to `users.id` (CASCADE) |
+| `seen_at` | TIMESTAMPTZ | NO | NOW() | When the user last opened their feed (unread count of the Feed entry) |
 
 ---
 

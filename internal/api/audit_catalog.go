@@ -328,6 +328,7 @@ var auditExcludedRoutes = []string{
 	"PUT " + v1 + "/social/presence/activity",
 	"DELETE " + v1 + "/social/presence/activity",
 	"PUT " + v1 + "/social/presence/settings",
+	"POST " + v1 + "/social/feed/seen",
 	// Messages (private to the participants)
 	"PUT " + v1 + "/messages/settings",
 	"POST " + v1 + "/messages/share",

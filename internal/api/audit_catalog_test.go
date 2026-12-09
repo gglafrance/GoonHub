@@ -31,6 +31,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 			&handler.TorrentLinkHandler{}, &handler.TorrentOpsHandler{}, &handler.TorrentSeedHandler{},
 			&handler.TorrentRSSHandler{}, &handler.TorrentPreviewHandler{},
 		}},
+		// Friends activity feed (docs/ACTIVITY_FEED.md)
+		FeedHandler: &handler.FeedHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)

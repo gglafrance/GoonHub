@@ -152,6 +152,11 @@ type SocialConfig struct {
 	FriendRequestsPerHour int `mapstructure:"friend_requests_per_hour"` // friend requests a user can send per hour (0 = unlimited)
 	FollowsPerHour        int `mapstructure:"follows_per_hour"`         // follows a user can make per hour (0 = unlimited)
 	MaxPendingRequests    int `mapstructure:"max_pending_requests"`     // pending outgoing friend requests per user (0 = unlimited)
+	// Friends activity feed (docs/ACTIVITY_FEED.md)
+	ActivityRetentionDays      int `mapstructure:"activity_retention_days"`       // activities older than this are deleted (0 = kept forever)
+	ActivityCoalesceMinutes    int `mapstructure:"activity_coalesce_minutes"`     // repeated actions on one subject within this window update one activity; an undo within it removes the activity
+	ActivityGroupWindowMinutes int `mapstructure:"activity_group_window_minutes"` // activities of one user and kind within this window are shown as one feed item
+	ActivityCleanupMinutes     int `mapstructure:"activity_cleanup_minutes"`      // interval of the retention cleanup
 }
 
 // LibraryHealthConfig configures the background tasks of the library health page.
@@ -600,6 +605,10 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("social.friend_requests_per_hour", 30)
 	v.SetDefault("social.follows_per_hour", 60)
 	v.SetDefault("social.max_pending_requests", 50)
+	v.SetDefault("social.activity_retention_days", 90)
+	v.SetDefault("social.activity_coalesce_minutes", 10)
+	v.SetDefault("social.activity_group_window_minutes", 360)
+	v.SetDefault("social.activity_cleanup_minutes", 60)
 	v.SetDefault("invites.enabled", true)
 	v.SetDefault("invites.default_role", "user")
 	v.SetDefault("invites.default_expiry", 7*24*time.Hour)

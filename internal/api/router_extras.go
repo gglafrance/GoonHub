@@ -24,6 +24,8 @@ type RouterExtras struct {
 	WebhookHandler *handler.WebhookHandler
 	// TorrentHandler serves /torrents and /admin/torrents (docs/TORRENTS.md); nil: no routes
 	TorrentHandler *handler.TorrentHandler
+	// FeedHandler serves /social/feed (docs/ACTIVITY_FEED.md); nil: no routes
+	FeedHandler *handler.FeedHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

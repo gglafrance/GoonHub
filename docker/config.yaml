@@ -133,6 +133,10 @@ social:                       # docs/SOCIAL.md (0 = unlimited)
   friend_requests_per_hour: 30  # friend requests a user can send per hour
   follows_per_hour: 60          # follows a user can make per hour
   max_pending_requests: 50      # pending outgoing friend requests per user
+  activity_retention_days: 90   # friends activity feed (docs/ACTIVITY_FEED.md): activities kept (0 = forever)
+  activity_coalesce_minutes: 10 # repeated actions on one subject update one activity, an undo removes it
+  activity_group_window_minutes: 360 # activities of one user and kind shown as one feed item
+  activity_cleanup_minutes: 60  # interval of the retention cleanup
 
 invites:                        # docs/INVITES.md (invitation links to create accounts)
   enabled: true                 # false: no invite can be created nor used

@@ -55,7 +55,14 @@ type Server struct {
 	audit             *core.AuditService
 	webhooks          *core.WebhookService
 	sessions          *core.SessionService
+	activity          *core.ActivityService
 	srv               *http.Server
+}
+
+// SetActivity gives the server the friends activity feed (its live pushes and retention
+// cleanup run while the server runs; docs/ACTIVITY_FEED.md).
+func (s *Server) SetActivity(a *core.ActivityService) {
+	s.activity = a
 }
 
 // SetPresence sets the presence service (its loop runs while the server runs; the last seen
@@ -280,6 +287,9 @@ func (s *Server) Start() error {
 	if s.trashCleanup != nil {
 		s.trashCleanup.Start()
 	}
+	if s.activity != nil {
+		s.activity.Start()
+	}
 
 	// Session activity saves and cleanup of the stale sessions
 	if s.sessions != nil {
@@ -406,6 +416,9 @@ func (s *Server) Start() error {
 	if s.trashCleanup != nil {
 		s.trashCleanup.Stop()
 		s.logger.Info("Trash cleanup worker stopped")
+	}
+	if s.activity != nil {
+		s.activity.Stop()
 	}
 
 	if s.sessions != nil {
