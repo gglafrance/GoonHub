@@ -171,6 +171,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         permission: 'goon2gether:use',
         ...navLeft,
     },
+    {
+        id: 'mosaic',
+        label: 'Mosaic',
+        icon: 'heroicons:squares-2x2',
+        to: '/mosaic',
+        permission: 'mosaic:use',
+        ...navLeft,
+    },
     { id: 'history', label: 'History', icon: 'heroicons:clock', to: '/history', ...navLeft },
     { id: 'actors', label: 'Actors', icon: 'heroicons:user-group', to: '/actors', ...navLeft },
     {

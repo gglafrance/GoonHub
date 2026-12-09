@@ -64,6 +64,8 @@ export type PermissionName =
     | 'emotes:manage'
     | 'watch_later:use'
     | 'watch_later:markers'
+    // Mosaic player (docs/MOSAIC.md)
+    | 'mosaic:use'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'
