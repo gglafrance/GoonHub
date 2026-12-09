@@ -79,6 +79,13 @@ const (
 	permUsersDeleteLegacy      = "users:delete"
 )
 
+// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
+const (
+	PermPlaylistsCollaborate        = "playlists:collaborate"
+	PermPlaylistsInviteCollab       = "playlists:invite_collaborators"
+	PermPlaylistsCollaborateAnyUser = "playlists:collaborate_any_user"
+)
+
 // Permissions of the Goon2gether roulette (docs/GOON2GETHER.md "Roulette").
 const (
 	PermTogetherRouletteSpin = "goon2gether:roulette_spin"
@@ -186,6 +193,9 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsDuplicate, Group: PermGroupPlaylists, Description: "Duplicate a playlist one can see into a private playlist of one's own (also needs playlists:create)", GrantFrom: PermPlaylistsCreate},
 	{Name: PermPlaylistsModerate, Group: PermGroupPlaylists, Description: "Unpublish other users' public playlists (they become private)", GrantRoles: []string{"moderator"}},
 	{Name: PermPlaylistsSmart, Group: PermGroupPlaylists, Description: "Create smart playlists (scenes picked by search rules, kept up to date) and edit their rules", GrantFrom: PermPlaylistsCreate},
+	{Name: PermPlaylistsCollaborate, Group: PermGroupPlaylists, Description: "Accept invitations to collaborate on other users' playlists and edit them as an editor or manager", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermPlaylistsEdit},
+	{Name: PermPlaylistsInviteCollab, Group: PermGroupPlaylists, Description: "Invite collaborators to one's playlists (or, as a manager, editors to a shared one), change their roles and remove them", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermPlaylistsEdit},
+	{Name: PermPlaylistsCollaborateAnyUser, Group: PermGroupPlaylists, Description: "Invite users who are not one's friends to collaborate (their privacy setting still applies)", GrantRoles: []string{"moderator"}},
 	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMosaicUse, Group: PermGroupMosaic, Description: "Mosaic page: play several scenes and markers at once in a grid, each with its own sound", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},

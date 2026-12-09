@@ -1,7 +1,12 @@
 // Views of the playlist page (docs/PLAYLISTS.md, "Views"): which view a playlist opens in, the
 // items the views show, and the small layout helpers they share (queue window, reordering).
 // Tests in web/tests/playlistView.test.ts.
-import type { PlaylistDetail, PlaylistMarkerEntry, PlaylistViewMode } from '~/types/playlist';
+import type {
+    PlaylistDetail,
+    PlaylistMarkerEntry,
+    PlaylistUserInfo,
+    PlaylistViewMode,
+} from '~/types/playlist';
 import type { SceneListItem } from '~/types/scene';
 import { playlistQueueItems, type PlaylistQueueItem } from './playlistQueue';
 
@@ -139,6 +144,8 @@ export interface PlaylistViewItem {
     /** Marker playlists */
     marker: PlaylistMarkerEntry | null;
     addedAt: string;
+    /** Who added it (collaborative playlists, docs/COLLABORATIVE_PLAYLISTS.md) */
+    addedBy: PlaylistUserInfo | null;
     /** The viewer watched its scene to the end */
     watched: boolean;
 }
@@ -157,6 +164,7 @@ export function playlistViewItems(
             scene: null,
             marker: entry,
             addedAt: entry.added_at,
+            addedBy: entry.added_by ?? null,
             watched: watched.has(entry.scene.id),
         }));
     }
@@ -167,6 +175,7 @@ export function playlistViewItems(
         scene: entry.scene,
         marker: null,
         addedAt: entry.added_at,
+        addedBy: entry.added_by ?? null,
         watched: watched.has(entry.scene.id),
     }));
 }

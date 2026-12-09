@@ -20,9 +20,12 @@ type Playlist struct {
 	// Smart playlists (docs/SMART_PLAYLISTS.md): the rules (a saved search's filters, its sort
 	// included), the most scenes it lists (nil = playlists.smart_max_items) and the seed of
 	// the random sort. Nil and zero for the other kinds.
-	SmartFilters *Filters  `gorm:"type:jsonb" json:"smart_filters,omitempty"`
-	SmartLimit   *int      `json:"smart_limit,omitempty"`
-	SmartSeed    int64     `gorm:"not null;default:0" json:"smart_seed"`
+	SmartFilters *Filters `gorm:"type:jsonb" json:"smart_filters,omitempty"`
+	SmartLimit   *int     `json:"smart_limit,omitempty"`
+	SmartSeed    int64    `gorm:"not null;default:0" json:"smart_seed"`
+	// ItemsVersion is bumped by every change of the items (docs/COLLABORATIVE_PLAYLISTS.md): a
+	// reorder or a bulk removal made on an older version is refused
+	ItemsVersion int64     `gorm:"not null;default:0;->" json:"items_version"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 
@@ -92,6 +95,8 @@ type PlaylistScene struct {
 	SceneID    uint      `gorm:"not null" json:"scene_id"`
 	Position   int       `gorm:"not null" json:"position"`
 	AddedAt    time.Time `gorm:"not null;default:now()" json:"added_at"`
+	// AddedBy is the user who added the scene (nil: before migration 134, the owner)
+	AddedBy *uint `json:"added_by"`
 
 	Scene Scene `gorm:"foreignKey:SceneID" json:"scene,omitempty"`
 }
@@ -103,6 +108,8 @@ type PlaylistMarker struct {
 	MarkerID   uint      `gorm:"not null" json:"marker_id"`
 	Position   int       `gorm:"not null" json:"position"`
 	AddedAt    time.Time `gorm:"not null;default:now()" json:"added_at"`
+	// AddedBy is the user who added the marker (nil: before migration 134, the owner)
+	AddedBy *uint `json:"added_by"`
 }
 
 // PlaylistMarkerRow is a marker of a playlist with what playing it needs from its scene. Only
@@ -110,6 +117,7 @@ type PlaylistMarker struct {
 type PlaylistMarkerRow struct {
 	Position      int
 	AddedAt       time.Time
+	AddedBy       *uint
 	MarkerID      uint
 	MarkerUserID  uint
 	SceneID       uint
@@ -196,6 +204,12 @@ const (
 	PlaylistScopePublic = "public"
 	// PlaylistScopeUser: the playlists of OwnerID the viewer can see.
 	PlaylistScopeUser = "user"
+	// PlaylistScopeCollab: the playlists the viewer collaborates on (accepted invitations,
+	// docs/COLLABORATIVE_PLAYLISTS.md).
+	PlaylistScopeCollab = "collab"
+	// PlaylistScopeEditable: the playlists whose items the viewer may change: their own (with
+	// CanEditOwn) and those they collaborate on (with CanCollaborate), smart ones excluded.
+	PlaylistScopeEditable = "editable"
 )
 
 // PlaylistListParams holds query params for listing playlists
@@ -208,11 +222,15 @@ type PlaylistListParams struct {
 	// CanViewOthers: the viewer may see other users' playlists (playlists:view_public);
 	// without it every scope only holds the viewer's own playlists
 	CanViewOthers bool
-	Visibility    string // a PlaylistVisibility* value, or "" (all)
-	Kind          string // PlaylistKindScenes, PlaylistKindMarkers, or "" (all)
-	TagIDs        []uint
-	Search        string // name ILIKE search
-	Sort          string
-	Page          int
-	Limit         int
+	// CanEditOwn (playlists:edit) and CanCollaborate (playlists:collaborate) choose what the
+	// editable scope holds
+	CanEditOwn     bool
+	CanCollaborate bool
+	Visibility     string // a PlaylistVisibility* value, or "" (all)
+	Kind           string // PlaylistKindScenes, PlaylistKindMarkers, or "" (all)
+	TagIDs         []uint
+	Search         string // name ILIKE search
+	Sort           string
+	Page           int
+	Limit          int
 }

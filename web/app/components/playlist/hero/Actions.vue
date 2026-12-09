@@ -3,7 +3,8 @@ import type { PlaylistDetail } from '~/types/playlist';
 import type { MosaicSource } from '~/utils/mosaic';
 
 // Secondary actions of the playlist hero (docs/PLAYLISTS.md), each behind its permission: like,
-// send to friends, duplicate, unpublish (moderators), and for the owner edit and delete.
+// send to friends, duplicate, unpublish (moderators), collaborators
+// (docs/COLLABORATIVE_PLAYLISTS.md), edit (owner and managers) and delete (owner).
 const props = defineProps<{
     playlist: PlaylistDetail;
     isOwner: boolean;
@@ -16,6 +17,7 @@ const emit = defineEmits<{
     unpublish: [];
     edit: [];
     delete: [];
+    collaborators: [];
 }>();
 
 const perms = useMyPermissions();
@@ -50,6 +52,15 @@ const mosaicSources = computed<MosaicSource[]>(() =>
               return { kind: 'range', sceneId: m.scene.id, start: r.start, end: r.end };
           })
         : sceneSources(props.playlist.scenes.slice(0, MOSAIC_MAX_TILES).map((s) => s.scene.id)),
+);
+const access = computed(() => props.playlist.access);
+// Edit: the owner, or a manager (name, description, tags)
+const canEdit = computed(() => props.isOwner || access.value?.my_role === 'manager');
+// The collaborators dialog: who may invite, and every member of a collaborative playlist
+const showCollaborators = computed(
+    () =>
+        !!access.value?.can_invite ||
+        (!!access.value?.my_role && (props.playlist.collaborators?.length ?? 0) > 0),
 );
 
 const buttonClass = `border-border bg-surface/80 text-dim hover:border-border-hover hover:bg-elevated
@@ -114,16 +125,30 @@ const buttonClass = `border-border bg-surface/80 text-dim hover:border-border-ho
             <Icon name="heroicons:eye-slash" size="14" />
             Unpublish
         </button>
+        <button
+            v-if="showCollaborators"
+            type="button"
+            :class="buttonClass"
+            title="Collaborators: who can edit this playlist"
+            aria-label="Collaborators"
+            @click="emit('collaborators')"
+        >
+            <Icon name="heroicons:user-plus" size="14" />
+            <span class="hidden sm:inline">
+                {{ access?.can_invite ? 'Collaborators' : 'Members' }}
+            </span>
+        </button>
+        <button
+            v-if="canEdit"
+            type="button"
+            :class="buttonClass"
+            aria-label="Edit the playlist"
+            @click="emit('edit')"
+        >
+            <Icon name="heroicons:pencil-square" size="14" />
+            <span class="hidden sm:inline">Edit</span>
+        </button>
         <template v-if="isOwner">
-            <button
-                type="button"
-                :class="buttonClass"
-                aria-label="Edit the playlist"
-                @click="emit('edit')"
-            >
-                <Icon name="heroicons:pencil-square" size="14" />
-                <span class="hidden sm:inline">Edit</span>
-            </button>
             <button
                 type="button"
                 :class="[buttonClass, 'hover:border-lava/30 hover:text-lava']"

@@ -876,12 +876,15 @@ func provideMarkerService(markerRepo data.MarkerRepository, labelRepo data.Marke
 	return core.NewMarkerService(markerRepo, labelRepo, sceneRepo, tagRepo, cfg, logger.Logger)
 }
 
-func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, appSettingsRepo data.AppSettingsRepository, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
+func providePlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, socialRepo data.SocialRepository, searchService *core.SearchService, appSettingsRepo data.AppSettingsRepository, privacyService *core.PrivacyService, rbacService *core.RBACService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.PlaylistService {
 	svc := core.NewPlaylistService(repo, sceneRepo, tagRepo, socialRepo, cfg.Playlists, logger.Logger)
 	// Smart playlists are resolved by the scene search (docs/SMART_PLAYLISTS.md), up to the
 	// cap of the admin settings
 	svc.SetSmartSearcher(searchService)
 	svc.SetAppSettings(appSettingsRepo)
+	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): the invitees' privacy and
+	// permissions, live events to the members
+	svc.SetCollaboration(privacyService, rbacService, eventBus)
 	return svc
 }
 

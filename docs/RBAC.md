@@ -108,6 +108,9 @@ grant (superuser roles never get a grant row).
 | `playlists:duplicate` | Playlists | duplicate a playlist one sees into a private playlist of one's own (also needs `playlists:create`) | from `playlists:create` |
 | `playlists:moderate` | Playlists | unpublish other users' public playlists (they become private) | moderator |
 | `playlists:smart_create` | Playlists | create smart playlists (scenes picked by search rules, `docs/SMART_PLAYLISTS.md`), edit their rules, preview rules, duplicate a smart playlist | from `playlists:create` |
+| `playlists:collaborate` | Playlists | accept invitations to collaborate on other users' playlists and edit them as an editor (items) or a manager (also name, description, tags, editors) (`docs/COLLABORATIVE_PLAYLISTS.md`); without it, a collaborator keeps seeing the playlist but cannot change it | `user`, `moderator`, and from `playlists:edit` |
+| `playlists:invite_collaborators` | Playlists | invite collaborators to one's playlists (editors and managers), change their roles, remove them; as a manager, invite and remove editors (also needs `playlists:collaborate`). Removing collaborators from one's own playlist only needs `playlists:edit` | `user`, `moderator`, and from `playlists:edit` |
+| `playlists:collaborate_any_user` | Playlists | invite users who are not one's friends (the invitee's "Playlist collaboration" privacy setting still applies) | `moderator` |
 | `social:use` | Social | Follow users, send and accept friend requests (`docs/SOCIAL.md`). Reading the directory, lists and profiles, unfollowing, declining, cancelling and removing a friend only need a signed-in user | `user`, from `scenes:view` |
 | `messages:use` | Social | Send messages and share videos, markers, playlists and lobby invites with other users (`docs/MESSAGES.md`). Reading one's conversations, marking read, muting and deleting one's own messages only need a signed-in user | `user`, from `scenes:view` |
 | `feed:view` | Social | The friends activity feed: the `/feed` page and nav entry, its unread badge and live events, the Friends Activity homepage widget (`GET /social/feed`, `/people`, `/unread`, `POST /seen`; `docs/ACTIVITY_FEED.md`). What each activity shows still follows its author's privacy and the viewer's permissions (`scenes:view` for videos, markers and lists, `playlists:view_public` for others' playlists, `goon2gether:use` for lobbies) | `user`, from `scenes:view` |
@@ -291,7 +294,7 @@ targeted at them).
 What a user shows to other users (profile, friends and followers lists, presence, activity...)
 is not governed by permissions but by that user's privacy settings (`docs/SOCIAL.md`). Privacy
 has **no administrator bypass**: a superuser is a viewer like any other and does not see what a
-user keeps private. Social live events (`social:*`, `presence:*`, `chat:*`) are personal: they only reach the user they
+user keeps private. Social live events (`social:*`, `presence:*`, `chat:*`, `playlist:*`) are personal: they only reach the user they
 are for, superusers included (`EventBus.PublishToUser`).
 
 The friends activity feed (`docs/ACTIVITY_FEED.md`) follows the same rules: every activity is
@@ -316,7 +319,12 @@ viewer's file visibility.
 
 Playlists (`docs/PLAYLISTS.md`) use the same audiences as the privacy items, per playlist
 (`playlists.visibility`), with no administrator bypass either: a superuser sees another user's
-non-public playlist only when in its audience.
+non-public playlist only when in its audience. The collaborators of a playlist (and its pending
+invitees) see it whatever its audience (`docs/COLLABORATIVE_PLAYLISTS.md`); who may invite a
+user to collaborate is that user's privacy item `playlist_invites` (default: friends), on top of
+the `playlists:collaborate_any_user` permission needed to invite someone who is not a friend.
+The `playlist:*` live events (a playlist changed, an invitation, the invitation count) are
+personal, sent to the members of the playlist only.
 
 Themes (`docs/THEMES.md`): the instance default is public (`GET /appearance`, the login page
 needs it) and carries only a theme id and a color; a user's appearance is only served to them

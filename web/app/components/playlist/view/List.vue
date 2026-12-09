@@ -2,12 +2,14 @@
 import type { PlaylistViewItem } from '~/utils/playlistView';
 
 // List view of the playlist page (YouTube playlist page style): one rich row per item. The
-// owner of a scene or marker playlist reorders by dragging a row (useDragReorder) or with the
+// owner (and the collaborators) of a scene or marker playlist reorders by dragging a row (useDragReorder) or with the
 // move buttons, and removes items. Rendered by steps for big playlists.
 const props = defineProps<{
     uuid: string;
     items: PlaylistViewItem[];
     editable: boolean;
+    /** Show who added each item (collaborative playlists) */
+    showAddedBy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -53,6 +55,7 @@ const link = (entry: PlaylistViewItem) => ({
                     :entry="entry"
                     :to="link(entry)"
                     :editable="editable"
+                    :show-added-by="showAddedBy"
                     :is-first="entry.index === 0"
                     :is-last="entry.index === items.length - 1"
                     :drop-target="overIndex === entry.index && dragIndex !== entry.index"

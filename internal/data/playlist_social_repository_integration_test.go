@@ -179,7 +179,7 @@ func TestPlaylistAudiencesAndScopes(t *testing.T) {
 	if err := db.Model(trashed).Update("trashed_at", time.Now()).Error; err != nil {
 		t.Fatalf("trash: %v", err)
 	}
-	if err := repo.AddScenes(pl["public"].ID, []uint{b.ID, trashed.ID, a.ID}); err != nil {
+	if err := repo.AddScenes(pl["public"].ID, []uint{b.ID, trashed.ID, a.ID}, 0); err != nil {
 		t.Fatalf("AddScenes: %v", err)
 	}
 	if err := repo.SetPlaylistTags(pl["public"].ID, []uint{f.tags[0].ID}); err != nil {

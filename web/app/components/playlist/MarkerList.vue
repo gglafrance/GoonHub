@@ -5,6 +5,8 @@ import type { PlaylistMarkerEntry } from '~/types/playlist';
 const props = defineProps<{
     markers: PlaylistMarkerEntry[];
     isOwner: boolean;
+    /** Show who added each marker (collaborative playlists) */
+    showAddedBy?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -180,8 +182,15 @@ const onRowClick = (entry: PlaylistMarkerEntry, index: number) => {
                             auto end
                         </span>
                     </div>
-                    <div class="text-dim mt-0.5 truncate text-[10px]" :title="entry.scene.title">
-                        {{ entry.scene.title }}
+                    <div class="text-dim mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px]">
+                        <span class="truncate" :title="entry.scene.title">
+                            {{ entry.scene.title }}
+                        </span>
+                        <PlaylistCollabAddedBy
+                            v-if="showAddedBy && entry.added_by"
+                            :user="entry.added_by"
+                            class="shrink-0"
+                        />
                     </div>
                 </div>
 

@@ -49,6 +49,10 @@ var SSE_EVENT_TYPES = [
     // friends activity feed: new activities, feed opened elsewhere (targeted, see app/utils/feed.ts)
     'feed:new',
     'feed:seen',
+    // collaborative playlists (targeted, see app/utils/playlistCollab.ts)
+    'playlist:changed',
+    'playlist:invited',
+    'playlist:invitations_changed',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',

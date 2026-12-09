@@ -77,6 +77,25 @@ func (r *PlaylistRepositoryImpl) List(params PlaylistListParams) ([]Playlist, in
 		query = query.Where("playlists.visibility = 'public'").Where(visible, visibleArgs...)
 	case PlaylistScopeUser:
 		query = query.Where("playlists.user_id = ?", params.OwnerID).Where(visible, visibleArgs...)
+	case PlaylistScopeCollab:
+		// Other users' playlists the viewer collaborates on (docs/COLLABORATIVE_PLAYLISTS.md)
+		collab, collabArgs := PlaylistCollaboratorSQL("playlists", viewer)
+		query = query.Where("playlists.user_id <> ?", viewer).Where(collab, collabArgs...)
+	case PlaylistScopeEditable:
+		// The playlists whose items the viewer may change: their own (playlists:edit) and those
+		// they collaborate on (playlists:collaborate), never the smart ones
+		collab, collabArgs := PlaylistCollaboratorSQL("playlists", viewer)
+		switch {
+		case params.CanEditOwn && params.CanCollaborate:
+			query = query.Where("(playlists.user_id = ? OR "+collab+")", append([]any{viewer}, collabArgs...)...)
+		case params.CanEditOwn:
+			query = query.Where("playlists.user_id = ?", viewer)
+		case params.CanCollaborate:
+			query = query.Where("playlists.user_id <> ?", viewer).Where(collab, collabArgs...)
+		default:
+			query = query.Where("FALSE")
+		}
+		query = query.Where("playlists.kind <> ?", PlaylistKindSmart)
 	default:
 		query = query.Where(visible, visibleArgs...)
 	}
@@ -151,12 +170,16 @@ func (r *PlaylistRepositoryImpl) List(params PlaylistListParams) ([]Playlist, in
 	return playlists, total, nil
 }
 
-func (r *PlaylistRepositoryImpl) AddScenes(playlistID uint, sceneIDs []uint) error {
+func (r *PlaylistRepositoryImpl) AddScenes(playlistID uint, sceneIDs []uint, addedBy uint) error {
 	if len(sceneIDs) == 0 {
 		return nil
 	}
 
 	return r.DB.Transaction(func(tx *gorm.DB) error {
+		// Locks the playlist row (concurrent adds get distinct positions) and bumps the version
+		if err := bumpItemsVersion(tx, playlistID, nil); err != nil {
+			return err
+		}
 		// Get current max position
 		var maxPos int
 		err := tx.Model(&PlaylistScene{}).
@@ -167,6 +190,7 @@ func (r *PlaylistRepositoryImpl) AddScenes(playlistID uint, sceneIDs []uint) err
 			return err
 		}
 
+		by := addedByPtr(addedBy)
 		scenes := make([]PlaylistScene, len(sceneIDs))
 		for i, sceneID := range sceneIDs {
 			scenes[i] = PlaylistScene{
@@ -174,6 +198,7 @@ func (r *PlaylistRepositoryImpl) AddScenes(playlistID uint, sceneIDs []uint) err
 				SceneID:    sceneID,
 				Position:   maxPos + 1 + i,
 				AddedAt:    time.Now(),
+				AddedBy:    by,
 			}
 		}
 
@@ -208,32 +233,34 @@ func IsDuplicateScene(err error) bool {
 }
 
 func (r *PlaylistRepositoryImpl) RemoveScene(playlistID uint, sceneID uint) error {
-	result := r.DB.Where("playlist_id = ? AND scene_id = ?", playlistID, sceneID).Delete(&PlaylistScene{})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
+	return r.RemoveScenes(playlistID, []uint{sceneID}, nil)
 }
 
-func (r *PlaylistRepositoryImpl) RemoveScenes(playlistID uint, sceneIDs []uint) error {
+func (r *PlaylistRepositoryImpl) RemoveScenes(playlistID uint, sceneIDs []uint, expectedVersion *int64) error {
 	if len(sceneIDs) == 0 {
 		return nil
 	}
-	result := r.DB.Where("playlist_id = ? AND scene_id IN ?", playlistID, sceneIDs).Delete(&PlaylistScene{})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := bumpItemsVersion(tx, playlistID, expectedVersion); err != nil {
+			return err
+		}
+		result := tx.Where("playlist_id = ? AND scene_id IN ?", playlistID, sceneIDs).Delete(&PlaylistScene{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			// Rolled back: the version stays
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
 }
 
-func (r *PlaylistRepositoryImpl) ReorderScenes(playlistID uint, sceneIDs []uint) error {
+func (r *PlaylistRepositoryImpl) ReorderScenes(playlistID uint, sceneIDs []uint, expectedVersion *int64) error {
 	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := bumpItemsVersion(tx, playlistID, expectedVersion); err != nil {
+			return err
+		}
 		for i, sceneID := range sceneIDs {
 			result := tx.Model(&PlaylistScene{}).
 				Where("playlist_id = ? AND scene_id = ?", playlistID, sceneID).

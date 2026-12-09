@@ -38,7 +38,7 @@ func TestCreateMarkerPlaylist_WithVisibleMarkers(t *testing.T) {
 		p.ID = 4
 		return nil
 	})
-	repo.EXPECT().AddMarkers(uint(4), []uint{7, 8}, 3).Return(2, nil)
+	repo.EXPECT().AddMarkers(uint(4), []uint{7, 8}, 3, gomock.Any()).Return(2, nil)
 	repo.EXPECT().GetByID(uint(4)).Return(markerPlaylist(4, 1, "private"), nil)
 
 	got, err := svc.Create(testViewer(1), CreatePlaylistInput{Name: "Moments", Kind: "markers", MarkerIDs: []uint{7, 8, 7}})
@@ -98,9 +98,9 @@ func TestAddMarkers(t *testing.T) {
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		repo.EXPECT().FilterVisibleMarkerIDs(uint(1), []uint{5, 6}).Return([]uint{5, 6}, nil)
 		// 5 was already in the playlist
-		repo.EXPECT().AddMarkers(uint(2), []uint{5, 6}, 3).Return(1, nil)
+		repo.EXPECT().AddMarkers(uint(2), []uint{5, 6}, 3, gomock.Any()).Return(1, nil)
 
-		res, err := svc.AddMarkers(1, p.UUID.String(), []uint{5, 5, 6})
+		res, err := svc.AddMarkers(testViewer(1), p.UUID.String(), []uint{5, 5, 6})
 		if err != nil {
 			t.Fatalf("AddMarkers: %v", err)
 		}
@@ -114,9 +114,9 @@ func TestAddMarkers(t *testing.T) {
 		p := markerPlaylist(2, 1, "private")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		repo.EXPECT().FilterVisibleMarkerIDs(uint(1), []uint{5}).Return([]uint{5}, nil)
-		repo.EXPECT().AddMarkers(uint(2), []uint{5}, 3).Return(0, data.ErrPlaylistFullSentinel())
+		repo.EXPECT().AddMarkers(uint(2), []uint{5}, 3, gomock.Any()).Return(0, data.ErrPlaylistFullSentinel())
 
-		if _, err := svc.AddMarkers(1, p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistFull) {
+		if _, err := svc.AddMarkers(testViewer(1), p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistFull) {
 			t.Fatalf("err = %v, want playlist full", err)
 		}
 	})
@@ -127,7 +127,7 @@ func TestAddMarkers(t *testing.T) {
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		repo.EXPECT().FilterVisibleMarkerIDs(uint(1), []uint{5}).Return([]uint{}, nil)
 
-		if _, err := svc.AddMarkers(1, p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistMarkerNotFound) {
+		if _, err := svc.AddMarkers(testViewer(1), p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistMarkerNotFound) {
 			t.Fatalf("err = %v, want marker not found", err)
 		}
 	})
@@ -137,7 +137,7 @@ func TestAddMarkers(t *testing.T) {
 		p := markerPlaylist(2, 1, "private")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 
-		if _, err := svc.AddMarkers(1, p.UUID.String(), []uint{}); !errors.Is(err, apperrors.ErrPlaylistMarkersRequired) {
+		if _, err := svc.AddMarkers(testViewer(1), p.UUID.String(), []uint{}); !errors.Is(err, apperrors.ErrPlaylistMarkersRequired) {
 			t.Fatalf("err = %v, want markers required", err)
 		}
 	})
@@ -147,7 +147,7 @@ func TestAddMarkers(t *testing.T) {
 		p := markerPlaylist(2, 1, "public")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 
-		if _, err := svc.AddMarkers(2, p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistForbidden) {
+		if _, err := svc.AddMarkers(testViewer(2), p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistForbidden) {
 			t.Fatalf("err = %v, want forbidden", err)
 		}
 	})
@@ -158,7 +158,7 @@ func TestAddMarkers(t *testing.T) {
 		p.Kind = data.PlaylistKindScenes
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 
-		if _, err := svc.AddMarkers(1, p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistKindMismatch) {
+		if _, err := svc.AddMarkers(testViewer(1), p.UUID.String(), []uint{5}); !errors.Is(err, apperrors.ErrPlaylistKindMismatch) {
 			t.Fatalf("err = %v, want kind mismatch", err)
 		}
 	})
@@ -169,7 +169,7 @@ func TestAddScenes_MarkerPlaylistRefused(t *testing.T) {
 	p := markerPlaylist(2, 1, "private")
 	repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 
-	if err := svc.AddScenes(1, p.UUID.String(), []uint{1}); !errors.Is(err, apperrors.ErrPlaylistKindMismatch) {
+	if err := svc.AddScenes(testViewer(1), p.UUID.String(), []uint{1}); !errors.Is(err, apperrors.ErrPlaylistKindMismatch) {
 		t.Fatalf("err = %v, want kind mismatch", err)
 	}
 }
@@ -183,9 +183,9 @@ func TestAddMarkersFromFilter(t *testing.T) {
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		// limit + 1 detects a listing that cannot fit
 		repo.EXPECT().ResolveVisibleMarkerIDs(uint(1), "Kiss", filter.Options, 4).Return([]uint{3, 1}, nil)
-		repo.EXPECT().AddMarkers(uint(2), []uint{3, 1}, 3).Return(2, nil)
+		repo.EXPECT().AddMarkers(uint(2), []uint{3, 1}, 3, gomock.Any()).Return(2, nil)
 
-		res, err := svc.AddMarkersFromFilter(1, p.UUID.String(), filter)
+		res, err := svc.AddMarkersFromFilter(testViewer(1), p.UUID.String(), filter)
 		if err != nil {
 			t.Fatalf("AddMarkersFromFilter: %v", err)
 		}
@@ -200,7 +200,7 @@ func TestAddMarkersFromFilter(t *testing.T) {
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		repo.EXPECT().ResolveVisibleMarkerIDs(uint(1), "Kiss", filter.Options, 4).Return([]uint{1, 2, 3, 4}, nil)
 
-		if _, err := svc.AddMarkersFromFilter(1, p.UUID.String(), filter); !errors.Is(err, apperrors.ErrPlaylistFull) {
+		if _, err := svc.AddMarkersFromFilter(testViewer(1), p.UUID.String(), filter); !errors.Is(err, apperrors.ErrPlaylistFull) {
 			t.Fatalf("err = %v, want playlist full", err)
 		}
 	})
@@ -211,7 +211,7 @@ func TestAddMarkersFromFilter(t *testing.T) {
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
 		repo.EXPECT().ResolveVisibleMarkerIDs(uint(1), "Kiss", filter.Options, 4).Return(nil, nil)
 
-		res, err := svc.AddMarkersFromFilter(1, p.UUID.String(), filter)
+		res, err := svc.AddMarkersFromFilter(testViewer(1), p.UUID.String(), filter)
 		if err != nil || res.Added != 0 {
 			t.Fatalf("result = %+v, err = %v", res, err)
 		}
@@ -223,8 +223,8 @@ func TestRemoveAndReorderMarkers(t *testing.T) {
 		svc, repo, _, _ := newTestPlaylistService(t)
 		p := markerPlaylist(2, 1, "private")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-		repo.EXPECT().RemoveMarkers(uint(2), []uint{5}).Return(int64(1), nil)
-		if err := svc.RemoveMarker(1, p.UUID.String(), 5); err != nil {
+		repo.EXPECT().RemoveMarkers(uint(2), []uint{5}, gomock.Any()).Return(int64(1), nil)
+		if err := svc.RemoveMarker(testViewer(1), p.UUID.String(), 5); err != nil {
 			t.Fatalf("RemoveMarker: %v", err)
 		}
 	})
@@ -233,8 +233,8 @@ func TestRemoveAndReorderMarkers(t *testing.T) {
 		svc, repo, _, _ := newTestPlaylistService(t)
 		p := markerPlaylist(2, 1, "private")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-		repo.EXPECT().RemoveMarkers(uint(2), []uint{5, 6}).Return(int64(0), nil)
-		if err := svc.RemoveMarkers(1, p.UUID.String(), []uint{5, 6}); !errors.Is(err, apperrors.ErrPlaylistMarkerNotInPlaylist) {
+		repo.EXPECT().RemoveMarkers(uint(2), []uint{5, 6}, gomock.Any()).Return(int64(0), nil)
+		if err := svc.RemoveMarkers(testViewer(1), p.UUID.String(), []uint{5, 6}, nil); !errors.Is(err, apperrors.ErrPlaylistMarkerNotInPlaylist) {
 			t.Fatalf("err = %v, want not in playlist", err)
 		}
 	})
@@ -243,8 +243,8 @@ func TestRemoveAndReorderMarkers(t *testing.T) {
 		svc, repo, _, _ := newTestPlaylistService(t)
 		p := markerPlaylist(2, 1, "private")
 		repo.EXPECT().GetByUUID(p.UUID.String()).Return(p, nil)
-		repo.EXPECT().ReorderMarkers(uint(2), []uint{6, 5}).Return(nil)
-		if err := svc.ReorderMarkers(1, p.UUID.String(), []uint{6, 5, 6}); err != nil {
+		repo.EXPECT().ReorderMarkers(uint(2), []uint{6, 5}, gomock.Any()).Return(nil)
+		if err := svc.ReorderMarkers(testViewer(1), p.UUID.String(), []uint{6, 5, 6}, nil); err != nil {
 			t.Fatalf("ReorderMarkers: %v", err)
 		}
 	})

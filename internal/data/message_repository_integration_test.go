@@ -240,7 +240,7 @@ func TestMessageRepositoryIntegration(t *testing.T) {
 	if err := playlists.Create(pl); err != nil {
 		t.Fatalf("create playlist: %v", err)
 	}
-	if err := playlists.AddScenes(pl.ID, []uint{inTrash.ID, scene.ID}); err != nil {
+	if err := playlists.AddScenes(pl.ID, []uint{inTrash.ID, scene.ID}, 0); err != nil {
 		t.Fatalf("add scenes: %v", err)
 	}
 	if id, err := repo.PlaylistIDByUUID(ctx, pl.UUID); err != nil || id != pl.ID {

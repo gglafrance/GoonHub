@@ -17,6 +17,8 @@ const torrentsStore = useTorrentsStore();
 const whatsNewStore = useWhatsNewStore();
 const watchLater = useWatchLaterStore();
 const feedStore = useFeedStore();
+// Invitations to collaborate on playlists (count, toasts; docs/COLLABORATIVE_PLAYLISTS.md)
+const playlistInvites = usePlaylistInvitesStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -78,6 +80,16 @@ watch(
     { immediate: true },
 );
 
+// Invitations to collaborate on playlists
+watch(
+    () => playlistInvites.canCollaborate,
+    (can) => {
+        if (can) playlistInvites.start();
+        else playlistInvites.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
     feedStore.stop();
     socialStore.stop();
@@ -89,6 +101,7 @@ onBeforeUnmount(() => {
     torrentToasts.stop();
     whatsNewStore.stop();
     watchLater.stop();
+    playlistInvites.stop();
 });
 
 // Events may have been missed while the stream was down
@@ -104,6 +117,7 @@ watch(
         torrentsStore.reconnected();
         if (watchLater.canUse) watchLater.refresh();
         if (feedStore.canView) feedStore.refresh();
+        if (playlistInvites.canCollaborate) playlistInvites.refresh();
     },
 );
 </script>
@@ -111,5 +125,6 @@ watch(
 <template>
     <MessagesToasts />
     <TorrentsToasts v-if="canTorrents" />
+    <PlaylistCollabToasts v-if="playlistInvites.canCollaborate" />
     <WhatsNewModal />
 </template>

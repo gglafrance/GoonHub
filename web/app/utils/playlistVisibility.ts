@@ -97,7 +97,10 @@ export interface PlaylistScopeTab {
     empty: string;
 }
 
-/** Tabs of the playlists page ("user" is reached from a profile, not a tab). */
+/**
+ * Tabs of the playlists page ("user" is reached from a profile, not a tab; "editable" is the
+ * scope of the "Add to playlist" pickers).
+ */
 export const PLAYLIST_SCOPE_TABS: PlaylistScopeTab[] = [
     {
         value: 'me',
@@ -121,6 +124,13 @@ export const PLAYLIST_SCOPE_TABS: PlaylistScopeTab[] = [
         empty: 'Nothing shared with you yet: playlists of your friends and of the people you follow show up here',
     },
     {
+        value: 'collab',
+        label: 'Collaborating',
+        icon: 'heroicons:pencil-square',
+        permission: 'playlists:collaborate',
+        empty: 'Playlists you edit with their owner show up here: accept an invitation to collaborate',
+    },
+    {
         value: 'public',
         label: 'Public',
         icon: 'heroicons:globe-alt',
@@ -134,7 +144,9 @@ export const PLAYLIST_SCOPES: PlaylistOwnerFilter[] = [
     'me',
     'liked',
     'shared',
+    'collab',
     'public',
     'all',
     'user',
+    'editable',
 ];

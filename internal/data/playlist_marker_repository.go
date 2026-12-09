@@ -73,7 +73,7 @@ func toInt64s(values []uint) pq.Int64Array {
 	return out
 }
 
-func (r *PlaylistRepositoryImpl) AddMarkers(playlistID uint, markerIDs []uint, maxItems int) (int, error) {
+func (r *PlaylistRepositoryImpl) AddMarkers(playlistID uint, markerIDs []uint, maxItems int, addedBy uint) (int, error) {
 	ids := uniqueUints(markerIDs)
 	if len(ids) == 0 {
 		return 0, nil
@@ -125,10 +125,14 @@ func (r *PlaylistRepositoryImpl) AddMarkers(playlistID uint, markerIDs []uint, m
 			return err
 		}
 
+		if err := bumpItemsVersion(tx, playlistID, nil); err != nil {
+			return err
+		}
 		now := time.Now()
+		by := addedByPtr(addedBy)
 		rows := make([]PlaylistMarker, len(fresh))
 		for i, id := range fresh {
-			rows[i] = PlaylistMarker{PlaylistID: playlistID, MarkerID: id, Position: maxPos + 1 + i, AddedAt: now}
+			rows[i] = PlaylistMarker{PlaylistID: playlistID, MarkerID: id, Position: maxPos + 1 + i, AddedAt: now, AddedBy: by}
 		}
 		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows)
 		if result.Error != nil {
@@ -143,31 +147,54 @@ func (r *PlaylistRepositoryImpl) AddMarkers(playlistID uint, markerIDs []uint, m
 	return added, nil
 }
 
-func (r *PlaylistRepositoryImpl) RemoveMarkers(playlistID uint, markerIDs []uint) (int64, error) {
+func (r *PlaylistRepositoryImpl) RemoveMarkers(playlistID uint, markerIDs []uint, expectedVersion *int64) (int64, error) {
 	if len(markerIDs) == 0 {
 		return 0, nil
 	}
-	result := r.DB.Where("playlist_id = ? AND marker_id IN ?", playlistID, markerIDs).Delete(&PlaylistMarker{})
-	return result.RowsAffected, result.Error
+	var removed int64
+	err := r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := bumpItemsVersion(tx, playlistID, expectedVersion); err != nil {
+			return err
+		}
+		result := tx.Where("playlist_id = ? AND marker_id IN ?", playlistID, markerIDs).Delete(&PlaylistMarker{})
+		if result.Error != nil {
+			return result.Error
+		}
+		removed = result.RowsAffected
+		if removed == 0 {
+			// Nothing changed: the version stays
+			return errNothingChanged
+		}
+		return nil
+	})
+	if errors.Is(err, errNothingChanged) {
+		return 0, nil
+	}
+	return removed, err
 }
 
-func (r *PlaylistRepositoryImpl) ReorderMarkers(playlistID uint, markerIDs []uint) error {
+func (r *PlaylistRepositoryImpl) ReorderMarkers(playlistID uint, markerIDs []uint, expectedVersion *int64) error {
 	ids := uniqueUints(markerIDs)
 	if len(ids) == 0 {
 		return nil
 	}
-	// One statement: each listed marker gets its index in the list as position
-	return r.DB.Exec(`
-		UPDATE playlist_markers pm SET position = v.ord - 1
-		FROM unnest(?::bigint[]) WITH ORDINALITY AS v(marker_id, ord)
-		WHERE pm.playlist_id = ? AND pm.marker_id = v.marker_id`,
-		toInt64s(ids), playlistID).Error
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := bumpItemsVersion(tx, playlistID, expectedVersion); err != nil {
+			return err
+		}
+		// One statement: each listed marker gets its index in the list as position
+		return tx.Exec(`
+			UPDATE playlist_markers pm SET position = v.ord - 1
+			FROM unnest(?::bigint[]) WITH ORDINALITY AS v(marker_id, ord)
+			WHERE pm.playlist_id = ? AND pm.marker_id = v.marker_id`,
+			toInt64s(ids), playlistID).Error
+	})
 }
 
 func (r *PlaylistRepositoryImpl) GetPlaylistMarkers(playlistID uint) ([]PlaylistMarkerRow, error) {
 	var rows []PlaylistMarkerRow
 	err := r.DB.Raw(`
-		SELECT pm.position, pm.added_at, m.id AS marker_id, m.user_id AS marker_user_id,
+		SELECT pm.position, pm.added_at, pm.added_by, m.id AS marker_id, m.user_id AS marker_user_id,
 			m.scene_id, m.timestamp, m.end_timestamp, COALESCE(m.label, '') AS label, m.color,
 			COALESCE(m.thumbnail_path, '') AS thumbnail_path,
 			COALESCE(m.animated_thumbnail_path, '') AS animated_thumbnail_path, m.updated_at,

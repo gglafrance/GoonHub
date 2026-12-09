@@ -118,20 +118,20 @@ func TestPlaylistMarkerRepository(t *testing.T) {
 	})
 
 	t.Run("add, dedupe and limit", func(t *testing.T) {
-		added, err := repo.AddMarkers(playlist.ID, []uint{own1.ID, shared.ID, own1.ID}, 3)
+		added, err := repo.AddMarkers(playlist.ID, []uint{own1.ID, shared.ID, own1.ID}, 3, 0)
 		if err != nil || added != 2 {
 			t.Fatalf("add: added %d, err %v", added, err)
 		}
-		added, err = repo.AddMarkers(playlist.ID, []uint{own1.ID}, 3)
+		added, err = repo.AddMarkers(playlist.ID, []uint{own1.ID}, 3, 0)
 		if err != nil || added != 0 {
 			t.Fatalf("add again: added %d, err %v", added, err)
 		}
 		// two new markers would make 4 > 3: nothing is added
-		_, err = repo.AddMarkers(playlist.ID, []uint{own2.ID, extra.ID}, 3)
+		_, err = repo.AddMarkers(playlist.ID, []uint{own2.ID, extra.ID}, 3, 0)
 		if !IsPlaylistFull(err) {
 			t.Fatalf("expected full playlist, got %v", err)
 		}
-		added, err = repo.AddMarkers(playlist.ID, []uint{own2.ID}, 3)
+		added, err = repo.AddMarkers(playlist.ID, []uint{own2.ID}, 3, 0)
 		if err != nil || added != 1 {
 			t.Fatalf("add last: added %d, err %v", added, err)
 		}
@@ -156,7 +156,7 @@ func TestPlaylistMarkerRepository(t *testing.T) {
 	})
 
 	t.Run("reorder", func(t *testing.T) {
-		if err := repo.ReorderMarkers(playlist.ID, []uint{own2.ID, own1.ID, shared.ID}); err != nil {
+		if err := repo.ReorderMarkers(playlist.ID, []uint{own2.ID, own1.ID, shared.ID}, nil); err != nil {
 			t.Fatalf("ReorderMarkers: %v", err)
 		}
 		rows, err := repo.GetPlaylistMarkers(playlist.ID)
@@ -230,7 +230,7 @@ func TestPlaylistMarkerRepository(t *testing.T) {
 	})
 
 	t.Run("remove", func(t *testing.T) {
-		removed, err := repo.RemoveMarkers(playlist.ID, []uint{own1.ID, extra.ID})
+		removed, err := repo.RemoveMarkers(playlist.ID, []uint{own1.ID, extra.ID}, nil)
 		if err != nil || removed != 1 {
 			t.Fatalf("RemoveMarkers = %d, %v", removed, err)
 		}
@@ -260,7 +260,7 @@ func TestPlaylistMarkerRepository(t *testing.T) {
 			wg.Add(1)
 			go func(id uint) {
 				defer wg.Done()
-				_, _ = repo.AddMarkers(p.ID, []uint{id}, 3)
+				_, _ = repo.AddMarkers(p.ID, []uint{id}, 3, 0)
 			}(id)
 		}
 		wg.Wait()
