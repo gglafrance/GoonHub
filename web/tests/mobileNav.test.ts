@@ -30,6 +30,7 @@ describe('buildMobileNav', () => {
             'watch_later',
             'together',
             'mosaic',
+            'feed',
             'history',
             'actors',
             'studios',
@@ -100,6 +101,7 @@ describe('buildMobileNav', () => {
             'watch_later',
             'together',
             'mosaic',
+            'feed',
             'history',
         ];
         for (const id of [...moved, 'actors']) {
@@ -125,6 +127,7 @@ describe('buildMobileNav', () => {
             'watch_later',
             'together',
             'mosaic',
+            'feed',
             'history',
             'actors',
         ]);

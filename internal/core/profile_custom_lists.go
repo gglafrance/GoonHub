@@ -310,6 +310,7 @@ func (s *ProfileService) CreateList(ctx context.Context, owner ProfileViewer, in
 	if err := s.repo.CreateList(ctx, &list); err != nil {
 		return nil, fmt.Errorf("failed to create the list: %w", err)
 	}
+	s.activity.ListCreated(owner.UserID, list)
 	infos, err := s.listInfos(ctx, owner.UserID, []data.ProfileList{list})
 	if err != nil {
 		return nil, err

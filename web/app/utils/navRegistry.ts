@@ -179,6 +179,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         permission: 'mosaic:use',
         ...navLeft,
     },
+    {
+        id: 'feed',
+        label: 'Feed',
+        icon: 'heroicons:rss',
+        to: '/feed',
+        permission: 'feed:view',
+        ...navLeft,
+    },
     { id: 'history', label: 'History', icon: 'heroicons:clock', to: '/history', ...navLeft },
     { id: 'actors', label: 'Actors', icon: 'heroicons:user-group', to: '/actors', ...navLeft },
     {

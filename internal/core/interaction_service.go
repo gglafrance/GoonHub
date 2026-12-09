@@ -13,7 +13,12 @@ import (
 type InteractionService struct {
 	repo   data.InteractionRepository
 	logger *zap.Logger
+	// activity records likes, ratings and O for the friends feed (nil: not recorded)
+	activity *ActivityService
 }
+
+// SetActivity wires the friends activity feed (docs/ACTIVITY_FEED.md).
+func (s *InteractionService) SetActivity(a *ActivityService) { s.activity = a }
 
 func NewInteractionService(repo data.InteractionRepository, logger *zap.Logger) *InteractionService {
 	return &InteractionService{
@@ -37,6 +42,7 @@ func (s *InteractionService) SetRating(userID, sceneID uint, rating float64) err
 		s.logger.Error("failed to set rating", zap.Uint("userID", userID), zap.Uint("sceneID", sceneID), zap.Error(err))
 		return fmt.Errorf("failed to set rating: %w", err)
 	}
+	s.activity.SceneRated(userID, sceneID, rating)
 
 	return nil
 }
@@ -46,6 +52,7 @@ func (s *InteractionService) ClearRating(userID, sceneID uint) error {
 		s.logger.Error("failed to clear rating", zap.Uint("userID", userID), zap.Uint("sceneID", sceneID), zap.Error(err))
 		return fmt.Errorf("failed to clear rating: %w", err)
 	}
+	s.activity.RatingCleared(userID, sceneID)
 	return nil
 }
 
@@ -73,6 +80,7 @@ func (s *InteractionService) ToggleLike(userID, sceneID uint) (bool, error) {
 			s.logger.Error("failed to unlike scene", zap.Uint("userID", userID), zap.Uint("sceneID", sceneID), zap.Error(err))
 			return false, fmt.Errorf("failed to unlike scene: %w", err)
 		}
+		s.activity.SceneUnliked(userID, sceneID)
 		return false, nil
 	}
 
@@ -80,6 +88,7 @@ func (s *InteractionService) ToggleLike(userID, sceneID uint) (bool, error) {
 		s.logger.Error("failed to like scene", zap.Uint("userID", userID), zap.Uint("sceneID", sceneID), zap.Error(err))
 		return false, fmt.Errorf("failed to like scene: %w", err)
 	}
+	s.activity.SceneLiked(userID, sceneID)
 	return true, nil
 }
 
@@ -98,6 +107,7 @@ func (s *InteractionService) IncrementJizzed(userID, sceneID uint) (int, error) 
 		s.logger.Error("failed to increment jizzed", zap.Uint("userID", userID), zap.Uint("sceneID", sceneID), zap.Error(err))
 		return 0, fmt.Errorf("failed to increment jizzed: %w", err)
 	}
+	s.activity.SceneJizzed(userID, sceneID)
 	return count, nil
 }
 

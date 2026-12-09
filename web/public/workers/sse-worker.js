@@ -46,6 +46,9 @@ var SSE_EVENT_TYPES = [
     'whats_new:announcements',
     // watch later queue changed (targeted, see app/utils/watchLater.ts)
     'watch_later:changed',
+    // friends activity feed: new activities, feed opened elsewhere (targeted, see app/utils/feed.ts)
+    'feed:new',
+    'feed:seen',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',

@@ -261,12 +261,15 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
 	integrityService := provideIntegrityService(integrityRepository, sceneRepository, sceneProcessingService, logger)
 	integrityHandler := provideIntegrityHandler(integrityService)
-	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, userRepository, configConfig)
+	activityRepository := provideActivityRepository(db)
+	activityService := provideActivityService(activityRepository, privacyService, eventBus, configConfig, interactionService, markerService, playlistService, socialService, profileService, hub, logger)
+	feedHandler := provideFeedHandler(activityService)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService)
 	return serverServer, nil
 }
 
@@ -1045,6 +1048,42 @@ func provideWatchLaterService(repo data.WatchLaterRepository, sceneRepo data.Sce
 	return core.NewWatchLaterService(repo, sceneRepo, settingsRepo, eventBus, cfg.WatchLater.MaxItems, logger.Logger)
 }
 
+func provideActivityRepository(db *gorm.DB) data.ActivityRepository {
+	return data.NewActivityRepository(db)
+}
+
+// provideActivityService creates the friends activity feed and hooks it into the services where
+// the recorded actions happen: likes, ratings and O, markers, playlists, profile lists,
+// friendships and follows, public lobbies. Its pushes and retention cleanup run with the server.
+func provideActivityService(
+	repo data.ActivityRepository,
+	privacy *core.PrivacyService,
+	eventBus *core.EventBus,
+	cfg *config.Config,
+	interactionService *core.InteractionService,
+	markerService *core.MarkerService,
+	playlistService *core.PlaylistService,
+	socialService *core.SocialService,
+	profileService *core.ProfileService,
+	hub *together.Hub,
+	logger *logging.Logger,
+) *core.ActivityService {
+	svc := core.NewActivityService(repo, privacy, eventBus, cfg.Social, logger.Logger)
+	interactionService.SetActivity(svc)
+	markerService.SetActivity(svc)
+	playlistService.SetActivity(svc)
+	socialService.SetActivity(svc)
+	profileService.SetActivity(svc)
+	if hub != nil {
+		hub.OnPublicLobbyOpened(svc.LobbyOpened)
+	}
+	return svc
+}
+
+func provideFeedHandler(service *core.ActivityService) *handler.FeedHandler {
+	return handler.NewFeedHandler(service)
+}
+
 func provideWatchLaterHandler(service *core.WatchLaterService) *handler.WatchLaterHandler {
 	return handler.NewWatchLaterHandler(service)
 }
@@ -1211,6 +1250,7 @@ func provideServer(
 	webhooks *core.WebhookService,
 	sessions *core.SessionService,
 	torrents *core.TorrentIntegration,
+	activity *core.ActivityService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1226,6 +1266,7 @@ func provideServer(
 	srv.SetAudit(audit)
 	srv.SetWebhooks(webhooks)
 	srv.SetSessions(sessions)
+	srv.SetActivity(activity)
 	return srv
 }
 
@@ -1288,9 +1329,10 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
+		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,

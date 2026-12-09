@@ -100,6 +100,7 @@ audience.
 | `followers_list` | Connections | public | followers and following lists (and their counts) |
 | `online_status` | Presence | friends | whether the user is online, away or offline, and their last seen (`docs/PRESENCE.md`) |
 | `now_watching` | Presence | friends | what the user is watching (also needs `online_status`) |
+| `feed` | Activity feed | friends | the user's activities in the activity feed of the people who follow them or are their friends (`docs/ACTIVITY_FEED.md`); each kind of activity also needs its own item (`liked`, `ratings`, `jizz`, `recent_markers`, `friends_list`, `followers_list`, `profile` for lists) |
 
 Custom lists of a profile (`docs/PROFILES.md`, "Custom lists") add no item: a list has its own
 audience and depends on the items of its criteria (`liked`, `ratings`, `jizz`, `activity`,
@@ -242,8 +243,9 @@ would be broadcast by mistake (`sseTargetedPrefixes`). The stream of a user subs
 | `social:followed` | the followed user | `{user}` (the new follower) |
 | `social:friend_requests_changed` | the user who accepted or declined | `{incoming_requests}` (syncs their other tabs) |
 
-Presence has its own targeted family, `presence:update` (`docs/PRESENCE.md`), and the messages
-theirs, `chat:*` (`docs/MESSAGES.md`).
+Presence has its own targeted family, `presence:update` (`docs/PRESENCE.md`), the messages
+theirs, `chat:*` (`docs/MESSAGES.md`), and the activity feed `feed:new` / `feed:seen`
+(`docs/ACTIVITY_FEED.md`).
 
 To add a personal event family (presence...): publish with `PublishToUser` /
 `PublishToUsers` (with `PrivacyService.AudienceMembers` to pick the users), add its prefix to
@@ -267,6 +269,9 @@ then listen with `onSSEEvent(type, fn)`.
   conversations), `/messages/<username>`, "Message" (`SocialMessageButton`) on profile headers
   and user rows when `relationship.can_message`. The Presence group also has the
   invisible mode toggle (`SettingsPrivacyInvisibleToggle`, `docs/PRESENCE.md`).
+- Activity feed (`docs/ACTIVITY_FEED.md`): `/feed` (what the people I follow and my friends do,
+  filtered by their privacy), nav entry Feed with an unread badge, Friends Activity homepage
+  widget. Follows and new friendships are activities too.
 - Presence (`docs/PRESENCE.md`): `HeaderFriendsPresence` (who is online, watching), presence
   dots on `SocialUserRow` and the profile header (`SocialPresenceDot`, `SocialPresenceBadge`).
 - Reusable pieces: `SocialUserAvatar` (avatar image or initials), `SocialUserRow`, `SocialUserList` (paginated, "load more"),

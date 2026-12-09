@@ -45,7 +45,13 @@ type SocialService struct {
 
 	listenersMu sync.RWMutex
 	listeners   []RelationChangeListener
+
+	// activity records new friendships and follows for the friends feed (nil: not recorded)
+	activity *ActivityService
 }
+
+// SetActivity wires the friends activity feed (docs/ACTIVITY_FEED.md).
+func (s *SocialService) SetActivity(a *ActivityService) { s.activity = a }
 
 // RelationChangeListener is called after the relation between two users changed (follow,
 // unfollow, friendship made or removed), e.g. to re-evaluate what each may see of the other.
@@ -391,6 +397,7 @@ func (s *SocialService) Follow(ctx context.Context, userID, targetID uint) (Rela
 	if created {
 		s.relationChanged(userID, targetID)
 		s.notify(ctx, targetID, EventSocialFollowed, userID, nil)
+		s.activity.Followed(userID, targetID)
 	}
 	return s.Relationship(ctx, userID, targetID)
 }
@@ -406,6 +413,7 @@ func (s *SocialService) Unfollow(ctx context.Context, userID, targetID uint) (Re
 	}
 	if removed {
 		s.relationChanged(userID, targetID)
+		s.activity.Unfollowed(userID, targetID)
 	}
 	return s.Relationship(ctx, userID, targetID)
 }
@@ -456,6 +464,7 @@ func (s *SocialService) SendFriendRequest(ctx context.Context, userID, targetID 
 	case data.FriendRequestAccepted:
 		accepted = true
 		s.relationChanged(userID, targetID)
+		s.activity.Befriended(userID, targetID)
 		s.notify(ctx, targetID, EventSocialFriendRequestAccepted, userID, nil)
 		s.notifyRequestsChanged(ctx, userID)
 	default:
@@ -478,6 +487,7 @@ func (s *SocialService) AcceptFriendRequest(ctx context.Context, userID, senderI
 		return Relationship{}, apperrors.ErrFriendRequestNotFound()
 	}
 	s.relationChanged(userID, senderID)
+	s.activity.Befriended(userID, senderID)
 	s.notify(ctx, senderID, EventSocialFriendRequestAccepted, userID, nil)
 	s.notifyRequestsChanged(ctx, userID)
 	return s.Relationship(ctx, userID, senderID)
@@ -530,6 +540,7 @@ func (s *SocialService) RemoveFriend(ctx context.Context, userID, friendID uint)
 		return Relationship{}, apperrors.NewNotFoundError("friend", friendID)
 	}
 	s.relationChanged(userID, friendID)
+	s.activity.Unfriended(userID, friendID)
 	return s.Relationship(ctx, userID, friendID)
 }
 
@@ -559,6 +570,7 @@ func (s *SocialService) BefriendOnInvite(ctx context.Context, inviterID, invitee
 		}
 	}
 	s.relationChanged(inviterID, inviteeID)
+	s.activity.Befriended(inviterID, inviteeID)
 	s.notify(ctx, inviterID, EventSocialFriendRequestAccepted, inviteeID, nil)
 	return nil
 }
