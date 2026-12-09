@@ -8,6 +8,7 @@ defineProps<{
         sprites_workers: number;
         animated_thumbnails_workers: number;
         fingerprint_workers: number;
+        integrity_workers: number;
     };
 }>();
 
@@ -18,7 +19,14 @@ const emit = defineEmits<{
 const jobStatusStore = useJobStatusStore();
 const { phaseLabel, phaseIcon } = useJobFormatting();
 
-const phases = ['metadata', 'thumbnail', 'sprites', 'animated_thumbnails', 'fingerprint'] as const;
+const phases = [
+    'metadata',
+    'thumbnail',
+    'sprites',
+    'animated_thumbnails',
+    'fingerprint',
+    'integrity',
+] as const;
 
 const cancelPhase = ref<BulkCancelPhase | null>(null);
 
@@ -67,7 +75,7 @@ const handleCancelled = (result: BulkCancelResponse) => {
             </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <div
                 v-for="phase in phases"
                 :key="phase"

@@ -19,6 +19,8 @@ var SSE_EVENT_TYPES = [
     'scene:cancelled',
     'scene:timed_out',
     'jobs:status',
+    // integrity check result (integrity:view, see app/utils/integrity.ts)
+    'scene:integrity_complete',
     // social events (targeted at the signed-in user, see app/utils/social.ts)
     'social:friend_request',
     'social:friend_request_cancelled',
@@ -44,6 +46,9 @@ var SSE_EVENT_TYPES = [
     'whats_new:announcements',
     // watch later queue changed (targeted, see app/utils/watchLater.ts)
     'watch_later:changed',
+    // friends activity feed: new activities, feed opened elsewhere (targeted, see app/utils/feed.ts)
+    'feed:new',
+    'feed:seen',
     // collaborative playlists (targeted, see app/utils/playlistCollab.ts)
     'playlist:changed',
     'playlist:invited',

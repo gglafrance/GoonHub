@@ -155,11 +155,21 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         saveProgress(false, true);
     };
 
+    // Continues a watch of the same scene started by another player (the mini-player handing
+    // the scene back to the watch page): the view is not recorded again and the watched time
+    // keeps growing in the same history entry
+    const continueFrom = (state: { recordedView: boolean; watchedSeconds: number }) => {
+        hasRecordedView.value = state.recordedView;
+        cumulativeWatchTime.value = Math.max(0, state.watchedSeconds);
+        lastTimeUpdate.value = player.value?.currentTime() ?? 0;
+    };
+
     return {
         hasRecordedView,
         cumulativeWatchTime,
         setupTracking,
         cleanup,
         saveProgress,
+        continueFrom,
     };
 };

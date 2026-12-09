@@ -21,6 +21,11 @@ const error = ref<string | null>(null);
 
 const label = computed(() => decodeURIComponent(route.params.label as string));
 
+// Open in mosaic (docs/MOSAIC.md): the first markers of the page play at once
+const mosaicSources = computed(() =>
+    markerSources(markers.value.slice(0, MOSAIC_MAX_TILES).map((m) => m.id)),
+);
+
 // No sort on this page: markers are listed newest first
 const fixedSort = ref('recent');
 const {
@@ -161,6 +166,12 @@ definePageMeta({
                             v-if="filtersEnabled"
                             :snapshot="filterSnapshot"
                             @apply="applySavedFilter"
+                        />
+                        <MosaicOpenButton
+                            :sources="mosaicSources"
+                            button-class="border-border bg-panel text-dim hover:border-lava/30 flex
+                                items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px]
+                                font-medium transition-all hover:text-white"
                         />
                         <MarkersPlaylistAddButton
                             v-if="total > 0"

@@ -18,6 +18,7 @@ const canSize = computed(() => perms.has('files:view_size'));
 const canPaths = computed(() => perms.has('files:view_paths'));
 const canTechnical = computed(() => perms.has('files:view_technical'));
 const canExplore = computed(() => perms.has('explorer:access'));
+const canIntegrity = computed(() => perms.has('integrity:view'));
 
 const showTechnical = computed(
     () =>
@@ -230,6 +231,9 @@ const getResolutionLabel = (h?: number): string => {
                 </div>
             </div>
         </div>
+
+        <!-- Integrity check of the file (docs/INTEGRITY_CHECK.md) -->
+        <WatchIntegrityPanel v-if="canIntegrity" :scene-id="scene.id" />
 
         <!-- File Section -->
         <div

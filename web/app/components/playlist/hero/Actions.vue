@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PlaylistDetail } from '~/types/playlist';
+import type { MosaicSource } from '~/utils/mosaic';
 
 // Secondary actions of the playlist hero (docs/PLAYLISTS.md), each behind its permission: like,
 // send to friends, duplicate, unpublish (moderators), collaborators
@@ -37,6 +38,21 @@ const canSend = computed(
         (props.playlist.shared_with?.length ?? 0) > 0,
 );
 
+// Open in mosaic (docs/MOSAIC.md): the first items play at once. Markers are opened as ranges
+// of their scene, so that the markers of other users the playlist shows play as well.
+const mosaicSources = computed<MosaicSource[]>(() =>
+    props.playlist.kind === 'markers'
+        ? props.playlist.markers.slice(0, MOSAIC_MAX_TILES).map((m) => {
+              const r = markerPlayRange(
+                  m.marker.timestamp,
+                  m.marker.end_timestamp,
+                  m.scene.duration,
+                  props.playlist.marker_default_duration || undefined,
+              );
+              return { kind: 'range', sceneId: m.scene.id, start: r.start, end: r.end };
+          })
+        : sceneSources(props.playlist.scenes.slice(0, MOSAIC_MAX_TILES).map((s) => s.scene.id)),
+);
 const access = computed(() => props.playlist.access);
 // Edit: the owner, or a manager (name, description, tags)
 const canEdit = computed(() => props.isOwner || access.value?.my_role === 'manager');
@@ -77,6 +93,8 @@ const buttonClass = `border-border bg-surface/80 text-dim hover:border-border-ho
             />
             {{ playlist.like_count }}
         </button>
+
+        <MosaicOpenButton :sources="mosaicSources" :button-class="buttonClass" compact-label />
 
         <ShareButton
             v-if="canSend"

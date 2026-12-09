@@ -28,6 +28,7 @@ const phases = ref({
     sprites: false,
     animated_thumbnails: false,
     fingerprint: false,
+    integrity: false,
 });
 
 const results = ref<Record<string, BulkJobResponse | null>>({
@@ -36,6 +37,7 @@ const results = ref<Record<string, BulkJobResponse | null>>({
     sprites: null,
     animated_thumbnails: null,
     fingerprint: null,
+    integrity: null,
 });
 
 const hasResults = computed(() => Object.values(results.value).some((r) => r !== null));
@@ -60,6 +62,7 @@ const phaseOptions = [
     { key: 'sprites' as const, label: 'Sprites', icon: 'heroicons:squares-2x2' },
     { key: 'animated_thumbnails' as const, label: 'Animated Thumbnails', icon: 'heroicons:film' },
     { key: 'fingerprint' as const, label: 'Fingerprint', icon: 'heroicons:finger-print' },
+    { key: 'integrity' as const, label: 'Integrity check (quick)', icon: 'heroicons:shield-check' },
 ] as const;
 
 const modeOptions = [
@@ -90,15 +93,17 @@ const handleSubmit = async () => {
         sprites: null,
         animated_thumbnails: null,
         fingerprint: null,
+        integrity: null,
     };
 
     const sceneIds = resolvedSceneIds.value;
 
     for (const phase of selectedPhases.value) {
         try {
-            // Animated thumbnails skip existing output unless forced
-            const forceTarget =
-                phase === 'animated_thumbnails' && mode.value === 'all' ? 'both' : undefined;
+            // Animated thumbnails skip existing output unless forced; integrity: quick mode
+            let forceTarget: string | undefined;
+            if (phase === 'animated_thumbnails' && mode.value === 'all') forceTarget = 'both';
+            if (phase === 'integrity') forceTarget = 'quick';
             results.value[phase] = await triggerBulkPhase(phase, mode.value, forceTarget, sceneIds);
         } catch (err) {
             const phaseLabel = phaseOptions.find((p) => p.key === phase)?.label ?? phase;

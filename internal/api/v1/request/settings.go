@@ -149,6 +149,9 @@ type UpdateAllSettingsRequest struct {
 	// CardWatchProgress: progress bar on the cards of scenes watched partway, nil keeps the
 	// current value
 	CardWatchProgress *bool `json:"card_watch_progress"`
+	// MiniPlayer: keep a playing video going in a floating mini-player when leaving the watch
+	// page, nil keeps the current value
+	MiniPlayer *bool `json:"mini_player"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
 	// Watch later queue (docs/WATCH_LATER.md): remove an item once watched to the end, and

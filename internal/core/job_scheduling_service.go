@@ -274,6 +274,8 @@ func phasePoolNumbers(phase string, effective, base processing.PoolConfig, q pro
 		return effective.AnimatedThumbnailsWorkers, base.AnimatedThumbnailsWorkers, q.AnimatedThumbnailsQueued, q.AnimatedThumbnailsActive
 	case "fingerprint":
 		return effective.FingerprintWorkers, base.FingerprintWorkers, q.FingerprintQueued, q.FingerprintActive
+	case "integrity":
+		return effective.IntegrityWorkers, base.IntegrityWorkers, q.IntegrityQueued, q.IntegrityActive
 	}
 	return 0, 0, 0, 0
 }

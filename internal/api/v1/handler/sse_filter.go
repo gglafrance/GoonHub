@@ -35,6 +35,7 @@ var sseEventRules = map[string]sseEventRule{
 	"scene:sprites_complete":             {fields: map[string][]string{"vtt_path": nil, "sprite_sheet_path": nil}},
 	"scene:animated_thumbnails_complete": {},
 	"scene:fingerprint_complete":         {fields: map[string][]string{"fingerprint_type": sseTechnical}},
+	"scene:integrity_complete":           {require: core.PermIntegrityView, fields: map[string][]string{"scene_id": nil, "status": nil, "mode": nil, "error_count": nil}},
 	"scene:completed":                    {},
 	"scene:failed":                       {fields: map[string][]string{"phase": nil, "error": sseTechnicalPaths}},
 	"scene:cancelled":                    {fields: map[string][]string{"phase": nil}},
@@ -82,13 +83,14 @@ var sseEventRules = map[string]sseEventRule{
 // user): a broadcast of such an event is dropped. Presence and other per-user features add
 // their prefix here. session:* (docs/SESSIONS.md) are broadcast for the server-side
 // consumers only: they carry IP addresses and never reach a browser.
-var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:", "session:", "watch_later:", "playlist:"}
+var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:", "session:", "watch_later:", "feed:", "playlist:"}
 
 // sseRuleFor returns the rule of an event type. jobs:* need jobs:view_status, scan:* (absolute
 // paths of the library files) need storage:manage, with their data as is; social:*,
 // presence:*, chat:* (messages, docs/MESSAGES.md), settings:* (the header layout,
-// docs/NAVIGATION.md), watch_later:* (the queue changed, docs/WATCH_LATER.md) and playlist:*
-// (collaborative playlists, docs/COLLABORATIVE_PLAYLISTS.md) are targeted. An unknown type is sent without its data.
+// docs/NAVIGATION.md), watch_later:* (the queue changed, docs/WATCH_LATER.md), feed:* (new
+// activities, docs/ACTIVITY_FEED.md) and playlist:* (collaborative playlists,
+// docs/COLLABORATIVE_PLAYLISTS.md) are targeted. An unknown type is sent without its data.
 func sseRuleFor(eventType string) sseEventRule {
 	if rule, ok := sseEventRules[eventType]; ok {
 		return rule

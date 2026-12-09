@@ -44,7 +44,12 @@ type ProfileService struct {
 	savedSearches data.SavedSearchRepository
 	// figures of the custom lists (WithListFigures)
 	figures ProfileFigureReader
+	// activity records the new custom lists for the friends feed (nil: not recorded)
+	activity *ActivityService
 }
+
+// SetActivity wires the friends activity feed (docs/ACTIVITY_FEED.md).
+func (s *ProfileService) SetActivity(a *ActivityService) { s.activity = a }
 
 func NewProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *SocialService, privacy *PrivacyService, homepage *HomepageService, cfg config.ProfilesConfig, logger *zap.Logger) *ProfileService {
 	if cfg.MaxShowcaseItems < 1 {

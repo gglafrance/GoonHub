@@ -133,6 +133,10 @@ social:                       # docs/SOCIAL.md (0 = unlimited)
   friend_requests_per_hour: 30  # friend requests a user can send per hour
   follows_per_hour: 60          # follows a user can make per hour
   max_pending_requests: 50      # pending outgoing friend requests per user
+  activity_retention_days: 90   # friends activity feed (docs/ACTIVITY_FEED.md): activities kept (0 = forever)
+  activity_coalesce_minutes: 10 # repeated actions on one subject update one activity, an undo removes it
+  activity_group_window_minutes: 360 # activities of one user and kind shown as one feed item
+  activity_cleanup_minutes: 60  # interval of the retention cleanup
 
 invites:                        # docs/INVITES.md (invitation links to create accounts)
   enabled: true                 # false: no invite can be created nor used
@@ -233,6 +237,19 @@ streaming:
 
 library_health:
   stat_concurrency: 8         # files stat'ed at once by the health page checks (keep low on NFS)
+
+# Integrity check of the media files (docs/INTEGRITY_CHECK.md): read only, never launched
+# automatically (trigger "manual" by default). Pool size editable in Settings > Jobs > Workers.
+integrity:
+  workers: 1                         # concurrent checks before the pool size is saved in Settings
+  timeout: 10m                       # quick check, and the least time given to a full check
+  full_timeout_per_video_second: 1.5s
+  threads: 2                         # decoding threads of one check (0 = all cores)
+  quick_samples: 3                   # windows decoded between the start and the end (quick mode)
+  quick_window_seconds: 5
+  quick_tail_seconds: 30             # the last seconds are always decoded (truncation)
+  corrupt_error_threshold: 50        # decode errors from which a file is corrupt, not a warning
+  excerpt_lines: 20
 
 # Dedicated share server (optional)
 # Runs a second HTTP listener serving only share-related routes.

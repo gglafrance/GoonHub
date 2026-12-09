@@ -148,6 +148,7 @@ func (s *PlaylistService) addVisibleMarkers(playlist *data.Playlist, ids []uint,
 		}
 		return nil, apperrors.NewInternalError("failed to add markers to playlist", err)
 	}
+	s.activity.PlaylistItemsAdded(userID, playlist, added)
 	if added > 0 {
 		s.notifyChanged(playlist, userID, PlaylistChangeItems)
 	}

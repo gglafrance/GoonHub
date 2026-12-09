@@ -238,8 +238,9 @@ func TestJobScheduleRepository(t *testing.T) {
 	if origCfg == nil || origCfg.Timezone == "" {
 		t.Fatalf("expected the seeded singleton row, got %+v", origCfg)
 	}
-	if len(origPhases) != 5 {
-		t.Fatalf("expected 5 seeded phases, got %d", len(origPhases))
+	// 5 phases seeded by migration 078, integrity by migration 132
+	if len(origPhases) != 6 {
+		t.Fatalf("expected 6 seeded phases, got %d", len(origPhases))
 	}
 
 	cfg := &JobScheduleConfigRecord{
@@ -264,7 +265,7 @@ func TestJobScheduleRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(gotPhases) != 5 {
+	if len(gotPhases) != 6 {
 		t.Fatalf("upsert must not add rows, got %d phases", len(gotPhases))
 	}
 	for _, p := range gotPhases {

@@ -91,6 +91,8 @@ const (
 	PrivacyRatings         = "ratings"
 	PrivacyJizz            = "jizz"
 	PrivacyPlaylists       = "playlists"
+	// Friends activity feed (docs/ACTIVITY_FEED.md)
+	PrivacyFeed = "feed"
 	// PrivacyPlaylistInvites: who can invite the user to collaborate on a playlist
 	// (docs/COLLABORATIVE_PLAYLISTS.md)
 	PrivacyPlaylistInvites = "playlist_invites"
@@ -101,6 +103,7 @@ const (
 	PrivacyGroupProfile     = "Profile"
 	PrivacyGroupConnections = "Connections"
 	PrivacyGroupPresence    = "Presence"
+	PrivacyGroupFeed        = "Activity feed"
 	PrivacyGroupInvitations = "Invitations"
 )
 
@@ -131,6 +134,7 @@ var PrivacyCatalog = []PrivacyItem{
 	{Key: PrivacyFollowersList, Label: "Followers and following", Description: "Who follows you and who you follow", Group: PrivacyGroupConnections, Default: AudiencePublic},
 	{Key: PrivacyOnlineStatus, Label: "Online status", Description: "Whether you are online", Group: PrivacyGroupPresence, Default: AudienceFriends},
 	{Key: PrivacyNowWatching, Label: "Now watching", Description: "What you are watching right now (only shown to who also sees your online status)", Group: PrivacyGroupPresence, Default: AudienceFriends},
+	{Key: PrivacyFeed, Label: "Activity in feeds", Description: "Showing what you do (likes, ratings, O, markers, playlists, lists, new friends and follows, public lobbies) in the activity feed of the people who follow you or are your friends. Each kind of activity also needs its own item above (Liked videos, Ratings, Jizz, Recent markers, Friends list, Followers and following); a playlist is still only shown to its own audience", Group: PrivacyGroupFeed, Default: AudienceFriends},
 	{Key: PrivacyPlaylistInvites, Label: "Playlist collaboration", Description: "Who can invite you to collaborate on their playlists. Inviting someone who is not a friend also needs a permission; \"Only me\" turns invitations off", Group: PrivacyGroupInvitations, Default: AudienceFriends},
 }
 

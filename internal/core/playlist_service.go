@@ -39,6 +39,9 @@ type PlaylistService struct {
 	maxMarkers int
 	// markerDefaultDuration is the play length of a marker without an end, in seconds
 	markerDefaultDuration int
+	// activity records the playlists shared and their new items for the friends feed (nil:
+	// not recorded)
+	activity *ActivityService
 	// Collaborative playlists (SetCollaboration, docs/COLLABORATIVE_PLAYLISTS.md): the privacy
 	// settings and permissions of the invitees, the live events, the most collaborators of a
 	// playlist (0 = none)
@@ -47,6 +50,9 @@ type PlaylistService struct {
 	events           PlaylistEventPublisher
 	maxCollaborators int
 }
+
+// SetActivity wires the friends activity feed (docs/ACTIVITY_FEED.md).
+func (s *PlaylistService) SetActivity(a *ActivityService) { s.activity = a }
 
 // NewPlaylistService creates a new PlaylistService
 func NewPlaylistService(repo data.PlaylistRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, social data.SocialRepository, cfg config.PlaylistsConfig, logger *zap.Logger) *PlaylistService {
@@ -419,6 +425,8 @@ func (s *PlaylistService) Create(viewer *UserAccess, input CreatePlaylistInput) 
 		zap.String("uuid", playlist.UUID.String()),
 	)
 
+	s.activity.PlaylistVisibilityChanged(userID, playlist, "")
+
 	// Re-fetch to get User populated
 	created, err := s.repo.GetByID(playlist.ID)
 	if err != nil {
@@ -591,6 +599,7 @@ func (s *PlaylistService) Update(viewer *UserAccess, uuid string, input UpdatePl
 		playlist.Description = input.Description
 	}
 
+	previousVisibility := playlist.Visibility
 	if input.Visibility != nil {
 		if err := validateVisibility(*input.Visibility); err != nil {
 			return nil, err
@@ -613,6 +622,7 @@ func (s *PlaylistService) Update(viewer *UserAccess, uuid string, input UpdatePl
 		zap.Uint("user_id", userID),
 		zap.String("uuid", uuid),
 	)
+	s.activity.PlaylistVisibilityChanged(userID, playlist, previousVisibility)
 	s.notifyChanged(playlist, userID, PlaylistChangeDetails)
 
 	return playlist, nil
@@ -663,6 +673,7 @@ func (s *PlaylistService) AddScenes(viewer *UserAccess, uuid string, sceneIDs []
 		}
 		return apperrors.NewInternalError("failed to add scenes to playlist", err)
 	}
+	s.activity.PlaylistItemsAdded(viewer.UserID, playlist, len(sceneIDs))
 	s.notifyChanged(playlist, viewer.UserID, PlaylistChangeItems)
 
 	return nil

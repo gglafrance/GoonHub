@@ -3,7 +3,7 @@
 // hidden, put in a folder or shown twice (the settings preview) and still have its badge.
 // Social summary (friend requests, the header avatar), messages (unread count, toasts),
 // presence (also reports this tab's activity), public lobby count (Together), the Watch later
-// queue (count badge, state of the cards), What's new (the unread dot, and the window it opens
+// queue (count badge, state of the cards), the friends feed (unread badge), What's new (the unread dot, and the window it opens
 // after an update) and the header layout itself. Refreshes them all when the live stream comes
 // back.
 const perms = useMyPermissions();
@@ -16,6 +16,7 @@ const navLayoutStore = useNavLayoutStore();
 const torrentsStore = useTorrentsStore();
 const whatsNewStore = useWhatsNewStore();
 const watchLater = useWatchLaterStore();
+const feedStore = useFeedStore();
 // Invitations to collaborate on playlists (count, toasts; docs/COLLABORATIVE_PLAYLISTS.md)
 const playlistInvites = usePlaylistInvitesStore();
 
@@ -69,6 +70,17 @@ watch(
     { immediate: true },
 );
 
+// Friends activity feed: unread badge of the Feed entry (docs/ACTIVITY_FEED.md)
+watch(
+    () => feedStore.canView,
+    (can) => {
+        if (can) feedStore.start();
+        else feedStore.stop();
+    },
+    { immediate: true },
+);
+
+// Invitations to collaborate on playlists
 watch(
     () => playlistInvites.canCollaborate,
     (can) => {
@@ -79,6 +91,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    feedStore.stop();
     socialStore.stop();
     messagesStore.stop();
     presenceStore.stop();
@@ -103,6 +116,7 @@ watch(
         if (canTogether.value) togetherLobbies.refresh();
         torrentsStore.reconnected();
         if (watchLater.canUse) watchLater.refresh();
+        if (feedStore.canView) feedStore.refresh();
         if (playlistInvites.canCollaborate) playlistInvites.refresh();
     },
 );

@@ -438,9 +438,32 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Friends activity feed (docs/ACTIVITY_FEED.md): feed:view; each activity follows its
+				// author's privacy and the viewer's permissions (service)
+				if extras.FeedHandler != nil {
+					feed := protected.Group("/social/feed", perm(core.PermFeedView))
+					{
+						feed.GET("", extras.FeedHandler.Feed)
+						feed.GET("/people", extras.FeedHandler.People)
+						feed.GET("/unread", extras.FeedHandler.Unread)
+						feed.POST("/seen", extras.FeedHandler.Seen)
+					}
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)
+				}
+
+				// Integrity check of the media files (docs/INTEGRITY_CHECK.md): the checks only
+				// read the files; results need integrity:view, launching integrity:run
+				if ih := extras.IntegrityHandler; ih != nil {
+					protected.GET("/scenes/:id/integrity", perm(core.PermScenesView), perm(core.PermIntegrityView), ih.GetScene)
+					integ := protected.Group("/admin/integrity")
+					integ.GET("", perm(core.PermIntegrityView), ih.GetSummary)
+					integ.GET("/scenes", perm(core.PermIntegrityView), ih.ListScenes)
+					integ.POST("/check", perm(core.PermIntegrityRun), ih.Run)
+					integ.POST("/scenes/:id/check", perm(core.PermIntegrityRun), ih.CheckScene)
 				}
 
 				// Audit log (docs/AUDIT_LOG.md): audit:view sees everything, audit:view_own one's
