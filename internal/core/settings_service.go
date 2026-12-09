@@ -486,6 +486,17 @@ func WithCardWatchProgress(enabled *bool) SettingsOption {
 	}
 }
 
+// WithMiniPlayer turns the floating mini-player (a playing video goes on in a corner when the
+// user leaves the watch page) on or off; nil keeps the current value (on for a new row).
+func WithMiniPlayer(enabled *bool) SettingsOption {
+	return func(settings *data.UserSettings) error {
+		if enabled != nil {
+			settings.MiniPlayer = *enabled
+		}
+		return nil
+	}
+}
+
 // WithWhatsNewAutoOpen sets whether the What's new window opens on its own after an update;
 // nil keeps the current value (on for a new row).
 func WithWhatsNewAutoOpen(enabled *bool) SettingsOption {
@@ -960,6 +971,7 @@ func defaultUserSettings(userID uint) *data.UserSettings {
 		AmbientGlow:            true,
 		WhatsNewAutoOpen:       true,
 		CardWatchProgress:      true,
+		MiniPlayer:             true,
 		GestureSeekStep:        DefaultGestureSeekStep,
 		ShowReplayHeatmap:      true,
 		RecordReplayHeatmap:    true,

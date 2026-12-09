@@ -202,6 +202,8 @@ type MarkerListOptions struct {
 	Query string
 	// LiveScenesOnly drops the markers of trashed or deleted scenes.
 	LiveScenesOnly bool
+	// IDs keeps only these markers (a set of known markers, e.g. the tiles of a mosaic).
+	IDs []uint
 }
 
 // HasSceneFilters reports whether a filter on the marker's scene is set.
@@ -264,6 +266,10 @@ func markerFilterSQL(opts MarkerListOptions, alias string, withLabels bool) (str
 	}
 	if opts.LiveScenesOnly {
 		sql += " AND " + markerOnLiveSceneSQL(alias)
+	}
+	if len(opts.IDs) > 0 {
+		sql += " AND " + alias + ".id IN ?"
+		args = append(args, opts.IDs)
 	}
 	return sql, args
 }

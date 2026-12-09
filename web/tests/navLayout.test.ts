@@ -62,12 +62,13 @@ const TODAY_NAV = [
     'playlists',
     'watch_later',
     'together',
+    'mosaic',
     'history',
     'actors',
     'studios',
 ];
 // Items of the nav row gated by a permission
-const GATED_NAV = new Set(['watch_later', 'together']);
+const GATED_NAV = new Set(['watch_later', 'together', 'mosaic']);
 
 describe('default layout', () => {
     test("is today's header for a user with every permission", () => {

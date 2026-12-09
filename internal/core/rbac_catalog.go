@@ -61,6 +61,8 @@ const (
 	PermProfilesUploadImages = "profiles:upload_images"
 	PermWatchLaterUse        = "watch_later:use"
 	PermWatchLaterMarkers    = "watch_later:markers"
+	// Mosaic player (docs/MOSAIC.md)
+	PermMosaicUse = "mosaic:use"
 	// Sessions (docs/SESSIONS.md)
 	PermSessionsViewOwn        = "sessions:view_own"
 	PermSessionsRevokeOwn      = "sessions:revoke_own"
@@ -134,6 +136,7 @@ const (
 	PermGroupWebhooks   = "Webhooks"
 	PermGroupProfile    = "Profile"
 	PermGroupWatchLater = "Watch later"
+	PermGroupMosaic     = "Mosaic"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -184,6 +187,7 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPlaylistsSmart, Group: PermGroupPlaylists, Description: "Create smart playlists (scenes picked by search rules, kept up to date) and edit their rules", GrantFrom: PermPlaylistsCreate},
 	{Name: PermWatchLaterUse, Group: PermGroupWatchLater, Description: "Keep a personal Watch later queue: add, remove, reorder and play scenes", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermMosaicUse, Group: PermGroupMosaic, Description: "Mosaic page: play several scenes and markers at once in a grid, each with its own sound", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

@@ -80,6 +80,13 @@ const ambientGlow = computed({
     },
 });
 
+const miniPlayer = computed({
+    get: () => settingsStore.draft?.mini_player ?? true,
+    set: (v) => {
+        if (settingsStore.draft) settingsStore.draft.mini_player = v;
+    },
+});
+
 const scrubberModeOptions: { value: ScrubberMode; label: string; desc: string }[] = [
     {
         value: 'free',
@@ -262,6 +269,19 @@ const autoAdvanceOptions: { value: PlaylistAutoAdvance; label: string; desc: str
                         </div>
                     </div>
                     <UiToggle v-model="ambientGlow" />
+                </div>
+
+                <!-- Mini-player when leaving the watch page -->
+                <div class="flex items-center justify-between gap-4">
+                    <div class="min-w-0">
+                        <div class="text-sm text-white">Mini-player</div>
+                        <div class="text-dim text-xs">
+                            Leaving the watch page while a video plays keeps it playing in a small
+                            player in a corner (drag it to another corner, expand it to go back to
+                            the scene). Off, the video stops when you leave the page
+                        </div>
+                    </div>
+                    <UiToggle v-model="miniPlayer" />
                 </div>
 
                 <!-- Volume Slider -->

@@ -122,6 +122,7 @@ grant (superuser roles never get a grant row).
 | `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
 | `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
+| `mosaic:use` | Mosaic | The `/mosaic` page and its nav entry, and the "Mosaic" buttons (selection bar, playlist, marker label page): several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). Front-end only: the tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -238,6 +239,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   redacted like every scene payload, trashed scenes and markers the owner no longer sees are left
   out (kept in the table), and the homepage widget gives `{"forbidden": true}` without
   `watch_later:use`. Its live event `watch_later:changed` is personal (`PublishToUser`).
+- Mosaic (`docs/MOSAIC.md`) has no route of its own: each tile loads its scene with `GET
+  /scenes/:id` and its markers with `GET /markers/all?ids=` (only the markers the user sees, on
+  live scenes), so a tile the user can't see is an error tile, and the streams are the usual
+  ones (limits per IP and conversion slots included).
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -319,7 +324,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.

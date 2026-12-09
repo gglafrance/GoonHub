@@ -55,6 +55,7 @@ the user on every device. Editor: Settings > Navigation.
 | `search`, `markers`, `playlists`, `history`, `actors`, `studios`, `triage` | both | yes | | |
 | `together` | both | yes | | `goon2gether:use` |
 | `watch_later` (live badge: items in the queue, `docs/WATCH_LATER.md`) | both | yes | | `watch_later:use` |
+| `mosaic` (several videos at once, `docs/MOSAIC.md`) | both | yes | | `mosaic:use` |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
 | `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |

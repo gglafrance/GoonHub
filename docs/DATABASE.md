@@ -22,7 +22,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
-13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new))
+13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new), [Mini-player](#mini-player))
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
 16. [Torrents](#torrents)
@@ -163,6 +163,7 @@ Per-user application preferences.
 | `playlist_view` | VARCHAR(10) | NO | 'player' | View the playlist page opens in: `player`, `gallery`, `list` or `compact` (migration 124, `docs/PLAYLISTS.md` "Views") |
 | `whats_new_auto_open` | BOOLEAN | NO | true | The What's new window opens on its own after an update when something is unread; off, only the dot (migration 119, `docs/WHATS_NEW.md`) |
 | `card_watch_progress` | BOOLEAN | NO | true | Progress bar at the bottom of the scene cards for the scenes whose latest watch stopped partway (`GET /history/progress`, `stores/cardProgress.ts`); off, no bar on any card (migration 130) |
+| `mini_player` | BOOLEAN | NO | true | A video playing on the watch page goes on in a floating mini-player when another page opens; off, leaving the page stops it (migration 131, see [Mini-player](#mini-player)) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
@@ -2389,6 +2390,22 @@ Announcements published by the users holding `announcements:publish`, shown to e
 
 **Indexes:** `idx_announcements_created_at` on `created_at DESC`. **Constraints:** CHECK
 `chk_announcements_title` (not blank), `chk_announcements_body` (length).
+
+---
+
+## Mini-player
+
+Per-account switch of the floating mini-player (migration 131, `docs/MINI_PLAYER.md`): leaving
+the watch page while the video plays keeps it playing in a corner of the app. Read and written
+through the user settings API (`GET/PUT/PATCH /api/v1/settings`, field `mini_player`); the
+player itself is frontend only, nothing else is stored (the corner it was dropped in is kept in
+the browser's localStorage).
+
+**Columns of `user_settings`:**
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `mini_player` | BOOLEAN | NO | true | Mini-player on; existing rows get it on. No gorm default on the model so that `false` is written when the row is created (like `ambient_glow`) |
 
 ---
 

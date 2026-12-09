@@ -86,6 +86,9 @@ export interface UserSettings {
     whats_new_auto_open: boolean;
     // progress bar on the cards of the scenes watched partway (on by default)
     card_watch_progress?: boolean;
+    // a video playing on the watch page goes on in a floating mini-player when another page
+    // opens (on by default, docs/MINI_PLAYER.md)
+    mini_player?: boolean;
     content_width: ContentWidth;
     // Watch later (docs/WATCH_LATER.md): remove an item once watched to the end (on by
     // default), and where new items go
