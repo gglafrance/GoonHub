@@ -22,10 +22,10 @@ Without `mosaic:save`, the hub only offers an unsaved mosaic.
   shows the count and disables New mosaic at the limit, the API answers `400 MOSAIC_LIMIT`). A
   new mosaic without a name is called "Mosaic N".
 - A saved mosaic stores its tiles in order (scene, marker or range, with the volume and mute of
-  each), the master volume and the big tile, in one row (`user_mosaics`, migration 136,
+  each), the master volume, the big tile and the layout, in one row (`user_mosaics`, migrations 136 and 137,
   `docs/DATABASE.md`).
 - **Autosave**: the page saves the whole state 600 ms after the last change (tiles added,
-  removed, replaced or shuffled, volumes, mute, solo, master volume, big tile, name: click the
+  removed, replaced or shuffled, volumes, mute, solo, master volume, big tile, layout, name: click the
   name in the toolbar to rename). The toolbar shows Saving, Saved, or the error with Try again.
   A pending change is saved when the page is left.
 - **Versions**: every change of a mosaic bumps its version. The page saves with the version it
@@ -80,6 +80,7 @@ viewer gets only what the API lets them see):
 | `a` | sound per tile: volume in percent, `x` prefix when muted (`100,x80,x100`); absent = defaults |
 | `mv` | master volume in percent (absent = 100) |
 | `f` | focused (big) tile, 1-based |
+| `l` | `grid` for the grid layout; absent = smart |
 
 Invalid entries and duplicates are dropped, at most 9 tiles. Back and forward re-read the URL;
 tiles whose source did not change keep playing. Parsing and serialization: `utils/mosaic.ts`
@@ -95,10 +96,43 @@ tiles whose source did not change keep playing. Parsing and serialization: `util
   paused): play/pause, back and forward 10 s, random moment, seek bar with the sprite frame
   under the cursor (cues loaded on the first hover), time, volume, mute (Alt+click: solo),
   solo, make bigger, open in the watch page at the current time, replace, remove.
-- Click selects a tile, double-click makes it bigger (focus: the others in a strip beside it on
-  a wide screen, below it on a portrait one), Alt+click plays it solo.
+- Click selects a tile, double-click makes it bigger (focus, see "Layout"; **Exit focus** in
+  the toolbar or Z again), Alt+click plays it solo.
 - Scenes or markers the user can't see (or that are gone) show an error tile with Try again and
   Remove.
+
+## Layout
+
+The toolbar switch **Smart** / **Grid** (L) chooses how the tiles are placed. Smart is the
+default of new mosaics and unsaved ones; the choice is saved with the mosaic (`layout`) or in
+the URL of an unsaved one (`l=grid`, absent for smart).
+
+- **Grid**: cells of the same size (the best number of columns for the box), each video
+  letterboxed in its cell.
+- **Smart**: every video as big as possible from its own aspect ratio (the size of its scene,
+  also for markers and ranges; 16:9 while unknown). The layout maximizes the **smallest**
+  displayed video, then the total displayed area, then keeps the user's order. It tries, for a
+  few orders of the tiles (the user's, by aspect ratio both ways, portrait first, landscape
+  first), every cut of the tiles into **justified rows** (each row as wide as the box, the whole
+  scaled down to fit its height) and into **justified columns** (the same turned by 90 degrees,
+  good for portrait videos), and the grid itself, so smart is never worse than grid. A
+  reordered layout must be at least 2 % better than the best one in the user's order; on a tie
+  the tight boxes (no letterbox) win. With n tiles that is 2^(n-1) cuts per order and
+  direction: about 0.5 ms for 9 tiles (measured in `web/tests/mosaicLayout.test.ts`).
+- **Big tile** (focus): in grid mode, the big cell beside a strip (wide box) or above it (tall
+  box). In smart mode, the big video gets a region along the left or the top (half to 80 % of
+  the box), never smaller than its grid focus size, the others are laid out as big as possible
+  in the rest (the same search), and the arrangement giving the biggest smallest other video
+  wins (the grid focus layout included).
+- The layout follows the size of the grid box (ResizeObserver, debounced 60 ms; normal and
+  fullscreen, phone held upright or not), added and removed tiles, the big tile and the video
+  sizes arriving. The tiles are absolute boxes in a stable DOM order: a tile moving to another
+  place glides there (0.22 s, none while resizing or with reduced motion) and keeps playing,
+  its video is never reloaded.
+- Pure function `computeMosaicLayout` (`utils/mosaicLayout.ts`, tests: no overlap, inside the
+  box, gaps, smart never smaller than grid on hundreds of random mixes, portrait and landscape
+  mixes, 1 to 9 tiles, extreme box ratios, big tile), placed by
+  `composables/useMosaicTileLayout.ts`.
 
 ## Sound
 
@@ -106,8 +140,13 @@ tiles whose source did not change keep playing. Parsing and serialization: `util
   then turn on as many as they want.
 - Each tile: volume slider (also the mouse wheel over it) and mute toggle. The element volume is
   the tile volume times the master volume.
-- **Mute all** (M) remembers the mix; pressing it again brings the mix back (without a
-  remembered mix, every tile is turned on).
+- **Mute all** (M) mutes every tile and remembers the mix; the same button then reads
+  **Restore mix** (M) and brings that mix back (without a remembered mix, every tile is turned
+  on).
+- **Unmute all** (Shift+M, the speaker button beside it; icon only on a phone) turns the sound
+  of every tile on at once, at its volume (full volume for a tile at 0), and the master volume
+  back to 100 % when it was at 0. It forgets the remembered mix. Disabled while every tile is
+  already heard.
 - **Solo** (S, the S button or Alt+click on the speaker): only that tile is heard; solo again
   restores the previous mix.
 - If the browser refuses to start a tile with sound (autoplay policy, e.g. after a reload), the
@@ -149,18 +188,20 @@ tile.
 | Space | play / pause every tile |
 | K | play / pause the selected tile |
 | 1-9 | select a tile (again: unselect) |
-| M | mute every tile / bring the mix back |
+| M | mute all / restore the mix |
+| Shift+M | unmute all (every tile heard) |
 | U | mute / unmute the selected tile |
 | S | solo the selected tile / previous mix |
 | Up, Down | volume of the selected tile (master without one) |
 | Left, Right | seek 10 s |
 | R, Shift+R | random moment (selected or every tile), every tile |
-| Z | selected tile bigger / back to the grid |
+| Z | selected tile bigger / exit focus |
 | Shift+S | shuffle the places of the tiles |
 | A | add |
 | X, Del | remove the selected tile |
 | F | fullscreen (the whole mosaic) |
-| Esc | unselect, then back to the grid |
+| L | layout: smart / grid |
+| Esc | unselect, then exit focus |
 
 On the watch page, **Shift+O** opens the "Add to mosaic" menu (the A-B loop when it is set;
 it leaves the player's fullscreen first). It is listed in the shortcuts modal.
@@ -187,7 +228,8 @@ it leaves the player's fullscreen first). It is listed in the shortcuts modal.
 
 All under `/api/v1/mosaics` (`core/mosaic_service.go`, `api/v1/handler/mosaic.go`). A mosaic:
 `{uuid, name, tiles: [{kind, scene_id, marker_id, start, end, volume, muted, key,
-preview_scene_id}], master_volume, focus_index, version, created_at, updated_at, last_used_at}`
+preview_scene_id}], master_volume, focus_index, layout, version, created_at, updated_at,
+last_used_at}`
 (`key` is the URL key of the tile, `preview_scene_id` the scene whose thumbnail stands for it,
 0 when it is not playable anymore; `volume` and `master_volume` in percent, `focus_index` -1
 for the grid).
@@ -195,9 +237,9 @@ for the grid).
 | Route | What |
 |---|---|
 | `GET /mosaics` | `{mosaics, max_per_user, max_tiles}`, most recently used first |
-| `POST /mosaics` | `{name?, tiles?, master_volume?, focus_index?}`: `201` with the mosaic. New tiles without `volume`/`muted` get 100, muted unless first. `400 MOSAIC_LIMIT`, `400 MOSAIC_FULL` (over 9 tiles; duplicates are dropped) |
+| `POST /mosaics` | `{name?, tiles?, master_volume?, focus_index?, layout?}` (`smart` by default, or `grid`): `201` with the mosaic. New tiles without `volume`/`muted` get 100, muted unless first. `400 MOSAIC_LIMIT`, `400 MOSAIC_FULL` (over 9 tiles; duplicates are dropped) |
 | `GET /mosaics/:uuid` | the mosaic (`404 MOSAIC_NOT_FOUND`, also for another user's) |
-| `PUT /mosaics/:uuid` | `{expected_version, name?, tiles?, master_volume?, focus_index?}`: the fields given replace the stored ones (`tiles` is the whole list); `409 MOSAIC_VERSION_CONFLICT` when the mosaic is not at `expected_version`. A change that changes nothing keeps the version |
+| `PUT /mosaics/:uuid` | `{expected_version, name?, tiles?, master_volume?, focus_index?, layout?}`: the fields given replace the stored ones (`tiles` is the whole list); `409 MOSAIC_VERSION_CONFLICT` when the mosaic is not at `expected_version`. A change that changes nothing keeps the version |
 | `POST /mosaics/:uuid/tiles` | `{tiles}`: appended, those already in skipped: `{mosaic, added, skipped}`; `400 MOSAIC_FULL` when they don't fit (nothing added) |
 | `POST /mosaics/:uuid/tiles/remove` | `{keys: ["s12", "m56"]}`: the mosaic (unknown keys ignored, the big tile follows) |
 | `POST /mosaics/:uuid/duplicate` | `{name?}` ("<name> (copy)"): `201` with the copy |
@@ -219,6 +261,7 @@ autosave, conflicts, live changes), `useMosaicPlayback.ts`, `stores/mosaics.ts` 
 menus and the hub, adds, toasts), `components/mosaic/` (`Tile`, `TileHeader`, `TileControls`,
 `TileSeekBar`, `AudioControl`, `Toolbar`, `EmptyState`, `OpenButton`, `AddMenu`, `AddMenuBody`,
 `Toasts`, `SavedTitle`, `hub/Card`), `utils/mosaic.ts`, `utils/mosaicCollections.ts` (tests in
-`web/tests/mosaicCollections.test.ts`), `utils/mosaicShortcuts.ts`, `utils/playbackPlan.ts`.
-Server: migration 136, `data/mosaic_repository.go`, `core/mosaic_service.go`,
+`web/tests/mosaicCollections.test.ts`), `utils/mosaicLayout.ts` and
+`composables/useMosaicTileLayout.ts` (layout), `utils/mosaicShortcuts.ts`,
+`utils/playbackPlan.ts`. Server: migrations 136 and 137, `data/mosaic_repository.go`, `core/mosaic_service.go`,
 `api/v1/handler/mosaic.go`, config `mosaic.max_per_user`.

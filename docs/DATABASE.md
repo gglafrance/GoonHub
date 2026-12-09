@@ -870,7 +870,7 @@ Adds take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), 
 
 ## Saved Mosaics
 
-The mosaics each user keeps (migration 136, `docs/MOSAIC.md`): a grid of up to 9 tiles (a
+The mosaics each user keeps (migrations 136 and 137, `docs/MOSAIC.md`): a grid of up to 9 tiles (a
 scene, a marker or a range of a scene) playing at once, each with its own sound.
 
 ### `user_mosaics`
@@ -884,6 +884,7 @@ scene, a marker or a range of a scene) playing at once, each with its own sound.
 | `tiles` | JSONB | NO | `'[]'` | Tiles in grid order: `[{kind: scene\|marker\|range, scene_id, marker_id, start, end, volume (0-100), muted}]` (a marker tile has no scene: it is read through the marker, markers can move). Written as a whole; no foreign key: a tile whose scene or marker is gone stays until removed (the application shows it unavailable) |
 | `master_volume` | SMALLINT | NO | 100 | Master volume in percent |
 | `focus_index` | SMALLINT | NO | -1 | Index of the big tile, -1 for the plain grid |
+| `layout` | VARCHAR(10) | NO | `'smart'` | `smart` (every video as big as possible) or `grid` (uniform cells); added by migration 137 |
 | `version` | BIGINT | NO | 1 | Bumped by every change; a change sent with an older `expected_version` is refused (409) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Creation time |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
@@ -894,7 +895,7 @@ scene, a marker or a range of a scene) playing at once, each with its own sound.
 
 **Constraints:** CHECK `chk_user_mosaics_tiles_array` (`tiles` is a JSON array),
 `chk_user_mosaics_master_volume` (0 to 100), `chk_user_mosaics_focus_index` (>= -1),
-`chk_user_mosaics_name` (not blank).
+`chk_user_mosaics_name` (not blank), `chk_user_mosaics_layout` (`smart` or `grid`).
 
 Creations take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the
 limit `mosaic.max_per_user` holds under concurrent creations; changes lock the row
