@@ -49,6 +49,8 @@ type DiscordPayload struct {
 	AvatarURL       string                 `json:"avatar_url,omitempty"`
 	AllowedMentions DiscordAllowedMentions `json:"allowed_mentions"`
 	Embeds          []DiscordEmbed         `json:"embeds"`
+	// Attachments declares the files of a multipart message (images attached to the embeds)
+	Attachments []DiscordAttachment `json:"attachments,omitempty"`
 }
 
 // DiscordAllowedMentions limits the pings to the configured mention.
@@ -68,6 +70,7 @@ type DiscordEmbed struct {
 	Timestamp   string              `json:"timestamp,omitempty"`
 	Footer      *DiscordEmbedFooter `json:"footer,omitempty"`
 	Thumbnail   *DiscordEmbedImage  `json:"thumbnail,omitempty"`
+	Image       *DiscordEmbedImage  `json:"image,omitempty"`
 }
 
 // DiscordEmbedField is a field of an embed.
@@ -111,13 +114,17 @@ func webhookLink(baseURL, path string) string {
 
 // webhookDiscordFormat holds what formatting needs besides the event.
 type webhookDiscordFormat struct {
-	BaseURL           string
-	IncludeThumbnails bool
+	BaseURL string
+	// ImageMode is the webhook's image mode (thumbnail or large) and Images the images
+	// placed in the message (attachments or external URLs, from webhookImageSlots)
+	ImageMode string
+	Images    []webhookEmbedImage
 }
 
 // FormatDiscord builds the message of an event for a webhook (its username, avatar and
-// mention): one embed with the severity color, fields, timestamp, footer and, with a
-// public base URL, the link to the GoonHub page and the thumbnail.
+// mention): one embed with the severity color, fields, timestamp, footer, the images and,
+// with a public base URL, the link to the GoonHub page. In large mode the images of the
+// other digest items follow in their own small embeds (titled with the item).
 func formatDiscord(ev WebhookEvent, w *data.Webhook, opts webhookDiscordFormat) DiscordPayload {
 	typ, known := LookupWebhookEvent(ev.Type)
 	severity := ev.Severity
@@ -188,25 +195,35 @@ func formatDiscord(ev WebhookEvent, w *data.Webhook, opts webhookDiscordFormat) 
 		footer += " · " + typ.Label
 	}
 	embed.Footer = &DiscordEmbedFooter{Text: cutText(footer, discordFooterMax)}
-	image := ev.ImagePath
-	if image == "" {
-		for _, it := range ev.Items {
-			if it.ImagePath != "" {
-				image = it.ImagePath
-				break
+	var extra []DiscordEmbed
+	for i, img := range opts.Images {
+		if i == 0 {
+			if opts.ImageMode == WebhookImagesLarge {
+				embed.Image = &DiscordEmbedImage{URL: img.URL}
+			} else {
+				embed.Thumbnail = &DiscordEmbedImage{URL: img.URL}
 			}
+			continue
 		}
-	}
-	if opts.IncludeThumbnails {
-		if link := webhookLink(opts.BaseURL, image); link != "" {
-			embed.Thumbnail = &DiscordEmbedImage{URL: link}
+		if opts.ImageMode != WebhookImagesLarge {
+			break
 		}
+		e := DiscordEmbed{Color: color, Image: &DiscordEmbedImage{URL: img.URL}}
+		if img.Item >= 0 && img.Item < len(ev.Items) {
+			e.Title = cutText(ev.Items[img.Item].Title, 120)
+			e.URL = webhookLink(opts.BaseURL, ev.Items[img.Item].Path)
+		}
+		extra = append(extra, e)
 	}
-	fitDiscordEmbed(&embed)
+	budget := discordEmbedTotalMax
+	for _, e := range extra {
+		budget -= utf8.RuneCountInString(e.Title)
+	}
+	fitDiscordEmbed(&embed, budget)
 
 	payload := DiscordPayload{
 		AllowedMentions: DiscordAllowedMentions{Parse: []string{}},
-		Embeds:          []DiscordEmbed{embed},
+		Embeds:          append([]DiscordEmbed{embed}, extra...),
 	}
 	if w != nil {
 		payload.Username = cutText(w.Username, discordUsernameMax)
@@ -219,9 +236,10 @@ func formatDiscord(ev WebhookEvent, w *data.Webhook, opts webhookDiscordFormat) 
 	return payload
 }
 
-// fitDiscordEmbed keeps the embed under Discord's total size (fields dropped from the end,
-// then the description shortened).
-func fitDiscordEmbed(e *DiscordEmbed) {
+// fitDiscordEmbed keeps the embed under limit characters (Discord's total size less what the
+// other embeds of the message use): fields dropped from the end, then the description
+// shortened.
+func fitDiscordEmbed(e *DiscordEmbed, limit int) {
 	size := func() int {
 		n := utf8.RuneCountInString(e.Title) + utf8.RuneCountInString(e.Description)
 		if e.Footer != nil {
@@ -232,10 +250,10 @@ func fitDiscordEmbed(e *DiscordEmbed) {
 		}
 		return n
 	}
-	for size() > discordEmbedTotalMax && len(e.Fields) > 0 {
+	for size() > limit && len(e.Fields) > 0 {
 		e.Fields = e.Fields[:len(e.Fields)-1]
 	}
-	if over := size() - discordEmbedTotalMax; over > 0 {
+	if over := size() - limit; over > 0 {
 		keep := utf8.RuneCountInString(e.Description) - over - 1
 		if keep < 0 {
 			keep = 0
@@ -445,8 +463,8 @@ func (s *discordSender) backoff(attempt int) time.Duration {
 	return min(d, s.maxBackoff)
 }
 
-// send posts the body to the webhook URL.
-func (s *discordSender) send(ctx context.Context, rawURL string, body []byte, rs *webhookRateState) webhookDeliveryResult {
+// send posts the body (of the content type: JSON or multipart) to the webhook URL.
+func (s *discordSender) send(ctx context.Context, rawURL string, body []byte, contentType string, rs *webhookRateState) webhookDeliveryResult {
 	start := s.now()
 	res := webhookDeliveryResult{}
 	defer func() { res.Duration = s.now().Sub(start) }()
@@ -464,7 +482,7 @@ func (s *discordSender) send(ctx context.Context, rawURL string, body []byte, rs
 			res.Error = "invalid webhook URL"
 			return res
 		}
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("User-Agent", "GoonHub-Webhooks/1.0")
 		resp, err := s.client.Do(req)
 		if err != nil {

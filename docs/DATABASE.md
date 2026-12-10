@@ -2597,6 +2597,7 @@ Discord webhooks (migration 123, `docs/WEBHOOKS.md`).
 | `mention` | VARCHAR(100) | NO | '' | `<@&role>`, `<@user>`, `@here`, `@everyone` |
 | `username`, `avatar_url` | VARCHAR | NO | '' | Message look overrides |
 | `digest_minutes` | INTEGER | NO | 10 | Digest window, 1-1440 (CHECK) |
+| `image_mode` | VARCHAR(16) | NO | 'off' | Images attached to the messages: `off`, `thumbnail`, `large` (CHECK, migration 141) |
 | `created_by` | BIGINT | YES | NULL | FK to `users.id` (SET NULL) |
 | `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
 | `disabled_reason` | VARCHAR(255) | NO | '' | Why it was turned off automatically (404/401 from Discord) |
@@ -2605,7 +2606,7 @@ Discord webhooks (migration 123, `docs/WEBHOOKS.md`).
 | `last_success_at`, `last_failure_at` | TIMESTAMPTZ | YES | NULL | Last delivery results |
 
 **Constraints:** CHECK `chk_webhooks_kind`, `chk_webhooks_events`, `chk_webhooks_filters`,
-`chk_webhooks_digest_minutes`.
+`chk_webhooks_digest_minutes`, `chk_webhooks_image_mode`.
 
 ### `webhook_deliveries`
 

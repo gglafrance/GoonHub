@@ -57,7 +57,7 @@ type QBittorrentConfig struct {
 // WebhooksConfig configures the Discord webhooks (docs/WEBHOOKS.md).
 type WebhooksConfig struct {
 	Enabled              bool          `mapstructure:"enabled"`                // false: nothing is sent (the webhooks stay editable)
-	PublicBaseURL        string        `mapstructure:"public_base_url"`        // e.g. "https://goonhub.example.com": links and thumbnails in the messages ("" = none)
+	PublicBaseURL        string        `mapstructure:"public_base_url"`        // e.g. "https://goonhub.example.com": links in the messages ("" = none)
 	AllowedHosts         []string      `mapstructure:"allowed_hosts"`          // hosts a webhook URL may point to (Discord's)
 	MaxWebhooks          int           `mapstructure:"max_webhooks"`           // webhooks that can be created
 	QueueSize            int           `mapstructure:"queue_size"`             // messages waiting per webhook; when full new ones are dropped
@@ -70,7 +70,8 @@ type WebhooksConfig struct {
 	DefaultDigestMinutes int           `mapstructure:"default_digest_minutes"` // digest window of a new webhook
 	MonitorInterval      time.Duration `mapstructure:"monitor_interval"`       // how often the remote workers and the free disk space are checked
 	LowDiskPercent       float64       `mapstructure:"low_disk_percent"`       // a storage path with less free space than this (percent) is reported
-	IncludeThumbnails    bool          `mapstructure:"include_thumbnails"`     // thumbnails in the new scenes digest (needs public_base_url)
+	IncludeImages        bool          `mapstructure:"include_images"`         // false: no image in any message, whatever the webhooks' image mode
+	MaxImageBytes        int64         `mapstructure:"max_image_bytes"`        // images attached to one message, in bytes (Discord refuses more than 10 MiB)
 }
 
 // AuditConfig configures the audit log (docs/AUDIT_LOG.md).
@@ -708,7 +709,8 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("webhooks.default_digest_minutes", 10)
 	v.SetDefault("webhooks.monitor_interval", time.Minute)
 	v.SetDefault("webhooks.low_disk_percent", 5.0)
-	v.SetDefault("webhooks.include_thumbnails", true)
+	v.SetDefault("webhooks.include_images", true)
+	v.SetDefault("webhooks.max_image_bytes", 8<<20)
 	v.SetDefault("presence.disconnect_grace", 30*time.Second)
 	v.SetDefault("presence.idle_after", 5*time.Minute)
 	v.SetDefault("presence.heartbeat_interval", 60*time.Second)

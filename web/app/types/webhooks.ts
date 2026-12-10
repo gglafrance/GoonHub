@@ -1,6 +1,9 @@
 // Discord webhooks (contract: docs/WEBHOOKS.md).
 import type { AuditAction, AuditCategory, AuditSeverity } from '~/types/audit';
 
+/** Images attached to the messages: none, a thumbnail on the right, or large images. */
+export type WebhookImageMode = 'off' | 'thumbnail' | 'large';
+
 export type WebhookSeverity = 'info' | 'success' | 'notice' | 'warning' | 'critical';
 export type WebhookFilterName =
     | 'only_failures'
@@ -47,6 +50,7 @@ export interface Webhook {
     username: string;
     avatar_url: string;
     digest_minutes: number;
+    image_mode: WebhookImageMode;
     created_by: number | null;
     created_at: string;
     updated_at: string;
@@ -71,6 +75,7 @@ export interface WebhookInput {
     username: string;
     avatar_url: string;
     digest_minutes: number;
+    image_mode: WebhookImageMode;
 }
 
 export interface WebhookListResponse {
@@ -83,6 +88,8 @@ export interface WebhookListResponse {
     };
     enabled: boolean;
     links_enabled: boolean;
+    /** webhooks.include_images: false = no image is ever sent */
+    images_enabled: boolean;
     can_manage: boolean;
     max_webhooks: number;
 }
@@ -108,19 +115,23 @@ export interface WebhookTestResult {
     duration_ms: number;
 }
 
+/** An embed of a Discord message. Images are "attachment://<file>" (attached) or URLs. */
+export interface DiscordEmbed {
+    title?: string;
+    description?: string;
+    url?: string;
+    color: number;
+    fields?: { name: string; value: string; inline: boolean }[];
+    timestamp?: string;
+    footer?: { text: string };
+    thumbnail?: { url: string };
+    image?: { url: string };
+}
+
 /** A Discord message (POST /admin/webhooks/preview), rendered by the live preview. */
 export interface DiscordPayload {
     content?: string;
     username?: string;
     avatar_url?: string;
-    embeds: {
-        title?: string;
-        description?: string;
-        url?: string;
-        color: number;
-        fields?: { name: string; value: string; inline: boolean }[];
-        timestamp?: string;
-        footer?: { text: string };
-        thumbnail?: { url: string };
-    }[];
+    embeds: DiscordEmbed[];
 }

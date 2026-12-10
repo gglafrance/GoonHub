@@ -2,6 +2,7 @@ import type {
     DiscordPayload,
     Webhook,
     WebhookDelivery,
+    WebhookImageMode,
     WebhookInput,
     WebhookListResponse,
     WebhookTestResult,
@@ -34,6 +35,7 @@ export const useApiWebhooks = () => {
             mention: string;
             username: string;
             avatar_url: string;
+            image_mode: WebhookImageMode;
         }) => call<DiscordPayload>('/preview', 'POST', input),
     };
 };

@@ -7,6 +7,7 @@ const props = defineProps<{
     visible: boolean;
     webhook: Webhook | null;
     catalog: WebhookListResponse['catalog'];
+    imagesEnabled: boolean;
 }>();
 
 const emit = defineEmits<{ close: []; saved: [webhook: Webhook] }>();
@@ -162,6 +163,11 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                                     placeholder="https://..."
                                 />
                             </label>
+                            <SettingsWebhooksImageModeField
+                                v-model="input.image_mode"
+                                :images-enabled="imagesEnabled"
+                                class="sm:col-span-2"
+                            />
                         </div>
 
                         <SettingsWebhooksEventPicker

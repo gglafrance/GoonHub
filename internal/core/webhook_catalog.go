@@ -102,7 +102,9 @@ var webhookEventList = []WebhookEventType{
 		digestTitle: func(n int) string { return plural(n, "new scene", "new scenes") },
 		sample: func() WebhookEvent {
 			return WebhookEvent{Type: WebhookEventScenesAdded, Count: 12, Items: []WebhookItem{
-				{Title: "Sunset session", Path: "/watch/1201"}, {Title: "Studio tour, part 2", Path: "/watch/1202"}, {Title: "Behind the scenes", Path: "/watch/1203"},
+				{Title: "Sunset session", Path: "/watch/1201", Image: sceneImage("1201")},
+				{Title: "Studio tour, part 2", Path: "/watch/1202", Image: sceneImage("1202")},
+				{Title: "Behind the scenes", Path: "/watch/1203", Image: sceneImage("1203")},
 			}}
 		},
 	},
@@ -128,7 +130,7 @@ var webhookEventList = []WebhookEventType{
 		Digest: true, Filters: []string{WebhookFilterMinCount},
 		digestTitle: func(n int) string { return plural(n, "scene matched as a duplicate", "scenes matched as duplicates") },
 		sample: func() WebhookEvent {
-			return WebhookEvent{Type: WebhookEventDuplicatesFound, Count: 4, Path: "/duplicates", Items: []WebhookItem{{Title: "Sunset session", Path: "/watch/1201"}}}
+			return WebhookEvent{Type: WebhookEventDuplicatesFound, Count: 4, Path: "/duplicates", Items: []WebhookItem{{Title: "Sunset session", Path: "/watch/1201", Image: sceneImage("1201")}}}
 		},
 	},
 	{
@@ -243,7 +245,7 @@ var webhookEventList = []WebhookEventType{
 		Filters:     []string{WebhookFilterActions, WebhookFilterCategories, WebhookFilterMinSeverity, WebhookFilterOnlyFailures},
 		sample: func() WebhookEvent {
 			return WebhookEvent{Type: WebhookEventAuditAction, Severity: WebhookSeverityCritical, Title: "admin: Permanently deleted a scene and its file", Path: "/settings?tab=audit",
-				Description: "Sunset session", Fields: []WebhookField{{"Action", "`trash.delete_permanent`", true}, {"Result", "Succeeded", true}}}
+				Description: "Sunset session", Image: sceneImage("1201"), Fields: []WebhookField{{"Action", "`trash.delete_permanent`", true}, {"Result", "Succeeded", true}}}
 		},
 	},
 	{
@@ -343,8 +345,8 @@ type WebhookItem struct {
 	Title string `json:"title"`
 	// Path is the app page of the item ("" = none)
 	Path string `json:"path,omitempty"`
-	// ImagePath is a public image of the item (a scene thumbnail)
-	ImagePath string `json:"image_path,omitempty"`
+	// Image is the item's image (a scene thumbnail), attached in the image modes
+	Image *WebhookImage `json:"image,omitempty"`
 }
 
 // WebhookEvent is an occurrence of an event type, before formatting.
@@ -356,10 +358,10 @@ type WebhookEvent struct {
 	Fields      []WebhookField
 	// Path is the app page the message links to ("" = none)
 	Path string
-	// ImagePath is a public image shown as the embed thumbnail
-	ImagePath string
-	At        time.Time
-	Failed    bool
+	// Image is the event's image (before the items' ones)
+	Image  *WebhookImage
+	At     time.Time
+	Failed bool
 	// Count is what min_count compares (deleted scenes, problems; digest: the total)
 	Count int
 	// Items are the occurrences of a digest

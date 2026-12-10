@@ -89,7 +89,7 @@ func webhookEventsFromAudit(e data.AuditEntry) []WebhookEvent {
 			item := WebhookItem{Title: e.ResourceLabel}
 			if e.ResourceType == "scene" && e.ResourceID != "" {
 				item.Path = "/watch/" + e.ResourceID
-				item.ImagePath = "/thumbnails/" + e.ResourceID + "?size=sm"
+				item.Image = sceneImage(e.ResourceID)
 			}
 			if item.Title == "" {
 				verb := "Uploaded"
@@ -206,6 +206,7 @@ func webhookEventsFromAudit(e data.AuditEntry) []WebhookEvent {
 	out = append(out, WebhookEvent{
 		Type: WebhookEventAuditAction, Severity: e.Severity, Title: auditActorName(e) + ": " + summary,
 		Description: escapeDiscordMarkdown(desc), Fields: fields, Path: "/settings?tab=audit",
+		Image:  auditResourceImage(e.ResourceType, e.ResourceID),
 		Failed: !ok, Action: e.Action, Category: e.Category, AuditSeverity: e.Severity, At: e.CreatedAt,
 	})
 	return out
@@ -264,7 +265,7 @@ func webhookEventsFromBus(ev SceneEvent, wantBus bool) []WebhookEvent {
 		item := WebhookItem{Title: title}
 		if id > 0 {
 			item.Path = fmt.Sprintf("/watch/%d", id)
-			item.ImagePath = fmt.Sprintf("/thumbnails/%d?size=sm", id)
+			item.Image = sceneImage(strconv.FormatInt(id, 10))
 		}
 		out = append(out, WebhookEvent{Type: WebhookEventScenesAdded, Items: []WebhookItem{item}, Count: 1, Path: "/search?sort=created_at_desc"})
 	case WebhookEventScanStarted:
@@ -321,6 +322,7 @@ func webhookBusEvent(ev SceneEvent) WebhookEvent {
 	out := WebhookEvent{Type: WebhookEventBusEvent, Title: ev.Type, BusType: ev.Type}
 	if ev.SceneID > 0 {
 		out.Path = fmt.Sprintf("/watch/%d", ev.SceneID)
+		out.Image = sceneImage(strconv.FormatUint(uint64(ev.SceneID), 10))
 		out.Fields = append(out.Fields, WebhookField{"scene_id", strconv.FormatUint(uint64(ev.SceneID), 10), true})
 	}
 	d := busData(ev.Data)
@@ -357,7 +359,10 @@ func webhookBusEvent(ev SceneEvent) WebhookEvent {
 func (s *WebhookService) DuplicatesFound(sceneID uint, matched int) {
 	s.Emit(WebhookEvent{
 		Type: WebhookEventDuplicatesFound, Count: 1, Path: "/duplicates",
-		Items: []WebhookItem{{Title: fmt.Sprintf("Scene #%d (%s)", sceneID, plural(matched, "match", "matches")), Path: fmt.Sprintf("/watch/%d", sceneID)}},
+		Items: []WebhookItem{{
+			Title: fmt.Sprintf("Scene #%d (%s)", sceneID, plural(matched, "match", "matches")), Path: fmt.Sprintf("/watch/%d", sceneID),
+			Image: sceneImage(strconv.FormatUint(uint64(sceneID), 10)),
+		}},
 	})
 }
 

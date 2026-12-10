@@ -4,7 +4,9 @@
 package wire
 
 import (
+	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"goonhub/internal/api"
@@ -1509,9 +1511,10 @@ func provideWebhookRepository(db *gorm.DB) data.WebhookRepository {
 // provideWebhookService creates the Discord webhooks, fed by the audit log, the event bus and
 // the hooks of the matching (duplicates found) and library health (problems found) services;
 // it polls the remote workers and the free disk space. Started and stopped by the server.
-func provideWebhookService(repo data.WebhookRepository, cfg *config.Config, eventBus *core.EventBus, audit *core.AuditService, storagePathService *core.StoragePathService, matchingService *core.MatchingService, healthService *core.LibraryHealthService, workerService *workers.Service, logger *logging.Logger) *core.WebhookService {
+func provideWebhookService(repo data.WebhookRepository, db *gorm.DB, cfg *config.Config, eventBus *core.EventBus, audit *core.AuditService, storagePathService *core.StoragePathService, matchingService *core.MatchingService, healthService *core.LibraryHealthService, workerService *workers.Service, logger *logging.Logger) *core.WebhookService {
 	svc := core.NewWebhookService(repo, cfg.Webhooks, eventBus, audit, logger.Logger)
 	svc.SetStorage(storagePathService)
+	svc.SetImageSource(newWebhookImageSource(cfg, db))
 	if matchingService != nil {
 		matchingService.SetOnDuplicatesFound(svc.DuplicatesFound)
 	}
@@ -1532,6 +1535,42 @@ func provideWebhookService(repo data.WebhookRepository, cfg *config.Config, even
 		})
 	}
 	return svc
+}
+
+// newWebhookImageSource reads the images of the webhook messages from GoonHub's own
+// directories (scene thumbnails, actor pictures, studio logos), never from the media.
+func newWebhookImageSource(cfg *config.Config, db *gorm.DB) *core.FileWebhookImageSource {
+	byIDOrUUID := func(table, column, id string) (string, error) {
+		var out string
+		q := db.Table(table).Select(column).Where("deleted_at IS NULL")
+		if n, err := strconv.ParseUint(id, 10, 64); err == nil {
+			q = q.Where("id = ?", n)
+		} else {
+			q = q.Where("uuid = ?", id)
+		}
+		if err := q.Limit(1).Scan(&out).Error; err != nil {
+			return "", fmt.Errorf("failed to read the %s image: %w", table, err)
+		}
+		return out, nil
+	}
+	return &core.FileWebhookImageSource{
+		ThumbnailDir:  cfg.Processing.ThumbnailDir,
+		ActorImageDir: cfg.Processing.ActorImageDir,
+		StudioLogoDir: cfg.Processing.StudioLogoDir,
+		MaxBytes:      cfg.Webhooks.MaxImageBytes,
+		ActorImage:    func(id string) (string, error) { return byIDOrUUID("actors", "image_url", id) },
+		StudioLogo:    func(id string) (string, error) { return byIDOrUUID("studios", "logo", id) },
+		LatestScene: func(ctx context.Context) (uint, error) {
+			var id uint
+			err := db.WithContext(ctx).Table("scenes").Select("id").
+				Where("deleted_at IS NULL AND trashed_at IS NULL AND thumbnail_path <> ''").
+				Order("id DESC").Limit(1).Scan(&id).Error
+			if err != nil {
+				return 0, fmt.Errorf("failed to find a scene for the test message: %w", err)
+			}
+			return id, nil
+		},
+	}
 }
 
 func provideWebhookHandler(webhooks *core.WebhookService) *handler.WebhookHandler {

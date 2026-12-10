@@ -86,11 +86,38 @@ Messages still queued or digests still open at shutdown are dropped.
 One embed per message: title, description, color per severity (info grey `#6B7280`, success
 emerald `#10B981`, notice sky `#38BDF8`, warning amber `#F59E0B`, critical lava `#FF4D4D`),
 inline fields, timestamp, footer "GoonHub · <event label>". With `webhooks.public_base_url`
-set, the title links to the GoonHub page (scene, settings tab, duplicates...), digest lines
-link to their scene and the first scene thumbnail (`/thumbnails/:id`, served without
-authentication) is shown when `webhooks.include_thumbnails`; without it, no link nor image.
-Names are escaped (markdown, `@` pings). Discord's limits are enforced (title 256, description
-4096, 25 fields of 1024, 6000 in total).
+set, the title links to the GoonHub page (scene, settings tab, duplicates...) and digest lines
+link to their scene; without it, no link. Names are escaped (markdown, `@` pings). Discord's
+limits are enforced (title 256, description 4096, 25 fields of 1024, 6000 in total, the
+image embeds included).
+
+### Images
+
+Each webhook has an image mode (`image_mode`, migration 141), `off` by default:
+
+- `thumbnail`: one small image on the right of the embed;
+- `large`: a large image under the embed and, for a digest, the images of the next items in
+  their own small embeds titled with the item (4 images at most per message).
+
+The images are **attached to the message** (`multipart/form-data`: `payload_json` and
+`files[n]`, the embeds point to `attachment://<file>`): Discord never fetches anything from
+GoonHub, so they show even when GoonHub sits behind a login or is not reachable from the
+internet. They are read when the message is sent, from GoonHub's own directories only
+(`internal/core/webhook_images.go`, `FileWebhookImageSource`), never from the media files:
+
+| Event | Image |
+|-------|-------|
+| New scenes (digest) | The scene thumbnails (`<id>_thumb_lg.webp` in large mode, `_sm` for a thumbnail, the other size as a fallback) |
+| Duplicates found (digest) | The scene thumbnail |
+| Audit log actions | The resource of the entry: scene thumbnail, actor picture, studio logo (not for bulk entries) |
+| Live events | The thumbnail of the event's scene (`scene_id`) |
+| Test message | The newest scene's thumbnail |
+
+An actor picture or a studio logo stored as an external `https` URL is given to Discord as
+is (Discord fetches it). A missing image (no thumbnail yet, deleted scene) is skipped. The
+attached files of one message stay under `webhooks.max_image_bytes`; a message Discord refuses
+as too large (`413`) is sent again without them. `webhooks.include_images: false` turns the
+images off for every webhook. The editor's preview shows placeholders where the images go.
 
 The optional mention goes in the message content and is the only ping allowed
 (`allowed_mentions`): `<@&role id>` or `role:<id>`, `<@user id>` or `user:<id>`, `@here`,
@@ -120,12 +147,14 @@ Both are administrator permissions (a superuser has them).
 All under `/api/v1/admin/webhooks`, `webhooks:view` or `webhooks:manage`:
 
 - `GET /`: `{webhooks: [webhook], catalog: {events, categories, audit_actions,
-  audit_categories}, enabled, links_enabled, can_manage, max_webhooks}`. A webhook: `id, name,
-  kind, enabled, events, filters, mention, username, avatar_url, digest_minutes, created_by,
+  audit_categories}, enabled, links_enabled, images_enabled, can_manage, max_webhooks}`. A
+  webhook: `id, name, kind, enabled, events, filters, mention, username, avatar_url,
+  digest_minutes, image_mode, created_by,
   created_at, updated_at, disabled_reason, disabled_at, consecutive_failures,
   last_success_at, last_failure_at, url_masked, queue_length`.
 - `POST /` (manage): `{name, url, enabled, events, filters, mention, username, avatar_url,
-  digest_minutes}` -> `201` webhook. At most `webhooks.max_webhooks` (`400` beyond). Filters
+  digest_minutes, image_mode}` -> `201` webhook (`image_mode`: `off` when empty, `thumbnail`,
+  `large`, else `400`). At most `webhooks.max_webhooks` (`400` beyond). Filters
   of unselected types and fields a type does not support are dropped.
 - `PUT /:id` (manage): same body, `url` optional (empty keeps it).
 - `DELETE /:id` (manage): also deletes the delivery log.
@@ -133,8 +162,9 @@ All under `/api/v1/admin/webhooks`, `webhooks:view` or `webhooks:manage`:
   waited), logged as a test delivery: `{ok, http_status, error, duration_ms}`.
 - `GET /:id/deliveries`: `{deliveries: [{id, event_type, title, status, http_status,
   attempts, error, duration_ms, test, created_at}]}` newest first.
-- `POST /preview`: `{event_type, mention, username, avatar_url}` -> the Discord payload of a
-  sample event of the type, as it would be sent (the editor's live preview).
+- `POST /preview`: `{event_type, mention, username, avatar_url, image_mode}` -> the Discord
+  payload of a sample event of the type, as it would be sent (the editor's live preview; the
+  sample's images are `attachment://` names, not loaded).
 
 Changes are recorded in the audit log (`webhook.create`, `webhook.update`, `webhook.delete`,
 `webhook.test`).
@@ -144,7 +174,7 @@ Changes are recorded in the audit log (`webhook.create`, `webhook.update`, `webh
 ```yaml
 webhooks:
   enabled: true                 # false: nothing is sent (webhooks stay editable)
-  public_base_url: ""           # e.g. "https://goonhub.example.com": links and thumbnails
+  public_base_url: ""           # e.g. "https://goonhub.example.com": links to GoonHub
   allowed_hosts: [discord.com, discordapp.com, canary.discord.com, ptb.discord.com]
   max_webhooks: 20
   queue_size: 200               # messages waiting per webhook
@@ -157,5 +187,6 @@ webhooks:
   default_digest_minutes: 10    # digest window of a new webhook
   monitor_interval: 1m          # remote workers, free disk space, reload
   low_disk_percent: 5           # free space under this (percent) is reported
-  include_thumbnails: true      # first scene thumbnail in the new scenes digest
+  include_images: true          # false: no image in any message (whatever the image modes)
+  max_image_bytes: 8388608      # images attached to one message (Discord refuses over 10 MiB)
 ```

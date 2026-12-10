@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Live preview of a webhook's messages: the server formats a sample event of the chosen type
-// with the webhook's mention, name and avatar, rendered like a Discord embed.
+// with the webhook's mention, name, avatar and image mode, rendered like Discord embeds.
 import type { DiscordPayload, WebhookEventType, WebhookInput } from '~/types/webhooks';
 
 const props = defineProps<{
@@ -38,6 +38,7 @@ const refresh = () => {
                 mention: props.input.mention,
                 username: props.input.username,
                 avatar_url: props.input.avatar_url,
+                image_mode: props.input.image_mode,
             });
             if (mine !== seq) return;
             payload.value = p;
@@ -48,24 +49,26 @@ const refresh = () => {
     }, 250);
 };
 watch(
-    () => [eventType.value, props.input.mention, props.input.username, props.input.avatar_url],
+    () => [
+        eventType.value,
+        props.input.mention,
+        props.input.username,
+        props.input.avatar_url,
+        props.input.image_mode,
+    ],
     refresh,
     { immediate: true },
 );
 onBeforeUnmount(() => clearTimeout(timer));
 
-const embed = computed(() => payload.value?.embeds[0]);
-// External images may be refused (CSP, dead link): the default avatar or nothing instead
+// External avatars may be refused (CSP, dead link): the default avatar instead
 const avatarFailed = ref(false);
-const thumbFailed = ref(false);
 watch(
-    () => [payload.value?.avatar_url, embed.value?.thumbnail?.url],
+    () => payload.value?.avatar_url,
     () => {
         avatarFailed.value = false;
-        thumbFailed.value = false;
     },
 );
-const lines = computed(() => (embed.value?.description ?? '').split('\n'));
 </script>
 
 <template>
@@ -86,7 +89,10 @@ const lines = computed(() => (embed.value?.description ?? '').split('\n'));
         <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
 
         <!-- Discord look: its own dark grey, not the app's palette -->
-        <div v-if="payload && embed" class="rounded-lg bg-[#313338] p-3 text-[13px] leading-snug">
+        <div
+            v-if="payload?.embeds.length"
+            class="rounded-lg bg-[#313338] p-3 text-[13px] leading-snug"
+        >
             <div class="flex gap-3">
                 <img
                     v-if="payload.avatar_url && !avatarFailed"
@@ -117,77 +123,12 @@ const lines = computed(() => (embed.value?.description ?? '').split('\n'));
                             {{ payload.content }}
                         </span>
                     </p>
-                    <div
-                        class="mt-1 rounded border-l-4 bg-[#2b2d31] p-3"
-                        :style="{ borderColor: discordColorHex(embed.color) }"
-                    >
-                        <div class="flex gap-3">
-                            <div class="min-w-0 flex-1 space-y-1">
-                                <p class="font-semibold break-words">
-                                    <a
-                                        v-if="embed.url"
-                                        :href="embed.url"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="text-[#00a8fc] hover:underline"
-                                    >
-                                        {{ embed.title }}
-                                    </a>
-                                    <span v-else class="text-white">{{ embed.title }}</span>
-                                </p>
-                                <div
-                                    v-if="embed.description"
-                                    class="text-[12px] break-words text-[#dbdee1]"
-                                >
-                                    <p v-for="(line, i) in lines" :key="i" class="min-h-[1em]">
-                                        <template
-                                            v-for="(seg, j) in discordSegments(line)"
-                                            :key="j"
-                                        >
-                                            <a
-                                                v-if="seg.href"
-                                                :href="seg.href"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="text-[#00a8fc] hover:underline"
-                                                >{{ seg.text }}</a
-                                            >
-                                            <template v-else>{{ seg.text }}</template>
-                                        </template>
-                                    </p>
-                                </div>
-                                <div
-                                    v-if="embed.fields?.length"
-                                    class="grid grid-cols-3 gap-x-3 gap-y-1.5 pt-1"
-                                >
-                                    <div
-                                        v-for="(f, i) in embed.fields"
-                                        :key="i"
-                                        :class="f.inline ? '' : 'col-span-3'"
-                                    >
-                                        <div class="text-[11px] font-semibold text-white">
-                                            {{ f.name }}
-                                        </div>
-                                        <div class="text-[11px] break-words text-[#dbdee1]">
-                                            {{ unescapeDiscord(f.value).replace(/`/g, '') }}
-                                        </div>
-                                    </div>
-                                </div>
-                                <p v-if="embed.footer" class="pt-1 text-[10px] text-[#949ba4]">
-                                    {{ embed.footer.text }}
-                                    <template v-if="embed.timestamp">
-                                        · <UiFormattedDate :datetime="embed.timestamp" time />
-                                    </template>
-                                </p>
-                            </div>
-                            <img
-                                v-if="embed.thumbnail && !thumbFailed"
-                                :src="embed.thumbnail.url"
-                                alt=""
-                                class="h-16 w-16 shrink-0 rounded object-cover"
-                                @error="thumbFailed = true"
-                            />
-                        </div>
+                    <div class="mt-1 space-y-1">
+                        <SettingsWebhooksEmbedCard
+                            v-for="(e, i) in payload.embeds"
+                            :key="i"
+                            :embed="e"
+                        />
                     </div>
                 </div>
             </div>

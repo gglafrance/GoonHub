@@ -91,12 +91,13 @@ func TestFormatDiscordEmbed(t *testing.T) {
 	ev := WebhookEvent{
 		Type: WebhookEventScenesAdded, Count: 12, At: at, Path: "/search",
 		Items: []WebhookItem{
-			{Title: "One *bold*", Path: "/watch/1", ImagePath: "/thumbnails/1?size=sm"},
+			{Title: "One *bold*", Path: "/watch/1", Image: sceneImage("1")},
 			{Title: "Two", Path: "/watch/2"}, {Title: "Three"}, {Title: "Four"}, {Title: "Five"}, {Title: "Six"},
 		},
 	}
 	w := &data.Webhook{Username: "GoonHub bot", Mention: "<@&123456789012>"}
-	p := formatDiscord(ev, w, webhookDiscordFormat{BaseURL: "https://hub.example/", IncludeThumbnails: true})
+	p := formatDiscord(ev, w, webhookDiscordFormat{BaseURL: "https://hub.example/", ImageMode: WebhookImagesThumbnail,
+		Images: []webhookEmbedImage{{Item: 0, URL: "attachment://scene-1.webp"}}})
 	if len(p.Embeds) != 1 {
 		t.Fatalf("embeds %d", len(p.Embeds))
 	}
@@ -108,7 +109,7 @@ func TestFormatDiscordEmbed(t *testing.T) {
 		strings.Contains(e.Description, "Six") || !strings.Contains(e.Description, "…and 7 more") {
 		t.Fatalf("digest lines %q", e.Description)
 	}
-	if e.Thumbnail == nil || e.Thumbnail.URL != "https://hub.example/thumbnails/1?size=sm" {
+	if e.Thumbnail == nil || e.Thumbnail.URL != "attachment://scene-1.webp" || e.Image != nil {
 		t.Fatalf("thumbnail %+v", e.Thumbnail)
 	}
 	if e.Timestamp != "2026-12-01T10:00:00Z" || e.Footer == nil || !strings.Contains(e.Footer.Text, "New scenes") {
@@ -118,8 +119,8 @@ func TestFormatDiscordEmbed(t *testing.T) {
 		t.Fatalf("mention/username %+v", p)
 	}
 
-	// No public base URL: no links nor thumbnail
-	p = formatDiscord(ev, nil, webhookDiscordFormat{IncludeThumbnails: true})
+	// No public base URL nor image: no links nor thumbnail
+	p = formatDiscord(ev, nil, webhookDiscordFormat{ImageMode: WebhookImagesThumbnail})
 	if e := p.Embeds[0]; e.URL != "" || e.Thumbnail != nil || strings.Contains(e.Description, "](") {
 		t.Fatalf("links without base URL: %+v", e)
 	}
@@ -188,7 +189,7 @@ func TestDiscordSenderRateLimitThenSuccess(t *testing.T) {
 
 	s, waits := fastSender(3)
 	rs := &webhookRateState{}
-	res := s.send(context.Background(), srv.URL, []byte(`{}`), rs)
+	res := s.send(context.Background(), srv.URL, []byte(`{}`), "application/json", rs)
 	if !res.OK || res.Attempts != 1 || calls.Load() != 2 {
 		t.Fatalf("result %+v, calls %d", res, calls.Load())
 	}
@@ -212,7 +213,7 @@ func TestDiscordSenderRetriesServerErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	s, waits := fastSender(5)
-	res := s.send(context.Background(), srv.URL, []byte(`{}`), &webhookRateState{})
+	res := s.send(context.Background(), srv.URL, []byte(`{}`), "application/json", &webhookRateState{})
 	if !res.OK || res.Attempts != 3 {
 		t.Fatalf("result %+v", res)
 	}
@@ -223,7 +224,7 @@ func TestDiscordSenderRetriesServerErrors(t *testing.T) {
 	// attempts exhausted
 	calls.Store(-10)
 	s, _ = fastSender(2)
-	res = s.send(context.Background(), srv.URL, []byte(`{}`), &webhookRateState{})
+	res = s.send(context.Background(), srv.URL, []byte(`{}`), "application/json", &webhookRateState{})
 	if res.OK || res.Attempts != 2 || res.HTTPStatus != http.StatusBadGateway {
 		t.Fatalf("exhausted %+v", res)
 	}
@@ -239,12 +240,12 @@ func TestDiscordSenderGoneAndClientErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	s, _ := fastSender(5)
-	res := s.send(context.Background(), srv.URL, []byte(`{}`), &webhookRateState{})
+	res := s.send(context.Background(), srv.URL, []byte(`{}`), "application/json", &webhookRateState{})
 	if res.OK || !res.Gone || calls.Load() != 1 {
 		t.Fatalf("404: %+v, calls %d", res, calls.Load())
 	}
 	status = http.StatusBadRequest
-	res = s.send(context.Background(), srv.URL, []byte(`{}`), &webhookRateState{})
+	res = s.send(context.Background(), srv.URL, []byte(`{}`), "application/json", &webhookRateState{})
 	if res.OK || res.Gone || calls.Load() != 2 || !strings.Contains(res.Error, "Cannot send an empty message") {
 		t.Fatalf("400: %+v", res)
 	}
@@ -253,7 +254,7 @@ func TestDiscordSenderGoneAndClientErrors(t *testing.T) {
 func TestDiscordSenderErrorsHideTheURL(t *testing.T) {
 	s, _ := fastSender(1)
 	url := "http://127.0.0.1:1/api/webhooks/123456789012/" + testWebhookToken
-	res := s.send(context.Background(), url, []byte(`{}`), &webhookRateState{})
+	res := s.send(context.Background(), url, []byte(`{}`), "application/json", &webhookRateState{})
 	if res.OK || res.Error == "" || strings.Contains(res.Error, testWebhookToken) || strings.Contains(res.Error, "webhooks/") {
 		t.Fatalf("error leaks the URL: %q", res.Error)
 	}
@@ -271,7 +272,7 @@ func TestDiscordSenderStopsWhenCancelled(t *testing.T) {
 		cancel()
 	}()
 	done := make(chan webhookDeliveryResult)
-	go func() { done <- s.send(ctx, srv.URL, []byte(`{}`), &webhookRateState{}) }()
+	go func() { done <- s.send(ctx, srv.URL, []byte(`{}`), "application/json", &webhookRateState{}) }()
 	select {
 	case res := <-done:
 		if res.OK || res.Attempts != 1 {
