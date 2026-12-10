@@ -925,10 +925,10 @@ type clientTorrent struct {
 	progress float64
 	state    string
 	name     string
-	norm    string
-	size    int64
-	host    string
-	comment string
+	norm     string
+	size     int64
+	host     string
+	comment  string
 }
 
 func newTrackerClientMatcher(repo data.TorrentRepository, ttl time.Duration) *trackerClientMatcher {
