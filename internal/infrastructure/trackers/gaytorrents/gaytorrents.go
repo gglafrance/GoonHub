@@ -8,6 +8,8 @@ package gaytorrents
 import (
 	"bytes"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -66,13 +68,23 @@ func (d *Driver) Login(ctx context.Context, s *trackers.Session) error {
 	if user == "" || pass == "" {
 		return trackers.ErrSignedOut
 	}
-	// the plain password, as Jackett does (the md5 fields of the browser form are optional)
+	// what the browser form sends: its script fills the md5 fields and empties the password
+	// field (vbulletin_md5.js, md5hash(..., 1))
+	md5utf := md5.Sum([]byte(pass))
+	md5latin := md5utf
+	if latin, ok := toLatin1(pass); ok {
+		md5latin = md5.Sum(latin)
+	}
 	form := url.Values{
-		"vb_login_username": {user},
-		"vb_login_password": {pass},
-		"cookieuser":        {"1"},
-		"securitytoken":     {"guest"},
-		"do":                {"login"},
+		"vb_login_username":        {user},
+		"vb_login_password":        {""},
+		"vb_login_md5password":     {hex.EncodeToString(md5latin[:])},
+		"vb_login_md5password_utf": {hex.EncodeToString(md5utf[:])},
+		"cookieuser":               {"1"},
+		"s":                        {""},
+		"securitytoken":            {"guest"},
+		"do":                       {"login"},
+		"url":                      {"/torrentslist.php"},
 	}
 	resp, err := s.Do(ctx, trackers.Request{Method: http.MethodPost, Path: "login.php", Query: url.Values{"do": {"login"}},
 		Form: form, Headers: map[string]string{"Referer": BaseURL + "/forum.php", "Origin": BaseURL}})
@@ -87,10 +99,23 @@ func (d *Driver) Login(ctx context.Context, s *trackers.Session) error {
 	if bytes.Contains(low, []byte("login failures")) || bytes.Contains(low, []byte("strikes")) {
 		return fmt.Errorf("%w: too many failed logins, wait 15 minutes", trackers.ErrBadCredentials)
 	}
-	if !s.HasCookie("bb_userid") && !s.HasCookie("bbuserid") && !s.HasCookie("bb_sessionhash") && !s.HasCookie("bbsessionhash") {
-		return trackers.ErrBadCredentials
+	// the cookie prefix is the forum's own ("ENvbb_" on this site)
+	if s.HasCookieSuffix("userid") || bytes.Contains(low, []byte("thank you for logging in")) {
+		return nil
 	}
-	return nil
+	return trackers.ErrBadCredentials
+}
+
+// toLatin1 encodes s in ISO-8859-1 (false when a rune does not fit).
+func toLatin1(s string) ([]byte, bool) {
+	out := make([]byte, 0, len(s))
+	for _, r := range s {
+		if r > 0xff {
+			return nil, false
+		}
+		out = append(out, byte(r))
+	}
+	return out, true
 }
 
 // Verify implements trackers.Driver (the user menu of torrentslist.php).

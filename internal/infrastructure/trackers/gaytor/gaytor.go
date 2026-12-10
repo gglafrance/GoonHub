@@ -46,6 +46,7 @@ func (d *Driver) Info() trackers.DriverInfo {
 		Categories: Categories,
 		Notes: []string{
 			"The login form has a captcha: sign in with a browser (keep me signed in: 1 year), then paste its cookies and its User-Agent.",
+			"The session is tied to the browser and to the connection: sign in with a browser profile used only for GoonHub, through the same connection as this account (proxy or direct). Cookies used from elsewhere are refused and that session is signed out everywhere.",
 			"Downloading a .torrent counts against the daily quota of the account (tied to the ratio). Indexing never downloads.",
 			"Tags are only on the details page: they are read for new torrents, and for older ones when \"Details\" is \"All\".",
 			"Torrents hidden by the content filter of the account are not listed.",

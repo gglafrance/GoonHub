@@ -167,6 +167,19 @@ func (s *Session) HasCookie(name string) bool {
 	return false
 }
 
+// HasCookieSuffix reports whether the jar holds, for the tracker, a cookie whose name ends with
+// suffix (any prefix: vBulletin forums choose their own, "bb_", "ENvbb_"...) with a value other
+// than "" and "0".
+func (s *Session) HasCookieSuffix(suffix string) bool {
+	suffix = strings.ToLower(suffix)
+	for _, c := range s.jar.Cookies(s.base) {
+		if strings.HasSuffix(strings.ToLower(c.Name), suffix) && c.Value != "" && c.Value != "0" {
+			return true
+		}
+	}
+	return false
+}
+
 // Username and Password are the credentials of the account (credentials accounts).
 func (s *Session) Username() string { return s.cfg.Username }
 func (s *Session) Password() string { return s.cfg.Password }

@@ -181,10 +181,24 @@ accounts and the tags of the indexed ones.
 
 ## Getting the cookies of gaytor.rent
 
-Sign in on gaytor.rent in a browser with "Keep me signed in: 1 year", open the developer tools
-(F12) > Network, reload a page, select the request of the page and copy the value of its
-`Cookie` request header, and the `User-Agent` header. Paste both in Settings > Torrents >
-Trackers. Use the same browser User-Agent; signing out in that browser ends the session.
+gaytor.rent ties a session to its browser and its connection: cookies used from another address
+or with another User-Agent are refused, and the tracker then signs that session out everywhere
+(the browser too). So the session of GoonHub must be its own, created through the same exit as
+the account (its proxy, or direct) and used with the same User-Agent. A cookie account needs a
+User-Agent (refused without it).
+
+With the VPN proxy of the test server (`~/tracker-vpn`, its SOCKS also listens on the server's
+loopback `127.0.0.1:1081`):
+
+1. Tunnel from the PC: `ssh -N -L 1081:127.0.0.1:1081 dandan2611@tempcache`.
+2. A browser profile used only for this, through the tunnel (DNS through the proxy too):
+   `chrome.exe --user-data-dir="%LOCALAPPDATA%\goonhub-trackers" --proxy-server="socks5://127.0.0.1:1081"`.
+   Check the exit address (Switzerland) on any "what is my IP" page.
+3. Sign in on gaytor.rent there with "Keep me signed in: 1 year".
+4. F12 > Network, reload a page, select the request of the page and copy the value of its
+   `Cookie` request header and of its `User-Agent` header.
+5. Paste both in Settings > Torrents > Trackers, Test, enable, Save. Close the profile without
+   signing out (signing out ends the session of GoonHub).
 
 ## Testing
 

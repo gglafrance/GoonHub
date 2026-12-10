@@ -2,6 +2,8 @@ package gaytorrents
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -80,6 +82,11 @@ func TestParseFilesAndSearch(t *testing.T) {
 	}
 }
 
+func md5hex(s string) string {
+	sum := md5.Sum([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
 func TestSearchTerms(t *testing.T) {
 	if got := searchTerms("Sean Cody with Brandon raw"); got != "+Sean +Cody +Brandon raw" {
 		t.Fatalf("terms = %q", got)
@@ -94,16 +101,17 @@ func TestListSignsInAgain(t *testing.T) {
 		switch r.URL.Path {
 		case "/login.php":
 			_ = r.ParseForm()
-			if r.PostForm.Get("vb_login_username") != "user" || r.PostForm.Get("vb_login_password") != "pw" {
+			// md5("pw")
+			if r.PostForm.Get("vb_login_username") != "user" || r.PostForm.Get("vb_login_md5password_utf") != md5hex("pw") || r.PostForm.Get("vb_login_password") != "" {
 				_, _ = w.Write([]byte("You have entered an invalid username or password."))
 				return
 			}
 			logins.Add(1)
-			http.SetCookie(w, &http.Cookie{Name: "bb_userid", Value: "1", Path: "/"})
-			http.SetCookie(w, &http.Cookie{Name: "bb_sessionhash", Value: "abc", Path: "/"})
+			http.SetCookie(w, &http.Cookie{Name: "ENvbb_userid", Value: "1", Path: "/"})
+			http.SetCookie(w, &http.Cookie{Name: "ENvbb_sessionhash", Value: "abc", Path: "/"})
 			_, _ = w.Write([]byte("Thank you for logging in"))
 		case "/torrentslist.php":
-			if c, err := r.Cookie("bb_sessionhash"); err != nil || c.Value != "abc" {
+			if c, err := r.Cookie("ENvbb_sessionhash"); err != nil || c.Value != "abc" {
 				_, _ = w.Write([]byte("<html>You are not logged in or you do not have permission</html>"))
 				return
 			}
@@ -127,7 +135,7 @@ func TestListSignsInAgain(t *testing.T) {
 	if logins.Load() != 1 || len(page.Torrents) != 2 || page.Next != "4" || !page.HasMore {
 		t.Fatalf("logins = %d page = %+v", logins.Load(), page)
 	}
-	if !strings.Contains(s.CookieHeader(), "bb_sessionhash=abc") {
+	if !strings.Contains(s.CookieHeader(), "ENvbb_sessionhash=abc") {
 		t.Fatalf("cookies = %q", s.CookieHeader())
 	}
 	bad, _ := trackers.NewSession(trackers.SessionConfig{BaseURL: srv.URL, Username: "user", Password: "nope", Interval: time.Millisecond})

@@ -311,6 +311,9 @@ func (s *TrackerIndexService) applyInput(a *data.TrackerAccount, info trackers.D
 			if a.Cookies == "" {
 				return apperrors.NewValidationError("paste the cookies of a signed-in browser before enabling the account")
 			}
+			if a.UserAgent == "" {
+				return apperrors.NewValidationError("give the User-Agent of the browser the cookies come from")
+			}
 		case string(trackers.AuthCredentials):
 			if a.Username == "" || a.Password == "" {
 				return apperrors.NewValidationError("the user name and the password are needed before enabling the account")
@@ -383,6 +386,10 @@ func (s *TrackerIndexService) TestAccount(ctx context.Context, tracker string, i
 	if err := s.applyInput(&a, d.Info(), in); err != nil {
 		return nil, err
 	}
+	if a.AuthKind == string(trackers.AuthCookie) && a.UserAgent == "" {
+		// a session used with another User-Agent than its browser's may be closed by the tracker
+		return nil, apperrors.NewValidationError("give the User-Agent of the browser the cookies come from before testing")
+	}
 	sess, err := s.newSession(a, d)
 	if err != nil {
 		return &TrackerTestResult{Error: err.Error(), Code: "config"}, nil
@@ -392,7 +399,8 @@ func (s *TrackerIndexService) TestAccount(ctx context.Context, tracker string, i
 	defer cancel()
 	start := time.Now()
 	res := &TrackerTestResult{}
-	if a.AuthKind == string(trackers.AuthCredentials) && !sess.HasCookie("bb_sessionhash") && !sess.HasCookie("bbsessionhash") {
+	if a.AuthKind == string(trackers.AuthCredentials) {
+		// a test always signs in with the given credentials
 		if err := d.Login(ctx, sess); err != nil {
 			res.Error, res.Code = trackerErrorMessage(err), trackerErrorCode(err)
 			return res, nil

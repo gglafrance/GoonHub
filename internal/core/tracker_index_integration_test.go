@@ -42,7 +42,7 @@ func TestTrackerIndexIntegration(t *testing.T) {
 	svc.drivers = map[string]trackers.Driver{"fake": fake}
 	ctx := context.Background()
 	cookies := "sid=x"
-	view, err := svc.SaveAccount(ctx, 0, "fake", TrackerAccountInput{Enabled: true, AuthKind: "cookie", Cookies: &cookies,
+	view, err := svc.SaveAccount(ctx, 0, "fake", TrackerAccountInput{Enabled: true, AuthKind: "cookie", Cookies: &cookies, UserAgent: "test-agent",
 		IndexEnabled: true, RequestIntervalMS: 1000, RefreshMinutes: 30, DetailsMode: "new", ResyncDays: 14})
 	if err != nil {
 		t.Fatal(err)
