@@ -74,7 +74,7 @@ export interface TrackerAccountView {
     id?: number;
     enabled: boolean;
     auth_kind: TrackerAuthKind | '';
-    username: string;
+    has_username: boolean;
     has_password: boolean;
     has_cookies: boolean;
     user_agent: string;
@@ -92,12 +92,12 @@ export interface TrackerAccountView {
     stats?: TrackerIndexStats;
 }
 
-/** PUT /admin/torrents/indexer/accounts/:tracker (and the test body). Secrets: omitted = keep,
- * "" = clear. */
+/** PUT /admin/torrents/indexer/accounts/:tracker (and the test body). Secrets (user name,
+ * password, cookies): omitted = keep, "" = clear. */
 export interface TrackerAccountInput {
     enabled: boolean;
     auth_kind: TrackerAuthKind;
-    username: string;
+    username?: string;
     password?: string;
     cookies?: string;
     user_agent: string;
@@ -112,7 +112,7 @@ export interface TrackerAccountInput {
 /** Sign-in part of the account form (secrets: undefined = keep, "" = clear). */
 export interface TrackerSignInForm {
     auth_kind: TrackerAuthKind;
-    username: string;
+    username: string | undefined;
     password: string | undefined;
     cookies: string | undefined;
     user_agent: string;

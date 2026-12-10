@@ -15,8 +15,8 @@ Part of the Torrents section (`docs/TORRENTS.md`): the page is **Torrents > Sear
    `request_interval_ms` (3 s by default) between two requests; a user waiting (search, details,
    Add) goes first, 0.7 s apart, and pushes the crawl back. A `429` backs everything off
    (`Retry-After`, 30 s by default).
-4. **Secrets stay server side.** Passwords, cookies and proxy passwords are write-only
-   (`has_password`, `has_cookies`), never logged, never in an error message (errors never carry
+4. **Secrets stay server side.** Tracker user names, passwords, cookies and proxy passwords are
+   write-only (`has_username`, `has_password`, `has_cookies`), never logged, never in an error message (errors never carry
    a URL), never in the audit log.
 5. **Pictures are proxied, never stored.** The API gives signed addresses
    (`/api/v1/torrents/indexer/image?tr=&u=&s=`, HMAC with a key drawn at start): the proxy only
@@ -153,7 +153,7 @@ enabled); the settings under `/admin/torrents`.
 | `POST /torrents/indexer/torrents/:tracker/:eid/inspect` | indexer + add | downloads the `.torrent` -> `{items}` of `POST /torrents/inspect` (open the Add dialog) |
 | `GET/POST /torrents/indexer/saved-searches`, `PUT/DELETE .../saved-searches/:id` | indexer | the user's own: `{name, params: {key: [values]}, is_default}` -> `{id, name, params, is_default, updated_at}`; list `{searches}` |
 | `GET /admin/torrents/indexer/accounts` | manage | `{accounts}` (every supported tracker, configured or not) |
-| `PUT /admin/torrents/indexer/accounts/:tracker` | manage | `{enabled, auth_kind, username, password?, cookies?, user_agent, proxy_id, index_enabled, request_interval_ms, refresh_minutes, details_mode, resync_days}` (password/cookies omitted = keep, `""` = clear) |
+| `PUT /admin/torrents/indexer/accounts/:tracker` | manage | `{enabled, auth_kind, username?, password?, cookies?, user_agent, proxy_id, index_enabled, request_interval_ms, refresh_minutes, details_mode, resync_days}` (user name/password/cookies omitted = keep, `""` = clear) |
 | `POST /admin/torrents/indexer/accounts/:tracker/test` | manage | same body (omitted secrets = stored ones) -> `{ok, error, code, account: {username, facts}, total, latency_ms}` |
 | `POST /admin/torrents/indexer/accounts/:tracker/crawl` | manage | `{action: run_now \| pause \| resume \| restart_backfill \| retry_details \| purge, confirm}` |
 | `GET/POST /admin/torrents/indexer/proxies`, `PUT/DELETE .../proxies/:id` | manage | `{name, scheme, host, port, username, password?}`; delete of a used proxy: 409 |
@@ -175,7 +175,7 @@ characters in lists, full in the detail view), `size`, `size_exact`, `file_count
 `files`, `files_known`, `details_fetched_at`, `first_seen_at`, `last_seen_at`.
 
 **Account view**: `tracker`, `info` (driver info: `name`, `base_url`, `auth`, `categories`,
-`notes`), `configured`, `id`, the settings, `has_password`, `has_cookies`, `account_name`,
+`notes`), `configured`, `id`, the settings, `has_username`, `has_password`, `has_cookies`, `account_name`,
 `status` (`ok`, `signed_out`, `error`), `last_error`, `last_check_at`, `crawl` (`running`,
 `activity`, `paused`, `backfill_done`, `backfill_pages`, `remote_total`, `last_refresh_at`,
 `last_refresh_new`, `next_refresh_at`, `last_error`...), `stats` (`torrents`, `with_details`,

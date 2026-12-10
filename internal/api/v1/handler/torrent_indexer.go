@@ -133,7 +133,7 @@ func (h *TorrentIndexerHandler) Status(c *gin.Context) {
 	}
 	if !middleware.GetAccess(c).Has(core.PermTorrentsIndexerManage) {
 		for i := range accounts {
-			accounts[i].Username, accounts[i].UserAgent, accounts[i].ProxyID = "", "", nil
+			accounts[i].UserAgent, accounts[i].ProxyID = "", nil
 			accounts[i].AccountName, accounts[i].LastError = "", ""
 		}
 	}

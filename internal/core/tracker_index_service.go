@@ -136,7 +136,8 @@ type TrackerProxyView struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// TrackerAccountView is an account as the API shows it (password and cookies write-only).
+// TrackerAccountView is an account as the API shows it (user name, password and cookies
+// write-only).
 type TrackerAccountView struct {
 	Tracker           string                  `json:"tracker"`
 	Info              trackers.DriverInfo     `json:"info"`
@@ -144,7 +145,7 @@ type TrackerAccountView struct {
 	ID                uint                    `json:"id,omitempty"`
 	Enabled           bool                    `json:"enabled"`
 	AuthKind          string                  `json:"auth_kind"`
-	Username          string                  `json:"username"`
+	HasUsername       bool                    `json:"has_username"`
 	HasPassword       bool                    `json:"has_password"`
 	HasCookies        bool                    `json:"has_cookies"`
 	UserAgent         string                  `json:"user_agent"`
@@ -222,7 +223,7 @@ func (s *TrackerIndexService) Accounts(ctx context.Context) ([]TrackerAccountVie
 
 func (s *TrackerIndexService) accountView(a data.TrackerAccount, info trackers.DriverInfo, configured bool) TrackerAccountView {
 	v := TrackerAccountView{Tracker: a.Tracker, Info: info, Configured: configured, ID: a.ID, Enabled: a.Enabled,
-		AuthKind: a.AuthKind, Username: a.Username, HasPassword: a.Password != "", HasCookies: a.Cookies != "",
+		AuthKind: a.AuthKind, HasUsername: a.Username != "", HasPassword: a.Password != "", HasCookies: a.Cookies != "",
 		UserAgent: a.UserAgent, ProxyID: a.ProxyID, IndexEnabled: a.IndexEnabled, RequestIntervalMS: a.RequestIntervalMS,
 		RefreshMinutes: a.RefreshMinutes, DetailsMode: a.DetailsMode, ResyncDays: a.ResyncDays, AccountName: a.AccountName,
 		Status: a.Status, LastError: a.LastError, LastCheckAt: a.LastCheckAt}
@@ -253,12 +254,12 @@ func (s *TrackerIndexService) accountView(a data.TrackerAccount, info trackers.D
 	return v
 }
 
-// TrackerAccountInput is PUT /admin/torrents/indexer/accounts/:tracker. Password and cookies:
-// nil keeps them, "" clears them.
+// TrackerAccountInput is PUT /admin/torrents/indexer/accounts/:tracker. User name, password and
+// cookies: nil keeps them, "" clears them.
 type TrackerAccountInput struct {
 	Enabled           bool    `json:"enabled"`
 	AuthKind          string  `json:"auth_kind"`
-	Username          string  `json:"username"`
+	Username          *string `json:"username"`
 	Password          *string `json:"password"`
 	Cookies           *string `json:"cookies"`
 	UserAgent         string  `json:"user_agent"`
@@ -292,7 +293,7 @@ func (s *TrackerIndexService) applyInput(a *data.TrackerAccount, info trackers.D
 	if in.ResyncDays < 0 || in.ResyncDays > 365 {
 		return apperrors.NewValidationError("the full re-read must be between 0 (never) and 365 days")
 	}
-	if len(in.UserAgent) > 500 || len(in.Username) > 200 {
+	if len(in.UserAgent) > 500 || in.Username != nil && len(*in.Username) > 200 {
 		return apperrors.NewValidationError("value too long")
 	}
 	if in.ProxyID != nil {
@@ -300,7 +301,16 @@ func (s *TrackerIndexService) applyInput(a *data.TrackerAccount, info trackers.D
 			return apperrors.NewValidationError("unknown proxy")
 		}
 	}
-	a.Enabled, a.AuthKind, a.Username = in.Enabled, in.AuthKind, strings.TrimSpace(in.Username)
+	a.Enabled, a.AuthKind = in.Enabled, in.AuthKind
+	if in.Username != nil {
+		if u := strings.TrimSpace(*in.Username); u != a.Username {
+			a.Username = u
+			if a.AuthKind == string(trackers.AuthCredentials) {
+				// another user: the saved session belongs to the old one
+				a.Cookies = ""
+			}
+		}
+	}
 	a.UserAgent, a.ProxyID, a.IndexEnabled = strings.TrimSpace(in.UserAgent), in.ProxyID, in.IndexEnabled
 	a.RequestIntervalMS, a.RefreshMinutes, a.DetailsMode, a.ResyncDays = in.RequestIntervalMS, in.RefreshMinutes, in.DetailsMode, in.ResyncDays
 	if in.Password != nil {

@@ -54,10 +54,13 @@ const input =
                     </option>
                 </select>
             </label>
-            <label v-if="usesCredentials" class="text-dim text-[11px]">
-                User name
-                <input v-model="props.form.username" autocomplete="off" :class="input" />
-            </label>
+            <SettingsTorrentsTrackersSecretField
+                v-if="usesCredentials"
+                v-model="props.form.username"
+                label="User name"
+                :saved="account.has_username"
+                plain
+            />
             <SettingsTorrentsTrackersSecretField
                 v-if="usesCredentials"
                 v-model="props.form.password"

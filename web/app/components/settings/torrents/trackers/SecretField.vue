@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// A write-only secret (password, cookies): never shown. undefined = keep the saved one, a text =
-// replace it, "" = clear it ("Clear" button).
+// A write-only secret (user name, password, cookies): never shown. undefined = keep the saved
+// one, a text = replace it, "" = clear it ("Clear" button). `plain` shows the typed text.
 const model = defineModel<string | undefined>({ required: true });
 const props = defineProps<{
     label: string;
     saved: boolean;
     multiline?: boolean;
+    plain?: boolean;
     autocomplete?: string;
 }>();
 
@@ -57,8 +58,9 @@ const input =
         <input
             v-else
             v-model="text"
-            type="password"
-            :autocomplete="autocomplete ?? 'new-password'"
+            :type="plain ? 'text' : 'password'"
+            spellcheck="false"
+            :autocomplete="autocomplete ?? (plain ? 'off' : 'new-password')"
             :placeholder="placeholder"
             :class="input"
         />

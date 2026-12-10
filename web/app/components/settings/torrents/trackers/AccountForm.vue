@@ -21,7 +21,7 @@ const { message, error, clearMessages } = useSettingsMessage();
 const enabled = ref(false);
 const signIn = reactive<TrackerSignInForm>({
     auth_kind: 'cookie',
-    username: '',
+    username: undefined,
     password: undefined,
     cookies: undefined,
     user_agent: '',
@@ -42,7 +42,7 @@ function fill(a: TrackerAccountView) {
     enabled.value = a.configured ? a.enabled : true;
     Object.assign(signIn, {
         auth_kind: (a.auth_kind || a.info.auth[0] || 'cookie') as TrackerAuthKind,
-        username: a.username,
+        username: undefined,
         password: undefined,
         cookies: undefined,
         user_agent: a.user_agent,
@@ -62,7 +62,6 @@ function body(): TrackerAccountInput {
     const out: TrackerAccountInput = {
         enabled: enabled.value,
         auth_kind: signIn.auth_kind,
-        username: signIn.username.trim(),
         user_agent: signIn.user_agent.trim(),
         proxy_id: signIn.proxy_id,
         index_enabled: index.index_enabled,
@@ -71,6 +70,7 @@ function body(): TrackerAccountInput {
         details_mode: index.details_mode,
         resync_days: Math.max(0, Number(index.resync_days) || 0),
     };
+    if (signIn.username !== undefined) out.username = signIn.username.trim();
     if (signIn.password !== undefined) out.password = signIn.password;
     if (signIn.cookies !== undefined) out.cookies = signIn.cookies;
     return out;
