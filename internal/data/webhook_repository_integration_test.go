@@ -27,7 +27,7 @@ func TestWebhookRepositoryIntegration(t *testing.T) {
 		Name: "admins", URL: "https://discord.com/api/webhooks/1/secret", Enabled: true,
 		Events:  WebhookEventList{"scan.finished", "audit.action"},
 		Filters: WebhookFilters{"audit.action": {Categories: []string{"trash"}, MinSeverity: "warning"}, "scan.finished": {OnlyFailures: true}},
-		Mention: "<@&123456789012>", DigestMinutes: 15, CreatedBy: &u.ID,
+		Mention: "<@&123456789012>", DigestMinutes: 15, ImageMode: "thumbnail", CreatedBy: &u.ID,
 	}
 	if err := repo.Create(ctx, w); err != nil {
 		t.Fatal(err)
@@ -42,15 +42,15 @@ func TestWebhookRepositoryIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.URL != w.URL || len(got.Events) != 2 || got.Filters["audit.action"].MinSeverity != "warning" ||
-		got.Filters["audit.action"].Categories[0] != "trash" || !got.Filters["scan.finished"].OnlyFailures || got.DigestMinutes != 15 {
+		got.Filters["audit.action"].Categories[0] != "trash" || !got.Filters["scan.finished"].OnlyFailures || got.DigestMinutes != 15 || got.ImageMode != "thumbnail" {
 		t.Fatalf("round trip %+v", got)
 	}
 
-	got.Name, got.Events, got.Filters = "renamed", WebhookEventList{"scan.started"}, nil
+	got.Name, got.Events, got.Filters, got.ImageMode = "renamed", WebhookEventList{"scan.started"}, nil, "large"
 	if err := repo.Update(ctx, got); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ = repo.Get(ctx, w.ID); got.Name != "renamed" || len(got.Events) != 1 || len(got.Filters) != 0 {
+	if got, _ = repo.Get(ctx, w.ID); got.Name != "renamed" || len(got.Events) != 1 || len(got.Filters) != 0 || got.ImageMode != "large" {
 		t.Fatalf("after update %+v", got)
 	}
 	if err := repo.Update(ctx, &Webhook{ID: 999999999, DigestMinutes: 10}); !errors.Is(err, gorm.ErrRecordNotFound) {
