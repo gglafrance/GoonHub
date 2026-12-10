@@ -84,6 +84,7 @@ func (r *WebhookRepositoryImpl) Update(ctx context.Context, w *Webhook) error {
 		"username":             w.Username,
 		"avatar_url":           w.AvatarURL,
 		"digest_minutes":       w.DigestMinutes,
+		"image_mode":           w.ImageMode,
 		"disabled_reason":      w.DisabledReason,
 		"disabled_at":          w.DisabledAt,
 		"consecutive_failures": w.ConsecutiveFailures,
