@@ -28,6 +28,15 @@ export const TORRENT_PAGES: TorrentPageDef[] = [
         order: 5,
     },
     {
+        // Wishlist of tracker torrents (docs/TRACKER_INDEX.md, "Wishlist")
+        id: 'wishlist',
+        label: 'Wishlist',
+        icon: 'heroicons:star',
+        to: '/torrents/wishlist',
+        permission: 'torrents:indexer',
+        order: 6,
+    },
+    {
         id: 'health',
         label: 'Health',
         icon: 'heroicons:heart',

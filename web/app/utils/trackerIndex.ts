@@ -342,3 +342,10 @@ export function trackerMatchingSaved(
     const current = trackerStateToQuery({ ...state, page: 1 });
     return searches.find((s) => sameRecord(trackerQueryFromSaved(s.params), current));
 }
+
+/** Tint of a result row from its qBittorrent state ('' when not in qBittorrent). */
+export function trackerClientRowClass(status: TrackerClientStatus | null): string {
+    if (!status) return '';
+    if (status.kind === 'done') return 'bg-emerald/8 border-emerald';
+    return 'bg-emerald/4 border-emerald/40 pb-4';
+}

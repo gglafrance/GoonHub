@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// One result: thumbnail (mouse wheel over it: the other pictures), title, tracker, categories,
-// tags (click: filter on the tag), figures, age, freeleech and its qBittorrent state (green row
-// when downloaded, progress bar while downloading, live). A click opens the details drawer.
+// One result: thumbnail (mouse wheel over it: the other pictures), title, wishlist star,
+// tracker, categories, tags (click: filter on the tag), figures, age, freeleech and its
+// qBittorrent state (green row when downloaded, progress bar while downloading, live). A click
+// opens the details drawer.
 import type { TrackerTorrent } from '~/types/trackerIndex';
 
 const props = defineProps<{ torrent: TrackerTorrent; selected: boolean }>();
@@ -9,24 +10,6 @@ const emit = defineEmits<{ open: [t: TrackerTorrent]; tag: [tag: string] }>();
 
 const { formatSize } = useFormatter();
 const t = computed(() => props.torrent);
-const pictures = computed(() =>
-    (t.value.images ?? []).map((i) => i.thumb || i.full || '').filter(Boolean),
-);
-const picture = ref(0);
-const thumbUrl = computed(() => pictures.value[picture.value] ?? '');
-const thumbFailed = ref(false);
-watch(pictures, () => (picture.value = 0));
-watch(picture, () => (thumbFailed.value = false));
-const wheelStep = useWheelStep((d) => {
-    const n = pictures.value.length;
-    picture.value = (picture.value + d + n) % n;
-});
-// the page scrolls as usual over a torrent with a single picture
-const onWheel = (e: WheelEvent) => {
-    if (pictures.value.length < 2) return;
-    e.preventDefault();
-    wheelStep(e);
-};
 const categories = computed(() =>
     [t.value.category_name || t.value.category, ...(t.value.subcategories ?? [])].filter(Boolean),
 );
@@ -37,9 +20,8 @@ const live = useTrackerClientLive();
 const client = computed(() => live.clientOf(t.value));
 const status = computed(() => (client.value ? trackerClientStatus(client.value) : null));
 const rowClass = computed(() => {
-    if (status.value?.kind === 'done') return 'bg-emerald/8 border-emerald';
-    if (status.value) return 'bg-emerald/4 border-emerald/40 pb-4';
-    return props.selected ? 'bg-lava/5 border-transparent' : 'border-transparent';
+    const tint = trackerClientRowClass(status.value);
+    return tint || (props.selected ? 'bg-lava/5 border-transparent' : 'border-transparent');
 });
 </script>
 
@@ -52,30 +34,11 @@ const rowClass = computed(() => {
         @click="emit('open', t)"
         @keydown.enter="emit('open', t)"
     >
-        <div
-            class="bg-surface border-border relative flex h-24 w-32 shrink-0 items-center
-                justify-center overflow-hidden rounded-md border sm:h-32 sm:w-48"
-            :title="pictures.length > 1 ? 'Mouse wheel: other pictures' : undefined"
-            @wheel="onWheel"
-        >
-            <img
-                v-if="thumbUrl && !thumbFailed"
-                :src="thumbUrl"
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="h-full w-full object-cover"
-                @error="thumbFailed = true"
-            />
-            <Icon v-else name="heroicons:photo" size="18" class="text-dim" />
-            <span
-                v-if="pictures.length > 1"
-                class="absolute right-0.5 bottom-0.5 rounded bg-black/70 px-1 text-[9px]
-                    text-white/80 tabular-nums"
-            >
-                {{ picture + 1 }}/{{ pictures.length }}
-            </span>
-        </div>
+        <TorrentsIndexerThumb
+            :images="t.images ?? []"
+            class="h-24 w-32 sm:h-32 sm:w-48"
+            icon-size="18"
+        />
         <div class="min-w-0 flex-1">
             <div class="flex items-start gap-2">
                 <p
@@ -91,20 +54,12 @@ const rowClass = computed(() => {
                 >
                     Freeleech
                 </span>
-                <NuxtLink
+                <TorrentsIndexerClientBadge
                     v-if="client && status"
-                    :to="`/torrents/${client.id}`"
-                    class="shrink-0 rounded-full border px-1.5 text-[10px] tabular-nums"
-                    :class="
-                        status.kind === 'stopped'
-                            ? 'border-border text-muted hover:text-white'
-                            : 'border-emerald/40 text-emerald hover:bg-emerald/10'
-                    "
-                    :title="`In qBittorrent: ${client.name}`"
-                    @click.stop
-                >
-                    {{ status.label }}
-                </NuxtLink>
+                    :client="client"
+                    :status="status"
+                />
+                <TorrentsIndexerWishStar :torrent="t" />
             </div>
             <p class="text-dim mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px]">
                 <span class="bg-surface border-border rounded border px-1 text-white/70">
@@ -137,23 +92,6 @@ const rowClass = computed(() => {
                 <span v-if="moreTags" class="text-dim text-[10px]">+{{ moreTags }}</span>
             </div>
         </div>
-        <div
-            v-if="client && status && status.kind !== 'done'"
-            class="text-emerald absolute right-3 bottom-1 text-[10px] tabular-nums"
-        >
-            {{ status.percent }}%<template v-if="client.dlspeed > 0">
-                · {{ formatSpeed(client.dlspeed) }}</template
-            >
-        </div>
-        <div
-            v-if="status && status.kind !== 'done'"
-            class="bg-emerald/15 absolute inset-x-0 bottom-0 h-0.5"
-            aria-hidden="true"
-        >
-            <div
-                class="bg-emerald h-full transition-all"
-                :style="{ width: `${status.percent}%` }"
-            />
-        </div>
+        <TorrentsIndexerClientProgress v-if="client && status" :client="client" :status="status" />
     </li>
 </template>

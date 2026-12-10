@@ -17,6 +17,7 @@ import type {
     TrackerSearchResponse,
     TrackerTestResult,
     TrackerTorrentDetail,
+    TrackerWishlistItem,
 } from '~/types/trackerIndex';
 import type { TorrentInspectItem } from '~/types/torrents';
 
@@ -74,6 +75,19 @@ export const useApiTrackerIndex = () => {
             send<TrackerSavedSearch>('PUT', `${base}/saved-searches/${id}`, body),
         deleteSavedSearch: (id: number) =>
             send<{ ok: boolean }>('DELETE', `${base}/saved-searches/${id}`),
+
+        /** Wishlist of the user (personal). POST of an item already there returns it. */
+        wishlist: () => get<{ items: TrackerWishlistItem[] | null }>(`${base}/wishlist`),
+        addToWishlist: (tracker: string, externalId: string, note = '') =>
+            send<TrackerWishlistItem>('POST', `${base}/wishlist`, {
+                tracker,
+                external_id: externalId,
+                note,
+            }),
+        updateWishlistNote: (id: number, note: string) =>
+            send<{ ok: boolean }>('PATCH', `${base}/wishlist/${id}`, { note }),
+        removeFromWishlist: (id: number) =>
+            send<{ ok: boolean }>('DELETE', `${base}/wishlist/${id}`),
 
         accounts: () => get<{ accounts: TrackerAccountView[] }>(`${admin}/accounts`),
         saveAccount: (tracker: string, body: TrackerAccountInput) =>

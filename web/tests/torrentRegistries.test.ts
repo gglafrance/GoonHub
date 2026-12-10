@@ -37,13 +37,15 @@ describe('torrent pages registry', () => {
         ).toEqual(['list', 'health', 'rss']);
     });
 
-    test('the tracker search page needs torrents:indexer and comes right after the list', () => {
-        expect(visibleTorrentPages(withPermissions()).map((p) => p.id)).not.toContain('search');
+    test('the tracker search and wishlist pages need torrents:indexer, right after the list', () => {
+        const without = visibleTorrentPages(withPermissions()).map((p) => p.id);
+        expect(without).not.toContain('search');
+        expect(without).not.toContain('wishlist');
         expect(
             visibleTorrentPages(withPermissions('torrents:indexer'))
                 .map((p) => p.id)
-                .slice(0, 2),
-        ).toEqual(['list', 'search']);
+                .slice(0, 3),
+        ).toEqual(['list', 'search', 'wishlist']);
     });
 
     test('active page is the longest matching path', () => {

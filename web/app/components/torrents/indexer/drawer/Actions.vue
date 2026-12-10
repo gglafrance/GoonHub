@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Actions of a tracker torrent: Add (useTrackerIndexAdd: downloads the .torrent server side,
-// asks first on a tracker with a download quota, then the Add dialog), Open on tracker,
-// Refresh from tracker.
+// asks first on a tracker with a download quota, then the Add dialog), wishlist star, Open on
+// tracker, Refresh from tracker.
 import type { TrackerTorrent } from '~/types/trackerIndex';
 
 const props = defineProps<{ torrent: TrackerTorrent; refreshing: boolean }>();
@@ -38,6 +38,7 @@ const btn =
                 />
                 Add
             </button>
+            <TorrentsIndexerWishStar :torrent="torrent" label />
             <a
                 v-if="torrent.details_url"
                 :href="torrent.details_url"

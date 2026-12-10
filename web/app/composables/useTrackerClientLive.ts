@@ -2,7 +2,7 @@ import type { TorrentUpdatedEvent } from '~/types/torrents';
 import type { TrackerClientLive, TrackerClientMatch, TrackerTorrent } from '~/types/trackerIndex';
 
 /**
- * qBittorrent state of the results of Torrents > Search: `in_client` of the search, over it the
+ * qBittorrent state of the results of Torrents > Search and of the wishlist items: `in_client` of the search, over it the
  * torrents added from the page (by result key, before the next search) and the live values of
  * the `torrent:updated` events (by GoonHub torrent id). Shared state: the page listens, the rows
  * and the drawer read `clientOf`.
@@ -11,7 +11,9 @@ export function useTrackerClientLive() {
     const byId = useState<Record<number, TrackerClientLive>>('tix-client-live', () => ({}));
     const byKey = useState<Record<string, TrackerClientMatch>>('tix-client-added', () => ({}));
 
-    function clientOf(t: TrackerTorrent): TrackerClientMatch | undefined {
+    function clientOf(
+        t: Pick<TrackerTorrent, 'key' | 'in_client'>,
+    ): TrackerClientMatch | undefined {
         const match = byKey.value[t.key] ?? t.in_client;
         return match ? trackerClientWithLive(match, byId.value[match.id]) : undefined;
     }

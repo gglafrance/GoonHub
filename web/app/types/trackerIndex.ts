@@ -253,6 +253,9 @@ export interface TrackerTorrent {
     source: 'index' | 'live';
     has_details: boolean;
     in_client?: TrackerClientMatch;
+    /** In the wishlist of the user asking (wishlist_id: the item) */
+    wishlisted?: boolean;
+    wishlist_id?: number;
 }
 
 export interface TrackerFile {
@@ -369,3 +372,27 @@ export interface TrackerSavedSearchInput {
     params: Record<string, string[]>;
     is_default: boolean;
 }
+
+/** An item of the wishlist (GET /torrents/indexer/wishlist): the copied title, size and
+ * category, and the indexed torrent when the index has it. */
+export interface TrackerWishlistItem {
+    id: number;
+    key: string;
+    tracker: string;
+    tracker_name: string;
+    external_id: string;
+    title: string;
+    size: number;
+    category_name: string;
+    note: string;
+    status: 'wanted' | 'gone';
+    gone_at?: string;
+    checked_at?: string;
+    created_at: string;
+    details_url: string;
+    torrent?: TrackerTorrent;
+    in_client?: TrackerClientMatch;
+}
+
+/** State filter of the wishlist page. */
+export type TrackerWishlistState = 'all' | 'none' | 'downloading' | 'downloaded' | 'gone';
