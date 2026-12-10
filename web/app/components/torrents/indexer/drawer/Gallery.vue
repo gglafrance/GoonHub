@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Pictures of a tracker torrent (proxied by the server): thumbnails, a click opens the full
-// picture in a lightbox (arrows to browse, Escape to close).
+// picture in a lightbox (mouse wheel or arrows to browse, Escape to close).
 import type { TrackerImage } from '~/types/trackerIndex';
 
 const props = defineProps<{ images: TrackerImage[] }>();
@@ -22,6 +22,8 @@ const step = (d: number) => {
     if (current.value === null || pictures.value.length === 0) return;
     current.value = (current.value + d + pictures.value.length) % pictures.value.length;
 };
+
+const onWheel = useWheelStep((d) => step(d));
 
 const onKey = (e: KeyboardEvent) => {
     if (current.value === null) return;
@@ -74,6 +76,7 @@ watch(
             aria-modal="true"
             aria-label="Picture"
             @click.self="close"
+            @wheel.prevent="onWheel"
         >
             <img
                 :src="currentPicture.full"

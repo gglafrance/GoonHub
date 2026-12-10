@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// One result: thumbnail, title, tracker, categories, tags (click: filter on the tag), figures,
-// age, freeleech and "In qBittorrent". A click opens the details drawer.
+// One result: thumbnail (mouse wheel over it: the other pictures), title, tracker, categories,
+// tags (click: filter on the tag), figures, age, freeleech and "In qBittorrent". A click opens
+// the details drawer.
 import type { TrackerTorrent } from '~/types/trackerIndex';
 
 const props = defineProps<{ torrent: TrackerTorrent; selected: boolean }>();
@@ -8,9 +9,24 @@ const emit = defineEmits<{ open: [t: TrackerTorrent]; tag: [tag: string] }>();
 
 const { formatSize } = useFormatter();
 const t = computed(() => props.torrent);
-const thumb = computed(() => t.value.images?.find((i) => i.thumb || i.full));
-const thumbUrl = computed(() => thumb.value?.thumb || thumb.value?.full || '');
+const pictures = computed(() =>
+    (t.value.images ?? []).map((i) => i.thumb || i.full || '').filter(Boolean),
+);
+const picture = ref(0);
+const thumbUrl = computed(() => pictures.value[picture.value] ?? '');
 const thumbFailed = ref(false);
+watch(pictures, () => (picture.value = 0));
+watch(picture, () => (thumbFailed.value = false));
+const wheelStep = useWheelStep((d) => {
+    const n = pictures.value.length;
+    picture.value = (picture.value + d + n) % n;
+});
+// the page scrolls as usual over a torrent with a single picture
+const onWheel = (e: WheelEvent) => {
+    if (pictures.value.length < 2) return;
+    e.preventDefault();
+    wheelStep(e);
+};
 const categories = computed(() =>
     [t.value.category_name || t.value.category, ...(t.value.subcategories ?? [])].filter(Boolean),
 );
@@ -28,8 +44,10 @@ const line = computed(() => t.value.description.replace(/\s+/g, ' ').trim().slic
         @keydown.enter="emit('open', t)"
     >
         <div
-            class="bg-surface border-border flex h-16 w-24 shrink-0 items-center justify-center
-                overflow-hidden rounded-md border"
+            class="bg-surface border-border relative flex h-16 w-24 shrink-0 items-center
+                justify-center overflow-hidden rounded-md border"
+            :title="pictures.length > 1 ? 'Mouse wheel: other pictures' : undefined"
+            @wheel="onWheel"
         >
             <img
                 v-if="thumbUrl && !thumbFailed"
@@ -41,6 +59,13 @@ const line = computed(() => t.value.description.replace(/\s+/g, ' ').trim().slic
                 @error="thumbFailed = true"
             />
             <Icon v-else name="heroicons:photo" size="18" class="text-dim" />
+            <span
+                v-if="pictures.length > 1"
+                class="absolute right-0.5 bottom-0.5 rounded bg-black/70 px-1 text-[9px]
+                    text-white/80 tabular-nums"
+            >
+                {{ picture + 1 }}/{{ pictures.length }}
+            </span>
         </div>
         <div class="min-w-0 flex-1">
             <div class="flex items-start gap-2">
