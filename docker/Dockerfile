@@ -18,8 +18,15 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 # Copy frontend source
 COPY web/ ./
 
-# Generate static SPA (ssr: false requires generate, not build)
-RUN bun run generate
+# Generate static SPA (ssr: false requires generate, not build). A generation sometimes leaves a
+# page padded with NUL bytes (web/scripts/check-dist.mjs): generate again, at most twice more.
+RUN bun run generate && \
+    for attempt in 1 2 3; do \
+        if bun scripts/check-dist.mjs dist; then exit 0; fi; \
+        [ "$attempt" = 3 ] && exit 1; \
+        echo "generating again (attempt $((attempt + 1)))"; \
+        rm -rf dist .output && bun run generate; \
+    done
 
 # ============================================================================
 # Stage 2: Build Go backend

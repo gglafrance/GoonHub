@@ -115,6 +115,9 @@ const (
 	PermTorrentsPolicies       = "torrents:policies"
 	PermTorrentsRSS            = "torrents:rss"
 	PermTorrentsHealth         = "torrents:health"
+	// Tracker index (docs/TRACKER_INDEX.md)
+	PermTorrentsIndexer       = "torrents:indexer"
+	PermTorrentsIndexerManage = "torrents:indexer_manage"
 )
 
 // Integrity check permissions (docs/INTEGRITY_CHECK.md): the check only reads the files.
@@ -261,6 +264,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermTorrentsPolicies, Group: PermGroupTorrents, Description: "Seeding policies, disk space guard, stream-aware throttling"},
 	{Name: PermTorrentsRSS, Group: PermGroupTorrents, Description: "RSS feeds and auto-download rules (feed URLs contain passkeys)"},
 	{Name: PermTorrentsHealth, Group: PermGroupTorrents, Description: "Torrent health dashboard and repair actions"},
+	{Name: PermTorrentsIndexer, Group: PermGroupTorrents, Description: "Search the torrents of the linked tracker accounts (local index or live), their details, pictures and files"},
+	{Name: PermTorrentsIndexerManage, Group: PermGroupTorrents, Description: "Tracker accounts (cookies, passwords), proxies, exclusion rules and the indexing of the trackers"},
 	{Name: PermAuditView, Group: PermGroupAudit, Description: "Audit log: every user's actions, sign-ins and system entries (Settings > Audit log)"},
 	{Name: PermAuditViewOwn, Group: PermGroupAudit, Description: "Audit log: one's own actions and sign-ins only", GrantRoles: []string{"user", "moderator"}},
 	{Name: PermAuditExport, Group: PermGroupAudit, Description: "Export the audit log entries one can see as CSV"},

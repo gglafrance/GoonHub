@@ -21,7 +21,7 @@ const props = defineProps<{
     initialItems?: TorrentInspectItem[];
 }>();
 
-const emit = defineEmits<{ close: []; added: [] }>();
+const emit = defineEmits<{ close: []; added: [results: TorrentAddResult[]] }>();
 
 const api = useApiTorrents();
 const options = ref<TorrentAddOptions | null>(null);
@@ -86,7 +86,7 @@ async function add() {
     error.value = '';
     try {
         results.value = (await api.add(items)).results;
-        if (results.value.some((r) => r.ok)) emit('added');
+        if (results.value.some((r) => r.ok)) emit('added', results.value);
         if (results.value.every((r) => r.ok)) emit('close');
     } catch (e) {
         error.value = e instanceof Error ? e.message : 'Failed to add the torrents';

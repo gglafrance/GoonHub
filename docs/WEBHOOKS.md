@@ -35,6 +35,8 @@ Webhooks (`web/app/components/settings/Webhooks.vue`, `settings/webhooks/`).
 | `together.public_lobby` | Community | audit `together.lobby_create` with `visibility: public` | | |
 | `torrents.completed` | Torrents | `torrent:completed` | `min_count` | digest: torrent names linked to their page (`docs/TORRENTS.md`) |
 | `torrents.error` | Torrents | `torrent:error` (a torrent entered `error` or `missingFiles`) | `min_count` | digest |
+| `trackers.wishlist_added` | Torrents | `TrackerIndexService.AddToWishlist` | `min_count` | digest: title (tracker, size); `docs/TRACKER_INDEX.md`, "Wishlist" |
+| `trackers.wishlist_removed` | Torrents | `RemoveFromWishlist`, the wishlist checker (deleted on the tracker) | `min_count` | digest: title (removed from the wishlist / deleted on the tracker) |
 | `torrents.disk_guard` | Torrents | `torrent:disk_guard` | | the disk guard stopped or started downloads: storage path, free space, count, up to 5 names |
 | `audit.action` | Advanced | every audit entry (`docs/AUDIT_LOG.md`) | `actions`, `categories`, `min_severity`, `only_failures` | needs actions, categories or a minimum severity |
 | `bus.event` | Advanced | every broadcast live event (`EventBus`) | `types` (exact or `prefix*`) | type and up to 10 small fields; they may hold titles and paths |

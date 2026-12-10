@@ -162,6 +162,8 @@ Group "Torrents" (`docs/RBAC.md`). `admin` has them all; `moderator` gets `torre
 | `torrents:policies` | seeding policies (seed feature); Settings > Torrents > Operations, starting what the disk guard stopped (ops feature) |
 | `torrents:rss` | RSS feeds and rules (seed feature) |
 | `torrents:health` | Torrents > Health and its repairs (ops feature) |
+| `torrents:indexer` | Torrents > Search: the tracker index (docs/TRACKER_INDEX.md) |
+| `torrents:indexer_manage` | Settings > Torrents > Trackers: tracker accounts, proxies, exclusions |
 
 Sizes (`size`, `total_size`, `downloaded`, `uploaded`, `amount_left`, file sizes, session and
 all-time totals) need `files:view_size`; paths (`save_path`, `storage_path_id`,
@@ -351,6 +353,12 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
 - `useApiTorrents()` errors carry `status` and `body.code` (`TORRENT_UNSAFE`,
   `TORRENTS_DISABLED`, `CONFIRM_REQUIRED`).
 
+## Tracker index
+
+Linked accounts on private trackers (gaytor.rent, gay-torrents.net), a local index of their
+torrents searched with the smart search (or the trackers searched live), proxied pictures,
+exclusion rules, proxies, and **Add** straight into the Add dialog: see `docs/TRACKER_INDEX.md`.
+
 ## Linking, adoption and import
 
 The link feature (`core/torrent_link_*.go`, `core/scan_import.go`, `data/torrent_link_*.go`,
@@ -466,6 +474,12 @@ downloads and files outside the storage paths skipped). It holds the scan lock (
 start in the middle) and is retried every minute while a scan runs (30 attempts). The file is
 then linked (`path`). Moved-file detection of the scan (a missing scene found again) is not
 done by the targeted import.
+
+A completed torrent imports its wanted files even when its file list lags behind (the files of
+a downloading torrent are read at most every 10 s, and a restart reuses the stored ones): a wanted
+file of a complete torrent counts as done (`fileDone`), the files are read again, and once per
+process the complete torrents whose stored files still show a wanted file below 100% (their
+completion was missed, e.g. across a restart) are queued for import (`catchUpCompleted`).
 
 ### Metadata inheritance
 

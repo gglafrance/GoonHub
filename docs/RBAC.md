@@ -175,6 +175,8 @@ grant (superuser roles never get a grant row).
 | `torrents:policies` | Torrents | Seeding policies and rotation (Settings > Torrents > Seeding, dry run, run now, pin / exclude / re-enable a torrent in its Seeding tab); Settings > Torrents > Operations (health intervals, disk reserve and refusal, auto-pick, disk guard, stream-aware throttling, torrent toasts); starting the torrents the disk guard stopped. The tracker dashboard and the Seeding tab themselves need `torrents:view` | none |
 | `torrents:rss` | Torrents | RSS feeds, auto-download rules and performer follows (`/torrents/rss`, "Follow on RSS" on the actor page; feed URLs carry passkeys). Adding an article also needs `torrents:add` | none |
 | `torrents:health` | Torrents | Torrents > Health: checks, drill-down lists (the orphan files list also needs `files:view_paths`), repairs (deselect missing files, stop, recheck, reannounce, import), never a deletion | none |
+| `torrents:indexer` | Torrents | Torrents > Search: search the tracker index or the trackers live, details, pictures (proxied), files; Add also needs `torrents:add` (docs/TRACKER_INDEX.md) | none |
+| `torrents:indexer_manage` | Torrents | Settings > Torrents > Trackers: tracker accounts (cookies and passwords, write-only), proxies, exclusion rules, crawl control and purge of the index | none |
 | `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
 | `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |
 | `audit:export` | Audit | CSV export of the audit entries one can see | none |
