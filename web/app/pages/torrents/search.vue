@@ -113,17 +113,15 @@ function goToPage(page: number) {
             <span v-else>Ask an administrator to link one.</span>
         </div>
 
-        <div class="flex items-start gap-2">
-            <TorrentsIndexerSearchBar
-                class="min-w-0 flex-1"
-                :state="state"
-                :filter-count="filterCount"
-                :filters-open="filtersOpen"
-                @update="search.update"
-                @toggle-filters="filtersOpen = !filtersOpen"
-            />
+        <TorrentsIndexerSearchBar
+            :state="state"
+            :filter-count="filterCount"
+            :filters-open="filtersOpen"
+            @update="search.update"
+            @toggle-filters="filtersOpen = !filtersOpen"
+        >
             <TorrentsIndexerSavedSearches :state="state" @apply="search.applyQuery" />
-        </div>
+        </TorrentsIndexerSearchBar>
 
         <div class="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start">
             <TorrentsIndexerFilters

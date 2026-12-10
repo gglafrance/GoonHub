@@ -23,7 +23,7 @@ onUnmounted(() => document.removeEventListener('click', onClickOutside));
     <div ref="root" class="relative">
         <button
             type="button"
-            class="border-border bg-surface text-dim flex h-7.5 w-7.5 items-center justify-center
+            class="border-border bg-surface text-dim flex h-8 w-8 items-center justify-center
                 rounded-lg border transition-colors hover:border-white/20 hover:text-white"
             :class="{ 'text-lava border-lava/40': open }"
             title="Search tips"

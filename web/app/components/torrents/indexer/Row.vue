@@ -53,8 +53,8 @@ const rowClass = computed(() => {
         @keydown.enter="emit('open', t)"
     >
         <div
-            class="bg-surface border-border relative flex h-16 w-24 shrink-0 items-center
-                justify-center overflow-hidden rounded-md border"
+            class="bg-surface border-border relative flex h-24 w-32 shrink-0 items-center
+                justify-center overflow-hidden rounded-md border sm:h-32 sm:w-48"
             :title="pictures.length > 1 ? 'Mouse wheel: other pictures' : undefined"
             @wheel="onWheel"
         >

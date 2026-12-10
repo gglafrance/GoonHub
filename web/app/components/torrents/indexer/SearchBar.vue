@@ -75,7 +75,8 @@ const sortOptions = TRACKER_SORTS;
             </button>
         </div>
         <div
-            class="border-border bg-surface inline-flex shrink-0 rounded-lg border p-0.5"
+            class="border-border bg-surface inline-flex h-8 shrink-0 items-center rounded-lg border
+                p-0.5"
             role="radiogroup"
             aria-label="How the words match"
         >
@@ -103,7 +104,7 @@ const sortOptions = TRACKER_SORTS;
             <select
                 :value="state.sort"
                 aria-label="Sort"
-                class="border-border bg-surface focus:border-lava/40 rounded-lg border px-2 py-1.5
+                class="border-border bg-surface focus:border-lava/40 h-8 rounded-lg border px-2
                     text-xs text-white outline-none"
                 @change="
                     emit('update', {
@@ -118,8 +119,8 @@ const sortOptions = TRACKER_SORTS;
             </select>
             <button
                 type="button"
-                class="border-border bg-surface text-dim flex h-7.5 w-7.5 items-center
-                    justify-center rounded-lg border hover:text-white"
+                class="border-border bg-surface text-dim flex h-8 w-8 items-center justify-center
+                    rounded-lg border hover:text-white"
                 :title="state.order === 'asc' ? 'Ascending' : 'Descending'"
                 :aria-label="state.order === 'asc' ? 'Ascending order' : 'Descending order'"
                 @click="emit('update', { order: state.order === 'asc' ? 'desc' : 'asc' })"
@@ -134,10 +135,12 @@ const sortOptions = TRACKER_SORTS;
                 />
             </button>
         </div>
+        <!-- extra controls of the toolbar (the saved searches), on the same row -->
+        <slot />
         <button
             type="button"
-            class="border-border bg-surface flex items-center gap-1.5 rounded-lg border px-2.5
-                py-1.5 text-xs lg:hidden"
+            class="border-border bg-surface flex h-8 items-center gap-1.5 rounded-lg border px-2.5
+                text-xs lg:hidden"
             :class="filtersOpen ? 'text-lava border-lava/40' : 'text-dim hover:text-white'"
             @click="emit('toggleFilters')"
         >

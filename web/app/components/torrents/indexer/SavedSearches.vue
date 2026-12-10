@@ -69,7 +69,7 @@ const iconBtn = 'text-dim rounded p-1 hover:bg-white/5 hover:text-white disabled
     <div ref="root" class="relative shrink-0">
         <button
             type="button"
-            class="border-border bg-surface flex h-7.5 items-center gap-1.5 rounded-lg border px-2.5
+            class="border-border bg-surface flex h-8 items-center gap-1.5 rounded-lg border px-2.5
                 text-xs"
             :class="open || current ? 'text-lava border-lava/40' : 'text-dim hover:text-white'"
             :aria-expanded="open"
