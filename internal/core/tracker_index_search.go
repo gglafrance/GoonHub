@@ -454,7 +454,7 @@ func (s *TrackerIndexService) searchLive(ctx context.Context, sa searchAccount, 
 	sec := TrackerLiveSection{Tracker: sa.account.Tracker, Items: []TrackerTorrentView{}}
 	ts, err := s.sessionFor(sa.account.ID)
 	if err != nil {
-		sec.Error, sec.Code = err.Error(), "config"
+		sec.Error, sec.Code = err.Error(), "TRACKER_CONFIG"
 		return sec
 	}
 	ctx, cancel := context.WithTimeout(trackers.Interactive(ctx), 45*time.Second)
@@ -467,7 +467,7 @@ func (s *TrackerIndexService) searchLive(ctx context.Context, sa searchAccount, 
 	})
 	s.noteResult(ts, err)
 	if err != nil {
-		sec.Error, sec.Code = trackerErrorMessage(err), trackerErrorCode(err)
+		sec.Error, sec.Code = trackerErrorMessage(err), "TRACKER_"+strings.ToUpper(trackerErrorCode(err))
 		return sec
 	}
 	s.saveCookies(ts)
@@ -510,7 +510,8 @@ func liveFilter(req TrackerSearchRequest, t trackers.Torrent) bool {
 		ok := false
 		for _, c := range req.Categories {
 			c = strings.ToLower(c)
-			if strings.ToLower(t.Category) == c || strings.ToLower(t.CategoryName) == c {
+			lc := strings.ToLower(t.Category)
+			if lc == c || strings.SplitN(lc, "/", 2)[0] == c || strings.ToLower(t.CategoryName) == c {
 				ok = true
 			}
 			for _, sc := range t.Subcategories {

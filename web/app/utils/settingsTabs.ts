@@ -171,6 +171,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             'torrents:client_settings',
             'torrents:link',
             'torrents:policies',
+            'torrents:indexer_manage',
         ],
         subTabs: [
             { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
@@ -179,6 +180,8 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             { id: 'seeding', label: 'Seeding', permissions: ['torrents:policies'] },
             { id: 'operations', label: 'Operations', permissions: ['torrents:policies'] },
             { id: 'previews', label: 'Previews', permissions: ['torrents:integration'] },
+            // Tracker index accounts, proxies, exclusions (docs/TRACKER_INDEX.md)
+            { id: 'trackers', label: 'Trackers', permissions: ['torrents:indexer_manage'] },
         ],
     },
     {

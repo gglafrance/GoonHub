@@ -99,7 +99,10 @@ export type PermissionName =
     | 'torrents:integration'
     | 'torrents:policies'
     | 'torrents:rss'
-    | 'torrents:health';
+    | 'torrents:health'
+    // Tracker index (docs/TRACKER_INDEX.md)
+    | 'torrents:indexer'
+    | 'torrents:indexer_manage';
 
 /** GET /api/v1/auth/permissions: the signed-in user's effective permissions. */
 export interface MyPermissionsResponse {

@@ -34,7 +34,7 @@ Part of the Torrents section (`docs/TORRENTS.md`): the page is **Torrents > Sear
 | Storage | migration 138, `data/tracker_index_models.go`, `data/tracker_index_repository.go` |
 | Service | `core/tracker_index_service.go` (accounts, proxies, exclusions, sessions), `tracker_index_crawler.go` (crawl), `tracker_index_search.go` (search, details, files, Add, images, qBittorrent matching) |
 | API | `api/v1/handler/torrent_indexer.go` (a `TorrentRouteModule`) |
-| Frontend | `pages/torrents/search.vue`, `components/torrents/indexer/*`, `components/settings/torrents/Trackers.vue` + `trackers/*`, `composables/api/useApiTrackerIndex.ts`, `types/trackerIndex.ts` |
+| Frontend | `pages/torrents/search.vue`, `components/torrents/indexer/*`, `components/settings/torrents/Trackers.vue` + `trackers/*`, `composables/api/useApiTrackerIndex.ts`, `useTrackerIndexSearch.ts`, `useTrackerIndexAdd.ts`, `utils/trackerIndex.ts` (URL state, query, error texts), `types/trackerIndex.ts` |
 
 ### Drivers
 
@@ -173,7 +173,11 @@ characters in lists, full in the detail view), `size`, `size_exact`, `file_count
 `details_queued`, `excluded`, `newest`).
 
 Errors of the trackers: `502 TRACKER_SIGNED_OUT | TRACKER_UNREACHABLE | TRACKER_UNEXPECTED |
-TRACKER_BAD_CREDENTIALS`, `429 TRACKER_RATE_LIMITED`, `409` download quota used up.
+TRACKER_BAD_CREDENTIALS`, `429 TRACKER_RATE_LIMITED`, `409 TRACKER_QUOTA` (download quota used
+up). The `code` of a live section uses the same values (`TRACKER_CONFIG` when the account cannot
+be used). A main category id (`porn` on gay-torrents.net) also matches its subcategories
+(`porn/Anal`), in filters and exclusion rules. Facets list the categories of the enabled
+accounts and the tags of the indexed ones.
 
 ## Getting the cookies of gaytor.rent
 

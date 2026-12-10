@@ -37,6 +37,15 @@ describe('torrent pages registry', () => {
         ).toEqual(['list', 'health', 'rss']);
     });
 
+    test('the tracker search page needs torrents:indexer and comes right after the list', () => {
+        expect(visibleTorrentPages(withPermissions()).map((p) => p.id)).not.toContain('search');
+        expect(
+            visibleTorrentPages(withPermissions('torrents:indexer'))
+                .map((p) => p.id)
+                .slice(0, 2),
+        ).toEqual(['list', 'search']);
+    });
+
     test('active page is the longest matching path', () => {
         const pages = [
             ...TORRENT_PAGES,

@@ -503,8 +503,8 @@ func TrackerExclusionSQL(e TrackerExclusion) (string, []any) {
 	case TrackerExcludeTag:
 		cond, args = "? = ANY(t.tags)", []any{v}
 	case TrackerExcludeCategory:
-		cond = "(lower(t.category) = ? OR lower(t.category_name) = ? OR EXISTS (SELECT 1 FROM unnest(t.subcategories) s WHERE lower(s) = ?))"
-		args = []any{v, v, v}
+		cond = "(lower(t.category) = ? OR split_part(lower(t.category), '/', 1) = ? OR lower(t.category_name) = ? OR EXISTS (SELECT 1 FROM unnest(t.subcategories) s WHERE lower(s) = ?))"
+		args = []any{v, v, v, v}
 	case TrackerExcludeKeyword:
 		cond, args = "lower(t.title) LIKE ?", []any{"%" + likeEscape(v) + "%"}
 	case TrackerExcludeUploader:
@@ -619,8 +619,9 @@ func (q TrackerSearchParams) whereSQL() (string, []any) {
 		for i, c := range q.Categories {
 			cats[i] = strings.ToLower(c)
 		}
-		add("(lower(t.category) = ANY(?) OR lower(t.category_name) = ANY(?) OR EXISTS (SELECT 1 FROM unnest(t.subcategories) s WHERE lower(s) = ANY(?)))",
-			pq.Array(cats), pq.Array(cats), pq.Array(cats))
+		// a main category id ("porn") also matches its subcategories ("porn/anal")
+		add("(lower(t.category) = ANY(?) OR split_part(lower(t.category), '/', 1) = ANY(?) OR lower(t.category_name) = ANY(?) OR EXISTS (SELECT 1 FROM unnest(t.subcategories) s WHERE lower(s) = ANY(?)))",
+			pq.Array(cats), pq.Array(cats), pq.Array(cats), pq.Array(cats))
 	}
 	if len(q.TagsAll) > 0 {
 		add("t.tags @> ?::text[]", pq.Array(q.TagsAll))

@@ -19,6 +19,15 @@ export interface TorrentPageDef {
 export const TORRENT_PAGES: TorrentPageDef[] = [
     { id: 'list', label: 'Torrents', icon: 'heroicons:arrow-down-tray', to: '/torrents', order: 0 },
     {
+        // Tracker index (docs/TRACKER_INDEX.md)
+        id: 'search',
+        label: 'Search',
+        icon: 'heroicons:magnifying-glass',
+        to: '/torrents/search',
+        permission: 'torrents:indexer',
+        order: 5,
+    },
+    {
         id: 'health',
         label: 'Health',
         icon: 'heroicons:heart',

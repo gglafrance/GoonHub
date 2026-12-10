@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"goonhub/internal/data"
-	"goonhub/internal/infrastructure/trackers"
 	"goonhub/internal/infrastructure/persistence/migrator"
+	"goonhub/internal/infrastructure/trackers"
 
 	"go.uber.org/zap"
 	"gorm.io/driver/postgres"

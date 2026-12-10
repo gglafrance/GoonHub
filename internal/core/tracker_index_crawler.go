@@ -292,7 +292,8 @@ func exclusionMatches(r data.TrackerExclusion, category, categoryName string, su
 			}
 		}
 	case data.TrackerExcludeCategory:
-		if strings.ToLower(category) == v || strings.ToLower(categoryName) == v {
+		lc := strings.ToLower(category)
+		if lc == v || strings.SplitN(lc, "/", 2)[0] == v || strings.ToLower(categoryName) == v {
 			return true
 		}
 		for _, sc := range subcats {

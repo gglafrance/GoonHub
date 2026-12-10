@@ -462,7 +462,7 @@ func trackerAppError(err error) error {
 	case errors.Is(err, trackers.ErrNotFound):
 		return apperrors.NewNotFoundError("torrent on the tracker", "")
 	case errors.Is(err, trackers.ErrQuota):
-		return apperrors.NewConflictError("tracker index", "the download quota of the tracker account is used up for today")
+		return apperrors.NewTorrentError("TRACKER_QUOTA", http.StatusConflict, "the download quota of the tracker account is used up for today", err)
 	case errors.Is(err, context.Canceled):
 		return err
 	}
