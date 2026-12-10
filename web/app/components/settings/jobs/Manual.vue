@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ScanHistory, ScanStatus } from '~/types/scan';
 import type { BulkJobResponse, PoolConfig } from '~/types/jobs';
+import type { IntegrityMode } from '~/types/integrity';
 
 const { startScan, cancelScan, getScanStatus, getScanHistory, triggerBulkPhase } = useApi();
 const { fetchPoolConfig } = useApiJobs();
@@ -9,15 +10,25 @@ const { message, error, clearMessages } = useSettingsMessage();
 // Duplication feature flag
 const duplicationEnabled = ref(false);
 
-type BulkPhase = 'metadata' | 'thumbnail' | 'sprites' | 'animated_thumbnails' | 'fingerprint';
+type BulkPhase =
+    | 'metadata'
+    | 'thumbnail'
+    | 'sprites'
+    | 'animated_thumbnails'
+    | 'fingerprint'
+    | 'integrity';
 
 const availablePhases = computed<BulkPhase[]>(() => {
     const phases: BulkPhase[] = ['metadata', 'thumbnail', 'sprites', 'animated_thumbnails'];
     if (duplicationEnabled.value) {
         phases.push('fingerprint');
     }
+    phases.push('integrity');
     return phases;
 });
+
+// Mode of the integrity check runs (read only; docs/INTEGRITY_CHECK.md)
+const integrityMode = ref<IntegrityMode>('quick');
 
 // Scan state
 const scanLoading = ref(false);
@@ -33,6 +44,7 @@ const bulkLoading = ref<Record<string, boolean>>({
     sprites: false,
     animated_thumbnails: false,
     fingerprint: false,
+    integrity: false,
 });
 const bulkResults = ref<Record<string, BulkJobResponse | null>>({
     metadata: null,
@@ -40,6 +52,7 @@ const bulkResults = ref<Record<string, BulkJobResponse | null>>({
     sprites: null,
     animated_thumbnails: null,
     fingerprint: null,
+    integrity: null,
 });
 
 const scanStore = useScanStore();
@@ -106,11 +119,16 @@ const handleBulkJob = async (phase: BulkPhase, mode: 'missing' | 'all') => {
     bulkResults.value[phase] = null;
     clearMessages();
     try {
-        // Animated thumbnails skip existing output unless forced
-        const forceTarget = phase === 'animated_thumbnails' && mode === 'all' ? 'both' : undefined;
+        // Animated thumbnails skip existing output unless forced; integrity carries its mode
+        let forceTarget: string | undefined;
+        if (phase === 'animated_thumbnails' && mode === 'all') forceTarget = 'both';
+        if (phase === 'integrity') forceTarget = integrityMode.value;
         const result = await triggerBulkPhase(phase, mode, forceTarget);
         bulkResults.value[phase] = result;
-        message.value = `${phaseLabel(phase)} jobs queued: ${result.submitted} submitted, ${result.skipped} skipped`;
+        const failing = result.skipped_failing
+            ? `, ${result.skipped_failing} failing skipped (see Failing)`
+            : '';
+        message.value = `${phaseLabel(phase)} jobs queued: ${result.submitted} submitted, ${result.skipped} skipped${failing}`;
     } catch (e: unknown) {
         error.value = e instanceof Error ? e.message : `Failed to start ${phase} jobs`;
     } finally {
@@ -139,6 +157,7 @@ watch(
         scanStatus.value.current_scan.videos_skipped = data.videos_skipped;
         scanStatus.value.current_scan.videos_removed = data.videos_removed;
         scanStatus.value.current_scan.videos_moved = data.videos_moved;
+        scanStatus.value.current_scan.copies_found = data.copies_found;
         scanStatus.value.current_scan.errors = data.errors;
         scanStatus.value.current_scan.current_path = data.current_path;
         scanStatus.value.current_scan.current_file = data.current_file;
@@ -175,16 +194,7 @@ watch(
     },
 );
 
-const formatDateTime = (dateStr: string): string => {
-    const d = new Date(dateStr);
-    return d.toLocaleString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-};
+const { formatDateTime } = useDateFormatter();
 
 const formatDuration = (start: string, end?: string): string => {
     const startDate = new Date(start);
@@ -229,6 +239,8 @@ const phaseLabel = (phase: string): string => {
             return 'Animated Thumbnails';
         case 'fingerprint':
             return 'Fingerprint';
+        case 'integrity':
+            return 'Integrity check';
         default:
             return phase;
     }
@@ -246,6 +258,8 @@ const phaseIcon = (phase: string): string => {
             return 'heroicons:film';
         case 'fingerprint':
             return 'heroicons:finger-print';
+        case 'integrity':
+            return 'heroicons:shield-check';
         default:
             return 'heroicons:cog-6-tooth';
     }
@@ -263,6 +277,8 @@ const phaseDescription = (phase: string): string => {
             return 'Generate hover preview videos and animated marker clips';
         case 'fingerprint':
             return 'Generate audio/visual fingerprints for duplicate detection';
+        case 'integrity':
+            return 'Find corrupt files by decoding them (read only). Missing = never checked or changed';
         default:
             return '';
     }
@@ -330,7 +346,7 @@ const phaseDescription = (phase: string): string => {
                     <span class="text-xs font-medium text-white">Scanning in progress...</span>
                 </div>
 
-                <div class="mb-3 grid grid-cols-3 gap-4 sm:grid-cols-6">
+                <div class="mb-3 grid grid-cols-4 gap-4 sm:grid-cols-7">
                     <div>
                         <div class="text-dim text-[10px] tracking-wider uppercase">Found</div>
                         <div class="text-lg font-semibold text-white">
@@ -375,6 +391,19 @@ const phaseDescription = (phase: string): string => {
                             {{ scanStatus.current_scan.videos_skipped }}
                         </div>
                     </div>
+                    <div title="Files with the same content as an existing scene, not added again">
+                        <div class="text-dim text-[10px] tracking-wider uppercase">Copies</div>
+                        <div
+                            class="text-lg font-semibold"
+                            :class="
+                                scanStatus.current_scan.copies_found > 0
+                                    ? 'text-white/80'
+                                    : 'text-dim'
+                            "
+                        >
+                            {{ scanStatus.current_scan.copies_found || 0 }}
+                        </div>
+                    </div>
                     <div>
                         <div class="text-dim text-[10px] tracking-wider uppercase">Errors</div>
                         <div
@@ -409,6 +438,12 @@ const phaseDescription = (phase: string): string => {
                                 <th class="pr-3 pb-2 font-medium">Added</th>
                                 <th class="pr-3 pb-2 font-medium">Moved</th>
                                 <th class="pr-3 pb-2 font-medium">Missing</th>
+                                <th
+                                    class="pr-3 pb-2 font-medium"
+                                    title="Copies of existing scenes, not added again"
+                                >
+                                    Copies
+                                </th>
                                 <th class="pr-3 pb-2 font-medium">Duration</th>
                             </tr>
                         </thead>
@@ -443,6 +478,12 @@ const phaseDescription = (phase: string): string => {
                                     :class="scan.videos_removed > 0 ? 'text-amber-500' : 'text-dim'"
                                 >
                                     {{ scan.videos_removed || 0 }}
+                                </td>
+                                <td
+                                    class="py-2 pr-3"
+                                    :class="scan.copies_found > 0 ? 'text-white/80' : 'text-dim'"
+                                >
+                                    {{ scan.copies_found || 0 }}
                                 </td>
                                 <td class="text-dim py-2 pr-3">
                                     {{ formatDuration(scan.started_at, scan.completed_at) }}
@@ -486,6 +527,11 @@ const phaseDescription = (phase: string): string => {
                                 <p class="text-dim mt-0.5 text-[11px]">
                                     {{ phaseDescription(phase) }}
                                 </p>
+                                <SettingsHealthIntegrityModeToggle
+                                    v-if="phase === 'integrity'"
+                                    v-model="integrityMode"
+                                    class="mt-2"
+                                />
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
@@ -529,6 +575,16 @@ const phaseDescription = (phase: string): string => {
                                 bulkResults[phase]?.skipped
                             }}</span>
                         </div>
+                        <div
+                            v-if="bulkResults[phase]?.skipped_failing"
+                            class="flex items-center gap-1.5"
+                            title="Scenes that failed this phase several times in a row on an unchanged file. Retry them from the Failing tab."
+                        >
+                            <span class="text-dim">Failing skipped:</span>
+                            <span class="font-medium text-amber-400">{{
+                                bulkResults[phase]?.skipped_failing
+                            }}</span>
+                        </div>
                         <div v-if="bulkResults[phase]?.errors" class="flex items-center gap-1.5">
                             <span class="text-dim">Errors:</span>
                             <span class="text-lava font-medium">{{
@@ -568,6 +624,11 @@ const phaseDescription = (phase: string): string => {
                     <strong class="text-white/80">Fingerprint:</strong> Generates audio and visual
                     fingerprints for duplicate detection.
                 </p>
+                <p>
+                    <strong class="text-white/80">Integrity check:</strong> Decodes the files to
+                    find corrupt ones (quick: a few windows and the end; full: the whole file). Only
+                    reads the files. Results in Settings > Health.
+                </p>
                 <p class="text-dim/70 mt-3 italic">
                     Jobs are queued and processed by background workers. Check the History tab to
                     monitor progress.
@@ -583,7 +644,11 @@ const phaseDescription = (phase: string): string => {
             @close="confirmPhase = null"
             @confirm="confirmBulkAll"
         >
-            <p>
+            <p v-if="confirmPhase === 'integrity'">
+                This checks every scene of your library again ({{ integrityMode }} mode), not just
+                the ones never checked. The files are only read.
+            </p>
+            <p v-else>
                 This re-runs
                 <span class="text-white">{{ confirmPhase ? phaseLabel(confirmPhase) : '' }}</span>
                 for every scene in your library and replaces what already exists, not just what is

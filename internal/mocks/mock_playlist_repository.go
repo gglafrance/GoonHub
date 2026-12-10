@@ -40,18 +40,78 @@ func (m *MockPlaylistRepository) EXPECT() *MockPlaylistRepositoryMockRecorder {
 	return m.recorder
 }
 
-// AddScenes mocks base method.
-func (m *MockPlaylistRepository) AddScenes(playlistID uint, sceneIDs []uint) error {
+// AcceptCollaborator mocks base method.
+func (m *MockPlaylistRepository) AcceptCollaborator(playlistID, userID uint) (bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AddScenes", playlistID, sceneIDs)
+	ret := m.ctrl.Call(m, "AcceptCollaborator", playlistID, userID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AcceptCollaborator indicates an expected call of AcceptCollaborator.
+func (mr *MockPlaylistRepositoryMockRecorder) AcceptCollaborator(playlistID, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AcceptCollaborator", reflect.TypeOf((*MockPlaylistRepository)(nil).AcceptCollaborator), playlistID, userID)
+}
+
+// AddMarkers mocks base method.
+func (m *MockPlaylistRepository) AddMarkers(playlistID uint, markerIDs []uint, maxItems int, addedBy uint) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AddMarkers", playlistID, markerIDs, maxItems, addedBy)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AddMarkers indicates an expected call of AddMarkers.
+func (mr *MockPlaylistRepositoryMockRecorder) AddMarkers(playlistID, markerIDs, maxItems, addedBy any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddMarkers", reflect.TypeOf((*MockPlaylistRepository)(nil).AddMarkers), playlistID, markerIDs, maxItems, addedBy)
+}
+
+// AddScenes mocks base method.
+func (m *MockPlaylistRepository) AddScenes(playlistID uint, sceneIDs []uint, addedBy uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AddScenes", playlistID, sceneIDs, addedBy)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // AddScenes indicates an expected call of AddScenes.
-func (mr *MockPlaylistRepositoryMockRecorder) AddScenes(playlistID, sceneIDs any) *gomock.Call {
+func (mr *MockPlaylistRepositoryMockRecorder) AddScenes(playlistID, sceneIDs, addedBy any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).AddScenes), playlistID, sceneIDs)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).AddScenes), playlistID, sceneIDs, addedBy)
+}
+
+// CountCollaborators mocks base method.
+func (m *MockPlaylistRepository) CountCollaborators(playlistID uint) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountCollaborators", playlistID)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountCollaborators indicates an expected call of CountCollaborators.
+func (mr *MockPlaylistRepositoryMockRecorder) CountCollaborators(playlistID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountCollaborators", reflect.TypeOf((*MockPlaylistRepository)(nil).CountCollaborators), playlistID)
+}
+
+// CountInvitations mocks base method.
+func (m *MockPlaylistRepository) CountInvitations(userID uint) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountInvitations", userID)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountInvitations indicates an expected call of CountInvitations.
+func (mr *MockPlaylistRepositoryMockRecorder) CountInvitations(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountInvitations", reflect.TypeOf((*MockPlaylistRepository)(nil).CountInvitations), userID)
 }
 
 // Create mocks base method.
@@ -68,6 +128,20 @@ func (mr *MockPlaylistRepositoryMockRecorder) Create(playlist any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockPlaylistRepository)(nil).Create), playlist)
 }
 
+// CreateCollaborator mocks base method.
+func (m *MockPlaylistRepository) CreateCollaborator(c *data.PlaylistCollaborator) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateCollaborator", c)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreateCollaborator indicates an expected call of CreateCollaborator.
+func (mr *MockPlaylistRepositoryMockRecorder) CreateCollaborator(c any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateCollaborator", reflect.TypeOf((*MockPlaylistRepository)(nil).CreateCollaborator), c)
+}
+
 // Delete mocks base method.
 func (m *MockPlaylistRepository) Delete(id uint) error {
 	m.ctrl.T.Helper()
@@ -80,6 +154,50 @@ func (m *MockPlaylistRepository) Delete(id uint) error {
 func (mr *MockPlaylistRepositoryMockRecorder) Delete(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockPlaylistRepository)(nil).Delete), id)
+}
+
+// DeleteCollaborator mocks base method.
+func (m *MockPlaylistRepository) DeleteCollaborator(playlistID, userID uint) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteCollaborator", playlistID, userID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteCollaborator indicates an expected call of DeleteCollaborator.
+func (mr *MockPlaylistRepositoryMockRecorder) DeleteCollaborator(playlistID, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCollaborator", reflect.TypeOf((*MockPlaylistRepository)(nil).DeleteCollaborator), playlistID, userID)
+}
+
+// Duplicate mocks base method.
+func (m *MockPlaylistRepository) Duplicate(sourceID uint, dst *data.Playlist, markerIDs []uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Duplicate", sourceID, dst, markerIDs)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Duplicate indicates an expected call of Duplicate.
+func (mr *MockPlaylistRepositoryMockRecorder) Duplicate(sourceID, dst, markerIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Duplicate", reflect.TypeOf((*MockPlaylistRepository)(nil).Duplicate), sourceID, dst, markerIDs)
+}
+
+// FilterVisibleMarkerIDs mocks base method.
+func (m *MockPlaylistRepository) FilterVisibleMarkerIDs(userID uint, markerIDs []uint) ([]uint, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FilterVisibleMarkerIDs", userID, markerIDs)
+	ret0, _ := ret[0].([]uint)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FilterVisibleMarkerIDs indicates an expected call of FilterVisibleMarkerIDs.
+func (mr *MockPlaylistRepositoryMockRecorder) FilterVisibleMarkerIDs(userID, markerIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FilterVisibleMarkerIDs", reflect.TypeOf((*MockPlaylistRepository)(nil).FilterVisibleMarkerIDs), userID, markerIDs)
 }
 
 // GetByID mocks base method.
@@ -112,6 +230,21 @@ func (mr *MockPlaylistRepositoryMockRecorder) GetByUUID(uuid any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByUUID", reflect.TypeOf((*MockPlaylistRepository)(nil).GetByUUID), uuid)
 }
 
+// GetCollaborator mocks base method.
+func (m *MockPlaylistRepository) GetCollaborator(playlistID, userID uint) (*data.PlaylistCollaborator, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetCollaborator", playlistID, userID)
+	ret0, _ := ret[0].(*data.PlaylistCollaborator)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetCollaborator indicates an expected call of GetCollaborator.
+func (mr *MockPlaylistRepositoryMockRecorder) GetCollaborator(playlistID, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCollaborator", reflect.TypeOf((*MockPlaylistRepository)(nil).GetCollaborator), playlistID, userID)
+}
+
 // GetLikeCount mocks base method.
 func (m *MockPlaylistRepository) GetLikeCount(playlistID uint) (int64, error) {
 	m.ctrl.T.Helper()
@@ -125,6 +258,21 @@ func (m *MockPlaylistRepository) GetLikeCount(playlistID uint) (int64, error) {
 func (mr *MockPlaylistRepositoryMockRecorder) GetLikeCount(playlistID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetLikeCount", reflect.TypeOf((*MockPlaylistRepository)(nil).GetLikeCount), playlistID)
+}
+
+// GetLikeInfoMultiple mocks base method.
+func (m *MockPlaylistRepository) GetLikeInfoMultiple(userID uint, playlistIDs []uint) (map[uint]data.PlaylistLikeInfo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetLikeInfoMultiple", userID, playlistIDs)
+	ret0, _ := ret[0].(map[uint]data.PlaylistLikeInfo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetLikeInfoMultiple indicates an expected call of GetLikeInfoMultiple.
+func (mr *MockPlaylistRepositoryMockRecorder) GetLikeInfoMultiple(userID, playlistIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetLikeInfoMultiple", reflect.TypeOf((*MockPlaylistRepository)(nil).GetLikeInfoMultiple), userID, playlistIDs)
 }
 
 // GetLikeStatus mocks base method.
@@ -142,6 +290,21 @@ func (mr *MockPlaylistRepositoryMockRecorder) GetLikeStatus(userID, playlistID a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetLikeStatus", reflect.TypeOf((*MockPlaylistRepository)(nil).GetLikeStatus), userID, playlistID)
 }
 
+// GetMarkerStatsMultiple mocks base method.
+func (m *MockPlaylistRepository) GetMarkerStatsMultiple(playlistIDs []uint, defaultDuration int) (map[uint]data.PlaylistMarkerStats, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetMarkerStatsMultiple", playlistIDs, defaultDuration)
+	ret0, _ := ret[0].(map[uint]data.PlaylistMarkerStats)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetMarkerStatsMultiple indicates an expected call of GetMarkerStatsMultiple.
+func (mr *MockPlaylistRepositoryMockRecorder) GetMarkerStatsMultiple(playlistIDs, defaultDuration any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMarkerStatsMultiple", reflect.TypeOf((*MockPlaylistRepository)(nil).GetMarkerStatsMultiple), playlistIDs, defaultDuration)
+}
+
 // GetMaxPosition mocks base method.
 func (m *MockPlaylistRepository) GetMaxPosition(playlistID uint) (int, error) {
 	m.ctrl.T.Helper()
@@ -155,6 +318,21 @@ func (m *MockPlaylistRepository) GetMaxPosition(playlistID uint) (int, error) {
 func (mr *MockPlaylistRepositoryMockRecorder) GetMaxPosition(playlistID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMaxPosition", reflect.TypeOf((*MockPlaylistRepository)(nil).GetMaxPosition), playlistID)
+}
+
+// GetPlaylistMarkers mocks base method.
+func (m *MockPlaylistRepository) GetPlaylistMarkers(playlistID uint) ([]data.PlaylistMarkerRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetPlaylistMarkers", playlistID)
+	ret0, _ := ret[0].([]data.PlaylistMarkerRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetPlaylistMarkers indicates an expected call of GetPlaylistMarkers.
+func (mr *MockPlaylistRepositoryMockRecorder) GetPlaylistMarkers(playlistID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPlaylistMarkers", reflect.TypeOf((*MockPlaylistRepository)(nil).GetPlaylistMarkers), playlistID)
 }
 
 // GetPlaylistScenes mocks base method.
@@ -187,6 +365,21 @@ func (mr *MockPlaylistRepositoryMockRecorder) GetPlaylistTags(playlistID any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPlaylistTags", reflect.TypeOf((*MockPlaylistRepository)(nil).GetPlaylistTags), playlistID)
 }
 
+// GetPlaylistTagsMultiple mocks base method.
+func (m *MockPlaylistRepository) GetPlaylistTagsMultiple(playlistIDs []uint) (map[uint][]data.Tag, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetPlaylistTagsMultiple", playlistIDs)
+	ret0, _ := ret[0].(map[uint][]data.Tag)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetPlaylistTagsMultiple indicates an expected call of GetPlaylistTagsMultiple.
+func (mr *MockPlaylistRepositoryMockRecorder) GetPlaylistTagsMultiple(playlistIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPlaylistTagsMultiple", reflect.TypeOf((*MockPlaylistRepository)(nil).GetPlaylistTagsMultiple), playlistIDs)
+}
+
 // GetProgress mocks base method.
 func (m *MockPlaylistRepository) GetProgress(userID, playlistID uint) (*data.PlaylistProgress, error) {
 	m.ctrl.T.Helper()
@@ -202,49 +395,65 @@ func (mr *MockPlaylistRepositoryMockRecorder) GetProgress(userID, playlistID any
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetProgress", reflect.TypeOf((*MockPlaylistRepository)(nil).GetProgress), userID, playlistID)
 }
 
-// GetSceneCount mocks base method.
-func (m *MockPlaylistRepository) GetSceneCount(playlistID uint) (int64, error) {
+// GetSceneStatsMultiple mocks base method.
+func (m *MockPlaylistRepository) GetSceneStatsMultiple(playlistIDs []uint) (map[uint]data.PlaylistSceneStats, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetSceneCount", playlistID)
-	ret0, _ := ret[0].(int64)
+	ret := m.ctrl.Call(m, "GetSceneStatsMultiple", playlistIDs)
+	ret0, _ := ret[0].(map[uint]data.PlaylistSceneStats)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// GetSceneCount indicates an expected call of GetSceneCount.
-func (mr *MockPlaylistRepositoryMockRecorder) GetSceneCount(playlistID any) *gomock.Call {
+// GetSceneStatsMultiple indicates an expected call of GetSceneStatsMultiple.
+func (mr *MockPlaylistRepositoryMockRecorder) GetSceneStatsMultiple(playlistIDs any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSceneCount", reflect.TypeOf((*MockPlaylistRepository)(nil).GetSceneCount), playlistID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSceneStatsMultiple", reflect.TypeOf((*MockPlaylistRepository)(nil).GetSceneStatsMultiple), playlistIDs)
 }
 
-// GetThumbnailScenes mocks base method.
-func (m *MockPlaylistRepository) GetThumbnailScenes(playlistID uint, limit int) ([]data.Scene, error) {
+// GetThumbnailMarkersMultiple mocks base method.
+func (m *MockPlaylistRepository) GetThumbnailMarkersMultiple(playlistIDs []uint, limit int) (map[uint][]data.MarkerThumbnailRef, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetThumbnailScenes", playlistID, limit)
-	ret0, _ := ret[0].([]data.Scene)
+	ret := m.ctrl.Call(m, "GetThumbnailMarkersMultiple", playlistIDs, limit)
+	ret0, _ := ret[0].(map[uint][]data.MarkerThumbnailRef)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// GetThumbnailScenes indicates an expected call of GetThumbnailScenes.
-func (mr *MockPlaylistRepositoryMockRecorder) GetThumbnailScenes(playlistID, limit any) *gomock.Call {
+// GetThumbnailMarkersMultiple indicates an expected call of GetThumbnailMarkersMultiple.
+func (mr *MockPlaylistRepositoryMockRecorder) GetThumbnailMarkersMultiple(playlistIDs, limit any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetThumbnailScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).GetThumbnailScenes), playlistID, limit)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetThumbnailMarkersMultiple", reflect.TypeOf((*MockPlaylistRepository)(nil).GetThumbnailMarkersMultiple), playlistIDs, limit)
 }
 
-// GetTotalDuration mocks base method.
-func (m *MockPlaylistRepository) GetTotalDuration(playlistID uint) (int64, error) {
+// GetThumbnailScenesMultiple mocks base method.
+func (m *MockPlaylistRepository) GetThumbnailScenesMultiple(playlistIDs []uint, limit int) (map[uint][]data.PlaylistThumbnailRef, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetTotalDuration", playlistID)
-	ret0, _ := ret[0].(int64)
+	ret := m.ctrl.Call(m, "GetThumbnailScenesMultiple", playlistIDs, limit)
+	ret0, _ := ret[0].(map[uint][]data.PlaylistThumbnailRef)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// GetTotalDuration indicates an expected call of GetTotalDuration.
-func (mr *MockPlaylistRepositoryMockRecorder) GetTotalDuration(playlistID any) *gomock.Call {
+// GetThumbnailScenesMultiple indicates an expected call of GetThumbnailScenesMultiple.
+func (mr *MockPlaylistRepositoryMockRecorder) GetThumbnailScenesMultiple(playlistIDs, limit any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTotalDuration", reflect.TypeOf((*MockPlaylistRepository)(nil).GetTotalDuration), playlistID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetThumbnailScenesMultiple", reflect.TypeOf((*MockPlaylistRepository)(nil).GetThumbnailScenesMultiple), playlistIDs, limit)
+}
+
+// HasMarker mocks base method.
+func (m *MockPlaylistRepository) HasMarker(playlistID, markerID uint) (bool, uint, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "HasMarker", playlistID, markerID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(uint)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// HasMarker indicates an expected call of HasMarker.
+func (mr *MockPlaylistRepositoryMockRecorder) HasMarker(playlistID, markerID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HasMarker", reflect.TypeOf((*MockPlaylistRepository)(nil).HasMarker), playlistID, markerID)
 }
 
 // List mocks base method.
@@ -263,6 +472,96 @@ func (mr *MockPlaylistRepositoryMockRecorder) List(params any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockPlaylistRepository)(nil).List), params)
 }
 
+// ListCollaborators mocks base method.
+func (m *MockPlaylistRepository) ListCollaborators(playlistIDs []uint) (map[uint][]data.PlaylistCollaboratorRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListCollaborators", playlistIDs)
+	ret0, _ := ret[0].(map[uint][]data.PlaylistCollaboratorRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListCollaborators indicates an expected call of ListCollaborators.
+func (mr *MockPlaylistRepositoryMockRecorder) ListCollaborators(playlistIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListCollaborators", reflect.TypeOf((*MockPlaylistRepository)(nil).ListCollaborators), playlistIDs)
+}
+
+// ListInvitations mocks base method.
+func (m *MockPlaylistRepository) ListInvitations(userID uint) ([]data.PlaylistInvitationRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListInvitations", userID)
+	ret0, _ := ret[0].([]data.PlaylistInvitationRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListInvitations indicates an expected call of ListInvitations.
+func (mr *MockPlaylistRepositoryMockRecorder) ListInvitations(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListInvitations", reflect.TypeOf((*MockPlaylistRepository)(nil).ListInvitations), userID)
+}
+
+// ListUserShares mocks base method.
+func (m *MockPlaylistRepository) ListUserShares(playlistID uint) ([]data.PlaylistShareUser, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUserShares", playlistID)
+	ret0, _ := ret[0].([]data.PlaylistShareUser)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUserShares indicates an expected call of ListUserShares.
+func (mr *MockPlaylistRepositoryMockRecorder) ListUserShares(playlistID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserShares", reflect.TypeOf((*MockPlaylistRepository)(nil).ListUserShares), playlistID)
+}
+
+// MemberIDs mocks base method.
+func (m *MockPlaylistRepository) MemberIDs(playlistID uint) ([]uint, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MemberIDs", playlistID)
+	ret0, _ := ret[0].([]uint)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// MemberIDs indicates an expected call of MemberIDs.
+func (mr *MockPlaylistRepositoryMockRecorder) MemberIDs(playlistID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MemberIDs", reflect.TypeOf((*MockPlaylistRepository)(nil).MemberIDs), playlistID)
+}
+
+// PlaylistUsers mocks base method.
+func (m *MockPlaylistRepository) PlaylistUsers(userIDs []uint) (map[uint]data.PlaylistUser, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PlaylistUsers", userIDs)
+	ret0, _ := ret[0].(map[uint]data.PlaylistUser)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PlaylistUsers indicates an expected call of PlaylistUsers.
+func (mr *MockPlaylistRepositoryMockRecorder) PlaylistUsers(userIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PlaylistUsers", reflect.TypeOf((*MockPlaylistRepository)(nil).PlaylistUsers), userIDs)
+}
+
+// RemoveMarkers mocks base method.
+func (m *MockPlaylistRepository) RemoveMarkers(playlistID uint, markerIDs []uint, expectedVersion *int64) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RemoveMarkers", playlistID, markerIDs, expectedVersion)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RemoveMarkers indicates an expected call of RemoveMarkers.
+func (mr *MockPlaylistRepositoryMockRecorder) RemoveMarkers(playlistID, markerIDs, expectedVersion any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveMarkers", reflect.TypeOf((*MockPlaylistRepository)(nil).RemoveMarkers), playlistID, markerIDs, expectedVersion)
+}
+
 // RemoveScene mocks base method.
 func (m *MockPlaylistRepository) RemoveScene(playlistID, sceneID uint) error {
 	m.ctrl.T.Helper()
@@ -278,31 +577,75 @@ func (mr *MockPlaylistRepositoryMockRecorder) RemoveScene(playlistID, sceneID an
 }
 
 // RemoveScenes mocks base method.
-func (m *MockPlaylistRepository) RemoveScenes(playlistID uint, sceneIDs []uint) error {
+func (m *MockPlaylistRepository) RemoveScenes(playlistID uint, sceneIDs []uint, expectedVersion *int64) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RemoveScenes", playlistID, sceneIDs)
+	ret := m.ctrl.Call(m, "RemoveScenes", playlistID, sceneIDs, expectedVersion)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // RemoveScenes indicates an expected call of RemoveScenes.
-func (mr *MockPlaylistRepositoryMockRecorder) RemoveScenes(playlistID, sceneIDs any) *gomock.Call {
+func (mr *MockPlaylistRepositoryMockRecorder) RemoveScenes(playlistID, sceneIDs, expectedVersion any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).RemoveScenes), playlistID, sceneIDs)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).RemoveScenes), playlistID, sceneIDs, expectedVersion)
+}
+
+// ReorderMarkers mocks base method.
+func (m *MockPlaylistRepository) ReorderMarkers(playlistID uint, markerIDs []uint, expectedVersion *int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReorderMarkers", playlistID, markerIDs, expectedVersion)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// ReorderMarkers indicates an expected call of ReorderMarkers.
+func (mr *MockPlaylistRepositoryMockRecorder) ReorderMarkers(playlistID, markerIDs, expectedVersion any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReorderMarkers", reflect.TypeOf((*MockPlaylistRepository)(nil).ReorderMarkers), playlistID, markerIDs, expectedVersion)
 }
 
 // ReorderScenes mocks base method.
-func (m *MockPlaylistRepository) ReorderScenes(playlistID uint, sceneIDs []uint) error {
+func (m *MockPlaylistRepository) ReorderScenes(playlistID uint, sceneIDs []uint, expectedVersion *int64) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReorderScenes", playlistID, sceneIDs)
+	ret := m.ctrl.Call(m, "ReorderScenes", playlistID, sceneIDs, expectedVersion)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // ReorderScenes indicates an expected call of ReorderScenes.
-func (mr *MockPlaylistRepositoryMockRecorder) ReorderScenes(playlistID, sceneIDs any) *gomock.Call {
+func (mr *MockPlaylistRepositoryMockRecorder) ReorderScenes(playlistID, sceneIDs, expectedVersion any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReorderScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).ReorderScenes), playlistID, sceneIDs)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReorderScenes", reflect.TypeOf((*MockPlaylistRepository)(nil).ReorderScenes), playlistID, sceneIDs, expectedVersion)
+}
+
+// ResolveVisibleMarkerIDs mocks base method.
+func (m *MockPlaylistRepository) ResolveVisibleMarkerIDs(userID uint, label string, opts data.MarkerListOptions, limit int) ([]uint, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ResolveVisibleMarkerIDs", userID, label, opts, limit)
+	ret0, _ := ret[0].([]uint)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ResolveVisibleMarkerIDs indicates an expected call of ResolveVisibleMarkerIDs.
+func (mr *MockPlaylistRepositoryMockRecorder) ResolveVisibleMarkerIDs(userID, label, opts, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResolveVisibleMarkerIDs", reflect.TypeOf((*MockPlaylistRepository)(nil).ResolveVisibleMarkerIDs), userID, label, opts, limit)
+}
+
+// SetCollaboratorRole mocks base method.
+func (m *MockPlaylistRepository) SetCollaboratorRole(playlistID, userID uint, role string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetCollaboratorRole", playlistID, userID, role)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetCollaboratorRole indicates an expected call of SetCollaboratorRole.
+func (mr *MockPlaylistRepositoryMockRecorder) SetCollaboratorRole(playlistID, userID, role any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetCollaboratorRole", reflect.TypeOf((*MockPlaylistRepository)(nil).SetCollaboratorRole), playlistID, userID, role)
 }
 
 // SetPlaylistTags mocks base method.
@@ -317,6 +660,20 @@ func (m *MockPlaylistRepository) SetPlaylistTags(playlistID uint, tagIDs []uint)
 func (mr *MockPlaylistRepositoryMockRecorder) SetPlaylistTags(playlistID, tagIDs any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetPlaylistTags", reflect.TypeOf((*MockPlaylistRepository)(nil).SetPlaylistTags), playlistID, tagIDs)
+}
+
+// SetUserShares mocks base method.
+func (m *MockPlaylistRepository) SetUserShares(playlistID uint, userIDs []uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetUserShares", playlistID, userIDs)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SetUserShares indicates an expected call of SetUserShares.
+func (mr *MockPlaylistRepositoryMockRecorder) SetUserShares(playlistID, userIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetUserShares", reflect.TypeOf((*MockPlaylistRepository)(nil).SetUserShares), playlistID, userIDs)
 }
 
 // ToggleLike mocks base method.
@@ -349,15 +706,30 @@ func (mr *MockPlaylistRepositoryMockRecorder) Update(playlist any) *gomock.Call 
 }
 
 // UpsertProgress mocks base method.
-func (m *MockPlaylistRepository) UpsertProgress(userID, playlistID, sceneID uint, positionS float64) error {
+func (m *MockPlaylistRepository) UpsertProgress(userID, playlistID, sceneID uint, markerID *uint, positionS float64) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpsertProgress", userID, playlistID, sceneID, positionS)
+	ret := m.ctrl.Call(m, "UpsertProgress", userID, playlistID, sceneID, markerID, positionS)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpsertProgress indicates an expected call of UpsertProgress.
-func (mr *MockPlaylistRepositoryMockRecorder) UpsertProgress(userID, playlistID, sceneID, positionS any) *gomock.Call {
+func (mr *MockPlaylistRepositoryMockRecorder) UpsertProgress(userID, playlistID, sceneID, markerID, positionS any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertProgress", reflect.TypeOf((*MockPlaylistRepository)(nil).UpsertProgress), userID, playlistID, sceneID, positionS)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertProgress", reflect.TypeOf((*MockPlaylistRepository)(nil).UpsertProgress), userID, playlistID, sceneID, markerID, positionS)
+}
+
+// VisibleTo mocks base method.
+func (m *MockPlaylistRepository) VisibleTo(viewerID uint, playlistIDs []uint) (map[uint]bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "VisibleTo", viewerID, playlistIDs)
+	ret0, _ := ret[0].(map[uint]bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// VisibleTo indicates an expected call of VisibleTo.
+func (mr *MockPlaylistRepositoryMockRecorder) VisibleTo(viewerID, playlistIDs any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VisibleTo", reflect.TypeOf((*MockPlaylistRepository)(nil).VisibleTo), viewerID, playlistIDs)
 }

@@ -1,12 +1,28 @@
 export interface SavedSearchFilters {
     query?: string;
+    // smart (absent), words, exact; old saved values broad, strict, frequency
     match_type?: string;
+    // fields of the text (absent = all)
+    search_in?: string[];
     selected_tags?: string[];
     selected_actors?: string[];
     studio?: string;
     resolution?: string;
     min_duration?: number;
     max_duration?: number;
+    // File size bounds in megabytes
+    min_size?: number;
+    max_size?: number;
+    // Library status filters (absent = any)
+    watched?: boolean;
+    rated?: boolean;
+    has_markers?: boolean;
+    has_actors?: boolean;
+    has_tags?: boolean;
+    has_studio?: boolean;
+    has_source?: boolean;
+    // normalized source sites (OR)
+    source_sites?: string[];
     min_date?: string;
     max_date?: string;
     liked?: boolean;

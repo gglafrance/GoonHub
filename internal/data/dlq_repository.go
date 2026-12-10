@@ -10,6 +10,8 @@ type DLQRepository interface {
 	Create(entry *DLQEntry) error
 	GetByJobID(jobID string) (*DLQEntry, error)
 	ListPending(page, limit int) ([]DLQEntry, int64, error)
+	// ListByStatus lists the entries of a status (all statuses when empty), newest first,
+	// without original_error (left empty).
 	ListByStatus(status string, page, limit int) ([]DLQEntry, int64, error)
 	UpdateStatus(jobID string, status string) error
 	MarkAbandoned(jobID string) error
@@ -58,7 +60,9 @@ func (r *DLQRepositoryImpl) ListByStatus(status string, page, limit int) ([]DLQE
 		return nil, 0, err
 	}
 
-	if err := query.Limit(limit).Offset(offset).Order("created_at desc").Find(&entries).Error; err != nil {
+	// The list never carries original_error: the list response does not include it (the UI
+	// shows last_error), and it is a large text read from TOAST for every row.
+	if err := query.Omit("original_error").Limit(limit).Offset(offset).Order("created_at desc").Find(&entries).Error; err != nil {
 		return nil, 0, err
 	}
 

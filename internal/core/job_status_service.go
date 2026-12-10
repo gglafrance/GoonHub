@@ -91,6 +91,18 @@ func (s *JobStatusService) GetJobStatus() *JobStatus {
 	spritesRunning := queueStatus.SpritesActive
 	animatedThumbnailsRunning := queueStatus.AnimatedThumbnailsActive
 	fingerprintRunning := queueStatus.FingerprintActive
+	integrityRunning := queueStatus.IntegrityActive
+
+	// Jobs leased to remote workers run outside the pools: counted from their rows.
+	remoteRunning := map[string]int{}
+	for _, job := range activeJobs {
+		if job.WorkerID != nil {
+			remoteRunning[job.Phase]++
+		}
+	}
+	spritesRunning += remoteRunning["sprites"]
+	animatedThumbnailsRunning += remoteRunning["animated_thumbnails"]
+	fingerprintRunning += remoteRunning["fingerprint"]
 
 	// Build phase status map with pending and failed counts
 	byPhase := map[string]PhaseStatus{
@@ -124,13 +136,19 @@ func (s *JobStatusService) GetJobStatus() *JobStatus {
 			Pending: pendingByPhase["fingerprint"],
 			Failed:  failedByPhase["fingerprint"],
 		},
+		"integrity": {
+			Running: integrityRunning,
+			Queued:  queueStatus.IntegrityQueued,
+			Pending: pendingByPhase["integrity"],
+			Failed:  failedByPhase["integrity"],
+		},
 	}
 
 	// Calculate totals
-	totalRunning := metadataRunning + thumbnailRunning + spritesRunning + animatedThumbnailsRunning + fingerprintRunning
-	totalQueued := queueStatus.MetadataQueued + queueStatus.ThumbnailQueued + queueStatus.SpritesQueued + queueStatus.AnimatedThumbnailsQueued + queueStatus.FingerprintQueued
-	totalPending := pendingByPhase["metadata"] + pendingByPhase["thumbnail"] + pendingByPhase["sprites"] + pendingByPhase["animated_thumbnails"] + pendingByPhase["fingerprint"]
-	totalFailed := failedByPhase["metadata"] + failedByPhase["thumbnail"] + failedByPhase["sprites"] + failedByPhase["animated_thumbnails"] + failedByPhase["fingerprint"]
+	totalRunning := metadataRunning + thumbnailRunning + spritesRunning + animatedThumbnailsRunning + fingerprintRunning + integrityRunning
+	totalQueued := queueStatus.MetadataQueued + queueStatus.ThumbnailQueued + queueStatus.SpritesQueued + queueStatus.AnimatedThumbnailsQueued + queueStatus.FingerprintQueued + queueStatus.IntegrityQueued
+	totalPending := pendingByPhase["metadata"] + pendingByPhase["thumbnail"] + pendingByPhase["sprites"] + pendingByPhase["animated_thumbnails"] + pendingByPhase["fingerprint"] + pendingByPhase["integrity"]
+	totalFailed := failedByPhase["metadata"] + failedByPhase["thumbnail"] + failedByPhase["sprites"] + failedByPhase["animated_thumbnails"] + failedByPhase["fingerprint"] + failedByPhase["integrity"]
 
 	// Filter active jobs to only those actually in the worker pool.
 	// The DB marks jobs as 'running' when claimed by the feeder, but the job may
@@ -138,7 +156,7 @@ func (s *JobStatusService) GetJobStatus() *JobStatus {
 	// in the channel buffer. The pool registry is the source of truth.
 	var verifiedJobs []ActiveJob
 	for _, job := range activeJobs {
-		if _, inPool := s.processingService.GetExecutingJob(job.JobID); inPool {
+		if _, inPool := s.processingService.GetExecutingJob(job.JobID); inPool || job.WorkerID != nil {
 			verifiedJobs = append(verifiedJobs, ActiveJob{
 				JobID:      job.JobID,
 				SceneID:    job.SceneID,

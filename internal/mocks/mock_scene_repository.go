@@ -41,6 +41,21 @@ func (m *MockSceneRepository) EXPECT() *MockSceneRepositoryMockRecorder {
 	return m.recorder
 }
 
+// AllExist mocks base method.
+func (m *MockSceneRepository) AllExist(ids []uint) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AllExist", ids)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AllExist indicates an expected call of AllExist.
+func (mr *MockSceneRepositoryMockRecorder) AllExist(ids any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AllExist", reflect.TypeOf((*MockSceneRepository)(nil).AllExist), ids)
+}
+
 // BulkUpdateStudio mocks base method.
 func (m *MockSceneRepository) BulkUpdateStudio(sceneIDs []uint, studio string) error {
 	m.ctrl.T.Helper()
@@ -140,6 +155,21 @@ func (m *MockSceneRepository) GetAll() ([]data.Scene, error) {
 func (mr *MockSceneRepositoryMockRecorder) GetAll() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAll", reflect.TypeOf((*MockSceneRepository)(nil).GetAll))
+}
+
+// GetAllJobTargets mocks base method.
+func (m *MockSceneRepository) GetAllJobTargets() ([]data.Scene, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllJobTargets")
+	ret0, _ := ret[0].([]data.Scene)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllJobTargets indicates an expected call of GetAllJobTargets.
+func (mr *MockSceneRepositoryMockRecorder) GetAllJobTargets() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllJobTargets", reflect.TypeOf((*MockSceneRepository)(nil).GetAllJobTargets))
 }
 
 // GetAllStoredPathSet mocks base method.
@@ -307,6 +337,22 @@ func (mr *MockSceneRepositoryMockRecorder) GetExpiredTrashScenes(retentionDays a
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetExpiredTrashScenes", reflect.TypeOf((*MockSceneRepository)(nil).GetExpiredTrashScenes), retentionDays)
 }
 
+// GetFingerprints mocks base method.
+func (m *MockSceneRepository) GetFingerprints(id uint) ([]byte, []byte, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetFingerprints", id)
+	ret0, _ := ret[0].([]byte)
+	ret1, _ := ret[1].([]byte)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// GetFingerprints indicates an expected call of GetFingerprints.
+func (mr *MockSceneRepositoryMockRecorder) GetFingerprints(id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFingerprints", reflect.TypeOf((*MockSceneRepository)(nil).GetFingerprints), id)
+}
+
 // GetPendingProcessing mocks base method.
 func (m *MockSceneRepository) GetPendingProcessing() ([]data.Scene, error) {
 	m.ctrl.T.Helper()
@@ -458,6 +504,38 @@ func (mr *MockSceneRepositoryMockRecorder) ListPopular(limit any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPopular", reflect.TypeOf((*MockSceneRepository)(nil).ListPopular), limit)
 }
 
+// ListTrash mocks base method.
+func (m *MockSceneRepository) ListTrash(q data.TrashQuery) ([]data.TrashedSceneRow, data.TrashTotals, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListTrash", q)
+	ret0, _ := ret[0].([]data.TrashedSceneRow)
+	ret1, _ := ret[1].(data.TrashTotals)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// ListTrash indicates an expected call of ListTrash.
+func (mr *MockSceneRepositoryMockRecorder) ListTrash(q any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListTrash", reflect.TypeOf((*MockSceneRepository)(nil).ListTrash), q)
+}
+
+// ListTrashIDs mocks base method.
+func (m *MockSceneRepository) ListTrashIDs(q data.TrashQuery, limit int) ([]data.TrashIDSize, int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListTrashIDs", q, limit)
+	ret0, _ := ret[0].([]data.TrashIDSize)
+	ret1, _ := ret[1].(int64)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// ListTrashIDs indicates an expected call of ListTrashIDs.
+func (mr *MockSceneRepositoryMockRecorder) ListTrashIDs(q, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListTrashIDs", reflect.TypeOf((*MockSceneRepository)(nil).ListTrashIDs), q, limit)
+}
+
 // ListTrashed mocks base method.
 func (m *MockSceneRepository) ListTrashed(page, limit int) ([]data.Scene, int64, error) {
 	m.ctrl.T.Helper()
@@ -531,6 +609,36 @@ func (mr *MockSceneRepositoryMockRecorder) RestoreFromTrash(id any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RestoreFromTrash", reflect.TypeOf((*MockSceneRepository)(nil).RestoreFromTrash), id)
 }
 
+// TrashFacets mocks base method.
+func (m *MockSceneRepository) TrashFacets() (data.TrashFacets, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TrashFacets")
+	ret0, _ := ret[0].(data.TrashFacets)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TrashFacets indicates an expected call of TrashFacets.
+func (mr *MockSceneRepositoryMockRecorder) TrashFacets() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TrashFacets", reflect.TypeOf((*MockSceneRepository)(nil).TrashFacets))
+}
+
+// TrashTotals mocks base method.
+func (m *MockSceneRepository) TrashTotals(f data.TrashFilter) (data.TrashTotals, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TrashTotals", f)
+	ret0, _ := ret[0].(data.TrashTotals)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TrashTotals indicates an expected call of TrashTotals.
+func (mr *MockSceneRepositoryMockRecorder) TrashTotals(f any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TrashTotals", reflect.TypeOf((*MockSceneRepository)(nil).TrashTotals), f)
+}
+
 // UpdateActors mocks base method.
 func (m *MockSceneRepository) UpdateActors(id uint, actors []string) error {
 	m.ctrl.T.Helper()
@@ -543,6 +651,20 @@ func (m *MockSceneRepository) UpdateActors(id uint, actors []string) error {
 func (mr *MockSceneRepositoryMockRecorder) UpdateActors(id, actors any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateActors", reflect.TypeOf((*MockSceneRepository)(nil).UpdateActors), id, actors)
+}
+
+// UpdateActorsBatch mocks base method.
+func (m *MockSceneRepository) UpdateActorsBatch(updates []data.SceneActorNames) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateActorsBatch", updates)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateActorsBatch indicates an expected call of UpdateActorsBatch.
+func (mr *MockSceneRepositoryMockRecorder) UpdateActorsBatch(updates any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateActorsBatch", reflect.TypeOf((*MockSceneRepository)(nil).UpdateActorsBatch), updates)
 }
 
 // UpdateBasicMetadata mocks base method.
@@ -669,6 +791,20 @@ func (m *MockSceneRepository) UpdateSceneMetadata(id uint, title, description, s
 func (mr *MockSceneRepositoryMockRecorder) UpdateSceneMetadata(id, title, description, studio, releaseDate, porndbSceneID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSceneMetadata", reflect.TypeOf((*MockSceneRepository)(nil).UpdateSceneMetadata), id, title, description, studio, releaseDate, porndbSceneID)
+}
+
+// UpdateSourceURL mocks base method.
+func (m *MockSceneRepository) UpdateSourceURL(id uint, sourceURL string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateSourceURL", id, sourceURL)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateSourceURL indicates an expected call of UpdateSourceURL.
+func (mr *MockSceneRepositoryMockRecorder) UpdateSourceURL(id, sourceURL any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSourceURL", reflect.TypeOf((*MockSceneRepository)(nil).UpdateSourceURL), id, sourceURL)
 }
 
 // UpdateSprites mocks base method.

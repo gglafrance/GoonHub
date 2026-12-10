@@ -1,0 +1,77 @@
+# The "mosaic & social" batch. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-mosaic-and-collaboration
+date: 2026-12-08
+title: Mosaic, mini-player and collaboration
+entries:
+  - id: mosaic-player
+    category: new
+    icon: heroicons:squares-2x2
+    title: Mosaic
+    description: >-
+      Play up to 9 videos or markers at once in a grid, each with its own sound: hear one,
+      several or all of them, use **solo** and **mute all**, make one tile bigger, go
+      fullscreen. Open a mosaic from a selection, a playlist or a marker label; the page
+      address keeps it, so you can bookmark it.
+    link: /mosaic
+    link_label: Open Mosaic
+    permissions: [mosaic:use]
+
+  - id: mini-player
+    category: new
+    icon: heroicons:rectangle-stack
+    title: Mini-player
+    description: >-
+      Leave a scene while it plays and it keeps going in a small player in a corner. Drag it
+      to any corner, expand it to go back to the scene at the same moment, or close it. On by
+      default; turn it off in **Settings > Player**.
+    link: /settings?tab=player
+    link_label: Open Settings
+    permissions: [scenes:view]
+
+  - id: activity-feed
+    category: new
+    icon: heroicons:rss
+    title: Friends activity feed
+    description: >-
+      The new **Feed** page shows what the people you follow and your friends like, rate,
+      mark and share, with live updates, filters and a Friends Activity homepage widget. The
+      privacy setting **Activity in feeds** (friends by default) chooses who sees yours.
+    link: /feed
+    link_label: Open Feed
+    permissions: [feed:view]
+
+  - id: collaborative-playlists
+    category: new
+    icon: heroicons:user-plus
+    title: Collaborative playlists
+    description: >-
+      Invite friends to edit a playlist with you, as editors or managers. Invitations show up
+      in real time and in the new **Collaborating** tab, edits refresh live for everyone, and
+      each item shows who added it. The privacy setting **Playlist collaboration** chooses who
+      can invite you.
+    link: /playlists
+    link_label: Open Playlists
+    permissions: [playlists:collaborate]
+
+  - id: integrity-check
+    category: new
+    icon: heroicons:shield-exclamation
+    title: Corrupt file detection
+    description: >-
+      GoonHub can check your video files in the background (quick or full decode, read only)
+      and lists truncated or broken files in **Settings > Health > Corrupt files**, with an
+      Integrity card on the watch page. Checks never run on their own: launch them from
+      Health or the Jobs settings.
+    link: /settings?tab=health
+    link_label: Open Health
+    permissions: [integrity:view]
+
+  - id: homepage-see-all
+    category: fixed
+    icon: heroicons:arrow-right
+    title: '"See all" on the homepage sections'
+    description: >-
+      The **See all** link is back on the homepage widgets (Discover, Shorts, 4K, Long form,
+      Preview wall, Quick rate, Watch later, markers...): it opens a search or a page matching
+      the section. Sections the search cannot express, like Because you watched, stay without
+      it.

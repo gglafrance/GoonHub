@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/request"
 	"goonhub/internal/api/v1/response"
 	"goonhub/internal/core"
@@ -17,6 +18,8 @@ import (
 type PlaylistHandler struct {
 	Service         *core.PlaylistService
 	MaxItemsPerPage int
+	// Watched marks the scenes of a playlist the viewer watched to the end (nil: none marked)
+	Watched WatchedSceneLookup
 }
 
 func NewPlaylistHandler(service *core.PlaylistService, maxItemsPerPage int) *PlaylistHandler {
@@ -35,10 +38,24 @@ func (h *PlaylistHandler) getUserID(c *gin.Context) (uint, bool) {
 	return userPayload.UserID, true
 }
 
-func (h *PlaylistHandler) List(c *gin.Context) {
-	userID, ok := h.getUserID(c)
-	if !ok {
+// viewer returns the signed-in user's access (with their permissions); it answers 400 when
+// there is none.
+func (h *PlaylistHandler) viewer(c *gin.Context) (*core.UserAccess, bool) {
+	access := middleware.GetAccess(c)
+	if access == nil {
+		if userID, ok := h.getUserID(c); ok {
+			// Without a resolved access (tests, legacy callers): the user without permissions
+			return core.NewUserAccess(userID, "", false), true
+		}
 		response.BadRequest(c, "User not authenticated")
+		return nil, false
+	}
+	return access, true
+}
+
+func (h *PlaylistHandler) List(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
 		return
 	}
 
@@ -58,8 +75,9 @@ func (h *PlaylistHandler) List(c *gin.Context) {
 	}
 
 	params := data.PlaylistListParams{
-		Owner:      c.DefaultQuery("owner", "all"),
+		Owner:      c.DefaultQuery("owner", data.PlaylistScopeAll),
 		Visibility: c.Query("visibility"),
+		Kind:       c.Query("kind"),
 		TagIDs:     tagIDs,
 		Search:     c.Query("search"),
 		Sort:       c.DefaultQuery("sort", "created_at_desc"),
@@ -67,7 +85,14 @@ func (h *PlaylistHandler) List(c *gin.Context) {
 		Limit:      limit,
 	}
 
-	items, total, err := h.Service.List(userID, params)
+	// owner=user lists the playlists of user_id that the viewer can see
+	if params.Owner == data.PlaylistScopeUser {
+		if id, err := strconv.ParseUint(c.Query("user_id"), 10, 64); err == nil {
+			params.OwnerID = uint(id)
+		}
+	}
+
+	items, total, err := h.Service.List(viewer, params)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -80,9 +105,8 @@ func (h *PlaylistHandler) List(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetByUUID(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -92,19 +116,20 @@ func (h *PlaylistHandler) GetByUUID(c *gin.Context) {
 		return
 	}
 
-	detail, err := h.Service.GetByUUID(userID, uuidStr)
+	detail, err := h.Service.GetByUUID(viewer, uuidStr)
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
 
-	response.OK(c, response.NewPlaylistDetailResponse(detail))
+	resp := response.NewPlaylistDetailResponse(detail, fileVisibility(c))
+	resp.WatchedSceneIDs = watchedSceneIDs(h.Watched, viewer.UserID, detail)
+	response.OK(c, resp)
 }
 
 func (h *PlaylistHandler) Create(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -118,11 +143,16 @@ func (h *PlaylistHandler) Create(c *gin.Context) {
 		Name:        req.Name,
 		Description: req.Description,
 		Visibility:  req.Visibility,
+		Kind:        req.Kind,
 		TagIDs:      req.TagIDs,
 		SceneIDs:    req.SceneIDs,
+		MarkerIDs:   req.MarkerIDs,
+	}
+	if req.Smart != nil {
+		input.Smart = &core.SmartRulesInput{Filters: req.Smart.Filters, Limit: req.Smart.Limit}
 	}
 
-	playlist, err := h.Service.Create(userID, input)
+	playlist, err := h.Service.Create(viewer, input)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -131,13 +161,13 @@ func (h *PlaylistHandler) Create(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{
 		"uuid": playlist.UUID.String(),
 		"name": playlist.Name,
+		"kind": playlist.Kind,
 	})
 }
 
 func (h *PlaylistHandler) Update(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -159,7 +189,7 @@ func (h *PlaylistHandler) Update(c *gin.Context) {
 		Visibility:  req.Visibility,
 	}
 
-	playlist, err := h.Service.Update(userID, uuidStr, input)
+	playlist, err := h.Service.Update(viewer, uuidStr, input)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -194,9 +224,8 @@ func (h *PlaylistHandler) Delete(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) AddScenes(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -212,7 +241,7 @@ func (h *PlaylistHandler) AddScenes(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.AddScenes(userID, uuidStr, req.SceneIDs); err != nil {
+	if err := h.Service.AddScenes(viewer, uuidStr, req.SceneIDs); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -221,9 +250,8 @@ func (h *PlaylistHandler) AddScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -240,7 +268,7 @@ func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.RemoveScene(userID, uuidStr, uint(sceneID)); err != nil {
+	if err := h.Service.RemoveScene(viewer, uuidStr, uint(sceneID)); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -249,9 +277,8 @@ func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -267,7 +294,7 @@ func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.RemoveScenes(userID, uuidStr, req.SceneIDs); err != nil {
+	if err := h.Service.RemoveScenes(viewer, uuidStr, req.SceneIDs, req.ExpectedVersion); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -276,9 +303,8 @@ func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -294,7 +320,7 @@ func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.ReorderScenes(userID, uuidStr, req.SceneIDs); err != nil {
+	if err := h.Service.ReorderScenes(viewer, uuidStr, req.SceneIDs, req.ExpectedVersion); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -303,9 +329,8 @@ func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetTags(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -315,7 +340,7 @@ func (h *PlaylistHandler) GetTags(c *gin.Context) {
 		return
 	}
 
-	tags, err := h.Service.GetTags(userID, uuidStr)
+	tags, err := h.Service.GetTags(viewer, uuidStr)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -325,9 +350,8 @@ func (h *PlaylistHandler) GetTags(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) SetTags(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -343,7 +367,7 @@ func (h *PlaylistHandler) SetTags(c *gin.Context) {
 		return
 	}
 
-	tags, err := h.Service.SetTags(userID, uuidStr, req.TagIDs)
+	tags, err := h.Service.SetTags(viewer, uuidStr, req.TagIDs)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -353,9 +377,8 @@ func (h *PlaylistHandler) SetTags(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) ToggleLike(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -365,7 +388,7 @@ func (h *PlaylistHandler) ToggleLike(c *gin.Context) {
 		return
 	}
 
-	liked, err := h.Service.ToggleLike(userID, uuidStr)
+	liked, err := h.Service.ToggleLike(viewer, uuidStr)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -375,9 +398,8 @@ func (h *PlaylistHandler) ToggleLike(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetLikeStatus(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -387,7 +409,7 @@ func (h *PlaylistHandler) GetLikeStatus(c *gin.Context) {
 		return
 	}
 
-	liked, count, err := h.Service.GetLikeStatus(userID, uuidStr)
+	liked, count, err := h.Service.GetLikeStatus(viewer, uuidStr)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -397,9 +419,8 @@ func (h *PlaylistHandler) GetLikeStatus(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetProgress(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -409,7 +430,7 @@ func (h *PlaylistHandler) GetProgress(c *gin.Context) {
 		return
 	}
 
-	resume, err := h.Service.GetProgress(userID, uuidStr)
+	resume, err := h.Service.GetProgress(viewer, uuidStr)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -419,9 +440,8 @@ func (h *PlaylistHandler) GetProgress(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) UpdateProgress(c *gin.Context) {
-	userID, ok := h.getUserID(c)
+	viewer, ok := h.viewer(c)
 	if !ok {
-		response.BadRequest(c, "User not authenticated")
 		return
 	}
 
@@ -433,14 +453,155 @@ func (h *PlaylistHandler) UpdateProgress(c *gin.Context) {
 
 	var req request.UpdatePlaylistProgressRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "scene_id is required")
+		response.BadRequest(c, "Invalid request body")
 		return
 	}
 
-	if err := h.Service.UpdateProgress(userID, uuidStr, req.SceneID, req.PositionS); err != nil {
+	if err := h.Service.UpdateProgress(viewer, uuidStr, req.SceneID, req.MarkerID, req.PositionS); err != nil {
 		response.Error(c, err)
 		return
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+// parsePlaylistUUID reads the :uuid parameter (400 when invalid).
+func parsePlaylistUUID(c *gin.Context) (string, bool) {
+	uuidStr := c.Param("uuid")
+	if _, err := uuid.Parse(uuidStr); err != nil {
+		response.BadRequest(c, "Invalid playlist UUID")
+		return "", false
+	}
+	return uuidStr, true
+}
+
+// Duplicate copies a playlist the user can see into a new private playlist of theirs.
+// POST /playlists/:uuid/duplicate -> 201 {uuid, name, kind, skipped}
+func (h *PlaylistHandler) Duplicate(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
+		return
+	}
+	result, err := h.Service.Duplicate(viewer, uuidStr)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{
+		"uuid":    result.Playlist.UUID.String(),
+		"name":    result.Playlist.Name,
+		"kind":    result.Playlist.Kind,
+		"skipped": result.Skipped,
+	})
+}
+
+// GetShares lists the friends the user's playlist is explicitly shared with.
+// GET /playlists/:uuid/shares -> {data: [{id, username}]}
+func (h *PlaylistHandler) GetShares(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
+		return
+	}
+	users, err := h.Service.GetShares(viewer, uuidStr)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"data": response.NewPlaylistShareUsers(users)})
+}
+
+// SetShares replaces the friends the user's playlist is explicitly shared with.
+// PUT /playlists/:uuid/shares {user_ids} -> {data: [{id, username}]}
+func (h *PlaylistHandler) SetShares(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
+		return
+	}
+	var req request.SetPlaylistSharesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "user_ids is required")
+		return
+	}
+	users, err := h.Service.SetShares(viewer, uuidStr, req.UserIDs)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"data": response.NewPlaylistShareUsers(users)})
+}
+
+// Unpublish takes an instance-public playlist off the instance (it becomes private).
+// POST /playlists/:uuid/unpublish -> {uuid, visibility}
+func (h *PlaylistHandler) Unpublish(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
+		return
+	}
+	playlist, err := h.Service.Unpublish(viewer, uuidStr)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"uuid": playlist.UUID.String(), "visibility": playlist.Visibility})
+}
+
+// UpdateSmart replaces the rules of the user's smart playlist (docs/SMART_PLAYLISTS.md).
+// PUT /playlists/:uuid/smart {filters, limit, reshuffle} -> {uuid, kind}
+func (h *PlaylistHandler) UpdateSmart(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
+		return
+	}
+	var req request.UpdateSmartPlaylistRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request body")
+		return
+	}
+	playlist, err := h.Service.UpdateSmart(viewer, uuidStr, core.SmartRulesInput{Filters: req.Filters, Limit: req.Limit}, req.Reshuffle)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"uuid": playlist.UUID.String(), "kind": playlist.Kind})
+}
+
+// PreviewSmart resolves rules being edited for the user: how many scenes the playlist would
+// list and the first ones.
+// POST /playlists/smart/preview {filters, limit, seed, count} -> {count, total_matches, scenes}
+func (h *PlaylistHandler) PreviewSmart(c *gin.Context) {
+	viewer, ok := h.viewer(c)
+	if !ok {
+		return
+	}
+	var req request.PreviewSmartPlaylistRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request body")
+		return
+	}
+	preview, err := h.Service.PreviewSmart(viewer, core.SmartRulesInput{Filters: req.Filters, Limit: req.Limit}, req.Seed, req.Count)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, response.NewSmartPreviewResponse(preview, fileVisibility(c)))
 }

@@ -22,10 +22,14 @@ const filterSummary = computed(() => {
     const f = props.filters;
 
     if (f.query) parts.push(`Query: "${f.query}"`);
-    if (f.match_type && f.match_type !== 'broad') parts.push(`Match: ${f.match_type}`);
+    const mode = normalizeSearchMode(f.match_type);
+    if (f.query && mode !== 'smart') parts.push(searchModeLabel(mode));
+    if (f.query && f.search_in?.length) parts.push(`In: ${searchInLabel(f.search_in)}`);
     if (f.selected_tags?.length) parts.push(`${f.selected_tags.length} tag(s)`);
     if (f.selected_actors?.length) parts.push(`${f.selected_actors.length} actor(s)`);
     if (f.studio) parts.push(`Studio: ${f.studio}`);
+    if (f.source_sites?.length) parts.push(`Source: ${f.source_sites.join(', ')}`);
+    if (f.has_source !== undefined) parts.push(f.has_source ? 'With source' : 'Without source');
     if (f.resolution) parts.push(`${f.resolution}`);
     if (f.min_duration || f.max_duration) {
         const min = f.min_duration ? `${Math.floor(f.min_duration / 60)}m` : '0m';

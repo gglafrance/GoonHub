@@ -7,6 +7,7 @@ type PoolConfig struct {
 	SpritesWorkers            int  `json:"sprites_workers"`
 	AnimatedThumbnailsWorkers int  `json:"animated_thumbnails_workers"`
 	FingerprintWorkers        int  `json:"fingerprint_workers"`
+	IntegrityWorkers          int  `json:"integrity_workers"`
 	DuplicationEnabled        bool `json:"duplication_enabled"`
 }
 
@@ -39,13 +40,16 @@ type QueueStatus struct {
 	AnimatedThumbnailsActive  int `json:"animated_thumbnails_active"`
 	FingerprintQueued         int `json:"fingerprint_queued"`
 	FingerprintActive         int `json:"fingerprint_active"`
+	IntegrityQueued           int `json:"integrity_queued"`
+	IntegrityActive           int `json:"integrity_active"`
 }
 
 // BulkPhaseResult contains the results of a bulk phase submission
 type BulkPhaseResult struct {
-	Submitted int `json:"submitted"`
-	Skipped   int `json:"skipped"`
-	Errors    int `json:"errors"`
+	Submitted      int `json:"submitted"`
+	Skipped        int `json:"skipped"`
+	SkippedFailing int `json:"skipped_failing"` // failing scenes left out of a "missing" run
+	Errors         int `json:"errors"`
 }
 
 // phaseState tracks completion of parallel phases for a scene

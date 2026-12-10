@@ -19,6 +19,61 @@ var SSE_EVENT_TYPES = [
     'scene:cancelled',
     'scene:timed_out',
     'jobs:status',
+    // integrity check result (integrity:view, see app/utils/integrity.ts)
+    'scene:integrity_complete',
+    // social events (targeted at the signed-in user, see app/utils/social.ts)
+    'social:friend_request',
+    'social:friend_request_cancelled',
+    'social:friend_request_accepted',
+    'social:followed',
+    'social:friend_requests_changed',
+    // presence (targeted, see app/utils/presence.ts)
+    'presence:update',
+    // public lobby count of Goon2gether (broadcast, see app/utils/together.ts)
+    'together:public_count',
+    // messages (targeted, see app/utils/messages.ts)
+    'chat:message',
+    'chat:message_updated',
+    'chat:read',
+    'chat:typing',
+    'chat:conversation_updated',
+    'chat:reaction',
+    // header layout changed (targeted, see app/utils/navRegistry.ts)
+    'settings:nav_layout',
+    // What's new: read on another tab or device (targeted), announcements changed (broadcast),
+    // see app/utils/whatsNew.ts
+    'settings:whats_new',
+    'whats_new:announcements',
+    // watch later queue changed (targeted, see app/utils/watchLater.ts)
+    'watch_later:changed',
+    // friends activity feed: new activities, feed opened elsewhere (targeted, see app/utils/feed.ts)
+    'feed:new',
+    'feed:seen',
+    // collaborative playlists (targeted, see app/utils/playlistCollab.ts)
+    'playlist:changed',
+    'playlist:invited',
+    'playlist:invitations_changed',
+    // saved mosaics created, changed or deleted (targeted, see app/utils/mosaicCollections.ts)
+    'mosaic:changed',
+    // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
+    'appearance:default',
+    'settings:appearance',
+    // account created through an invite (managers and the inviter, see app/utils/invites.ts)
+    'invite:redeemed',
+    // qBittorrent integration (torrents:view, see app/utils/torrentList.ts TORRENT_SSE_EVENTS)
+    'torrent:status',
+    'torrent:updated',
+    'torrent:added',
+    'torrent:removed',
+    'torrent:completed',
+    'torrent:resync',
+    'torrent:transfer',
+    // torrent ops feature (see app/utils/torrentHealth.ts TORRENT_OPS_SSE_EVENTS)
+    'torrent:error',
+    'torrent:imported',
+    'torrent:disk_guard',
+    'torrent:health',
+    'torrent:throttle',
 ];
 
 function broadcast(type, payload) {
