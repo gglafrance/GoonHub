@@ -128,6 +128,30 @@ type TrackerSavedSearch struct {
 
 func (TrackerSavedSearch) TableName() string { return "tracker_saved_searches" }
 
+// TrackerWishlistItem is a tracker torrent a user wants to download later (migration 140).
+type TrackerWishlistItem struct {
+	ID            uint       `gorm:"primaryKey"`
+	UserID        uint       `gorm:"column:user_id;not null"`
+	AccountID     uint       `gorm:"column:account_id;not null"`
+	ExternalID    string     `gorm:"column:external_id;not null"`
+	Title         string     `gorm:"not null"`
+	SizeBytes     int64      `gorm:"column:size_bytes;not null"`
+	CategoryName  string     `gorm:"column:category_name;not null"`
+	Note          string     `gorm:"not null"`
+	Status        string     `gorm:"not null"`
+	GoneAt        *time.Time `gorm:"column:gone_at"`
+	LastCheckedAt *time.Time `gorm:"column:last_checked_at"`
+	CreatedAt     time.Time  `gorm:"not null"`
+}
+
+func (TrackerWishlistItem) TableName() string { return "tracker_wishlist" }
+
+// Wishlist statuses.
+const (
+	TrackerWishlistWanted = "wanted"
+	TrackerWishlistGone   = "gone"
+)
+
 // Exclusion fields and scopes.
 const (
 	TrackerExcludeTag      = "tag"

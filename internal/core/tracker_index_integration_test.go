@@ -189,6 +189,50 @@ func TestTrackerIndexIntegration(t *testing.T) {
 		t.Fatal("files not stored")
 	}
 
+	// wishlist: add (from the index), again (same item), marked in the search, deleted on the
+	// tracker (checker), removed
+	var userID uint
+	if err := db.Raw(`INSERT INTO users (username, password, role) VALUES ('tix-wish', 'x', 'user') RETURNING id`).Scan(&userID).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, userID) })
+	w1, err := svc.AddToWishlist(ctx, userID, TrackerWishlistInput{Tracker: "fake", ExternalID: "t008", Note: "later"})
+	if err != nil || w1.Title == "" || w1.Status != "wanted" || w1.Torrent == nil || w1.Note != "later" {
+		t.Fatalf("wishlist add = %+v, %v", w1, err)
+	}
+	if again, err := svc.AddToWishlist(ctx, userID, TrackerWishlistInput{Tracker: "fake", ExternalID: "t008"}); err != nil || again.ID != w1.ID {
+		t.Fatalf("wishlist add again = %+v, %v", again, err)
+	}
+	marked, err := svc.Search(ctx, TrackerSearchRequest{UserID: userID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, it := range marked.Index.Items {
+		if it.ExternalID == "t008" {
+			found = it.Wishlisted && it.WishlistID == w1.ID
+		} else if it.Wishlisted {
+			t.Fatalf("%s marked wishlisted", it.ExternalID)
+		}
+	}
+	if !found {
+		t.Fatal("t008 not marked wishlisted")
+	}
+	fake.missing = "t008"
+	db.Exec(`UPDATE tracker_wishlist SET last_checked_at = NOW() - interval '7 hours' WHERE id = ?`, w1.ID)
+	svc.checkWishlist(ctx)
+	list, _ := svc.Wishlist(ctx, userID)
+	if len(list) != 1 || list[0].Status != "gone" || list[0].GoneAt == nil {
+		t.Fatalf("after check = %+v", list)
+	}
+	fake.missing = ""
+	if err := svc.RemoveFromWishlist(ctx, userID, w1.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = svc.Wishlist(ctx, userID); len(list) != 0 {
+		t.Fatalf("after remove = %+v", list)
+	}
+
 	// live mode: the index of the account is off
 	acc, _ := repo.GetAccount(accountID)
 	acc.IndexEnabled = false

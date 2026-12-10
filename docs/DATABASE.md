@@ -3007,6 +3007,14 @@ Saved searches of Torrents > Search (migration 139): `id`, `user_id` (FK `users.
 `name` (1-100, unique per user case-insensitively), `params` (JSONB, the URL query of the page),
 `is_default` (one per user, partial unique index), `created_at`, `updated_at`.
 
+#### `tracker_wishlist`
+
+Wishlist of tracker torrents (migration 140): `id`, `user_id` (FK `users.id` CASCADE),
+`account_id` (FK `tracker_accounts.id` CASCADE), `external_id` (UNIQUE with the user and the
+account), `title`, `size_bytes`, `category_name` (copied at add time), `note` (500 characters at
+most), `status` (`wanted`, `gone`: deleted on the tracker), `gone_at`, `last_checked_at` (partial
+index of the wanted items for the checker), `created_at`.
+
 #### `tracker_exclusions`
 
 Exclusion rules. Unique `(COALESCE(account_id, 0), field, value)`.

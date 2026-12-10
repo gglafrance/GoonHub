@@ -160,6 +160,8 @@ type fakeDriver struct {
 	n       int
 	details int
 	query   string
+	// missing is a torrent the tracker deleted (Details answers ErrNotFound)
+	missing string
 }
 
 func (f *fakeDriver) Info() trackers.DriverInfo {
@@ -201,6 +203,9 @@ func (f *fakeDriver) List(_ context.Context, _ *trackers.Session, req trackers.L
 }
 func (f *fakeDriver) Details(_ context.Context, _ *trackers.Session, id string) (*trackers.Details, error) {
 	f.details++
+	if id == f.missing {
+		return nil, trackers.ErrNotFound
+	}
 	var i int
 	fmt.Sscanf(id, "t%d", &i)
 	d := &trackers.Details{Torrent: f.torrent(i)}

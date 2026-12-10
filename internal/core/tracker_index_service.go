@@ -44,6 +44,7 @@ type TrackerIndexService struct {
 
 	clientMatch *trackerClientMatcher
 	facets      *facetCache
+	webhooks    *WebhookService
 }
 
 // trackerSession is the live session of an account (rebuilt when its settings change).
@@ -111,6 +112,7 @@ func (s *TrackerIndexService) Start() {
 		s.baseCtx = ctx
 		s.mu.Unlock()
 		s.reloadAll()
+		go s.wishlistLoop(ctx)
 		<-ctx.Done()
 		s.stopAll()
 	}

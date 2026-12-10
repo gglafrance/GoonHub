@@ -111,6 +111,19 @@ the same size (exact when the details gave the bytes, else within the rounding o
 opens with it when its URL has no query. Without a default the page hides dead torrents
 (`hide_dead`, `hide_dead=0` shows them). Personal: not in the audit log.
 
+## Wishlist
+
+Torrents to download later, per user (`tracker_wishlist`, migration 140, 1,000 at most): a star
+on the results and the details, and the page **Torrents > Wishlist** (item with its picture,
+figures and qBittorrent state from the index, a note, Add, remove). The title, size and
+category are copied when the torrent is added (from the index, or the tracker's details page).
+A checker reads the details page of every wanted item every 6 hours (20 per 15 minutes, paced
+like the crawl); a torrent the tracker deleted turns `gone` (the session is checked first: a
+signed-out page is not a deletion). Webhooks (`docs/WEBHOOKS.md`): `trackers.wishlist_added`,
+`trackers.wishlist_removed` (removed by its user, or deleted on the tracker). Search results and
+details carry `wishlisted` and `wishlist_id` for the user asking. Personal: not in the audit
+log.
+
 ## Exclusions
 
 Rules `{tracker?, field: tag | category | keyword | uploader, value, scope}` (lower case; a
@@ -152,6 +165,7 @@ enabled); the settings under `/admin/torrents`.
 | `GET /torrents/indexer/torrents/:tracker/:eid/files` | indexer | `{files: [{path, size}]}` |
 | `POST /torrents/indexer/torrents/:tracker/:eid/inspect` | indexer + add | downloads the `.torrent` -> `{items}` of `POST /torrents/inspect` (open the Add dialog) |
 | `GET/POST /torrents/indexer/saved-searches`, `PUT/DELETE .../saved-searches/:id` | indexer | the user's own: `{name, params: {key: [values]}, is_default}` -> `{id, name, params, is_default, updated_at}`; list `{searches}` |
+| `GET/POST /torrents/indexer/wishlist`, `PATCH/DELETE .../wishlist/:id` | indexer | the user's own: POST `{tracker, external_id, note}` (already wished: the item), PATCH `{note}` -> `{items: [{id, key, tracker, tracker_name, external_id, title, size, category_name, note, status (wanted, gone), gone_at, checked_at, created_at, details_url, torrent?, in_client?}]}` |
 | `GET /admin/torrents/indexer/accounts` | manage | `{accounts}` (every supported tracker, configured or not) |
 | `PUT /admin/torrents/indexer/accounts/:tracker` | manage | `{enabled, auth_kind, username?, password?, cookies?, user_agent, proxy_id, index_enabled, request_interval_ms, refresh_minutes, details_mode, resync_days}` (user name/password/cookies omitted = keep, `""` = clear) |
 | `POST /admin/torrents/indexer/accounts/:tracker/test` | manage | same body (omitted secrets = stored ones) -> `{ok, error, code, account: {username, facts}, total, latency_ms}` |

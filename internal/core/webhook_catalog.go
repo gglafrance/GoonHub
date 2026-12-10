@@ -233,6 +233,9 @@ var webhookEventList = []WebhookEventType{
 	torrentWebhookCompleted,
 	torrentWebhookError,
 	torrentWebhookDiskGuard,
+	// tracker index (docs/TRACKER_INDEX.md): tracker_index_wishlist.go
+	trackerWebhookWishlistAdded,
+	trackerWebhookWishlistRemoved,
 	{
 		Key: WebhookEventAuditAction, Category: "advanced", Label: "Audit log actions",
 		Description: "Entries of the audit log: pick action keys and/or categories (docs/AUDIT_LOG.md), or a minimum severity",

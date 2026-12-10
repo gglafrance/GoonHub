@@ -37,6 +37,10 @@ func (h *TorrentIndexerHandler) RegisterTorrentRoutes(r TorrentRoutes) {
 	ix.GET("/torrents/:tracker/:eid", h.Details)
 	ix.GET("/torrents/:tracker/:eid/files", h.Files)
 	ix.POST("/torrents/:tracker/:eid/inspect", r.Perm(core.PermTorrentsAdd), h.Inspect)
+	ix.GET("/wishlist", h.Wishlist)
+	ix.POST("/wishlist", h.AddToWishlist)
+	ix.PATCH("/wishlist/:id", h.UpdateWishlistItem)
+	ix.DELETE("/wishlist/:id", h.RemoveFromWishlist)
 	ix.GET("/saved-searches", h.SavedSearches)
 	ix.POST("/saved-searches", h.CreateSavedSearch)
 	ix.PUT("/saved-searches/:id", h.UpdateSavedSearch)
@@ -94,7 +98,8 @@ func boolParam(c *gin.Context, key string) bool {
 // Search is GET /torrents/indexer/search (docs/TRACKER_INDEX.md, "Search").
 func (h *TorrentIndexerHandler) Search(c *gin.Context) {
 	req := core.TrackerSearchRequest{
-		Query: c.Query("q"), Mode: c.Query("mode"), Trackers: splitParams(c, "trackers"), Source: c.Query("source"),
+		UserID: middleware.GetAccess(c).UserID,
+		Query:  c.Query("q"), Mode: c.Query("mode"), Trackers: splitParams(c, "trackers"), Source: c.Query("source"),
 		Categories: splitParams(c, "categories"), TagsAll: splitParams(c, "tags"), TagsNone: splitParams(c, "exclude_tags"),
 		AddedAfter: parseDateParam(c.Query("added_after"), false), AddedBefore: parseDateParam(c.Query("added_before"), true),
 		Freeleech: boolParam(c, "freeleech"), HideDead: boolParam(c, "hide_dead"), ShowExcluded: boolParam(c, "show_excluded"),
@@ -159,6 +164,7 @@ func (h *TorrentIndexerHandler) Details(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
+	h.Service.MarkWishlistedDetail(middleware.GetAccess(c).UserID, out)
 	response.OK(c, out)
 }
 
@@ -181,6 +187,68 @@ func (h *TorrentIndexerHandler) Inspect(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"items": items})
+}
+
+// --- wishlist (personal) ---
+
+// Wishlist is GET /torrents/indexer/wishlist.
+func (h *TorrentIndexerHandler) Wishlist(c *gin.Context) {
+	out, err := h.Service.Wishlist(c.Request.Context(), middleware.GetAccess(c).UserID)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"items": out})
+}
+
+// AddToWishlist is POST /torrents/indexer/wishlist {tracker, external_id, note}.
+func (h *TorrentIndexerHandler) AddToWishlist(c *gin.Context) {
+	var in core.TrackerWishlistInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		response.Error(c, apperrors.NewValidationError("invalid request body"))
+		return
+	}
+	out, err := h.Service.AddToWishlist(c.Request.Context(), middleware.GetAccess(c).UserID, in)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, out)
+}
+
+// UpdateWishlistItem is PATCH /torrents/indexer/wishlist/:id {note}.
+func (h *TorrentIndexerHandler) UpdateWishlistItem(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.Error(c, apperrors.NewValidationError("invalid wishlist item id"))
+		return
+	}
+	var req struct {
+		Note string `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, apperrors.NewValidationError("invalid request body"))
+		return
+	}
+	if err := h.Service.UpdateWishlistNote(c.Request.Context(), middleware.GetAccess(c).UserID, uint(id), req.Note); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+// RemoveFromWishlist is DELETE /torrents/indexer/wishlist/:id.
+func (h *TorrentIndexerHandler) RemoveFromWishlist(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.Error(c, apperrors.NewValidationError("invalid wishlist item id"))
+		return
+	}
+	if err := h.Service.RemoveFromWishlist(c.Request.Context(), middleware.GetAccess(c).UserID, uint(id)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
 }
 
 // --- saved searches (personal) ---

@@ -116,6 +116,21 @@ func (mr *MockTrackerIndexRepositoryMockRecorder) CountSavedSearches(userID any)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountSavedSearches", reflect.TypeOf((*MockTrackerIndexRepository)(nil).CountSavedSearches), userID)
 }
 
+// CountWishlist mocks base method.
+func (m *MockTrackerIndexRepository) CountWishlist(userID uint) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountWishlist", userID)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountWishlist indicates an expected call of CountWishlist.
+func (mr *MockTrackerIndexRepositoryMockRecorder) CountWishlist(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountWishlist", reflect.TypeOf((*MockTrackerIndexRepository)(nil).CountWishlist), userID)
+}
+
 // CreateExclusion mocks base method.
 func (m *MockTrackerIndexRepository) CreateExclusion(e *data.TrackerExclusion) error {
 	m.ctrl.T.Helper()
@@ -128,6 +143,20 @@ func (m *MockTrackerIndexRepository) CreateExclusion(e *data.TrackerExclusion) e
 func (mr *MockTrackerIndexRepositoryMockRecorder) CreateExclusion(e any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateExclusion", reflect.TypeOf((*MockTrackerIndexRepository)(nil).CreateExclusion), e)
+}
+
+// CreateWishlistItem mocks base method.
+func (m *MockTrackerIndexRepository) CreateWishlistItem(it *data.TrackerWishlistItem) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateWishlistItem", it)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CreateWishlistItem indicates an expected call of CreateWishlistItem.
+func (mr *MockTrackerIndexRepositoryMockRecorder) CreateWishlistItem(it any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateWishlistItem", reflect.TypeOf((*MockTrackerIndexRepository)(nil).CreateWishlistItem), it)
 }
 
 // DeleteExclusion mocks base method.
@@ -170,6 +199,35 @@ func (m *MockTrackerIndexRepository) DeleteSavedSearch(userID, id uint) error {
 func (mr *MockTrackerIndexRepositoryMockRecorder) DeleteSavedSearch(userID, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteSavedSearch", reflect.TypeOf((*MockTrackerIndexRepository)(nil).DeleteSavedSearch), userID, id)
+}
+
+// DeleteWishlistItem mocks base method.
+func (m *MockTrackerIndexRepository) DeleteWishlistItem(userID, id uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteWishlistItem", userID, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteWishlistItem indicates an expected call of DeleteWishlistItem.
+func (mr *MockTrackerIndexRepositoryMockRecorder) DeleteWishlistItem(userID, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteWishlistItem", reflect.TypeOf((*MockTrackerIndexRepository)(nil).DeleteWishlistItem), userID, id)
+}
+
+// FindWishlistItem mocks base method.
+func (m *MockTrackerIndexRepository) FindWishlistItem(userID, accountID uint, externalID string) (*data.TrackerWishlistItem, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindWishlistItem", userID, accountID, externalID)
+	ret0, _ := ret[0].(*data.TrackerWishlistItem)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindWishlistItem indicates an expected call of FindWishlistItem.
+func (mr *MockTrackerIndexRepositoryMockRecorder) FindWishlistItem(userID, accountID, externalID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindWishlistItem", reflect.TypeOf((*MockTrackerIndexRepository)(nil).FindWishlistItem), userID, accountID, externalID)
 }
 
 // GetAccount mocks base method.
@@ -262,6 +320,21 @@ func (mr *MockTrackerIndexRepositoryMockRecorder) GetTorrent(accountID, external
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTorrent", reflect.TypeOf((*MockTrackerIndexRepository)(nil).GetTorrent), accountID, externalID)
 }
 
+// GetWishlistItem mocks base method.
+func (m *MockTrackerIndexRepository) GetWishlistItem(userID, id uint) (*data.TrackerWishlistItem, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetWishlistItem", userID, id)
+	ret0, _ := ret[0].(*data.TrackerWishlistItem)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetWishlistItem indicates an expected call of GetWishlistItem.
+func (mr *MockTrackerIndexRepositoryMockRecorder) GetWishlistItem(userID, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWishlistItem", reflect.TypeOf((*MockTrackerIndexRepository)(nil).GetWishlistItem), userID, id)
+}
+
 // IndexStats mocks base method.
 func (m *MockTrackerIndexRepository) IndexStats(accountID uint) (*data.TrackerIndexStats, error) {
 	m.ctrl.T.Helper()
@@ -337,6 +410,21 @@ func (mr *MockTrackerIndexRepositoryMockRecorder) ListSavedSearches(userID any) 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListSavedSearches", reflect.TypeOf((*MockTrackerIndexRepository)(nil).ListSavedSearches), userID)
 }
 
+// ListWishlist mocks base method.
+func (m *MockTrackerIndexRepository) ListWishlist(userID uint) ([]data.TrackerWishlistItem, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListWishlist", userID)
+	ret0, _ := ret[0].([]data.TrackerWishlistItem)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListWishlist indicates an expected call of ListWishlist.
+func (mr *MockTrackerIndexRepositoryMockRecorder) ListWishlist(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListWishlist", reflect.TypeOf((*MockTrackerIndexRepository)(nil).ListWishlist), userID)
+}
+
 // MarkDetailsFailed mocks base method.
 func (m *MockTrackerIndexRepository) MarkDetailsFailed(id uint) error {
 	m.ctrl.T.Helper()
@@ -349,6 +437,20 @@ func (m *MockTrackerIndexRepository) MarkDetailsFailed(id uint) error {
 func (mr *MockTrackerIndexRepositoryMockRecorder) MarkDetailsFailed(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkDetailsFailed", reflect.TypeOf((*MockTrackerIndexRepository)(nil).MarkDetailsFailed), id)
+}
+
+// MarkWishlistChecked mocks base method.
+func (m *MockTrackerIndexRepository) MarkWishlistChecked(id uint, gone bool) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkWishlistChecked", id, gone)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// MarkWishlistChecked indicates an expected call of MarkWishlistChecked.
+func (mr *MockTrackerIndexRepositoryMockRecorder) MarkWishlistChecked(id, gone any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkWishlistChecked", reflect.TypeOf((*MockTrackerIndexRepository)(nil).MarkWishlistChecked), id, gone)
 }
 
 // NextDetailsPending mocks base method.
@@ -524,6 +626,20 @@ func (mr *MockTrackerIndexRepositoryMockRecorder) UpdateAccountStatus(id, status
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateAccountStatus", reflect.TypeOf((*MockTrackerIndexRepository)(nil).UpdateAccountStatus), id, status, accountName, lastError, checkedAt)
 }
 
+// UpdateWishlistNote mocks base method.
+func (m *MockTrackerIndexRepository) UpdateWishlistNote(userID, id uint, note string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateWishlistNote", userID, id, note)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateWishlistNote indicates an expected call of UpdateWishlistNote.
+func (mr *MockTrackerIndexRepositoryMockRecorder) UpdateWishlistNote(userID, id, note any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateWishlistNote", reflect.TypeOf((*MockTrackerIndexRepository)(nil).UpdateWishlistNote), userID, id, note)
+}
+
 // UpsertTorrents mocks base method.
 func (m *MockTrackerIndexRepository) UpsertTorrents(accountID uint, rows []data.TrackerTorrentUpsert, wantDetails bool) (int, error) {
 	m.ctrl.T.Helper()
@@ -537,4 +653,34 @@ func (m *MockTrackerIndexRepository) UpsertTorrents(accountID uint, rows []data.
 func (mr *MockTrackerIndexRepositoryMockRecorder) UpsertTorrents(accountID, rows, wantDetails any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertTorrents", reflect.TypeOf((*MockTrackerIndexRepository)(nil).UpsertTorrents), accountID, rows, wantDetails)
+}
+
+// WishlistKeys mocks base method.
+func (m *MockTrackerIndexRepository) WishlistKeys(userID uint) (map[string]uint, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WishlistKeys", userID)
+	ret0, _ := ret[0].(map[string]uint)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WishlistKeys indicates an expected call of WishlistKeys.
+func (mr *MockTrackerIndexRepositoryMockRecorder) WishlistKeys(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WishlistKeys", reflect.TypeOf((*MockTrackerIndexRepository)(nil).WishlistKeys), userID)
+}
+
+// WishlistToCheck mocks base method.
+func (m *MockTrackerIndexRepository) WishlistToCheck(before time.Time, limit int) ([]data.TrackerWishlistItem, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WishlistToCheck", before, limit)
+	ret0, _ := ret[0].([]data.TrackerWishlistItem)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WishlistToCheck indicates an expected call of WishlistToCheck.
+func (mr *MockTrackerIndexRepositoryMockRecorder) WishlistToCheck(before, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WishlistToCheck", reflect.TypeOf((*MockTrackerIndexRepository)(nil).WishlistToCheck), before, limit)
 }

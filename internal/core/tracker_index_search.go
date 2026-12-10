@@ -24,8 +24,10 @@ import (
 
 // TrackerSearchRequest is GET /torrents/indexer/search.
 type TrackerSearchRequest struct {
-	Query string
-	Mode  string
+	// UserID marks the torrents of the user's wishlist
+	UserID uint
+	Query  string
+	Mode   string
 	// Trackers limits the search (empty: every enabled account)
 	Trackers []string
 	// Source "live" asks every tracker live, even those with an index
@@ -96,6 +98,9 @@ type TrackerTorrentView struct {
 	Source        string              `json:"source"`
 	HasDetails    bool                `json:"has_details"`
 	InClient      *TrackerClientMatch `json:"in_client,omitempty"`
+	// Wishlisted: in the wishlist of the user asking (WishlistID: the item)
+	Wishlisted bool `json:"wishlisted"`
+	WishlistID uint `json:"wishlist_id,omitempty"`
 }
 
 // TrackerTorrentDetailView adds the full description and the files.
@@ -377,6 +382,7 @@ func (s *TrackerIndexService) Search(ctx context.Context, req TrackerSearchReque
 	wg.Wait()
 	sort.Slice(resp.Live, func(i, j int) bool { return resp.Live[i].Tracker < resp.Live[j].Tracker })
 	s.markInClient(resp)
+	s.markWishlisted(req.UserID, resp)
 	return resp, nil
 }
 

@@ -67,6 +67,21 @@ type TrackerIndexRepository interface {
 	// SaveSavedSearch creates or updates; is_default clears the default of the other searches
 	SaveSavedSearch(s *TrackerSavedSearch) error
 	DeleteSavedSearch(userID, id uint) error
+
+	ListWishlist(userID uint) ([]TrackerWishlistItem, error)
+	// GetWishlistItem returns an item of the user (gorm.ErrRecordNotFound otherwise)
+	GetWishlistItem(userID, id uint) (*TrackerWishlistItem, error)
+	// FindWishlistItem returns the item of a torrent (nil, nil when not wished)
+	FindWishlistItem(userID, accountID uint, externalID string) (*TrackerWishlistItem, error)
+	CountWishlist(userID uint) (int64, error)
+	CreateWishlistItem(it *TrackerWishlistItem) error
+	UpdateWishlistNote(userID, id uint, note string) error
+	DeleteWishlistItem(userID, id uint) error
+	// WishlistKeys returns the wished torrents of a user: "account_id:external_id" -> item id
+	WishlistKeys(userID uint) (map[string]uint, error)
+	// WishlistToCheck returns the wanted items not checked since before (oldest first)
+	WishlistToCheck(before time.Time, limit int) ([]TrackerWishlistItem, error)
+	MarkWishlistChecked(id uint, gone bool) error
 }
 
 // ErrTrackerProxyInUse is returned when deleting a proxy an account uses.
@@ -638,6 +653,95 @@ func (r *TrackerIndexRepositoryImpl) DeleteSavedSearch(userID, id uint) error {
 		return gorm.ErrRecordNotFound
 	}
 	return nil
+}
+
+// --- wishlist ---
+
+func (r *TrackerIndexRepositoryImpl) ListWishlist(userID uint) ([]TrackerWishlistItem, error) {
+	var out []TrackerWishlistItem
+	return out, r.DB.Where("user_id = ?", userID).Order("created_at DESC, id DESC").Find(&out).Error
+}
+
+func (r *TrackerIndexRepositoryImpl) GetWishlistItem(userID, id uint) (*TrackerWishlistItem, error) {
+	var it TrackerWishlistItem
+	if err := r.DB.Where("user_id = ? AND id = ?", userID, id).Take(&it).Error; err != nil {
+		return nil, err
+	}
+	return &it, nil
+}
+
+func (r *TrackerIndexRepositoryImpl) FindWishlistItem(userID, accountID uint, externalID string) (*TrackerWishlistItem, error) {
+	var it TrackerWishlistItem
+	err := r.DB.Where("user_id = ? AND account_id = ? AND external_id = ?", userID, accountID, externalID).Take(&it).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &it, nil
+}
+
+func (r *TrackerIndexRepositoryImpl) CountWishlist(userID uint) (int64, error) {
+	var n int64
+	return n, r.DB.Model(&TrackerWishlistItem{}).Where("user_id = ?", userID).Count(&n).Error
+}
+
+func (r *TrackerIndexRepositoryImpl) CreateWishlistItem(it *TrackerWishlistItem) error {
+	it.CreatedAt = time.Now()
+	if it.Status == "" {
+		it.Status = TrackerWishlistWanted
+	}
+	return r.DB.Create(it).Error
+}
+
+func (r *TrackerIndexRepositoryImpl) UpdateWishlistNote(userID, id uint, note string) error {
+	res := r.DB.Model(&TrackerWishlistItem{}).Where("user_id = ? AND id = ?", userID, id).Update("note", note)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *TrackerIndexRepositoryImpl) DeleteWishlistItem(userID, id uint) error {
+	res := r.DB.Where("user_id = ? AND id = ?", userID, id).Delete(&TrackerWishlistItem{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *TrackerIndexRepositoryImpl) WishlistKeys(userID uint) (map[string]uint, error) {
+	var rows []TrackerWishlistItem
+	if err := r.DB.Select("id, account_id, external_id").Where("user_id = ?", userID).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[string]uint, len(rows))
+	for _, it := range rows {
+		out[fmt.Sprintf("%d:%s", it.AccountID, it.ExternalID)] = it.ID
+	}
+	return out, nil
+}
+
+func (r *TrackerIndexRepositoryImpl) WishlistToCheck(before time.Time, limit int) ([]TrackerWishlistItem, error) {
+	var out []TrackerWishlistItem
+	return out, r.DB.Where("status = ? AND (last_checked_at IS NULL OR last_checked_at < ?)", TrackerWishlistWanted, before).
+		Order("last_checked_at NULLS FIRST, id").Limit(limit).Find(&out).Error
+}
+
+func (r *TrackerIndexRepositoryImpl) MarkWishlistChecked(id uint, gone bool) error {
+	updates := map[string]any{"last_checked_at": time.Now()}
+	if gone {
+		updates["status"] = TrackerWishlistGone
+		updates["gone_at"] = time.Now()
+	}
+	return r.DB.Model(&TrackerWishlistItem{}).Where("id = ?", id).Updates(updates).Error
 }
 
 // --- search ---

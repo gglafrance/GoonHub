@@ -28,3 +28,28 @@ entries:
       indexing (or turns the local index off to search the tracker live), and excludes tags,
       categories, keywords or uploaders from the search or from the index.
     permissions: [torrents:indexer_manage]
+
+  - id: tracker-wishlist
+    category: new
+    icon: heroicons:star
+    title: Tracker wishlist
+    description: >-
+      Star a torrent of the trackers to download it later: **Torrents > Wishlist** keeps it with
+      a note, its pictures and its qBittorrent state, with **Add** when you are ready. A torrent
+      the tracker deletes is flagged, and webhooks can tell when a torrent enters or leaves the
+      wishlist.
+    link: /torrents/wishlist
+    link_label: Open the wishlist
+    permissions: [torrents:indexer]
+
+  - id: tracker-saved-searches
+    category: new
+    icon: heroicons:bookmark
+    title: Saved tracker searches
+    description: >-
+      Save the filters of **Torrents > Search** under a name, and pick one as the default of the
+      page. Rows of torrents already in qBittorrent turn green, with a live progress bar while
+      they download.
+    link: /torrents/search
+    link_label: Open the search
+    permissions: [torrents:indexer]

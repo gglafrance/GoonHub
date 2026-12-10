@@ -259,7 +259,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	torrentPreviewService := provideTorrentPreviewService(torrentIntegration, torrentRepository, storagePathRepository, db, configConfig, logger)
 	torrentPreviewHandler := provideTorrentPreviewHandler(torrentPreviewService)
 	trackerIndexRepository := provideTrackerIndexRepository(db)
-	trackerIndexService := provideTrackerIndexService(trackerIndexRepository, torrentRepository, torrentAddService, torrentIntegration, logger)
+	trackerIndexService := provideTrackerIndexService(trackerIndexRepository, torrentRepository, torrentAddService, torrentIntegration, webhookService, logger)
 	torrentIndexerHandler := provideTorrentIndexerHandler(trackerIndexService)
 	v := provideTorrentRouteModules(torrentLinkHandler, torrentOpsHandler, torrentSeedHandler, torrentRSSHandler, torrentPreviewHandler, torrentIndexerHandler)
 	torrentHandler := provideTorrentHandler(torrentService, torrentAddService, torrentSettingsService, torrentClientSettingsService, torrentIntegration, v)
@@ -1559,8 +1559,10 @@ func provideTrackerIndexRepository(db *gorm.DB) data.TrackerIndexRepository {
 
 // provideTrackerIndexService links the tracker accounts and runs their crawl
 // (docs/TRACKER_INDEX.md).
-func provideTrackerIndexService(repo data.TrackerIndexRepository, torrents data.TorrentRepository, add *core.TorrentAddService, integration *core.TorrentIntegration, logger *logging.Logger) *core.TrackerIndexService {
-	return core.NewTrackerIndexService(repo, torrents, add, integration, logger.Logger)
+func provideTrackerIndexService(repo data.TrackerIndexRepository, torrents data.TorrentRepository, add *core.TorrentAddService, integration *core.TorrentIntegration, webhooks *core.WebhookService, logger *logging.Logger) *core.TrackerIndexService {
+	svc := core.NewTrackerIndexService(repo, torrents, add, integration, logger.Logger)
+	svc.SetWebhooks(webhooks)
+	return svc
 }
 
 // provideTorrentIndexerHandler serves the tracker index and starts its crawl.
