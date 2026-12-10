@@ -64,17 +64,69 @@ func (s *TorrentLinkService) onFileCompleted(_ context.Context, lt *LiveTorrent,
 	s.queueImport(importJob{hash: lt.ID(), index: f.Index})
 }
 
-// onTorrentCompleted queues the import of every complete wanted file of a completed torrent
-// (file events can be missed when the files were not synced in between).
+// fileDone reports whether a file of a torrent is complete: its own progress, or the torrent is
+// complete and the file is wanted. The file list of the snapshot can lag behind the torrent
+// (files of a downloading torrent are read at most every 10 s, and a restart reuses the stored
+// ones), so a completed torrent must not wait for its file progress to catch up.
+func fileDone(lt *LiveTorrent, f qbittorrent.TorrentFile) bool {
+	return f.Progress >= 1 || (lt.Complete() && f.Priority != qbittorrent.PriorityDoNotDownload)
+}
+
+// onTorrentCompleted queues the import of every wanted file of a completed torrent (file events
+// can be missed when the files were not synced in between) and reads its files again when their
+// progress lags.
 func (s *TorrentLinkService) onTorrentCompleted(_ context.Context, lt *LiveTorrent) {
+	s.queueCompletedFiles(lt)
+}
+
+// queueCompletedFiles queues the import of the wanted files of a complete torrent; returns
+// whether a wanted file still had a stale progress (its files are then read again).
+func (s *TorrentLinkService) queueCompletedFiles(lt *LiveTorrent) bool {
 	st := s.currentSettings()
-	if !st.AutoImport {
-		return
-	}
+	stale := false
 	for _, f := range lt.Files {
-		if f.Progress >= 1 && f.Priority != qbittorrent.PriorityDoNotDownload && importExtensionAllowed(f.Name, st.ImportExtensions) {
+		if f.Priority == qbittorrent.PriorityDoNotDownload {
+			continue
+		}
+		if f.Progress < 1 {
+			stale = true
+		}
+		if st.AutoImport && fileDone(lt, f) && importExtensionAllowed(f.Name, st.ImportExtensions) {
 			s.queueImport(importJob{hash: lt.ID(), index: f.Index})
 		}
+	}
+	if stale && s.integration != nil {
+		s.integration.RefreshFiles(lt.ID())
+	}
+	return stale
+}
+
+// catchUpCompleted handles, once per torrent and process, the complete torrents whose stored
+// files still show a wanted file below 100%: their completion was missed (it happened while the
+// files lagged, or before a restart, after which complete torrents fire no event). Their files
+// are read again and the wanted ones queued for import (a known path is left alone, a missing
+// file is skipped).
+func (s *TorrentLinkService) catchUpCompleted(snap *TorrentSnapshot) {
+	var todo []*LiveTorrent
+	s.mu.Lock()
+	for hash, lt := range snap.Torrents {
+		if lt.Files == nil || !lt.Complete() || s.completeChecked[hash] {
+			continue
+		}
+		s.completeChecked[hash] = true
+		for _, f := range lt.Files {
+			if f.Priority != qbittorrent.PriorityDoNotDownload && f.Progress < 1 {
+				todo = append(todo, lt)
+				break
+			}
+		}
+	}
+	s.mu.Unlock()
+	for _, lt := range todo {
+		s.queueCompletedFiles(lt)
+	}
+	if len(todo) > 0 {
+		s.logger.Info("Complete torrents with lagging file progress: files read again and queued for import", zap.Int("torrents", len(todo)))
 	}
 }
 
@@ -150,7 +202,7 @@ func (s *TorrentLinkService) importBatch(ctx context.Context, batch []importJob)
 				file = &lt.Files[i]
 			}
 		}
-		if file == nil || file.Progress < 1 {
+		if file == nil || !fileDone(lt, *file) {
 			retry = append(retry, s.retryImport(j))
 			continue
 		}

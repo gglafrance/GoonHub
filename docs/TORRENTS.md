@@ -475,6 +475,12 @@ start in the middle) and is retried every minute while a scan runs (30 attempts)
 then linked (`path`). Moved-file detection of the scan (a missing scene found again) is not
 done by the targeted import.
 
+A completed torrent imports its wanted files even when its file list lags behind (the files of
+a downloading torrent are read at most every 10 s, and a restart reuses the stored ones): a wanted
+file of a complete torrent counts as done (`fileDone`), the files are read again, and once per
+process the complete torrents whose stored files still show a wanted file below 100% (their
+completion was missed, e.g. across a restart) are queued for import (`catchUpCompleted`).
+
 ### Metadata inheritance
 
 Only for scenes the import **created** (never on existing scenes, never over user edits), from

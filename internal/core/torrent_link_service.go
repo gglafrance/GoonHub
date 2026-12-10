@@ -134,20 +134,22 @@ type TorrentLinkService struct {
 	// adoptSettle is how long a recheck may go unseen before the adoption is finalized
 	adoptSettle time.Duration
 
-	mu             sync.Mutex
-	settings       *data.TorrentLinkSettings
-	settingsAt     time.Time
-	tasks          map[uint]*TorrentLinkTask
-	queuedSync     map[uint]bool
-	filesSeen      map[string]time.Time
-	lastSyncLink   map[string]time.Time
-	inspectMatches map[string]*inspectMatchEntry
-	adoptions      map[string]*adoptionWatch
-	adoptStatus    map[uint]*TorrentAdoptionStatus
-	pendingAdopts  map[string]*adoptionPlanInternal
-	backfill       TorrentBackfillStatus
-	backfillStop   context.CancelFunc
-	runCtx         context.Context
+	mu           sync.Mutex
+	settings     *data.TorrentLinkSettings
+	settingsAt   time.Time
+	tasks        map[uint]*TorrentLinkTask
+	queuedSync   map[uint]bool
+	filesSeen    map[string]time.Time
+	lastSyncLink map[string]time.Time
+	// completeChecked: complete torrents already looked at by catchUpCompleted
+	completeChecked map[string]bool
+	inspectMatches  map[string]*inspectMatchEntry
+	adoptions       map[string]*adoptionWatch
+	adoptStatus     map[uint]*TorrentAdoptionStatus
+	pendingAdopts   map[string]*adoptionPlanInternal
+	backfill        TorrentBackfillStatus
+	backfillStop    context.CancelFunc
+	runCtx          context.Context
 }
 
 // NewTorrentLinkService creates the service and registers its hooks, inspect annotator,
@@ -165,7 +167,7 @@ func NewTorrentLinkService(integration *TorrentIntegration, torrents data.Torren
 		wake:    make(chan struct{}, 1),
 		now:     time.Now, adoptSettle: 30 * time.Second,
 		tasks: map[uint]*TorrentLinkTask{}, queuedSync: map[uint]bool{}, filesSeen: map[string]time.Time{},
-		lastSyncLink: map[string]time.Time{}, inspectMatches: map[string]*inspectMatchEntry{},
+		lastSyncLink: map[string]time.Time{}, completeChecked: map[string]bool{}, inspectMatches: map[string]*inspectMatchEntry{},
 		adoptions: map[string]*adoptionWatch{}, adoptStatus: map[uint]*TorrentAdoptionStatus{},
 		pendingAdopts: map[string]*adoptionPlanInternal{},
 	}
@@ -337,6 +339,7 @@ func (s *TorrentLinkService) SaveSettings(userID uint, in TorrentLinkSettingsVie
 // adoption rechecks. Short: the work is done by the link worker.
 func (s *TorrentLinkService) onSync(_ context.Context, snap *TorrentSnapshot) {
 	s.checkAdoptions(snap)
+	s.catchUpCompleted(snap)
 	if !s.currentSettings().AutoLink {
 		return
 	}

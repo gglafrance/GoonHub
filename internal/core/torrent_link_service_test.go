@@ -389,6 +389,43 @@ func TestTorrentAutoImportAndInheritance(t *testing.T) {
 	}
 }
 
+// A completed torrent whose file list lags (a wanted file still below 100% in the snapshot or
+// in the stored files after a restart) is imported all the same: on completion, and once by the
+// catch-up of the complete torrents.
+func TestTorrentAutoImportWithLaggingFileProgress(t *testing.T) {
+	a := randomBytes(43, 20000)
+	raw, meta := buildTestTorrent(t, "Lagging Scene", torrentmeta.BuildFile{Path: "lagging.scene.mp4", Data: a})
+	le := newLinkEnv(t, func(le *linkEnv) { seedBuilt(le.torrentTestEnv, raw, meta, 1) })
+	le.dbID(t, meta.ID(), 1)
+	lt, _ := le.ti.Snapshot().Torrent(meta.ID())
+	stale := *lt
+	stale.Info.Progress = 1
+	stale.Files = append([]qbittorrent.TorrentFile(nil), lt.Files...)
+	stale.Files[0].Progress = 0.9884
+	if !fileDone(&stale, stale.Files[0]) {
+		t.Fatal("a wanted file of a complete torrent is not done")
+	}
+	le.svc.onTorrentCompleted(context.Background(), &stale)
+	waitFor(t, "import on completion", func() bool { return le.importer.callCount() == 1 })
+
+	// the sync already looked at the real torrent (complete, files at 100%): another key stands
+	// for a torrent whose stored files lag after a restart
+	snap := &TorrentSnapshot{Torrents: map[string]*LiveTorrent{"restarted-" + meta.ID(): &stale}}
+	le.svc.catchUpCompleted(snap)
+	waitFor(t, "import by the catch-up", func() bool { return le.importer.callCount() == 2 })
+	le.svc.catchUpCompleted(snap) // once per torrent
+	time.Sleep(200 * time.Millisecond)
+	if n := le.importer.callCount(); n != 2 {
+		t.Fatalf("catch-up imported again: %d calls", n)
+	}
+	skipped := stale
+	skipped.Files = append([]qbittorrent.TorrentFile(nil), stale.Files...)
+	skipped.Files[0].Priority = qbittorrent.PriorityDoNotDownload
+	if fileDone(&skipped, skipped.Files[0]) {
+		t.Fatal("an unwanted file counts as done")
+	}
+}
+
 func TestTorrentLinkSettingsAPI(t *testing.T) {
 	le := newLinkEnv(t, nil)
 	view, err := le.svc.GetSettings()
