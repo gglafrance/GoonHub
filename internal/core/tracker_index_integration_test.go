@@ -90,7 +90,7 @@ func TestTrackerIndexIntegration(t *testing.T) {
 	}
 	// the details stored the exact size and the tags
 	row, err := repo.GetTorrent(accountID, "t009")
-	if err != nil || !row.SizeExact || row.SizeBytes != (10<<20)+7 || len(row.Tags) != 2 || !row.TagsKnown {
+	if err != nil || !row.SizeExact || row.SizeBytes != (3<<30)+7 || len(row.Tags) != 2 || !row.TagsKnown {
 		t.Fatalf("row with details = %+v, %v", row, err)
 	}
 

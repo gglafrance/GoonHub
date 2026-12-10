@@ -178,6 +178,10 @@ func (f *fakeDriver) torrent(i int) trackers.Torrent {
 		t.Title = "Blue Boys - Hard As Rock"
 		t.Subcategories = []string{"Bareback"}
 	}
+	if i == 9 {
+		// more than 2^31 bytes: every size goes through the SQL as a bigint
+		t.Size = 3 << 30
+	}
 	return t
 }
 func (f *fakeDriver) List(_ context.Context, _ *trackers.Session, req trackers.ListRequest) (*trackers.Page, error) {
