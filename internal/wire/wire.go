@@ -1773,8 +1773,8 @@ func provideTrackerIndexRepository(db *gorm.DB) data.TrackerIndexRepository {
 
 // provideTrackerIndexService links the tracker accounts and runs their crawl
 // (docs/TRACKER_INDEX.md).
-func provideTrackerIndexService(repo data.TrackerIndexRepository, torrents data.TorrentRepository, add *core.TorrentAddService, logger *logging.Logger) *core.TrackerIndexService {
-	return core.NewTrackerIndexService(repo, torrents, add, logger.Logger)
+func provideTrackerIndexService(repo data.TrackerIndexRepository, torrents data.TorrentRepository, add *core.TorrentAddService, integration *core.TorrentIntegration, logger *logging.Logger) *core.TrackerIndexService {
+	return core.NewTrackerIndexService(repo, torrents, add, integration, logger.Logger)
 }
 
 // provideTorrentIndexerHandler serves the tracker index and starts its crawl.

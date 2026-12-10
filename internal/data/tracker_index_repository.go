@@ -59,6 +59,14 @@ type TrackerIndexRepository interface {
 	// both counts
 	ApplyIndexExclusions(rules []TrackerExclusion) (excluded, revived int64, err error)
 	CountMatching(rule TrackerExclusion) (int64, error)
+
+	ListSavedSearches(userID uint) ([]TrackerSavedSearch, error)
+	// GetSavedSearch returns a search of the user (gorm.ErrRecordNotFound otherwise)
+	GetSavedSearch(userID, id uint) (*TrackerSavedSearch, error)
+	CountSavedSearches(userID uint) (int64, error)
+	// SaveSavedSearch creates or updates; is_default clears the default of the other searches
+	SaveSavedSearch(s *TrackerSavedSearch) error
+	DeleteSavedSearch(userID, id uint) error
 }
 
 // ErrTrackerProxyInUse is returned when deleting a proxy an account uses.
@@ -579,6 +587,57 @@ func (r *TrackerIndexRepositoryImpl) CountMatching(rule TrackerExclusion) (int64
 	var n int64
 	err := r.DB.Raw(`SELECT count(*) FROM tracker_torrents t WHERE NOT t.excluded AND `+c, a...).Scan(&n).Error
 	return n, err
+}
+
+// --- saved searches ---
+
+func (r *TrackerIndexRepositoryImpl) ListSavedSearches(userID uint) ([]TrackerSavedSearch, error) {
+	var out []TrackerSavedSearch
+	return out, r.DB.Where("user_id = ?", userID).Order("lower(name)").Find(&out).Error
+}
+
+func (r *TrackerIndexRepositoryImpl) GetSavedSearch(userID, id uint) (*TrackerSavedSearch, error) {
+	var s TrackerSavedSearch
+	if err := r.DB.Where("user_id = ? AND id = ?", userID, id).Take(&s).Error; err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *TrackerIndexRepositoryImpl) CountSavedSearches(userID uint) (int64, error) {
+	var n int64
+	return n, r.DB.Model(&TrackerSavedSearch{}).Where("user_id = ?", userID).Count(&n).Error
+}
+
+func (r *TrackerIndexRepositoryImpl) SaveSavedSearch(s *TrackerSavedSearch) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if s.IsDefault {
+			q := tx.Model(&TrackerSavedSearch{}).Where("user_id = ? AND is_default", s.UserID)
+			if s.ID != 0 {
+				q = q.Where("id <> ?", s.ID)
+			}
+			if err := q.Update("is_default", false).Error; err != nil {
+				return err
+			}
+		}
+		s.UpdatedAt = time.Now()
+		if s.ID == 0 {
+			s.CreatedAt = s.UpdatedAt
+			return tx.Create(s).Error
+		}
+		return tx.Save(s).Error
+	})
+}
+
+func (r *TrackerIndexRepositoryImpl) DeleteSavedSearch(userID, id uint) error {
+	res := r.DB.Where("user_id = ? AND id = ?", userID, id).Delete(&TrackerSavedSearch{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 // --- search ---

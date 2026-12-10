@@ -101,6 +101,21 @@ func (mr *MockTrackerIndexRepositoryMockRecorder) CountMatching(rule any) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountMatching", reflect.TypeOf((*MockTrackerIndexRepository)(nil).CountMatching), rule)
 }
 
+// CountSavedSearches mocks base method.
+func (m *MockTrackerIndexRepository) CountSavedSearches(userID uint) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountSavedSearches", userID)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountSavedSearches indicates an expected call of CountSavedSearches.
+func (mr *MockTrackerIndexRepositoryMockRecorder) CountSavedSearches(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountSavedSearches", reflect.TypeOf((*MockTrackerIndexRepository)(nil).CountSavedSearches), userID)
+}
+
 // CreateExclusion mocks base method.
 func (m *MockTrackerIndexRepository) CreateExclusion(e *data.TrackerExclusion) error {
 	m.ctrl.T.Helper()
@@ -141,6 +156,20 @@ func (m *MockTrackerIndexRepository) DeleteProxy(id uint) error {
 func (mr *MockTrackerIndexRepositoryMockRecorder) DeleteProxy(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteProxy", reflect.TypeOf((*MockTrackerIndexRepository)(nil).DeleteProxy), id)
+}
+
+// DeleteSavedSearch mocks base method.
+func (m *MockTrackerIndexRepository) DeleteSavedSearch(userID, id uint) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteSavedSearch", userID, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteSavedSearch indicates an expected call of DeleteSavedSearch.
+func (mr *MockTrackerIndexRepositoryMockRecorder) DeleteSavedSearch(userID, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteSavedSearch", reflect.TypeOf((*MockTrackerIndexRepository)(nil).DeleteSavedSearch), userID, id)
 }
 
 // GetAccount mocks base method.
@@ -201,6 +230,21 @@ func (m *MockTrackerIndexRepository) GetProxy(id uint) (*data.TrackerProxy, erro
 func (mr *MockTrackerIndexRepositoryMockRecorder) GetProxy(id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetProxy", reflect.TypeOf((*MockTrackerIndexRepository)(nil).GetProxy), id)
+}
+
+// GetSavedSearch mocks base method.
+func (m *MockTrackerIndexRepository) GetSavedSearch(userID, id uint) (*data.TrackerSavedSearch, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetSavedSearch", userID, id)
+	ret0, _ := ret[0].(*data.TrackerSavedSearch)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetSavedSearch indicates an expected call of GetSavedSearch.
+func (mr *MockTrackerIndexRepositoryMockRecorder) GetSavedSearch(userID, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetSavedSearch", reflect.TypeOf((*MockTrackerIndexRepository)(nil).GetSavedSearch), userID, id)
 }
 
 // GetTorrent mocks base method.
@@ -276,6 +320,21 @@ func (m *MockTrackerIndexRepository) ListProxies() ([]data.TrackerProxy, error) 
 func (mr *MockTrackerIndexRepositoryMockRecorder) ListProxies() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListProxies", reflect.TypeOf((*MockTrackerIndexRepository)(nil).ListProxies))
+}
+
+// ListSavedSearches mocks base method.
+func (m *MockTrackerIndexRepository) ListSavedSearches(userID uint) ([]data.TrackerSavedSearch, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListSavedSearches", userID)
+	ret0, _ := ret[0].([]data.TrackerSavedSearch)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListSavedSearches indicates an expected call of ListSavedSearches.
+func (mr *MockTrackerIndexRepositoryMockRecorder) ListSavedSearches(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListSavedSearches", reflect.TypeOf((*MockTrackerIndexRepository)(nil).ListSavedSearches), userID)
 }
 
 // MarkDetailsFailed mocks base method.
@@ -377,6 +436,20 @@ func (m *MockTrackerIndexRepository) SaveProxy(p *data.TrackerProxy) error {
 func (mr *MockTrackerIndexRepositoryMockRecorder) SaveProxy(p any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveProxy", reflect.TypeOf((*MockTrackerIndexRepository)(nil).SaveProxy), p)
+}
+
+// SaveSavedSearch mocks base method.
+func (m *MockTrackerIndexRepository) SaveSavedSearch(s *data.TrackerSavedSearch) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveSavedSearch", s)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveSavedSearch indicates an expected call of SaveSavedSearch.
+func (mr *MockTrackerIndexRepositoryMockRecorder) SaveSavedSearch(s any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveSavedSearch", reflect.TypeOf((*MockTrackerIndexRepository)(nil).SaveSavedSearch), s)
 }
 
 // Search mocks base method.

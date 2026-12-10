@@ -37,7 +37,7 @@ func TestTrackerIndexIntegration(t *testing.T) {
 		db.Exec(`DELETE FROM tracker_accounts WHERE tracker = 'fake'`)
 	})
 	repo := data.NewTrackerIndexRepository(db)
-	svc := NewTrackerIndexService(repo, nil, nil, zap.NewNop())
+	svc := NewTrackerIndexService(repo, nil, nil, nil, zap.NewNop())
 	fake := &fakeDriver{n: 10}
 	svc.drivers = map[string]trackers.Driver{"fake": fake}
 	ctx := context.Background()
@@ -208,5 +208,50 @@ func TestTrackerIndexIntegration(t *testing.T) {
 	}
 	if out, err = svc.ControlCrawl(ctx, "fake", CrawlPurge, true); err != nil || out["deleted"].(int64) != 10 {
 		t.Fatalf("purge = %v, %v", out, err)
+	}
+}
+
+// Saved searches against PostgreSQL: per user, unknown keys dropped, one default, unique names.
+func TestTrackerSavedSearchesIntegration(t *testing.T) {
+	dsn := os.Getenv("GOONHUB_TEST_IMPORT_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set GOONHUB_TEST_IMPORT_POSTGRES_DSN (disposable database) to run tracker index integration tests")
+	}
+	if err := migrator.Run(dsn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var userID uint
+	if err := db.Raw(`INSERT INTO users (username, password, role) VALUES ('tix-saved', 'x', 'user') RETURNING id`).Scan(&userID).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(`DELETE FROM users WHERE id = ?`, userID) })
+	svc := NewTrackerIndexService(data.NewTrackerIndexRepository(db), nil, nil, nil, zap.NewNop())
+	ctx := context.Background()
+
+	a, err := svc.SaveSearch(ctx, userID, 0, TrackerSavedSearchInput{Name: "Bears HD", IsDefault: true,
+		Params: map[string][]string{"q": {"bear"}, "categories": {"17", "12"}, "page": {"4"}, "evil": {"x"}}})
+	if err != nil || !a.IsDefault || len(a.Params) != 2 || len(a.Params["categories"]) != 2 {
+		t.Fatalf("create = %+v, %v", a, err)
+	}
+	b, err := svc.SaveSearch(ctx, userID, 0, TrackerSavedSearchInput{Name: "Fresh", IsDefault: true, Params: map[string][]string{"sort": {"added"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveSearch(ctx, userID, 0, TrackerSavedSearchInput{Name: "bears hd"}); err == nil {
+		t.Fatal("duplicate name accepted")
+	}
+	list, _ := svc.SavedSearches(ctx, userID)
+	if len(list) != 2 || list[0].ID != a.ID || list[0].IsDefault || !list[1].IsDefault || list[1].ID != b.ID {
+		t.Fatalf("list = %+v", list)
+	}
+	if err := svc.DeleteSearch(ctx, userID+1000, a.ID); err == nil {
+		t.Fatal("deleted the search of another user")
+	}
+	if err := svc.DeleteSearch(ctx, userID, a.ID); err != nil {
+		t.Fatal(err)
 	}
 }

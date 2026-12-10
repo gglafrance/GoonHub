@@ -55,12 +55,17 @@ type TrackerImageView struct {
 	Full  string `json:"full,omitempty"`
 }
 
-// TrackerClientMatch tells that a torrent is (probably) already in qBittorrent.
+// TrackerClientMatch tells that a torrent is (probably) already in qBittorrent, with its live
+// progress (0-1) and state (the search page follows them with the torrent:updated events).
 type TrackerClientMatch struct {
-	ID   uint   `json:"id"`
-	Name string `json:"name"`
+	ID        uint   `json:"id"`
+	TorrentID string `json:"torrent_id"`
+	Name      string `json:"name"`
 	// Method: "id" (the .torrent comment holds the tracker id), "name_size"
-	Method string `json:"method"`
+	Method   string  `json:"method"`
+	Progress float64 `json:"progress"`
+	State    string  `json:"state"`
+	DLSpeed  int64   `json:"dlspeed"`
 }
 
 // TrackerTorrentView is a torrent of the index or of a live search.
@@ -906,6 +911,8 @@ func (s *TrackerIndexService) Facets(ctx context.Context) (*TrackerFacets, error
 // list and the same normalized name.
 type trackerClientMatcher struct {
 	repo data.TorrentRepository
+	// live gives the progress of the snapshot of the integration (nil: the stored values)
+	live func(dbID uint) (progress float64, state string, dlspeed int64, ok bool)
 	ttl  time.Duration
 	mu   sync.Mutex
 	at   time.Time
@@ -913,8 +920,11 @@ type trackerClientMatcher struct {
 }
 
 type clientTorrent struct {
-	id      uint
-	name    string
+	id       uint
+	qbitID   string
+	progress float64
+	state    string
+	name     string
 	norm    string
 	size    int64
 	host    string
@@ -953,11 +963,21 @@ func (m *trackerClientMatcher) torrents() []clientTorrent {
 	}
 	list := make([]clientTorrent, 0, len(rows))
 	for _, r := range rows {
-		list = append(list, clientTorrent{id: r.ID, name: r.Name, norm: normalizeTorrentName(r.Name), size: r.TotalSize,
-			host: strings.ToLower(r.TrackerHost), comment: r.Comment})
+		list = append(list, clientTorrent{id: r.ID, qbitID: r.TorrentID, progress: r.Progress, state: r.State, name: r.Name,
+			norm: normalizeTorrentName(r.Name), size: r.TotalSize, host: strings.ToLower(r.TrackerHost), comment: r.Comment})
 	}
 	m.list, m.at = list, time.Now()
 	return list
+}
+
+func (m *trackerClientMatcher) result(c clientTorrent, method string) *TrackerClientMatch {
+	out := &TrackerClientMatch{ID: c.id, TorrentID: c.qbitID, Name: c.name, Method: method, Progress: c.progress, State: c.state}
+	if m.live != nil {
+		if p, st, dl, ok := m.live(c.id); ok {
+			out.Progress, out.State, out.DLSpeed = p, st, dl
+		}
+	}
+	return out
 }
 
 func (m *trackerClientMatcher) match(v *TrackerTorrentView) *TrackerClientMatch {
@@ -975,7 +995,7 @@ func (m *trackerClientMatcher) match(v *TrackerTorrentView) *TrackerClientMatch 
 			continue
 		}
 		if len(v.ExternalID) >= 6 && strings.Contains(c.comment, v.ExternalID) {
-			return &TrackerClientMatch{ID: c.id, Name: c.name, Method: "id"}
+			return m.result(c, "id")
 		}
 	}
 	if norm == "" || v.Size <= 0 {
@@ -989,7 +1009,7 @@ func (m *trackerClientMatcher) match(v *TrackerTorrentView) *TrackerClientMatch 
 			continue
 		}
 		if c.norm == norm || (len(norm) >= 12 && (strings.Contains(c.norm, norm) || strings.Contains(norm, c.norm) && len(c.norm) >= 12)) {
-			return &TrackerClientMatch{ID: c.id, Name: c.name, Method: "name_size"}
+			return m.result(c, "name_size")
 		}
 	}
 	return nil

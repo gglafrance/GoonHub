@@ -103,6 +103,14 @@ is stored. Each live tracker answers its own section with a `next` cursor.
 tracker host: the `.torrent` comment holding the tracker id, else the same normalized name and
 the same size (exact when the details gave the bytes, else within the rounding of the list).
 
+## Saved searches
+
+`tracker_saved_searches` (migration 139): per user, a name and the URL query of the search page
+(`q`, `mode`, filters, `sort`, `order`, `per_page`; the page and the live cursors are not saved),
+100 at most, names unique per user. One may be the default (`is_default`, one per user): the page
+opens with it when its URL has no query. Without a default the page hides dead torrents
+(`hide_dead`, `hide_dead=0` shows them). Personal: not in the audit log.
+
 ## Exclusions
 
 Rules `{tracker?, field: tag | category | keyword | uploader, value, scope}` (lower case; a
@@ -143,6 +151,7 @@ enabled); the settings under `/admin/torrents`.
 | `GET /torrents/indexer/torrents/:tracker/:eid?refresh=` | indexer | detail view |
 | `GET /torrents/indexer/torrents/:tracker/:eid/files` | indexer | `{files: [{path, size}]}` |
 | `POST /torrents/indexer/torrents/:tracker/:eid/inspect` | indexer + add | downloads the `.torrent` -> `{items}` of `POST /torrents/inspect` (open the Add dialog) |
+| `GET/POST /torrents/indexer/saved-searches`, `PUT/DELETE .../saved-searches/:id` | indexer | the user's own: `{name, params: {key: [values]}, is_default}` -> `{id, name, params, is_default, updated_at}`; list `{searches}` |
 | `GET /admin/torrents/indexer/accounts` | manage | `{accounts}` (every supported tracker, configured or not) |
 | `PUT /admin/torrents/indexer/accounts/:tracker` | manage | `{enabled, auth_kind, username, password?, cookies?, user_agent, proxy_id, index_enabled, request_interval_ms, refresh_minutes, details_mode, resync_days}` (password/cookies omitted = keep, `""` = clear) |
 | `POST /admin/torrents/indexer/accounts/:tracker/test` | manage | same body (omitted secrets = stored ones) -> `{ok, error, code, account: {username, facts}, total, latency_ms}` |

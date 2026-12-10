@@ -62,7 +62,7 @@ func TrackerDrivers() []trackers.Driver {
 
 // NewTrackerIndexService creates the service; Start runs the crawl.
 func NewTrackerIndexService(repo data.TrackerIndexRepository, torrents data.TorrentRepository, add *TorrentAddService,
-	logger *zap.Logger) *TrackerIndexService {
+	integration *TorrentIntegration, logger *zap.Logger) *TrackerIndexService {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -79,7 +79,21 @@ func NewTrackerIndexService(repo data.TrackerIndexRepository, torrents data.Torr
 	for _, d := range TrackerDrivers() {
 		s.drivers[d.Info().ID] = d
 	}
-	s.clientMatch = newTrackerClientMatcher(torrents, time.Minute)
+	// short cache: a torrent added from the search shows as "in qBittorrent" at once
+	s.clientMatch = newTrackerClientMatcher(torrents, 15*time.Second)
+	if integration != nil {
+		s.clientMatch.live = func(dbID uint) (float64, string, int64, bool) {
+			snap := integration.Snapshot()
+			if snap == nil {
+				return 0, "", 0, false
+			}
+			lt, ok := snap.ByDBID(dbID)
+			if !ok || lt == nil {
+				return 0, "", 0, false
+			}
+			return lt.Info.Progress, lt.Info.State, lt.Info.DlSpeed, true
+		}
+	}
 	return s
 }
 

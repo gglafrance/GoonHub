@@ -141,7 +141,7 @@ func TestClientMatcher(t *testing.T) {
 }
 
 func TestImageSignature(t *testing.T) {
-	s := NewTrackerIndexService(nil, nil, nil, nil)
+	s := NewTrackerIndexService(nil, nil, nil, nil, nil)
 	u := s.ImageURL("gaytor", "https://www.gaytor.rent/ti/1.jpg")
 	if !strings.HasPrefix(u, "/api/v1/torrents/indexer/image?tr=gaytor&u=") {
 		t.Fatalf("url = %s", u)

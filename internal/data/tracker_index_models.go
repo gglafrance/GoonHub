@@ -115,6 +115,19 @@ type TrackerExclusion struct {
 
 func (TrackerExclusion) TableName() string { return "tracker_exclusions" }
 
+// TrackerSavedSearch is a saved query of the search page (migration 139).
+type TrackerSavedSearch struct {
+	ID        uint      `gorm:"primaryKey"`
+	UserID    uint      `gorm:"column:user_id;not null"`
+	Name      string    `gorm:"not null"`
+	Params    []byte    `gorm:"type:jsonb;not null"`
+	IsDefault bool      `gorm:"column:is_default;not null"`
+	CreatedAt time.Time `gorm:"not null"`
+	UpdatedAt time.Time `gorm:"not null"`
+}
+
+func (TrackerSavedSearch) TableName() string { return "tracker_saved_searches" }
+
 // Exclusion fields and scopes.
 const (
 	TrackerExcludeTag      = "tag"

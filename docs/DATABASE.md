@@ -3001,6 +3001,12 @@ written by the trigger `trg_tracker_torrents_search_text` (function
 | `first_seen_at`, `last_seen_at` | TIMESTAMPTZ | |
 | `meta_text`, `search_tsv` | TEXT, TSVECTOR | Search text (trigger) |
 
+#### `tracker_saved_searches`
+
+Saved searches of Torrents > Search (migration 139): `id`, `user_id` (FK `users.id` CASCADE),
+`name` (1-100, unique per user case-insensitively), `params` (JSONB, the URL query of the page),
+`is_default` (one per user, partial unique index), `created_at`, `updated_at`.
+
 #### `tracker_exclusions`
 
 Exclusion rules. Unique `(COALESCE(account_id, 0), field, value)`.

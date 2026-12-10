@@ -37,6 +37,10 @@ func (h *TorrentIndexerHandler) RegisterTorrentRoutes(r TorrentRoutes) {
 	ix.GET("/torrents/:tracker/:eid", h.Details)
 	ix.GET("/torrents/:tracker/:eid/files", h.Files)
 	ix.POST("/torrents/:tracker/:eid/inspect", r.Perm(core.PermTorrentsAdd), h.Inspect)
+	ix.GET("/saved-searches", h.SavedSearches)
+	ix.POST("/saved-searches", h.CreateSavedSearch)
+	ix.PUT("/saved-searches/:id", h.UpdateSavedSearch)
+	ix.DELETE("/saved-searches/:id", h.DeleteSavedSearch)
 
 	adm := r.Admin.Group("/indexer", r.Perm(core.PermTorrentsIndexerManage))
 	adm.GET("/accounts", h.Accounts)
@@ -177,6 +181,59 @@ func (h *TorrentIndexerHandler) Inspect(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"items": items})
+}
+
+// --- saved searches (personal) ---
+
+// SavedSearches is GET /torrents/indexer/saved-searches.
+func (h *TorrentIndexerHandler) SavedSearches(c *gin.Context) {
+	out, err := h.Service.SavedSearches(c.Request.Context(), middleware.GetAccess(c).UserID)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"searches": out})
+}
+
+func (h *TorrentIndexerHandler) saveSearch(c *gin.Context, id uint) {
+	var in core.TrackerSavedSearchInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		response.Error(c, apperrors.NewValidationError("invalid request body"))
+		return
+	}
+	out, err := h.Service.SaveSearch(c.Request.Context(), middleware.GetAccess(c).UserID, id, in)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, out)
+}
+
+// CreateSavedSearch is POST /torrents/indexer/saved-searches {name, params, is_default}.
+func (h *TorrentIndexerHandler) CreateSavedSearch(c *gin.Context) { h.saveSearch(c, 0) }
+
+// UpdateSavedSearch is PUT /torrents/indexer/saved-searches/:id.
+func (h *TorrentIndexerHandler) UpdateSavedSearch(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.Error(c, apperrors.NewValidationError("invalid saved search id"))
+		return
+	}
+	h.saveSearch(c, uint(id))
+}
+
+// DeleteSavedSearch is DELETE /torrents/indexer/saved-searches/:id.
+func (h *TorrentIndexerHandler) DeleteSavedSearch(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.Error(c, apperrors.NewValidationError("invalid saved search id"))
+		return
+	}
+	if err := h.Service.DeleteSearch(c.Request.Context(), middleware.GetAccess(c).UserID, uint(id)); err != nil {
+		response.Error(c, err)
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
 }
 
 // --- settings ---
