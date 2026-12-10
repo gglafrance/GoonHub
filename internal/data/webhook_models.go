@@ -96,25 +96,27 @@ func jsonBytes(value any) ([]byte, error) {
 // Webhook is a Discord channel notified of a set of events. URL is a secret: it never
 // leaves the server (json:"-").
 type Webhook struct {
-	ID                  uint             `gorm:"primaryKey" json:"id"`
-	Name                string           `gorm:"size:100;not null" json:"name"`
-	Kind                string           `gorm:"size:16;not null" json:"kind"`
-	URL                 string           `gorm:"column:url;not null" json:"-"`
-	Enabled             bool             `gorm:"not null" json:"enabled"`
-	Events              WebhookEventList `gorm:"type:jsonb;not null" json:"events"`
-	Filters             WebhookFilters   `gorm:"type:jsonb;not null" json:"filters"`
-	Mention             string           `gorm:"size:100;not null" json:"mention"`
-	Username            string           `gorm:"size:80;not null" json:"username"`
-	AvatarURL           string           `gorm:"column:avatar_url;size:500;not null" json:"avatar_url"`
-	DigestMinutes       int              `gorm:"not null" json:"digest_minutes"`
-	CreatedBy           *uint            `json:"created_by"`
-	CreatedAt           time.Time        `json:"created_at"`
-	UpdatedAt           time.Time        `json:"updated_at"`
-	DisabledReason      string           `gorm:"size:255;not null" json:"disabled_reason"`
-	DisabledAt          *time.Time       `json:"disabled_at"`
-	ConsecutiveFailures int              `gorm:"not null" json:"consecutive_failures"`
-	LastSuccessAt       *time.Time       `json:"last_success_at"`
-	LastFailureAt       *time.Time       `json:"last_failure_at"`
+	ID            uint             `gorm:"primaryKey" json:"id"`
+	Name          string           `gorm:"size:100;not null" json:"name"`
+	Kind          string           `gorm:"size:16;not null" json:"kind"`
+	URL           string           `gorm:"column:url;not null" json:"-"`
+	Enabled       bool             `gorm:"not null" json:"enabled"`
+	Events        WebhookEventList `gorm:"type:jsonb;not null" json:"events"`
+	Filters       WebhookFilters   `gorm:"type:jsonb;not null" json:"filters"`
+	Mention       string           `gorm:"size:100;not null" json:"mention"`
+	Username      string           `gorm:"size:80;not null" json:"username"`
+	AvatarURL     string           `gorm:"column:avatar_url;size:500;not null" json:"avatar_url"`
+	DigestMinutes int              `gorm:"not null" json:"digest_minutes"`
+	// ImageMode: images attached to the messages, "off", "thumbnail" or "large"
+	ImageMode           string     `gorm:"size:16;not null;default:off" json:"image_mode"`
+	CreatedBy           *uint      `json:"created_by"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+	DisabledReason      string     `gorm:"size:255;not null" json:"disabled_reason"`
+	DisabledAt          *time.Time `json:"disabled_at"`
+	ConsecutiveFailures int        `gorm:"not null" json:"consecutive_failures"`
+	LastSuccessAt       *time.Time `json:"last_success_at"`
+	LastFailureAt       *time.Time `json:"last_failure_at"`
 }
 
 func (Webhook) TableName() string { return "webhooks" }

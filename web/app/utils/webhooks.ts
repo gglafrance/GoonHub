@@ -6,6 +6,7 @@ import type {
     WebhookEventFilter,
     WebhookEventType,
     WebhookFilterName,
+    WebhookImageMode,
     WebhookInput,
 } from '~/types/webhooks';
 
@@ -20,6 +21,7 @@ export function emptyWebhookInput(digestMinutes = 10): WebhookInput {
         username: '',
         avatar_url: '',
         digest_minutes: digestMinutes,
+        image_mode: 'off',
     };
 }
 
@@ -35,7 +37,32 @@ export function webhookToInput(w: Webhook): WebhookInput {
         username: w.username,
         avatar_url: w.avatar_url,
         digest_minutes: w.digest_minutes,
+        image_mode: w.image_mode ?? 'off',
     };
+}
+
+/** The image modes of a webhook, as offered in the editor. */
+export const WEBHOOK_IMAGE_MODES: readonly {
+    value: WebhookImageMode;
+    label: string;
+    hint: string;
+}[] = [
+    { value: 'off', label: 'No images', hint: 'Text only' },
+    {
+        value: 'thumbnail',
+        label: 'Thumbnail',
+        hint: 'A small cover on the right of the message',
+    },
+    {
+        value: 'large',
+        label: 'Large',
+        hint: 'Large covers under the message, up to 4 for a digest',
+    },
+];
+
+/** Whether an embed image is a file attached to the message (a placeholder in the preview). */
+export function isAttachedImage(url: string | undefined): boolean {
+    return Boolean(url?.startsWith('attachment://'));
 }
 
 export interface WebhookEventGroup {

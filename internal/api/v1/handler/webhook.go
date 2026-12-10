@@ -34,10 +34,12 @@ type webhookListResponse struct {
 	Catalog  webhookCatalogResponse `json:"catalog"`
 	// Enabled is webhooks.enabled (false: nothing is sent)
 	Enabled bool `json:"enabled"`
-	// LinksEnabled tells whether webhooks.public_base_url is set (links and thumbnails)
+	// LinksEnabled tells whether webhooks.public_base_url is set (links to GoonHub)
 	LinksEnabled bool `json:"links_enabled"`
-	CanManage    bool `json:"can_manage"`
-	MaxWebhooks  int  `json:"max_webhooks"`
+	// ImagesEnabled is webhooks.include_images (false: the image modes send no image)
+	ImagesEnabled bool `json:"images_enabled"`
+	CanManage     bool `json:"can_manage"`
+	MaxWebhooks   int  `json:"max_webhooks"`
 }
 
 func webhookID(c *gin.Context) (uint, bool) {
@@ -66,10 +68,11 @@ func (h *WebhookHandler) List(c *gin.Context) {
 			AuditActions:    core.AuditActions(),
 			AuditCategories: core.AuditCategories,
 		},
-		Enabled:      cfg.Enabled,
-		LinksEnabled: cfg.PublicBaseURL != "",
-		CanManage:    middleware.HasPermission(c, core.PermWebhooksManage),
-		MaxWebhooks:  cfg.MaxWebhooks,
+		Enabled:       cfg.Enabled,
+		LinksEnabled:  cfg.PublicBaseURL != "",
+		ImagesEnabled: cfg.IncludeImages,
+		CanManage:     middleware.HasPermission(c, core.PermWebhooksManage),
+		MaxWebhooks:   cfg.MaxWebhooks,
 	})
 }
 

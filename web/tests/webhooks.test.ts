@@ -3,6 +3,7 @@ import {
     discordColorHex,
     discordSegments,
     emptyWebhookInput,
+    isAttachedImage,
     groupWebhookEvents,
     setWebhookFilter,
     splitList,
@@ -12,6 +13,7 @@ import {
     webhookHealthClass,
     webhookInputProblem,
     webhookToInput,
+    WEBHOOK_IMAGE_MODES,
 } from '../app/utils/webhooks';
 import type { Webhook, WebhookEventType } from '../app/types/webhooks';
 
@@ -56,6 +58,7 @@ const webhook = (over: Partial<Webhook> = {}): Webhook => ({
     username: '',
     avatar_url: '',
     digest_minutes: 10,
+    image_mode: 'large',
     created_by: null,
     created_at: '',
     updated_at: '',
@@ -76,6 +79,18 @@ describe('editor state', () => {
         expect(input.url).toBe('');
         input.filters['audit.action']!.categories!.push('auth');
         expect(w.filters['audit.action']!.categories).toEqual(['trash']);
+    });
+
+    test('the image mode is kept, off by default', () => {
+        expect(webhookToInput(webhook()).image_mode).toBe('large');
+        expect(emptyWebhookInput().image_mode).toBe('off');
+        expect(WEBHOOK_IMAGE_MODES.map((m) => m.value)).toEqual(['off', 'thumbnail', 'large']);
+    });
+
+    test('attached images are told from external ones', () => {
+        expect(isAttachedImage('attachment://scene-1.webp')).toBe(true);
+        expect(isAttachedImage('https://cdn.example/a.jpg')).toBe(false);
+        expect(isAttachedImage(undefined)).toBe(false);
     });
 
     test('toggling an event drops its filter', () => {

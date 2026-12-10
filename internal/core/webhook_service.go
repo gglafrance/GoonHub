@@ -2,9 +2,9 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -55,6 +55,7 @@ type WebhookService struct {
 	audit    *AuditService
 	storage  *StoragePathService
 	workers  WebhookWorkerLister
+	images   WebhookImageSource
 	sender   *discordSender
 	logger   *zap.Logger
 	lc       *lifecycle.Manager
@@ -142,6 +143,9 @@ func NewWebhookService(repo data.WebhookRepository, cfg config.WebhooksConfig, e
 
 // SetStorage enables the low disk space check of the storage paths.
 func (s *WebhookService) SetStorage(storage *StoragePathService) { s.storage = storage }
+
+// SetImageSource enables the images of the messages (the webhooks' image mode).
+func (s *WebhookService) SetImageSource(src WebhookImageSource) { s.images = src }
 
 // SetWorkerLister enables the remote worker connected/disconnected events.
 func (s *WebhookService) SetWorkerLister(fn WebhookWorkerLister) { s.workers = fn }
@@ -450,19 +454,73 @@ func (s *WebhookService) runQueue(id uint, q *webhookQueue, done <-chan struct{}
 	}
 }
 
-func (s *WebhookService) formatOptions() webhookDiscordFormat {
-	return webhookDiscordFormat{BaseURL: s.cfg.PublicBaseURL, IncludeThumbnails: s.cfg.IncludeThumbnails}
+// imageMode is the image mode a webhook gets ("off" when the server turned images off).
+func (s *WebhookService) imageMode(w *data.Webhook) string {
+	if w == nil || !s.cfg.IncludeImages || !ValidWebhookImageMode(w.ImageMode) {
+		return WebhookImagesOff
+	}
+	return w.ImageMode
+}
+
+// buildMessage formats an event for a webhook and loads its images (attached files).
+func (s *WebhookService) buildMessage(ctx context.Context, ev WebhookEvent, w *data.Webhook) (DiscordPayload, []webhookAttachment) {
+	opts := webhookDiscordFormat{BaseURL: s.cfg.PublicBaseURL, ImageMode: s.imageMode(w)}
+	var files []webhookAttachment
+	if slots := webhookImageSlots(ev, opts.ImageMode); len(slots) > 0 {
+		opts.Images, files = loadWebhookImages(ctx, s.images, slots, opts.ImageMode == WebhookImagesLarge, s.cfg.MaxImageBytes)
+	}
+	return formatDiscord(ev, w, opts), files
+}
+
+// sendMessage sends a message with its files; a message Discord refuses as too large
+// (413) is sent again without them.
+func (s *WebhookService) sendMessage(ctx context.Context, sender *discordSender, w *data.Webhook, payload DiscordPayload, files []webhookAttachment, rs *webhookRateState) (DiscordPayload, webhookDeliveryResult, error) {
+	body, contentType, err := encodeDiscordMessage(payload, files)
+	if err != nil {
+		return payload, webhookDeliveryResult{}, err
+	}
+	res := sender.send(ctx, w.URL, body, contentType, rs)
+	if res.HTTPStatus == http.StatusRequestEntityTooLarge && len(files) > 0 && ctx.Err() == nil {
+		payload = withoutAttachedImages(payload)
+		if body, contentType, err = encodeDiscordMessage(payload, nil); err != nil {
+			return payload, res, err
+		}
+		attempts := res.Attempts
+		res = sender.send(ctx, w.URL, body, contentType, rs)
+		res.Attempts += attempts
+	}
+	return payload, res, nil
+}
+
+// withoutAttachedImages drops the images that point to attached files (external URLs stay).
+func withoutAttachedImages(p DiscordPayload) DiscordPayload {
+	attached := func(img *DiscordEmbedImage) bool { return img != nil && strings.HasPrefix(img.URL, "attachment://") }
+	embeds := make([]DiscordEmbed, 0, len(p.Embeds))
+	for i, e := range p.Embeds {
+		if attached(e.Thumbnail) {
+			e.Thumbnail = nil
+		}
+		if attached(e.Image) {
+			if i > 0 {
+				continue // an item embed only holds its image
+			}
+			e.Image = nil
+		}
+		embeds = append(embeds, e)
+	}
+	p.Embeds = embeds
+	p.Attachments = nil
+	return p
 }
 
 // deliver sends one message, logs it and updates the webhook's health.
 func (s *WebhookService) deliver(ctx context.Context, w *data.Webhook, q *webhookQueue, ev WebhookEvent) {
-	payload := formatDiscord(ev, w, s.formatOptions())
-	body, err := json.Marshal(payload)
+	payload, files := s.buildMessage(ctx, ev, w)
+	payload, res, err := s.sendMessage(ctx, s.sender, w, payload, files, &q.rate)
 	if err != nil {
 		s.logger.Error("Failed to encode a webhook message", zap.Uint("webhook_id", w.ID), zap.Error(err))
 		return
 	}
-	res := s.sender.send(ctx, w.URL, body, &q.rate)
 	if ctx.Err() != nil {
 		return
 	}
@@ -537,6 +595,8 @@ type WebhookInput struct {
 	Username      string                             `json:"username"`
 	AvatarURL     string                             `json:"avatar_url"`
 	DigestMinutes int                                `json:"digest_minutes"`
+	// ImageMode: "off" (default), "thumbnail" or "large"
+	ImageMode string `json:"image_mode"`
 }
 
 // WebhookView is a webhook as the API shows it: the URL masked, never in full.
@@ -653,6 +713,13 @@ func (s *WebhookService) validateInput(in *WebhookInput, requireURL bool) error 
 	if in.AvatarURL != "" && (len(in.AvatarURL) > 500 || !strings.HasPrefix(in.AvatarURL, "https://")) {
 		return apperrors.NewValidationError("avatar_url must be an https URL (500 characters at most)")
 	}
+	in.ImageMode = strings.TrimSpace(in.ImageMode)
+	if in.ImageMode == "" {
+		in.ImageMode = WebhookImagesOff
+	}
+	if !ValidWebhookImageMode(in.ImageMode) {
+		return apperrors.NewValidationError("image_mode must be off, thumbnail or large")
+	}
 	if in.DigestMinutes == 0 {
 		in.DigestMinutes = s.cfg.DefaultDigestMinutes
 	}
@@ -673,6 +740,7 @@ func applyWebhookInput(w *data.Webhook, in WebhookInput) {
 	w.Username = in.Username
 	w.AvatarURL = in.AvatarURL
 	w.DigestMinutes = in.DigestMinutes
+	w.ImageMode = in.ImageMode
 	if in.Enabled && !w.Enabled {
 		// Enabled again (after an automatic disable): a fresh start
 		w.DisabledReason, w.DisabledAt, w.ConsecutiveFailures = "", nil, 0
@@ -814,16 +882,21 @@ func (s *WebhookService) Test(ctx context.Context, id uint) (*WebhookTestResult,
 		Type: "test", Severity: WebhookSeveritySuccess, Title: "Test message from GoonHub",
 		Description: "This channel will receive: " + strings.Join(labels, ", "), At: s.now(),
 	}
-	payload := formatDiscord(ev, w, s.formatOptions())
-	body, err := json.Marshal(payload)
+	// The image mode is shown with the newest scene's thumbnail
+	if s.imageMode(w) != WebhookImagesOff && s.images != nil {
+		if id, err := s.images.SampleScene(ctx); err == nil && id > 0 {
+			ev.Image = sceneImage(fmt.Sprint(id))
+		}
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	payload, files := s.buildMessage(sendCtx, ev, w)
+	sender := *s.sender
+	sender.maxAttempts = 1
+	payload, res, err := s.sendMessage(sendCtx, &sender, w, payload, files, &webhookRateState{})
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to encode the test message", err)
 	}
-	sender := *s.sender
-	sender.maxAttempts = 1
-	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	res := sender.send(sendCtx, w.URL, body, &webhookRateState{})
 	s.logDelivery(w.ID, "test", payload, res, true)
 	return &WebhookTestResult{OK: res.OK, HTTPStatus: res.HTTPStatus, Error: res.Error, DurationMS: int(res.Duration / time.Millisecond)}, nil
 }
@@ -834,6 +907,7 @@ type WebhookPreviewInput struct {
 	Mention   string `json:"mention"`
 	Username  string `json:"username"`
 	AvatarURL string `json:"avatar_url"`
+	ImageMode string `json:"image_mode"`
 }
 
 // Preview returns the Discord message of a sample event of the type (the live preview of
@@ -849,7 +923,12 @@ func (s *WebhookService) Preview(in WebhookPreviewInput) (*DiscordPayload, error
 	}
 	ev := typ.sample()
 	ev.At = s.now()
-	w := &data.Webhook{Mention: mention, Username: strings.TrimSpace(in.Username), AvatarURL: strings.TrimSpace(in.AvatarURL)}
-	payload := formatDiscord(ev, w, s.formatOptions())
+	w := &data.Webhook{Mention: mention, Username: strings.TrimSpace(in.Username), AvatarURL: strings.TrimSpace(in.AvatarURL), ImageMode: in.ImageMode}
+	// The sample's images are not loaded: their attachment names are shown as placeholders
+	opts := webhookDiscordFormat{BaseURL: s.cfg.PublicBaseURL, ImageMode: s.imageMode(w)}
+	for i, slot := range webhookImageSlots(ev, opts.ImageMode) {
+		opts.Images = append(opts.Images, webhookEmbedImage{Item: slot.Item, URL: fmt.Sprintf("attachment://%s-%d.webp", slot.Image.Kind, i+1)})
+	}
+	payload := formatDiscord(ev, w, opts)
 	return &payload, nil
 }

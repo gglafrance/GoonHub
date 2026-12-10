@@ -110,8 +110,8 @@ onMounted(() => load());
                         Sending is turned off on this server (webhooks.enabled).
                     </p>
                     <p v-else-if="state && !state.links_enabled" class="text-dim mt-1 text-[11px]">
-                        Messages carry no links nor thumbnails: set webhooks.public_base_url to link
-                        them to GoonHub.
+                        Messages carry no links: set webhooks.public_base_url to link them to
+                        GoonHub.
                     </p>
                 </div>
                 <button
@@ -153,6 +153,7 @@ onMounted(() => load());
             :visible="showEditor"
             :webhook="editing"
             :catalog="state.catalog"
+            :images-enabled="state.images_enabled"
             @close="showEditor = false"
             @saved="onSaved"
         />
