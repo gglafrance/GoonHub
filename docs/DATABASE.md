@@ -2922,6 +2922,101 @@ UNIQUE `uq_torrent_rss_follows_actor` (one follow per actor), `uq_torrent_rss_fo
 
 ---
 
+### Tracker index (migration 138)
+
+The user's accounts on private trackers and the local index of their torrents
+(`docs/TRACKER_INDEX.md`).
+
+#### `tracker_proxies`
+
+Outgoing proxies of the tracker requests. Unique `lower(name)`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `name` | TEXT | Label |
+| `scheme` | TEXT | `socks5h` (default), `socks5`, `http`, `https` |
+| `host`, `port` | TEXT, INTEGER | Address (port 1-65535) |
+| `username`, `password` | TEXT | Credentials (password write-only through the API) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | |
+
+#### `tracker_accounts`
+
+One account per tracker (`tracker` = driver id, UNIQUE). Password and cookies are write-only
+through the API.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `tracker` | TEXT | Driver id (`gaytor`, `gaytorrents`) |
+| `enabled` | BOOLEAN | Off: no crawl, no search |
+| `auth_kind` | TEXT | `cookie` or `credentials` |
+| `username`, `password` | TEXT | Credentials (credentials accounts) |
+| `cookies` | TEXT | Cookie header of a signed-in browser, or the session GoonHub got by signing in |
+| `user_agent` | TEXT | User-Agent sent (the browser's for cookie accounts) |
+| `proxy_id` | BIGINT | FK `tracker_proxies.id` (RESTRICT: a used proxy cannot be deleted); NULL = direct |
+| `index_enabled` | BOOLEAN | Off: nothing stored, the search asks the tracker live |
+| `request_interval_ms` | INTEGER | Pause between two background requests (1,000-600,000, default 3,000) |
+| `refresh_minutes` | INTEGER | Newest torrents read every (5-10,080, default 30) |
+| `details_mode` | TEXT | Details pages read in the background: `off`, `new` (default), `all` |
+| `resync_days` | INTEGER | Full re-read after (0-365, 0 = never, default 14) |
+| `account_name`, `status`, `last_error`, `last_check_at` | | Last sign-in check (`status`: `''`, `ok`, `signed_out`, `error`) |
+| `updated_by` | BIGINT | FK `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | |
+
+#### `tracker_crawl_states`
+
+Progress of the crawl of an account (PK `account_id`, FK CASCADE): `paused`, `backfill_cursor`
+(next page of the full read), `backfill_done`, `backfill_pages`, `backfill_started_at`,
+`backfill_finished_at`, `remote_total` (torrents the tracker says it has), `last_refresh_at`,
+`last_refresh_new`, `last_error`, `last_error_at`, `updated_at`.
+
+#### `tracker_torrents`
+
+The indexed torrents. UNIQUE `(account_id, external_id)`. `meta_text` and `search_tsv` are
+written by the trigger `trg_tracker_torrents_search_text` (function
+`tracker_torrents_search_text`). Indexes: GIN `search_tsv`, GIN trigram `lower(title)` and
+`meta_text`, GIN `tags`, `added_at DESC`, `(account_id, added_at DESC)`, partial
+`(account_id, details_wanted DESC, added_at DESC)` of the torrents whose details are pending.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `account_id` | BIGINT | FK `tracker_accounts.id` (CASCADE) |
+| `external_id` | TEXT | Id of the torrent on the tracker |
+| `title`, `category`, `category_name` | TEXT | |
+| `subcategories`, `tags` | TEXT[] | Tags in lower case |
+| `tags_known` | BOOLEAN | The tags come from the details page |
+| `description` | TEXT | Plain text (20,000 characters at most) |
+| `size_bytes`, `size_exact` | BIGINT, BOOLEAN | Exact when the details gave the bytes |
+| `file_count`, `seeders`, `leechers`, `snatched` | INTEGER | |
+| `uploader` | TEXT | |
+| `added_at` | TIMESTAMPTZ | Upload date on the tracker |
+| `freeleech` | BOOLEAN | |
+| `images` | JSONB | `[{thumb, full}]` tracker addresses (shown through the image proxy, never stored) |
+| `extra` | JSONB | Tracker facts (`studio`, `starring`, `info_url`, `resolution`...) |
+| `files`, `files_fetched_at` | JSONB, TIMESTAMPTZ | `[{path, size}]`, NULL until read |
+| `details_wanted`, `details_fetched_at`, `details_failed_at` | | Details queue of the crawl |
+| `excluded` | BOOLEAN | Tombstone of an index exclusion rule (content emptied) |
+| `first_seen_at`, `last_seen_at` | TIMESTAMPTZ | |
+| `meta_text`, `search_tsv` | TEXT, TSVECTOR | Search text (trigger) |
+
+#### `tracker_exclusions`
+
+Exclusion rules. Unique `(COALESCE(account_id, 0), field, value)`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGSERIAL | Primary key |
+| `account_id` | BIGINT | FK `tracker_accounts.id` (CASCADE); NULL = every tracker |
+| `field` | TEXT | `tag`, `category` (also the subcategories), `keyword` (title substring), `uploader` |
+| `value` | TEXT | Lower case |
+| `scope` | TEXT | `search` (hidden from the results) or `index` (never stored, tombstones) |
+| `created_by` | BIGINT | FK `users.id` (SET NULL) |
+| `created_at` | TIMESTAMPTZ | |
+
+---
+
 ### `torrent_preview_settings`
 
 Settings of the torrent previews (migration 127, singleton created with the defaults, `docs/TORRENTS.md`

@@ -360,6 +360,10 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideTorrentRSSService,
 		provideTorrentSeedHandler,
 		provideTorrentRSSHandler,
+		// Tracker index (docs/TRACKER_INDEX.md)
+		provideTrackerIndexRepository,
+		provideTrackerIndexService,
+		provideTorrentIndexerHandler,
 		provideTorrentPreviewService,
 		provideTorrentPreviewHandler,
 		provideTorrentRouteModules,
@@ -1759,8 +1763,23 @@ func provideTorrentClientSettingsService(integration *core.TorrentIntegration, l
 // routes, handler.TorrentRouteModule). A feature adds its handler as a parameter and to the
 // list. A feature service with no route (hooks only) is added as a parameter too, so that
 // wire builds it (and it registers its hooks).
-func provideTorrentRouteModules(link *handler.TorrentLinkHandler, ops *handler.TorrentOpsHandler, seed *handler.TorrentSeedHandler, rss *handler.TorrentRSSHandler, preview *handler.TorrentPreviewHandler) []handler.TorrentRouteModule {
-	return []handler.TorrentRouteModule{link, ops, seed, rss, preview}
+func provideTorrentRouteModules(link *handler.TorrentLinkHandler, ops *handler.TorrentOpsHandler, seed *handler.TorrentSeedHandler, rss *handler.TorrentRSSHandler, preview *handler.TorrentPreviewHandler, indexer *handler.TorrentIndexerHandler) []handler.TorrentRouteModule {
+	return []handler.TorrentRouteModule{link, ops, seed, rss, preview, indexer}
+}
+
+func provideTrackerIndexRepository(db *gorm.DB) data.TrackerIndexRepository {
+	return data.NewTrackerIndexRepository(db)
+}
+
+// provideTrackerIndexService links the tracker accounts and runs their crawl
+// (docs/TRACKER_INDEX.md).
+func provideTrackerIndexService(repo data.TrackerIndexRepository, torrents data.TorrentRepository, add *core.TorrentAddService, logger *logging.Logger) *core.TrackerIndexService {
+	return core.NewTrackerIndexService(repo, torrents, add, logger.Logger)
+}
+
+// provideTorrentIndexerHandler serves the tracker index and starts its crawl.
+func provideTorrentIndexerHandler(service *core.TrackerIndexService) *handler.TorrentIndexerHandler {
+	return handler.NewTorrentIndexerHandler(service)
 }
 
 func provideTorrentOpsRepository(db *gorm.DB) data.TorrentOpsRepository {

@@ -162,6 +162,8 @@ Group "Torrents" (`docs/RBAC.md`). `admin` has them all; `moderator` gets `torre
 | `torrents:policies` | seeding policies (seed feature); Settings > Torrents > Operations, starting what the disk guard stopped (ops feature) |
 | `torrents:rss` | RSS feeds and rules (seed feature) |
 | `torrents:health` | Torrents > Health and its repairs (ops feature) |
+| `torrents:indexer` | Torrents > Search: the tracker index (docs/TRACKER_INDEX.md) |
+| `torrents:indexer_manage` | Settings > Torrents > Trackers: tracker accounts, proxies, exclusions |
 
 Sizes (`size`, `total_size`, `downloaded`, `uploaded`, `amount_left`, file sizes, session and
 all-time totals) need `files:view_size`; paths (`save_path`, `storage_path_id`,
@@ -350,6 +352,12 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
   `stores/torrents.ts` (started in `header/LiveSources.vue`).
 - `useApiTorrents()` errors carry `status` and `body.code` (`TORRENT_UNSAFE`,
   `TORRENTS_DISABLED`, `CONFIRM_REQUIRED`).
+
+## Tracker index
+
+Linked accounts on private trackers (gaytor.rent, gay-torrents.net), a local index of their
+torrents searched with the smart search (or the trackers searched live), proxied pictures,
+exclusion rules, proxies, and **Add** straight into the Add dialog: see `docs/TRACKER_INDEX.md`.
 
 ## Linking, adoption and import
 

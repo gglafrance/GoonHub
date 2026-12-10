@@ -31,7 +31,7 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		// qBittorrent integration with every route module (docs/TORRENTS.md)
 		TorrentHandler: &handler.TorrentHandler{Modules: []handler.TorrentRouteModule{
 			&handler.TorrentLinkHandler{}, &handler.TorrentOpsHandler{}, &handler.TorrentSeedHandler{},
-			&handler.TorrentRSSHandler{}, &handler.TorrentPreviewHandler{},
+			&handler.TorrentRSSHandler{}, &handler.TorrentPreviewHandler{}, &handler.TorrentIndexerHandler{},
 		}},
 		// Friends activity feed (docs/ACTIVITY_FEED.md)
 		FeedHandler: &handler.FeedHandler{},
