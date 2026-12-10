@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One result: thumbnail (mouse wheel over it: the other pictures), title, tracker, categories,
-// tags (click: filter on the tag), figures, age, freeleech and "In qBittorrent". A click opens
-// the details drawer.
+// tags (click: filter on the tag), figures, age, freeleech and its qBittorrent state (green row
+// when downloaded, progress bar while downloading, live). A click opens the details drawer.
 import type { TrackerTorrent } from '~/types/trackerIndex';
 
 const props = defineProps<{ torrent: TrackerTorrent; selected: boolean }>();
@@ -33,12 +33,21 @@ const categories = computed(() =>
 const tags = computed(() => (t.value.tags ?? []).slice(0, 8));
 const moreTags = computed(() => Math.max(0, (t.value.tags?.length ?? 0) - tags.value.length));
 const line = computed(() => t.value.description.replace(/\s+/g, ' ').trim().slice(0, 220));
+const live = useTrackerClientLive();
+const client = computed(() => live.clientOf(t.value));
+const status = computed(() => (client.value ? trackerClientStatus(client.value) : null));
+const rowClass = computed(() => {
+    if (status.value?.kind === 'done') return 'bg-emerald/8 border-emerald';
+    if (status.value) return 'bg-emerald/4 border-emerald/40 pb-4';
+    return props.selected ? 'bg-lava/5 border-transparent' : 'border-transparent';
+});
 </script>
 
 <template>
     <li
-        class="group flex cursor-pointer gap-3 px-3 py-2 transition-colors hover:bg-white/3"
-        :class="{ 'bg-lava/5': selected }"
+        class="group relative flex cursor-pointer gap-3 border-l-2 px-3 py-2 transition-colors
+            hover:bg-white/3"
+        :class="[rowClass, { 'ring-lava/30 ring-1 ring-inset': selected && status }]"
         tabindex="0"
         @click="emit('open', t)"
         @keydown.enter="emit('open', t)"
@@ -83,14 +92,18 @@ const line = computed(() => t.value.description.replace(/\s+/g, ' ').trim().slic
                     Freeleech
                 </span>
                 <NuxtLink
-                    v-if="t.in_client"
-                    :to="`/torrents/${t.in_client.id}`"
-                    class="border-lava/40 text-lava hover:bg-lava/10 shrink-0 rounded-full border
-                        px-1.5 text-[10px]"
-                    :title="`In qBittorrent: ${t.in_client.name}`"
+                    v-if="client && status"
+                    :to="`/torrents/${client.id}`"
+                    class="shrink-0 rounded-full border px-1.5 text-[10px] tabular-nums"
+                    :class="
+                        status.kind === 'stopped'
+                            ? 'border-border text-muted hover:text-white'
+                            : 'border-emerald/40 text-emerald hover:bg-emerald/10'
+                    "
+                    :title="`In qBittorrent: ${client.name}`"
                     @click.stop
                 >
-                    In qBittorrent
+                    {{ status.label }}
                 </NuxtLink>
             </div>
             <p class="text-dim mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px]">
@@ -123,6 +136,24 @@ const line = computed(() => t.value.description.replace(/\s+/g, ' ').trim().slic
                 </button>
                 <span v-if="moreTags" class="text-dim text-[10px]">+{{ moreTags }}</span>
             </div>
+        </div>
+        <div
+            v-if="client && status && status.kind !== 'done'"
+            class="text-emerald absolute right-3 bottom-1 text-[10px] tabular-nums"
+        >
+            {{ status.percent }}%<template v-if="client.dlspeed > 0">
+                · {{ formatSpeed(client.dlspeed) }}</template
+            >
+        </div>
+        <div
+            v-if="status && status.kind !== 'done'"
+            class="bg-emerald/15 absolute inset-x-0 bottom-0 h-0.5"
+            aria-hidden="true"
+        >
+            <div
+                class="bg-emerald h-full transition-all"
+                :style="{ width: `${status.percent}%` }"
+            />
         </div>
     </li>
 </template>

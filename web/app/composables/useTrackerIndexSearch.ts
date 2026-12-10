@@ -9,9 +9,10 @@ import type {
  * State of Torrents > Search (docs/TRACKER_INDEX.md): the search lives in the URL query (Back
  * and Forward restore it), every change of the query runs the search. A page change only asks
  * the index again (the live sections stay); "Load more" of a live section asks that tracker
- * only, with its `next` cursor.
+ * only, with its `next` cursor. `beforeFirst` runs before the first search (e.g. applies the
+ * default saved search): when it returns true it changed the URL, which runs the search.
  */
-export function useTrackerIndexSearch() {
+export function useTrackerIndexSearch(opts: { beforeFirst?: () => Promise<boolean> } = {}) {
     const route = useRoute();
     const router = useRouter();
     const api = useApiTrackerIndex();
@@ -67,6 +68,11 @@ export function useTrackerIndexSearch() {
         }
     }
 
+    /** Replaces the whole search (a saved search), page 1. */
+    function applyQuery(query: Record<string, string>) {
+        router.push({ query });
+    }
+
     async function loadMore(tracker: string) {
         const sec = live.value.find((l) => l.tracker === tracker);
         if (!sec?.next || loadingMore.value[tracker]) return;
@@ -103,7 +109,21 @@ export function useTrackerIndexSearch() {
             if (route.path === path) run();
         },
     );
-    onMounted(run);
+    onMounted(async () => {
+        const changed = opts.beforeFirst ? await opts.beforeFirst().catch(() => false) : false;
+        if (!changed) run();
+    });
 
-    return { state, result, live, loading, error, loadingMore, update, loadMore, reload: run };
+    return {
+        state,
+        result,
+        live,
+        loading,
+        error,
+        loadingMore,
+        update,
+        applyQuery,
+        loadMore,
+        reload: run,
+    };
 }

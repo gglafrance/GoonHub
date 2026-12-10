@@ -4,11 +4,15 @@ import type { LocationQuery } from 'vue-router';
 import type {
     TrackerAccountView,
     TrackerCategory,
+    TrackerClientLive,
+    TrackerClientMatch,
+    TrackerSavedSearch,
     TrackerSearchMode,
     TrackerSearchParams,
     TrackerSearchState,
     TrackerSort,
 } from '~/types/trackerIndex';
+import { torrentStateGroup } from './torrentList';
 import { queryEnum, queryList, queryPositiveInt, queryString } from './urlQuery';
 
 export const TRACKER_SORTS: { value: TrackerSort; label: string }[] = [
@@ -52,7 +56,8 @@ export function defaultTrackerSearchState(): TrackerSearchState {
         addedBefore: '',
         minSeeders: 0,
         freeleech: false,
-        hideDead: false,
+        // dead torrents (no seeder) are hidden unless the URL says hide_dead=0
+        hideDead: true,
         showExcluded: false,
         sort: 'relevance',
         order: 'desc',
@@ -84,7 +89,7 @@ export function trackerStateFromQuery(query: LocationQuery): TrackerSearchState 
         addedBefore: isDate(queryString(query.added_before)),
         minSeeders: Math.floor(positiveNumber(queryString(query.min_seeders))),
         freeleech: flag(queryString(query.freeleech)),
-        hideDead: flag(queryString(query.hide_dead)),
+        hideDead: !['0', 'false'].includes(queryString(query.hide_dead)),
         showExcluded: flag(queryString(query.show_excluded)),
         sort: queryEnum(query.sort, SORT_VALUES, d.sort),
         order: queryString(query.order) === 'asc' ? 'asc' : 'desc',
@@ -115,7 +120,7 @@ export function trackerStateToQuery(state: TrackerSearchState): Record<string, s
     put('added_before', state.addedBefore, '');
     put('min_seeders', state.minSeeders, 0);
     put('freeleech', state.freeleech, false);
-    put('hide_dead', state.hideDead, false);
+    if (!state.hideDead) out.hide_dead = '0';
     put('show_excluded', state.showExcluded, false);
     put('sort', state.sort, 'relevance');
     put('order', state.order, 'desc');
@@ -168,7 +173,7 @@ export function trackerActiveFilterCount(s: TrackerSearchState): number {
         s.addedAfter !== '' || s.addedBefore !== '',
         s.minSeeders > 0,
         s.freeleech,
-        s.hideDead,
+        !s.hideDead,
         s.showExcluded,
     ].filter(Boolean).length;
 }
@@ -252,4 +257,88 @@ export function trackerIntervalMs(seconds: number): number {
 const DOWNLOAD_QUOTA_TRACKERS = new Set(['gaytor']);
 export function trackerHasDownloadQuota(tracker: string): boolean {
     return DOWNLOAD_QUOTA_TRACKERS.has(tracker);
+}
+
+// --- qBittorrent state of a result ---
+
+/** The match with the live values of qBittorrent over it. */
+export function trackerClientWithLive(
+    match: TrackerClientMatch | undefined,
+    live: TrackerClientLive | undefined,
+): TrackerClientMatch | undefined {
+    return match && live ? { ...match, ...live } : match;
+}
+
+export interface TrackerClientStatus {
+    /** done: downloaded; active: downloading (or checking, queued...); stopped */
+    kind: 'done' | 'active' | 'stopped';
+    /** 0-100, floored (100 only when complete) */
+    percent: number;
+    label: string;
+}
+
+/** What the "In qBittorrent" badge of a result says. */
+export function trackerClientStatus(m: TrackerClientMatch): TrackerClientStatus {
+    const progress = Number.isFinite(m.progress) ? m.progress : 0;
+    if (progress >= 1) return { kind: 'done', percent: 100, label: 'Downloaded' };
+    const percent = Math.max(0, Math.min(99, Math.floor(progress * 100)));
+    if (torrentStateGroup(m.state) === 'stopped') {
+        return { kind: 'stopped', percent, label: `Stopped ${percent}%` };
+    }
+    return { kind: 'active', percent, label: `Downloading ${percent}%` };
+}
+
+// --- saved searches ---
+
+/** URL query keys a saved search holds (the page and the live cursors are left out). */
+export const TRACKER_SAVED_PARAM_KEYS = [
+    'q',
+    'mode',
+    'trackers',
+    'source',
+    'categories',
+    'tags',
+    'exclude_tags',
+    'size_min',
+    'size_max',
+    'added_after',
+    'added_before',
+    'min_seeders',
+    'freeleech',
+    'hide_dead',
+    'show_excluded',
+    'sort',
+    'order',
+    'per_page',
+] as const;
+
+/** The params of a saved search from the search state (the page URL query, without the page). */
+export function trackerSavedParams(state: TrackerSearchState): Record<string, string[]> {
+    const query = trackerStateToQuery({ ...state, page: 1 });
+    return Object.fromEntries(Object.entries(query).map(([k, v]) => [k, [v]]));
+}
+
+/** The page URL query of saved params (known keys only, normalized, page 1). */
+export function trackerQueryFromSaved(params: Record<string, string[]>): Record<string, string> {
+    const raw: Record<string, string> = {};
+    for (const key of TRACKER_SAVED_PARAM_KEYS) {
+        const values = (params[key] ?? []).filter((v) => v !== '');
+        if (values.length) raw[key] = values.join(',');
+    }
+    return trackerStateToQuery({ ...trackerStateFromQuery(raw), page: 1 });
+}
+
+const sameRecord = (a: Record<string, string>, b: Record<string, string>): boolean => {
+    const ka = Object.keys(a).sort();
+    const kb = Object.keys(b).sort();
+    return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
+};
+
+/** The saved search showing the same results as the state (any page), if any. */
+export function trackerMatchingSaved(
+    searches: readonly TrackerSavedSearch[],
+    state: TrackerSearchState,
+): TrackerSavedSearch | undefined {
+    const current = trackerStateToQuery({ ...state, page: 1 });
+    return searches.find((s) => sameRecord(trackerQueryFromSaved(s.params), current));
 }

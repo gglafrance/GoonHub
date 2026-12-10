@@ -1,4 +1,4 @@
-import type { TorrentInspectItem } from '~/types/torrents';
+import type { TorrentAddResult, TorrentInspectItem } from '~/types/torrents';
 import type { TrackerTorrent } from '~/types/trackerIndex';
 
 /**
@@ -14,6 +14,9 @@ export function useTrackerIndexAdd() {
     const error = useState<{ key: string; text: string } | null>('tix-add-error', () => null);
     const items = useState<TorrentInspectItem[]>('tix-add-items', () => []);
     const open = useState<boolean>('tix-add-open', () => false);
+    /** Key of the result whose .torrent is in the Add dialog */
+    const addingKey = useState<string>('tix-add-key', () => '');
+    const live = useTrackerClientLive();
 
     async function download(t: TrackerTorrent) {
         confirming.value = null;
@@ -22,6 +25,7 @@ export function useTrackerIndexAdd() {
         try {
             const res = await api.inspect(t.tracker, t.external_id);
             items.value = res.items;
+            addingKey.value = t.key;
             open.value = true;
         } catch (e) {
             error.value = {
@@ -40,5 +44,21 @@ export function useTrackerIndexAdd() {
         else download(t);
     }
 
-    return { confirming, busyKey, error, items, open, request, download };
+    /** The Add dialog added torrents: the result turns "Downloading 0%" at once, then follows
+     * the torrent:updated events. */
+    function added(results: TorrentAddResult[]) {
+        const r = results.find((x) => x.ok && x.id);
+        if (!r?.id || !addingKey.value) return;
+        live.markAdded(addingKey.value, {
+            id: r.id,
+            torrent_id: r.torrent_id ?? '',
+            name: r.name ?? '',
+            method: 'added',
+            progress: 0,
+            state: '',
+            dlspeed: 0,
+        });
+    }
+
+    return { confirming, busyKey, error, items, open, request, download, added };
 }

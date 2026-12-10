@@ -6,6 +6,9 @@ import type { TrackerTorrent, TrackerTorrentDetail } from '~/types/trackerIndex'
 const props = defineProps<{ torrent: TrackerTorrent; detail: TrackerTorrentDetail | null }>();
 
 const { formatSize } = useFormatter();
+const live = useTrackerClientLive();
+const client = computed(() => live.clientOf(props.torrent));
+const status = computed(() => (client.value ? trackerClientStatus(client.value) : null));
 
 const extras = computed(() =>
     Object.entries(props.torrent.extra ?? {})
@@ -72,20 +75,32 @@ const key = 'text-dim text-[11px] capitalize';
                 </a>
             </dd>
         </div>
-        <div v-if="torrent.in_client" :class="row">
+        <div v-if="client && status" :class="row">
             <dt :class="key">qBittorrent</dt>
             <dd class="min-w-0">
                 <NuxtLink
-                    :to="`/torrents/${torrent.in_client.id}`"
+                    :to="`/torrents/${client.id}`"
                     class="text-lava block truncate hover:underline"
                 >
-                    {{ torrent.in_client.name }}
+                    {{ client.name || 'Open the torrent' }}
                 </NuxtLink>
+                <span
+                    class="text-[10px]"
+                    :class="status.kind === 'stopped' ? 'text-dim' : 'text-emerald'"
+                >
+                    {{ status.label }}
+                    <template v-if="status.kind !== 'done' && client.dlspeed > 0">
+                        · {{ formatSpeed(client.dlspeed) }}
+                    </template>
+                </span>
                 <span class="text-dim text-[10px]">
+                    ·
                     {{
-                        torrent.in_client.method === 'id'
+                        client.method === 'id'
                             ? 'matched by the tracker id'
-                            : 'matched by name and size'
+                            : client.method === 'added'
+                              ? 'added from this page'
+                              : 'matched by name and size'
                     }}
                 </span>
             </dd>

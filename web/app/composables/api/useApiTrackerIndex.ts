@@ -11,6 +11,8 @@ import type {
     TrackerProxyInput,
     TrackerProxyTestResult,
     TrackerProxyView,
+    TrackerSavedSearch,
+    TrackerSavedSearchInput,
     TrackerSearchParams,
     TrackerSearchResponse,
     TrackerTestResult,
@@ -62,6 +64,16 @@ export const useApiTrackerIndex = () => {
         /** Downloads the .torrent (counted by the tracker) -> the Add dialog items. */
         inspect: (tracker: string, eid: string) =>
             send<{ items: TorrentInspectItem[] }>('POST', `${torrentPath(tracker, eid)}/inspect`),
+
+        /** Saved searches of the user (personal; 409 duplicate name, 100 at most). */
+        savedSearches: () =>
+            get<{ searches: TrackerSavedSearch[] | null }>(`${base}/saved-searches`),
+        createSavedSearch: (body: TrackerSavedSearchInput) =>
+            send<TrackerSavedSearch>('POST', `${base}/saved-searches`, body),
+        updateSavedSearch: (id: number, body: TrackerSavedSearchInput) =>
+            send<TrackerSavedSearch>('PUT', `${base}/saved-searches/${id}`, body),
+        deleteSavedSearch: (id: number) =>
+            send<{ ok: boolean }>('DELETE', `${base}/saved-searches/${id}`),
 
         accounts: () => get<{ accounts: TrackerAccountView[] }>(`${admin}/accounts`),
         saveAccount: (tracker: string, body: TrackerAccountInput) =>

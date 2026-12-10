@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Torrents > Search (docs/TRACKER_INDEX.md): the torrents of the linked tracker accounts, from
-// the local index or searched live on the tracker. The search is in the URL query.
+// the local index or searched live on the tracker. The search is in the URL query; opened
+// without one, the default saved search applies. Results follow their qBittorrent torrent live.
 import type { TrackerAccountView, TrackerFacets, TrackerTorrent } from '~/types/trackerIndex';
 
 definePageMeta({
@@ -11,7 +12,25 @@ useHead({ title: 'Search trackers' });
 
 const api = useApiTrackerIndex();
 const perms = useMyPermissions();
-const search = useTrackerIndexSearch();
+const route = useRoute();
+const router = useRouter();
+const saved = useTrackerSavedSearches();
+// read again on every visit (shared with the Saved control: one request)
+saved.loaded.value = false;
+const clientLive = useTrackerClientLive();
+
+/** Opened without a query: the default saved search, if any (before the first search). */
+async function applyDefaultSearch(): Promise<boolean> {
+    if (Object.keys(route.query).length > 0) return false;
+    await saved.ensureLoaded();
+    const d = saved.defaultSearch.value;
+    const query = d ? trackerQueryFromSaved(d.params) : {};
+    if (Object.keys(query).length === 0) return false;
+    await router.replace({ query });
+    return true;
+}
+
+const search = useTrackerIndexSearch({ beforeFirst: applyDefaultSearch });
 const { state, result, live, loading, error, loadingMore } = search;
 
 const accounts = ref<TrackerAccountView[]>([]);
@@ -34,10 +53,36 @@ async function loadContext() {
         statusLoaded.value = true;
     }
 }
-onMounted(loadContext);
+/** GoonHub ids of the qBittorrent torrents of the results (live updates). */
+function clientIds(): Set<number> {
+    const ids = new Set<number>();
+    const items = [
+        ...(result.value?.index?.items ?? []),
+        ...live.value.flatMap((l) => l.items ?? []),
+    ];
+    for (const t of items) if (t.in_client) ids.add(t.in_client.id);
+    if (selected.value?.in_client) ids.add(selected.value.in_client.id);
+    return ids;
+}
+
+let unsubscribe: (() => void) | null = null;
+onMounted(() => {
+    loadContext();
+    unsubscribe = clientLive.listen(clientIds);
+});
+onBeforeUnmount(() => {
+    unsubscribe?.();
+    clientLive.reset();
+});
 
 function filterTag(tag: string) {
     if (!state.value.tags.includes(tag)) search.update({ tags: [...state.value.tags, tag] });
+}
+
+/** Another page of the index: back to the top. */
+function goToPage(page: number) {
+    search.update({ page });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 </script>
 
@@ -68,13 +113,17 @@ function filterTag(tag: string) {
             <span v-else>Ask an administrator to link one.</span>
         </div>
 
-        <TorrentsIndexerSearchBar
-            :state="state"
-            :filter-count="filterCount"
-            :filters-open="filtersOpen"
-            @update="search.update"
-            @toggle-filters="filtersOpen = !filtersOpen"
-        />
+        <div class="flex items-start gap-2">
+            <TorrentsIndexerSearchBar
+                class="min-w-0 flex-1"
+                :state="state"
+                :filter-count="filterCount"
+                :filters-open="filtersOpen"
+                @update="search.update"
+                @toggle-filters="filtersOpen = !filtersOpen"
+            />
+            <TorrentsIndexerSavedSearches :state="state" @apply="search.applyQuery" />
+        </div>
 
         <div class="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start">
             <TorrentsIndexerFilters
@@ -104,7 +153,7 @@ function filterTag(tag: string) {
                     :section="result.index"
                     :loading="loading"
                     :selected-key="selected?.key"
-                    @page="search.update({ page: $event })"
+                    @page="goToPage"
                     @open="selected = $event"
                     @tag="filterTag"
                 />

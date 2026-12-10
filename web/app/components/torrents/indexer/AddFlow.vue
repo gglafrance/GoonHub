@@ -20,5 +20,10 @@ const { confirming, items, open } = flow;
         </p>
         <p>The Add dialog opens once it is downloaded: nothing is added before you confirm it.</p>
     </UiConfirmModal>
-    <TorrentsAddModal :visible="open" :initial-items="items" @close="open = false" />
+    <TorrentsAddModal
+        :visible="open"
+        :initial-items="items"
+        @close="open = false"
+        @added="flow.added"
+    />
 </template>

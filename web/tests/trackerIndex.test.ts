@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
     defaultTrackerSearchState,
+    trackerClientStatus,
+    trackerClientWithLive,
+    trackerMatchingSaved,
+    trackerQueryFromSaved,
+    trackerSavedParams,
     trackerActiveFilterCount,
     trackerApiErrorText,
     trackerCategoryTree,
@@ -36,13 +41,28 @@ describe('tracker search state in the URL', () => {
             addedBefore: '2024-12-31',
             minSeeders: 3,
             freeleech: true,
-            hideDead: true,
+            hideDead: false,
             showExcluded: true,
             sort: 'seeders' as const,
             order: 'asc' as const,
             page: 3,
         };
         expect(trackerStateFromQuery(trackerStateToQuery(s))).toEqual(s);
+    });
+
+    test('dead torrents are hidden unless the URL says hide_dead=0', () => {
+        expect(defaultTrackerSearchState().hideDead).toBe(true);
+        expect(trackerStateFromQuery({}).hideDead).toBe(true);
+        expect(trackerStateFromQuery({ hide_dead: '1' }).hideDead).toBe(true);
+        expect(trackerStateFromQuery({ hide_dead: '0' }).hideDead).toBe(false);
+        expect(trackerStateFromQuery({ hide_dead: 'false' }).hideDead).toBe(false);
+        const off = { ...defaultTrackerSearchState(), hideDead: false };
+        expect(trackerStateToQuery(off)).toEqual({ hide_dead: '0' });
+        expect(trackerActiveFilterCount(off)).toBe(1);
+        expect(trackerActiveFilterCount(defaultTrackerSearchState())).toBe(0);
+        const api = (s: typeof off) => new URLSearchParams(trackerSearchQueryString(s));
+        expect(api(defaultTrackerSearchState()).get('hide_dead')).toBe('true');
+        expect(api(off).has('hide_dead')).toBe(false);
     });
 
     test('invalid values fall back to the defaults', () => {
@@ -148,5 +168,94 @@ describe('crawl and categories', () => {
     test('request interval stays at 1 s at least', () => {
         expect(trackerIntervalMs(0.2)).toBe(1000);
         expect(trackerIntervalMs(3)).toBe(3000);
+    });
+});
+
+describe('qBittorrent state of a result', () => {
+    const match = {
+        id: 7,
+        torrent_id: 'abc',
+        name: 'x',
+        method: 'id',
+        progress: 0.426,
+        state: 'downloading',
+        dlspeed: 1000,
+    };
+
+    test('downloaded, downloading, stopped', () => {
+        expect(trackerClientStatus({ ...match, progress: 1, state: 'stalledUP' })).toEqual({
+            kind: 'done',
+            percent: 100,
+            label: 'Downloaded',
+        });
+        expect(trackerClientStatus(match)).toEqual({
+            kind: 'active',
+            percent: 42,
+            label: 'Downloading 42%',
+        });
+        expect(trackerClientStatus({ ...match, state: 'stoppedDL' }).label).toBe('Stopped 42%');
+        expect(trackerClientStatus({ ...match, progress: 0.999, state: 'pausedDL' }).percent).toBe(
+            99,
+        );
+        expect(trackerClientStatus({ ...match, progress: 0, state: '' }).label).toBe(
+            'Downloading 0%',
+        );
+    });
+
+    test('live values win over the search snapshot', () => {
+        const live = { progress: 1, state: 'uploading', dlspeed: 0 };
+        expect(trackerClientWithLive(match, live)).toEqual({ ...match, ...live });
+        expect(trackerClientWithLive(match, undefined)).toBe(match);
+        expect(trackerClientWithLive(undefined, live)).toBeUndefined();
+    });
+});
+
+describe('saved searches', () => {
+    const saved = (id: number, params: Record<string, string[]>) => ({
+        id,
+        name: `s${id}`,
+        params,
+        is_default: false,
+        updated_at: '',
+    });
+
+    test('params of the state: the URL query without the page', () => {
+        const s = {
+            ...defaultTrackerSearchState(),
+            q: 'bear',
+            tags: ['a', 'b'],
+            hideDead: false,
+            page: 4,
+        };
+        expect(trackerSavedParams(s)).toEqual({ q: ['bear'], tags: ['a,b'], hide_dead: ['0'] });
+        expect(trackerSavedParams(defaultTrackerSearchState())).toEqual({});
+    });
+
+    test('URL query of saved params: known keys, normalized, lists joined', () => {
+        expect(
+            trackerQueryFromSaved({
+                q: ['bear'],
+                trackers: ['gaytor', 'gaytorrents'],
+                page: ['3'],
+                cursor: ['x'],
+                mode: ['smart'],
+                hide_dead: ['0'],
+            }),
+        ).toEqual({ q: 'bear', trackers: 'gaytor,gaytorrents', hide_dead: '0' });
+        expect(trackerQueryFromSaved({})).toEqual({});
+    });
+
+    test('a state round trips through saved params', () => {
+        const s = { ...defaultTrackerSearchState(), q: 'otter', sizeMin: 2, sort: 'size' as const };
+        expect(trackerStateFromQuery(trackerQueryFromSaved(trackerSavedParams(s)))).toEqual(s);
+    });
+
+    test('the saved search matching the current search, any page', () => {
+        const list = [saved(1, { q: ['bear'] }), saved(2, { q: ['bear'], freeleech: ['1'] })];
+        const state = { ...defaultTrackerSearchState(), q: 'bear', freeleech: true, page: 5 };
+        expect(trackerMatchingSaved(list, state)?.id).toBe(2);
+        expect(trackerMatchingSaved(list, { ...state, freeleech: false })?.id).toBe(1);
+        expect(trackerMatchingSaved(list, { ...state, q: 'otter' })).toBeUndefined();
+        expect(trackerMatchingSaved([saved(3, {})], defaultTrackerSearchState())?.id).toBe(3);
     });
 });

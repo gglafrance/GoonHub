@@ -202,10 +202,27 @@ export interface TrackerImage {
     full?: string;
 }
 
+/** The qBittorrent torrent a tracker torrent matches (state from the live snapshot). */
 export interface TrackerClientMatch {
+    /** GoonHub id of the torrent (/torrents/<id>) */
     id: number;
+    torrent_id: string;
     name: string;
-    method: 'id' | 'name_size' | string;
+    /** id, name_size, or added (added from the search page, before the next search) */
+    method: 'id' | 'name_size' | 'added' | string;
+    /** 0..1 */
+    progress: number;
+    /** qBittorrent state */
+    state: string;
+    /** bytes/s */
+    dlspeed: number;
+}
+
+/** Live values of a qBittorrent torrent (torrent:updated events), over `in_client`. */
+export interface TrackerClientLive {
+    progress: number;
+    state: string;
+    dlspeed: number;
 }
 
 /** A torrent of the index or of a live search. */
@@ -336,4 +353,19 @@ export interface TrackerSearchState {
 export interface TrackerSearchParams extends TrackerSearchState {
     perPage?: number;
     cursor?: Record<string, string>;
+}
+
+/** A saved search of Torrents > Search: the URL query of the page under a name. */
+export interface TrackerSavedSearch {
+    id: number;
+    name: string;
+    params: Record<string, string[]>;
+    is_default: boolean;
+    updated_at: string;
+}
+
+export interface TrackerSavedSearchInput {
+    name: string;
+    params: Record<string, string[]>;
+    is_default: boolean;
 }
