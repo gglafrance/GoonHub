@@ -400,6 +400,8 @@ type TorrentFileItem struct {
 	LastPiece    int     `json:"last_piece"`
 	SceneID      *uint   `json:"scene_id,omitempty"`
 	LinkMethod   *string `json:"link_method,omitempty"`
+	// SceneTrashed: the linked scene is in the trash (the watch page does not open it)
+	SceneTrashed bool `json:"scene_trashed,omitempty"`
 	// files:view_size
 	Size *int64 `json:"size,omitempty"`
 	// files:view_paths: GoonHub path of the file
@@ -434,8 +436,30 @@ func (s *TorrentService) Files(ctx context.Context, access *UserAccess, id uint)
 		return nil, apperrors.NewInternalError("failed to list torrent files", err)
 	}
 	storedByIndex := make(map[int]data.TorrentFile, len(stored))
+	var sceneIDs []uint
 	for _, f := range stored {
 		storedByIndex[f.FileIndex] = f
+		if f.SceneID != nil {
+			sceneIDs = append(sceneIDs, *f.SceneID)
+		}
+	}
+	unavailable, err := s.repo.UnavailableScenes(sceneIDs)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to read the linked scenes", err)
+	}
+	// setLink copies the link of a stored row: a trashed scene is flagged, a deleted one is
+	// left out (its link is stale until the next link pass)
+	setLink := func(it *TorrentFileItem, sf data.TorrentFile) {
+		if sf.SceneID == nil {
+			return
+		}
+		switch unavailable[*sf.SceneID] {
+		case data.SceneStateGone:
+			return
+		case data.SceneStateTrashed:
+			it.SceneTrashed = true
+		}
+		it.SceneID, it.LinkMethod = sf.SceneID, sf.LinkMethod
 	}
 	seeSize, seePaths := access.Has(PermFilesViewSize), access.Has(PermFilesViewPaths)
 	mapper := s.integration.Mapper()
@@ -459,7 +483,7 @@ func (s *TorrentService) Files(ctx context.Context, access *UserAccess, id uint)
 					it.FirstPiece, it.LastPiece = f.PieceRange[0], f.PieceRange[1]
 				}
 				if sf, ok := storedByIndex[f.Index]; ok {
-					it.SceneID, it.LinkMethod = sf.SceneID, sf.LinkMethod
+					setLink(&it, sf)
 				}
 				if seeSize {
 					it.Size = i64(f.Size)
@@ -479,7 +503,8 @@ func (s *TorrentService) Files(ctx context.Context, access *UserAccess, id uint)
 	}
 	for _, f := range stored {
 		it := TorrentFileItem{Index: f.FileIndex, Path: f.Path, Progress: f.Progress, Priority: f.Priority,
-			FirstPiece: f.FirstPiece, LastPiece: f.LastPiece, SceneID: f.SceneID, LinkMethod: f.LinkMethod}
+			FirstPiece: f.FirstPiece, LastPiece: f.LastPiece}
+		setLink(&it, f)
 		if seeSize {
 			it.Size = i64(f.Size)
 		}

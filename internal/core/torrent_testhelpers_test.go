@@ -228,6 +228,11 @@ func (r *memTorrentRepo) IDsWithoutMetainfo(limit int) ([]data.Torrent, error) {
 	return out, nil
 }
 
+// UnavailableScenes: the memory repo has no scenes, every linked scene is live.
+func (r *memTorrentRepo) UnavailableScenes(ids []uint) (map[uint]string, error) {
+	return map[uint]string{}, nil
+}
+
 func (r *memTorrentRepo) ListFiles(torrentID uint) ([]data.TorrentFile, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
