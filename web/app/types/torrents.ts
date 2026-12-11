@@ -165,6 +165,8 @@ export interface TorrentFileItem {
     last_piece: number;
     scene_id?: number;
     link_method?: string;
+    /** The linked scene is in the trash: the watch page does not open it. */
+    scene_trashed?: boolean;
     size?: number;
     local_path?: string;
 }
