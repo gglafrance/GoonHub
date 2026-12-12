@@ -110,7 +110,9 @@ const formatCodec = (codec?: string): string => {
     return codec.toUpperCase();
 };
 
-const getResolutionLabel = (h?: number): string => {
+// From the short side of the frame, so a portrait 1080x1920 video is FHD
+const getResolutionLabel = (w?: number, h?: number): string => {
+    h = resolutionShortSide(w, h);
     if (!h) return '';
     if (h >= 4320) return '8K';
     if (h >= 2880) return '5K';
@@ -184,7 +186,7 @@ const getResolutionLabel = (h?: number): string => {
                             class="border-lava/30 bg-lava/10 text-lava rounded px-1 py-px text-[9px]
                                 leading-tight font-bold"
                         >
-                            {{ getResolutionLabel(scene.height) }}
+                            {{ getResolutionLabel(scene.width, scene.height) }}
                         </span>
                     </span>
                 </div>

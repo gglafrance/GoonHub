@@ -60,7 +60,7 @@ func (f HomepageSceneFilter) filterSQL() (string, []any) {
 		args = append(args, f.MaxDuration)
 	}
 	if f.MinHeight > 0 {
-		sql += " AND s.height >= ?"
+		sql += " AND " + SceneResolutionSideSQL + " >= ?"
 		args = append(args, f.MinHeight)
 	}
 	if f.StoragePathID > 0 {

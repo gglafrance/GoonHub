@@ -109,7 +109,7 @@ const NuxtLinkComponent = resolveComponent('NuxtLink');
                 </span>
                 <span class="text-dim">·</span>
                 <span class="text-dim" :title="`${scene.width}x${scene.height}`">
-                    {{ resolutionLabel(scene.height) || '-' }}
+                    {{ resolutionLabel(scene.height, scene.width) || '-' }}
                 </span>
                 <template v-if="scene.size !== undefined">
                     <span class="text-dim">·</span>

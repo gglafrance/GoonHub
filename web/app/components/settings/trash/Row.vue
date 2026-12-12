@@ -23,7 +23,7 @@ const purge = computed(() => purgeCountdown(props.scene.expires_at, props.now));
 const specs = computed(() =>
     [
         props.scene.duration ? formatDuration(props.scene.duration) : '',
-        resolutionLabel(props.scene.height),
+        resolutionLabel(props.scene.height, props.scene.width),
         props.scene.video_codec,
     ].filter(Boolean),
 );

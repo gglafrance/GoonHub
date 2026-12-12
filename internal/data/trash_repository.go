@@ -155,10 +155,10 @@ func (r *SceneRepositoryImpl) trashBase(f TrashFilter) *gorm.DB {
 		q = q.Where("s.trashed_at < ?", *f.TrashedBefore)
 	}
 	if f.MinHeight > 0 {
-		q = q.Where("s.height >= ?", f.MinHeight)
+		q = q.Where(SceneResolutionSideSQL+" >= ?", f.MinHeight)
 	}
 	if f.MaxHeight > 0 {
-		q = q.Where("s.height <= ?", f.MaxHeight)
+		q = q.Where(SceneResolutionSideSQL+" <= ?", f.MaxHeight)
 	}
 	if codec := strings.TrimSpace(f.Codec); codec != "" {
 		q = q.Where("LOWER(s.video_codec) = LOWER(?)", codec)

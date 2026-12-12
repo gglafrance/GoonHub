@@ -168,3 +168,14 @@ func TestUpdateSceneSourceURL_Reindexes(t *testing.T) {
 		t.Fatalf("expected scene 1 to be reindexed once, got %v", got)
 	}
 }
+
+func TestBuildSceneDocument_HeightIsShortSide(t *testing.T) {
+	portrait := &data.Scene{ID: 8, CreatedAt: time.Unix(100, 0), Width: 1080, Height: 1920}
+	if doc := buildSceneDocument(portrait, nil, nil, nil); doc.Height != 1080 {
+		t.Fatalf("portrait height = %d, want 1080", doc.Height)
+	}
+	landscape := &data.Scene{ID: 9, CreatedAt: time.Unix(100, 0), Width: 2560, Height: 1440}
+	if doc := buildSceneDocument(landscape, nil, nil, nil); doc.Height != 1440 {
+		t.Fatalf("landscape height = %d, want 1440", doc.Height)
+	}
+}
