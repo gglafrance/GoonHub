@@ -16,10 +16,12 @@ type SceneDocument struct {
 	TagNames         []string `json:"tag_names"`
 	Duration         float64  `json:"duration"`
 	Size             int64    `json:"size"`
-	Height           int      `json:"height"`
-	CreatedAt        int64    `json:"created_at"`
-	ProcessingStatus string   `json:"processing_status"`
-	ViewCount        int      `json:"view_count"`
+	// Height is the short side of the frame (data.ResolutionSide), what the resolution filter
+	// compares: a portrait 1080x1920 video is indexed as 1080.
+	Height           int    `json:"height"`
+	CreatedAt        int64  `json:"created_at"`
+	ProcessingStatus string `json:"processing_status"`
+	ViewCount        int    `json:"view_count"`
 	// SourceSite is the normalized site of the scene's source URL ("pornhub.com"), "" when
 	// the scene has no source. Always sent (never omitted) so that "no source" filters match.
 	SourceSite string `json:"source_site"`
