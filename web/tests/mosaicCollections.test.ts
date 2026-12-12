@@ -93,6 +93,19 @@ describe('tiles', () => {
             end: 20,
         });
         expect(savedTileSource({ kind: 'range', scene_id: 4, start: 20, end: 10 })).toBeNull();
+        expect(savedTileSource({ kind: 'range', scene_id: 4, start: 0, end: 10.8 })).toEqual({
+            kind: 'range',
+            sceneId: 4,
+            start: 0,
+            end: 10.8,
+        });
+        expect(savedTileSource({ kind: 'range', scene_id: 4, end: 10.8 })).toEqual({
+            kind: 'range',
+            sceneId: 4,
+            start: 0,
+            end: 10.8,
+        });
+        expect(savedTileSource({ kind: 'range', scene_id: 4 })).toBeNull();
         expect(savedTileSource({ kind: 'marker' })).toBeNull();
         expect(sourceTileInput(scene(4))).toEqual({ kind: 'scene', scene_id: 4 });
         expect(sourceTileInput(marker(9), { volume: 0.456, muted: true })).toEqual({
