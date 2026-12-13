@@ -117,7 +117,8 @@ const registerMiddleware = () => {
             },
             currentTime(time: number) {
                 const c = ctl();
-                if (!c) return time;
+                // (through MSE the element is already at the position asked, loaded or not)
+                if (!c || c.mse) return time;
                 return c.pendingSeek ?? time + c.offset;
             },
             duration(duration: number) {
@@ -393,7 +394,7 @@ export const useTranscodePlayback = (
     const onSeeking = () => {
         const p = player.value;
         if (!p || !controller?.mse || !mse) return;
-        const time = p.currentTime() ?? 0;
+        const time = techVideo(p)?.currentTime ?? p.currentTime() ?? 0;
         if (mse.covers(time)) {
             if (seekTimer) {
                 clearSeekTimer();

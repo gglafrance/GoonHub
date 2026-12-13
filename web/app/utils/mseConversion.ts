@@ -7,7 +7,7 @@
 import { MAX_INIT_SEGMENT_BYTES, readMp4Init } from './mp4Codecs';
 
 // Reading stops this far (seconds) ahead of the playhead, until it plays on
-export const MSE_MAX_AHEAD_S = 90;
+export const MSE_MAX_AHEAD_S = 60;
 // A seek up to this far past the data being loaded waits for it instead of a new stream
 export const MSE_WAIT_AHEAD_S = 10;
 // What is kept behind the playhead when the browser runs out of buffer space
