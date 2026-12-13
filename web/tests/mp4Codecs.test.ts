@@ -6,7 +6,7 @@ import { readMp4Init } from '../app/utils/mp4Codecs';
 // Init segments (ftyp + moov) of fragmented MP4 written by ffmpeg with the movflags of the
 // conversion endpoint (frag_keyframe+empty_moov+default_base_moof)
 const fixture = (name: string) =>
-    new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'mp4-init', `${name}.mp4`)));
+    new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'mp4-init', `${name}.init`)));
 
 describe('readMp4Init', () => {
     test('H.264 High + AAC LC', () => {
