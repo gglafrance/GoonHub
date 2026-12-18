@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { SettingsTabId, SettingsTabConfig, SettingsSubTabConfig } from '~/utils/settingsTabs';
-
 const settingsStore = useSettingsStore();
 // settings loaded this long ago are taken as fresh when the page opens
 const SETTINGS_FRESH_MS = 2000;
@@ -17,23 +15,72 @@ useSeoMeta({
     ogDescription: 'Configure your GoonHub preferences',
 });
 
-type TabType = SettingsTabId;
-type TabConfig = SettingsTabConfig;
-type SubTabConfig = SettingsSubTabConfig;
-
-const tabConfig = SETTINGS_TABS;
-
-const activeTab = ref<TabType>('account');
-const activeSubTab = ref<string>('general');
-const expandedTabs = ref<Set<TabType>>(new Set());
-
-function getVisibleSubTabs(tab: TabConfig): SubTabConfig[] {
-    return visibleSettingsSubTabs(tab, perms.has);
+const destinations = computed(() => settingsDestinations(perms.has));
+type Entry = (typeof destinations.value)[number];
+const spaces = computed(() =>
+    Array.from(new Set(destinations.value.map((e) => e.space))).sort(
+        (a, b) => Object.keys(SETTINGS_SPACES).indexOf(a) - Object.keys(SETTINGS_SPACES).indexOf(b),
+    ),
+);
+const active = computed(() => {
+    const { tab, subtab, scope } = route.query;
+    const list = destinations.value.filter((e) => e.tab === tab);
+    return (
+        list.find((e) => e.sub === subtab && (!scope || scope === e.space)) ??
+        list.find((e) => e.space === scope) ??
+        list.find((e) => e.sub === subtab) ??
+        list[0] ??
+        destinations.value[0]!
+    );
+});
+const activeTab = computed(() => active.value.tab);
+const activeSubTab = computed(() => active.value.sub);
+const search = ref('');
+const mobileOpen = ref(false);
+const main = ref<HTMLElement | null>(null);
+const matches = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    return destinations.value.filter((e) =>
+        q
+            ? q
+                  .split(/\s+/)
+                  .every((word) =>
+                      [SETTINGS_SPACES[e.space], e.group, e.label, e.keywords]
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(word),
+                  )
+            : e.space === active.value.space,
+    );
+});
+const groups = computed(() =>
+    Array.from(new Set(matches.value.map((e) => e.group))).map((group) => ({
+        group,
+        links: matches.value.filter((e) => e.group === group),
+    })),
+);
+function openEntry(entry?: Entry) {
+    if (!entry) return;
+    if (active.value.to === entry.to) {
+        mobileOpen.value = false;
+        search.value = '';
+        return;
+    }
+    router.push(entry.to);
 }
-
-const currentTabConfig = computed(() => tabConfig.find((t) => t.id === activeTab.value));
-
-// Global save
+watch(
+    () => active.value.to,
+    () => {
+        search.value = '';
+        mobileOpen.value = false;
+        saveMessage.value = '';
+        saveError.value = '';
+        if (main.value) main.value.scrollTop = 0;
+    },
+);
+onMounted(() => {
+    if (Date.now() - settingsStore.loadedAt > SETTINGS_FRESH_MS) settingsStore.loadSettings();
+});
 const isSaving = ref(false);
 const saveMessage = ref('');
 const saveError = ref('');
@@ -43,26 +90,35 @@ const settingsAppRef = ref<{
     saveAppSettings: () => Promise<void>;
 } | null>(null);
 
-const settingsTabs: TabType[] = [
-    'player',
-    'app',
-    'appearance',
-    'tags',
-    'homepage',
-    'parsing-rules',
-];
-const isSettingsTab = computed(() => settingsTabs.includes(activeTab.value));
-const hasAnyUnsavedChanges = computed(
-    () => settingsStore.hasUnsavedChanges || (settingsAppRef.value?.hasUnsavedAppSettings ?? false),
+const personal = computed(() => active.value.space === 'personal');
+const dirty = computed(() =>
+    personal.value ? settingsStore.hasUnsavedChanges : settingsAppRef.value?.hasUnsavedAppSettings,
 );
-
+const resetKey = ref(0);
+function discard() {
+    if (personal.value) settingsStore.discardDraft();
+    else resetKey.value++;
+    saveError.value = '';
+}
+function confirmLeave() {
+    if (isSaving.value) return false;
+    return (
+        !settingsAppRef.value?.hasUnsavedAppSettings ||
+        window.confirm('Discard unsaved instance changes?')
+    );
+}
+onBeforeRouteLeave(confirmLeave);
+onBeforeRouteUpdate((to, from) => {
+    if (to.query.tab !== from.query.tab || to.query.subtab !== from.query.subtab)
+        return confirmLeave();
+});
 async function handleGlobalSave() {
     saveMessage.value = '';
     saveError.value = '';
     isSaving.value = true;
     try {
-        await settingsStore.saveDraft();
-        if (settingsAppRef.value?.hasUnsavedAppSettings) {
+        if (personal.value) await settingsStore.saveDraft();
+        else if (settingsAppRef.value?.hasUnsavedAppSettings) {
             await settingsAppRef.value.saveAppSettings();
         }
         saveMessage.value = 'Settings saved successfully';
@@ -76,516 +132,196 @@ async function handleGlobalSave() {
     }
 }
 
-const availableTabs = computed(() => visibleSettingsTabs(tabConfig, perms.has));
-
-const regularTabs = computed(() => availableTabs.value.filter((t) => !t.admin));
-const adminTabs = computed(() => availableTabs.value.filter((t) => t.admin));
-
-function setTab(tab: TabConfig, subTab?: string) {
-    activeTab.value = tab.id;
-
-    if (tab.subTabs) {
-        const visible = getVisibleSubTabs(tab);
-        // If clicking a tab with sub-tabs, toggle expansion
-        if (!subTab) {
-            if (expandedTabs.value.has(tab.id)) {
-                expandedTabs.value.delete(tab.id);
-            } else {
-                expandedTabs.value.add(tab.id);
-            }
-            // Reset sub-tab to first visible if current isn't valid for this tab
-            const validIds = visible.map((st) => st.id);
-            if (!validIds.includes(activeSubTab.value)) {
-                activeSubTab.value = visible[0]?.id ?? '';
-            }
-        } else {
-            // If clicking a sub-tab, ensure parent is expanded
-            expandedTabs.value.add(tab.id);
-            activeSubTab.value = subTab;
-        }
-    }
-
-    updateUrl();
-}
-
-function setSubTab(tab: TabConfig, subTab: string) {
-    activeTab.value = tab.id;
-    activeSubTab.value = subTab;
-    expandedTabs.value.add(tab.id);
-    updateUrl();
-}
-
-function toggleExpand(tab: TabConfig, event: Event) {
-    event.stopPropagation();
-    if (expandedTabs.value.has(tab.id)) {
-        expandedTabs.value.delete(tab.id);
-    } else {
-        expandedTabs.value.add(tab.id);
-    }
-}
-
-function updateUrl() {
-    const query: Record<string, string> = { tab: activeTab.value };
-    const currentTab = tabConfig.find((t) => t.id === activeTab.value);
-    if (currentTab?.subTabs) {
-        query.subtab = activeSubTab.value;
-    }
-    router.replace({ query });
-}
-
-function isTabActive(tab: TabConfig) {
-    return activeTab.value === tab.id;
-}
-
-function isSubTabActive(subTabId: string) {
-    return activeSubTab.value === subTabId;
-}
-
-function applyTabFromUrl() {
-    const tabFromUrl = route.query.tab as string;
-    const subTabFromUrl = route.query.subtab as string;
-
-    if (tabFromUrl) {
-        const tab = availableTabs.value.find((t) => t.id === tabFromUrl);
-        if (tab) {
-            activeTab.value = tab.id;
-
-            if (tab.subTabs) {
-                const visible = getVisibleSubTabs(tab);
-                if (subTabFromUrl) {
-                    const validSubTab = visible.find((st) => st.id === subTabFromUrl);
-                    if (validSubTab) {
-                        activeSubTab.value = validSubTab.id;
-                    } else {
-                        activeSubTab.value = visible[0]?.id ?? '';
-                    }
-                } else {
-                    activeSubTab.value = visible[0]?.id ?? '';
-                }
-                expandedTabs.value.add(tab.id);
-            }
-        }
-    }
-}
-
-onMounted(() => {
-    // Fresh settings, unless just loaded (a full page load: the auth middleware loaded them)
-    if (Date.now() - settingsStore.loadedAt > SETTINGS_FRESH_MS) settingsStore.loadSettings();
-    applyTabFromUrl();
-    updateUrl();
-});
-
-// Links into settings (e.g. the header job popup) only change the query when the page is
-// already open, so follow tab/subtab changes too; updateUrl's own replace is a no-op here
-watch(
-    () => [route.query.tab, route.query.subtab],
-    ([tab, subtab]) => {
-        if (tab === activeTab.value && (!subtab || subtab === activeSubTab.value)) return;
-        applyTabFromUrl();
-    },
-);
-
-definePageMeta({
-    middleware: ['auth'],
-});
+definePageMeta({ middleware: ['auth'] });
 </script>
-
 <template>
     <div
-        class="flex h-[calc(100dvh-var(--app-header-h)-var(--app-bottom-nav-h))] flex-col
-            overflow-hidden lg:h-[calc(100vh-6rem)] lg:flex-row"
+        class="mx-auto flex h-[calc(100dvh-var(--app-header-h)-var(--app-bottom-nav-h))]
+            max-w-[1500px] flex-col overflow-hidden lg:flex-row"
     >
-        <!-- Mobile: Horizontal scrollable tabs -->
-        <div class="border-border bg-surface/50 shrink-0 border-b backdrop-blur-sm lg:hidden">
-            <!-- Main tabs row -->
-            <div class="scrollbar-none -mx-px flex overflow-x-auto px-4 py-2">
-                <template v-for="tab in regularTabs" :key="tab.id">
-                    <button
-                        class="flex shrink-0 flex-col items-center gap-1 rounded-lg px-4 py-2
-                            transition-all"
-                        :class="
-                            isTabActive(tab)
-                                ? 'bg-lava/10 text-lava'
-                                : 'text-dim hover:bg-white/5 hover:text-white'
-                        "
-                        @click="setTab(tab)"
-                    >
-                        <Icon :name="tab.icon" size="20" />
-                        <span class="text-[10px] font-medium">{{ tab.label }}</span>
-                    </button>
-                </template>
-
-                <!-- Admin divider -->
-                <div
-                    v-if="adminTabs.length > 0"
-                    class="mx-2 my-auto h-8 w-px shrink-0 bg-white/10"
-                />
-
-                <template v-for="tab in adminTabs" :key="tab.id">
-                    <button
-                        class="flex shrink-0 flex-col items-center gap-1 rounded-lg px-4 py-2
-                            transition-all"
-                        :class="
-                            isTabActive(tab)
-                                ? 'bg-lava/10 text-lava'
-                                : 'text-dim hover:bg-white/5 hover:text-white'
-                        "
-                        @click="setTab(tab)"
-                    >
-                        <Icon :name="tab.icon" size="20" />
-                        <span class="text-[10px] font-medium">{{ tab.label }}</span>
-                    </button>
-                </template>
-
-                <!-- End spacer for scroll -->
-                <div class="w-4 shrink-0" />
-            </div>
-
-            <!-- Sub-tabs row (for tabs with sub-tabs) -->
-            <div
-                v-if="currentTabConfig?.subTabs"
-                class="border-border scrollbar-none flex gap-1 overflow-x-auto border-t px-4 py-2"
-            >
-                <button
-                    v-for="subTab in getVisibleSubTabs(currentTabConfig)"
-                    :key="subTab.id"
-                    class="shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all"
-                    :class="
-                        isSubTabActive(subTab.id)
-                            ? 'bg-lava text-white'
-                            : 'text-dim bg-white/5 hover:bg-white/10 hover:text-white'
-                    "
-                    @click="setSubTab(currentTabConfig!, subTab.id)"
-                >
-                    {{ subTab.label }}
-                </button>
-            </div>
-        </div>
-
-        <!-- Desktop: Sidebar -->
-        <aside
-            class="sticky top-16 hidden h-[calc(100vh-5.25rem)] w-55 shrink-0 border-r
-                border-white/8 bg-[color-mix(in_srgb,var(--color-surface)_50%,transparent)]
-                backdrop-blur-xl lg:flex lg:flex-col"
+        <button
+            class="border-border flex items-center justify-between border-b p-4 text-sm lg:hidden"
+            :aria-expanded="mobileOpen"
+            @click="mobileOpen = !mobileOpen"
         >
-            <div class="flex-1 overflow-y-auto p-4">
-                <h1 class="mb-5 text-sm font-semibold tracking-tight text-white">Settings</h1>
-
-                <!-- Regular tabs -->
-                <nav class="space-y-0.5">
-                    <template v-for="tab in regularTabs" :key="tab.id">
-                        <!-- Tab with sub-tabs -->
-                        <div v-if="tab.subTabs && getVisibleSubTabs(tab).length > 0">
-                            <button
-                                class="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2
-                                    text-[13px] font-medium transition-all duration-150"
-                                :class="
-                                    isTabActive(tab)
-                                        ? `bg-lava/10 text-lava
-                                            shadow-[inset_3px_0_0_var(--color-lava)]`
-                                        : 'text-white/50 hover:bg-white/3 hover:text-white/80'
-                                "
-                                @click="setTab(tab)"
-                            >
-                                <Icon :name="tab.icon" class="h-4.5 w-4.5 shrink-0" />
-                                <span>{{ tab.label }}</span>
-                                <span
-                                    class="ml-auto cursor-pointer rounded p-0.5 transition-colors
-                                        hover:bg-white/10"
-                                    @click="toggleExpand(tab, $event)"
-                                >
-                                    <Icon
-                                        name="heroicons:chevron-down"
-                                        class="h-4 w-4 transition-transform duration-200"
-                                        :class="expandedTabs.has(tab.id) ? 'rotate-180' : ''"
-                                    />
-                                </span>
-                            </button>
-
-                            <!-- Sub-tabs with collapse animation -->
-                            <div
-                                class="overflow-hidden transition-all duration-200 ease-out"
-                                :class="expandedTabs.has(tab.id) ? 'max-h-75' : 'max-h-0'"
-                            >
-                                <div class="mt-0.5 space-y-0.5 py-1">
-                                    <button
-                                        v-for="subTab in getVisibleSubTabs(tab)"
-                                        :key="subTab.id"
-                                        class="flex w-full items-center gap-2 rounded-md py-1.5 pr-3
-                                            pl-11 text-xs font-medium transition-all duration-150"
-                                        :class="
-                                            isTabActive(tab) && isSubTabActive(subTab.id)
-                                                ? 'text-lava'
-                                                : `text-white/40 hover:bg-white/2
-                                                    hover:text-white/70`
-                                        "
-                                        @click="setSubTab(tab, subTab.id)"
-                                    >
-                                        <span
-                                            class="h-1 w-1 rounded-full"
-                                            :class="
-                                                isTabActive(tab) && isSubTabActive(subTab.id)
-                                                    ? 'bg-lava'
-                                                    : 'bg-white/20'
-                                            "
-                                        ></span>
-                                        {{ subTab.label }}
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Regular tab -->
-                        <button
-                            v-else
-                            class="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2
-                                text-[13px] font-medium transition-all duration-150"
-                            :class="
-                                isTabActive(tab)
-                                    ? `bg-lava/10 text-lava
-                                        shadow-[inset_3px_0_0_var(--color-lava)]`
-                                    : 'text-white/50 hover:bg-white/3 hover:text-white/80'
-                            "
-                            @click="setTab(tab)"
-                        >
-                            <Icon :name="tab.icon" class="h-4.5 w-4.5 shrink-0" />
-                            <span>{{ tab.label }}</span>
-                        </button>
-                    </template>
-                </nav>
-
-                <!-- Admin separator -->
-                <template v-if="adminTabs.length > 0">
-                    <div class="my-3 border-t border-white/6"></div>
-                    <div
-                        class="mb-2 px-3 text-[10px] font-semibold tracking-wider text-white/30
+            <span>{{ SETTINGS_SPACES[active.space] }} / {{ active.label }}</span>
+            <Icon :name="mobileOpen ? 'heroicons:x-mark' : 'heroicons:chevron-down'" size="18" />
+        </button>
+        <aside
+            class="border-border bg-surface/40 min-h-0 flex-col border-r lg:flex lg:w-80
+                lg:shrink-0"
+            :class="mobileOpen ? 'flex flex-1 lg:flex-none' : 'hidden'"
+        >
+            <div class="space-y-4 p-4">
+                <h1 class="hidden text-xl font-bold text-white lg:block">Settings</h1>
+                <div v-if="spaces.length > 1" class="flex rounded-xl bg-black/40 p-1">
+                    <button
+                        v-for="space in spaces"
+                        :key="space"
+                        class="flex-1 rounded-lg py-2 text-xs font-semibold transition-colors"
+                        :aria-pressed="active.space === space"
+                        :class="
+                            active.space === space
+                                ? 'bg-lava text-white'
+                                : 'text-dim hover:text-white'
+                        "
+                        @click="openEntry(destinations.find((e) => e.space === space))"
+                    >
+                        {{ SETTINGS_SPACES[space] }}
+                    </button>
+                </div>
+                <label
+                    class="border-border text-dim focus-within:border-lava flex items-center gap-2
+                        rounded-xl border px-3"
+                >
+                    <Icon name="heroicons:magnifying-glass" size="16" />
+                    <input
+                        v-model="search"
+                        type="search"
+                        class="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-white outline-none"
+                        placeholder="Search all settings"
+                        aria-label="Search all settings"
+                        @keydown.esc="search = ''"
+                        @keydown.enter="openEntry(matches[0])"
+                    />
+                </label>
+            </div>
+            <nav aria-label="Settings" class="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-8">
+                <p v-if="!groups.length" class="text-dim text-sm">No matching settings</p>
+                <section v-for="section in groups" :key="section.group">
+                    <h2
+                        class="text-dim mb-1 px-3 text-[11px] font-semibold tracking-widest
                             uppercase"
                     >
-                        Admin
-                    </div>
-
-                    <nav class="space-y-0.5">
-                        <template v-for="tab in adminTabs" :key="tab.id">
-                            <!-- Tab with sub-tabs -->
-                            <div v-if="tab.subTabs">
-                                <button
-                                    class="group flex w-full items-center gap-2.5 rounded-lg px-3
-                                        py-2 text-[13px] font-medium transition-all duration-150"
-                                    :class="
-                                        isTabActive(tab)
-                                            ? `bg-lava/10 text-lava
-                                                shadow-[inset_3px_0_0_var(--color-lava)]`
-                                            : 'text-white/50 hover:bg-white/3 hover:text-white/80'
-                                    "
-                                    @click="setTab(tab)"
-                                >
-                                    <Icon :name="tab.icon" class="h-4.5 w-4.5 shrink-0" />
-                                    <span>{{ tab.label }}</span>
-                                    <span
-                                        class="ml-auto cursor-pointer rounded p-0.5
-                                            transition-colors hover:bg-white/10"
-                                        @click="toggleExpand(tab, $event)"
-                                    >
-                                        <Icon
-                                            name="heroicons:chevron-down"
-                                            class="h-4 w-4 transition-transform duration-200"
-                                            :class="expandedTabs.has(tab.id) ? 'rotate-180' : ''"
-                                        />
-                                    </span>
-                                </button>
-
-                                <!-- Sub-tabs with collapse animation -->
-                                <div
-                                    class="overflow-hidden transition-all duration-200 ease-out"
-                                    :class="expandedTabs.has(tab.id) ? 'max-h-75' : 'max-h-0'"
-                                >
-                                    <div class="mt-0.5 space-y-0.5 py-1">
-                                        <button
-                                            v-for="subTab in getVisibleSubTabs(tab)"
-                                            :key="subTab.id"
-                                            class="flex w-full items-center gap-2 rounded-md py-1.5
-                                                pr-3 pl-11 text-xs font-medium transition-all
-                                                duration-150"
-                                            :class="
-                                                isTabActive(tab) && isSubTabActive(subTab.id)
-                                                    ? 'text-lava'
-                                                    : `text-white/40 hover:bg-white/2
-                                                        hover:text-white/70`
-                                            "
-                                            @click="setSubTab(tab, subTab.id)"
-                                        >
-                                            <span
-                                                class="h-1 w-1 rounded-full"
-                                                :class="
-                                                    isTabActive(tab) && isSubTabActive(subTab.id)
-                                                        ? 'bg-lava'
-                                                        : 'bg-white/20'
-                                                "
-                                            ></span>
-                                            {{ subTab.label }}
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Regular admin tab -->
-                            <button
-                                v-else
-                                class="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2
-                                    text-[13px] font-medium transition-all duration-150"
-                                :class="
-                                    isTabActive(tab)
-                                        ? `bg-lava/10 text-lava
-                                            shadow-[inset_3px_0_0_var(--color-lava)]`
-                                        : 'text-white/50 hover:bg-white/3 hover:text-white/80'
-                                "
-                                @click="setTab(tab)"
-                            >
-                                <Icon :name="tab.icon" class="h-4.5 w-4.5 shrink-0" />
-                                <span>{{ tab.label }}</span>
-                            </button>
-                        </template>
-                    </nav>
-                </template>
-            </div>
-
-            <!-- Desktop: Global Save -->
-            <Transition
-                enter-active-class="transition-all duration-200 ease-out"
-                enter-from-class=" opacity-0"
-                enter-to-class=" opacity-100"
-                leave-active-class="transition-all duration-150 ease-in"
-                leave-from-class="opacity-100"
-                leave-to-class=" opacity-0"
-            >
-                <div
-                    v-if="hasAnyUnsavedChanges && isSettingsTab"
-                    class="shrink-0 border-t border-white/8
-                        bg-[color-mix(in_srgb,var(--color-surface)_95%,transparent)] p-4
-                        backdrop-blur-xl"
-                >
-                    <div class="text-lava mb-3 flex items-center gap-1.5 text-xs font-medium">
-                        <span class="bg-lava h-1.5 w-1.5 animate-pulse rounded-full" />
-                        Unsaved changes
-                    </div>
-                    <button
-                        :disabled="isSaving"
-                        class="bg-lava hover:bg-lava-glow w-full rounded-lg px-3 py-2 text-xs
-                            font-semibold text-white transition-all disabled:cursor-not-allowed
-                            disabled:opacity-40"
-                        @click="handleGlobalSave"
+                        {{ section.group }}
+                    </h2>
+                    <NuxtLink
+                        v-for="link in section.links"
+                        :key="link.to"
+                        :to="link.to"
+                        :aria-current="active.to === link.to ? 'page' : undefined"
+                        class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm
+                            transition-colors"
+                        :class="
+                            active.to === link.to
+                                ? 'bg-lava/15 text-lava font-semibold'
+                                : 'text-white/75 hover:bg-white/5 hover:text-white'
+                        "
+                        @click="
+                            mobileOpen = false;
+                            search = '';
+                        "
                     >
-                        {{ isSaving ? 'Saving...' : 'Save' }}
-                    </button>
-                    <button
-                        class="text-dim mt-2 w-full rounded-lg px-3 py-1.5 text-[11px]
-                            transition-colors hover:text-white/80"
-                        @click="settingsStore.discardDraft()"
-                    >
-                        Discard
-                    </button>
-                </div>
-            </Transition>
+                        <Icon :name="link.icon" size="17" /><span
+                            ><small v-if="search.trim()" class="text-dim block">{{
+                                SETTINGS_SPACES[link.space]
+                            }}</small
+                            >{{ link.label }}</span
+                        >
+                    </NuxtLink>
+                </section>
+            </nav>
         </aside>
-
-        <!-- Content area -->
-        <main class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-            <!-- The trash list and the audit log are dense (filters, rows): wider -->
-            <div
-                class="mx-auto"
-                :class="activeTab === 'trash' || activeTab === 'audit' ? 'max-w-6xl' : 'max-w-3xl'"
-            >
-                <!-- Global save feedback -->
-                <Transition
-                    enter-active-class="transition-all duration-200 ease-out"
-                    enter-from-class="-translate-y-1 opacity-0"
-                    enter-to-class="translate-y-0 opacity-100"
-                    leave-active-class="transition-all duration-150 ease-in"
-                    leave-from-class="translate-y-0 opacity-100"
-                    leave-to-class="-translate-y-1 opacity-0"
-                >
-                    <div
-                        v-if="saveMessage"
-                        class="border-emerald/20 bg-emerald/5 text-emerald mb-4 rounded-lg border
-                            px-3 py-2 text-xs"
-                    >
-                        {{ saveMessage }}
-                    </div>
-                    <div
-                        v-else-if="saveError"
-                        class="border-lava/20 bg-lava/5 text-lava mb-4 rounded-lg border px-3 py-2
-                            text-xs"
-                    >
-                        {{ saveError }}
-                    </div>
-                </Transition>
-
-                <SettingsAccount v-if="activeTab === 'account'" />
-                <SettingsPrivacy v-if="activeTab === 'privacy'" />
-                <SettingsPlayer v-if="activeTab === 'player'" />
-                <SettingsApp
-                    v-if="activeTab === 'app'"
-                    ref="settingsAppRef"
-                    :active-sub-tab="activeSubTab"
-                />
-                <SettingsAppearance v-if="activeTab === 'appearance'" />
-                <SettingsHomepage v-if="activeTab === 'homepage'" />
-                <SettingsNavigation v-if="activeTab === 'navigation'" />
-                <SettingsTags v-if="activeTab === 'tags'" />
-                <SettingsMarkerLabels v-if="activeTab === 'marker-labels'" />
-                <SettingsParsingRules v-if="activeTab === 'parsing-rules'" />
-                <SettingsUsers v-if="activeTab === 'users'" />
-                <SettingsJobs v-if="activeTab === 'jobs'" :active-sub-tab="activeSubTab" />
-                <SettingsStorage v-if="activeTab === 'storage'" />
-                <SettingsWorkers v-if="activeTab === 'workers'" />
-                <SettingsDuplicates v-if="activeTab === 'duplicates'" />
-                <SettingsHealth v-if="activeTab === 'health'" />
-                <SettingsTrash v-if="activeTab === 'trash'" />
-                <SettingsEmotes v-if="activeTab === 'emotes'" />
-                <SettingsTorrents v-if="activeTab === 'torrents'" :active-sub-tab="activeSubTab" />
-                <SettingsAnnouncements v-if="activeTab === 'announcements'" />
-                <SettingsAudit v-if="activeTab === 'audit'" />
-                <SettingsWebhooks v-if="activeTab === 'webhooks'" />
-            </div>
-        </main>
-
-        <!-- Mobile: Floating Save Bar -->
-        <Transition
-            enter-active-class="transition-all duration-200 ease-out"
-            enter-from-class="translate-y-full"
-            enter-to-class="translate-y-0"
-            leave-active-class="transition-all duration-150 ease-in"
-            leave-from-class="translate-y-0"
-            leave-to-class="translate-y-full"
+        <main
+            ref="main"
+            :class="{ 'hidden lg:block': mobileOpen }"
+            class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10"
         >
             <div
-                v-if="hasAnyUnsavedChanges && isSettingsTab"
-                class="bg-surface/95 fixed inset-x-0 bottom-[var(--app-bottom-nav-h)] z-50 border-t
-                    border-white/8 p-3 backdrop-blur-xl lg:hidden"
+                class="mx-auto"
+                :class="
+                    ['trash', 'audit', 'users', 'jobs'].includes(activeTab)
+                        ? 'max-w-6xl'
+                        : 'max-w-3xl'
+                "
             >
-                <div class="flex items-center gap-3">
-                    <span class="text-lava flex flex-1 items-center gap-1.5 text-xs font-medium">
-                        <span class="bg-lava h-1.5 w-1.5 animate-pulse rounded-full" />
-                        Unsaved changes
-                    </span>
-                    <button
-                        class="text-dim rounded-lg px-3 py-2 text-xs transition-colors
-                            hover:text-white/80"
-                        @click="settingsStore.discardDraft()"
-                    >
+                <header class="mb-6">
+                    <p class="text-lava mb-2 text-xs font-semibold">
+                        {{ SETTINGS_SPACES[active.space] }} / {{ active.group }}
+                    </p>
+                    <h2 class="text-2xl font-bold tracking-tight text-white">{{ active.label }}</h2>
+                    <p class="text-dim mt-1 text-sm">
+                        {{
+                            personal
+                                ? 'Only your account'
+                                : active.space === 'operations'
+                                  ? 'Instance activity and maintenance'
+                                  : activeTab === 'appearance'
+                                    ? 'Applies to people using the default. Personal choices are preserved.'
+                                    : 'Shared instance settings'
+                        }}
+                    </p>
+                </header>
+                <div
+                    v-if="dirty"
+                    class="bg-surface/95 border-border sticky top-0 z-30 mb-5 flex flex-wrap
+                        items-center justify-end gap-3 rounded-xl border p-3 text-xs shadow-lg
+                        backdrop-blur-xl"
+                >
+                    <span class="mr-auto">Unsaved changes</span>
+                    <button :disabled="isSaving" class="text-dim hover:text-white" @click="discard">
                         Discard
                     </button>
                     <button
                         :disabled="isSaving"
-                        class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-2 text-xs font-semibold
-                            text-white transition-all disabled:cursor-not-allowed
-                            disabled:opacity-40"
+                        class="bg-lava rounded-lg px-4 py-2 font-semibold text-white"
                         @click="handleGlobalSave"
                     >
-                        {{ isSaving ? 'Saving...' : 'Save' }}
+                        {{
+                            isSaving
+                                ? 'Saving�'
+                                : personal
+                                  ? 'Save my changes'
+                                  : 'Save instance changes'
+                        }}
                     </button>
                 </div>
+                <p
+                    v-if="saveError || saveMessage"
+                    role="status"
+                    class="mb-4 text-sm"
+                    :class="saveError ? 'text-lava' : 'text-emerald'"
+                >
+                    {{ saveError || saveMessage }}
+                </p>
+                <div :key="active.to + resetKey">
+                    <SettingsAccount v-if="activeTab === 'account'" />
+                    <SettingsPrivacy v-if="activeTab === 'privacy'" />
+                    <SettingsPlayer v-if="activeTab === 'player'" />
+                    <SettingsApp
+                        v-if="activeTab === 'app'"
+                        ref="settingsAppRef"
+                        :active-sub-tab="activeSubTab"
+                    />
+                    <SettingsAppearance
+                        :instance="active.space === 'instance'"
+                        v-if="activeTab === 'appearance'"
+                    />
+                    <SettingsHomepage v-if="activeTab === 'homepage'" />
+                    <SettingsNavigation v-if="activeTab === 'navigation'" />
+                    <SettingsTags
+                        :instance="active.space === 'instance'"
+                        v-if="activeTab === 'tags'"
+                    />
+                    <SettingsMarkerLabels v-if="activeTab === 'marker-labels'" />
+                    <SettingsParsingRules v-if="activeTab === 'parsing-rules'" />
+                    <SettingsUsers :section="activeSubTab" v-if="activeTab === 'users'" />
+                    <SettingsJobs v-if="activeTab === 'jobs'" :active-sub-tab="activeSubTab" />
+                    <SettingsStorage v-if="activeTab === 'storage'" />
+                    <SettingsWorkers v-if="activeTab === 'workers'" />
+                    <SettingsDuplicates v-if="activeTab === 'duplicates'" />
+                    <SettingsHealth v-if="activeTab === 'health'" />
+                    <SettingsTrash v-if="activeTab === 'trash'" />
+                    <SettingsEmotes v-if="activeTab === 'emotes'" />
+                    <SettingsTorrents
+                        v-if="activeTab === 'torrents'"
+                        :active-sub-tab="activeSubTab"
+                    />
+                    <SettingsAnnouncements v-if="activeTab === 'announcements'" />
+                    <SettingsAudit v-if="activeTab === 'audit'" />
+                    <SettingsWebhooks v-if="activeTab === 'webhooks'" />
+                </div>
             </div>
-        </Transition>
+        </main>
     </div>
 </template>

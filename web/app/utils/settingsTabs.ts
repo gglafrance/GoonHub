@@ -97,6 +97,20 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             'sessions:view_all',
             'sessions:revoke_everyone',
         ],
+        subTabs: [
+            { id: 'members', label: 'Users', permissions: ['users:manage'] },
+            { id: 'roles', label: 'Roles', permissions: ['users:manage', 'roles:manage'] },
+            {
+                id: 'invites',
+                label: 'Invitations',
+                permissions: ['invites:create', 'invites:manage_all'],
+            },
+            {
+                id: 'sessions',
+                label: 'All sessions',
+                permissions: ['sessions:view_all', 'sessions:revoke_everyone'],
+            },
+        ],
     },
     {
         id: 'jobs',
@@ -229,4 +243,154 @@ export function visibleSettingsTabs(
             settingsEntryAllowed(tab, has) &&
             (!tab.subTabs || visibleSettingsSubTabs(tab, has).length > 0),
     );
+}
+
+export const SETTINGS_SPACES = {
+    personal: 'My settings',
+    instance: 'Instance',
+    operations: 'Operations',
+} as const;
+export type SettingsSpace = keyof typeof SETTINGS_SPACES;
+
+export function settingsDestinations(has: PermissionCheck) {
+    const entries: {
+        tab: SettingsTabId;
+        sub: string;
+        space: SettingsSpace;
+        group: string;
+        label: string;
+        icon: string;
+        keywords: string;
+        to: string;
+    }[] = [];
+    for (const tab of visibleSettingsTabs(SETTINGS_TABS, has)) {
+        function add(
+            space: SettingsSpace,
+            group: string,
+            label = tab.label,
+            sub = '',
+            keywords = '',
+        ) {
+            const to =
+                '/settings?tab=' +
+                tab.id +
+                (sub ? '&subtab=' + sub : '') +
+                (space === 'instance' && ['appearance', 'tags'].includes(tab.id)
+                    ? '&scope=instance'
+                    : '');
+            entries.push({
+                tab: tab.id,
+                sub,
+                space,
+                group,
+                label,
+                icon: tab.icon,
+                keywords: [tab.label, sub, keywords].join(' '),
+                to,
+            });
+        }
+        const subs = visibleSettingsSubTabs(tab, has);
+        switch (tab.id) {
+            case 'account':
+                add('personal', 'Account', 'Account & security', '', 'password sessions');
+                break;
+            case 'privacy':
+                add('personal', 'Account');
+                break;
+            case 'audit':
+                if (has('audit:view')) add('operations', 'Monitoring');
+                else add('personal', 'Account', 'My activity');
+                break;
+            case 'appearance':
+                if (has('appearance:customize'))
+                    add('personal', 'Experience', 'Appearance', '', 'theme accent');
+                if (has('appearance:manage_default'))
+                    add('instance', 'Community', 'Default appearance', '', 'theme accent');
+                break;
+            case 'player':
+            case 'homepage':
+            case 'navigation':
+                add('personal', 'Experience');
+                break;
+            case 'app':
+                for (const st of subs) {
+                    if (st.id === 'advanced')
+                        add(
+                            'instance',
+                            'Media',
+                            'Playback & limits',
+                            st.id,
+                            'transcoding playlists metadata',
+                        );
+                    else if (st.id === 'search') add('instance', 'Media', 'Search index', st.id);
+                    else
+                        add(
+                            'personal',
+                            'Browsing',
+                            st.id === 'general' ? 'Pagination & markers' : st.label,
+                            st.id,
+                        );
+                }
+                break;
+            case 'tags':
+                add('personal', 'Browsing', 'Tag sorting');
+                if (has('tags:manage'))
+                    add('instance', 'Library', 'Shared tags', '', 'merge colors');
+                break;
+            case 'parsing-rules':
+                add('personal', 'Browsing', 'File naming rules');
+                break;
+            case 'users':
+                for (const st of subs) add('instance', 'Access', st.label, st.id);
+                break;
+            case 'jobs':
+                for (const st of subs) {
+                    if (['manual', 'history', 'dlq', 'failing'].includes(st.id))
+                        add(
+                            'operations',
+                            'Jobs',
+                            (
+                                {
+                                    manual: 'Run jobs',
+                                    history: 'Job history',
+                                    dlq: 'Dead letter queue',
+                                    failing: 'Failing jobs',
+                                } as Record<string, string>
+                            )[st.id]!,
+                            st.id,
+                        );
+                    else
+                        add(
+                            'instance',
+                            'Automation',
+                            st.id === 'workers' ? 'Worker pools' : st.label,
+                            st.id,
+                        );
+                }
+                break;
+            case 'workers':
+                add('instance', 'Automation', 'Remote workers');
+                break;
+            case 'health':
+                add('operations', 'Monitoring');
+                break;
+            case 'duplicates':
+            case 'trash':
+                add('operations', 'Maintenance');
+                break;
+            case 'emotes':
+            case 'announcements':
+                add('instance', 'Community');
+                break;
+            case 'webhooks':
+                add('instance', 'Integrations');
+                break;
+            case 'torrents':
+                for (const st of subs) add('instance', 'Torrents', st.label, st.id);
+                break;
+            default:
+                add('instance', 'Library');
+        }
+    }
+    return entries;
 }

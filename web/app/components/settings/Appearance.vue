@@ -6,11 +6,12 @@ import type { AppearanceChoice } from '~/stores/appearance';
 // the choice while picking; leaving the tab without saving goes back to the saved appearance.
 const settingsStore = useSettingsStore();
 const appearance = useAppearanceStore();
+const props = defineProps<{ instance: boolean }>();
 const perms = useMyPermissions();
 
-const canCustomize = computed(() => perms.has('appearance:customize'));
+const canCustomize = computed(() => !props.instance && perms.has('appearance:customize'));
 const canCustomAccent = computed(() => perms.has('appearance:custom_accent'));
-const canManageDefault = computed(() => perms.has('appearance:manage_default'));
+const canManageDefault = computed(() => props.instance && perms.has('appearance:manage_default'));
 
 const theme = computed({
     get: () => settingsStore.draft?.theme ?? '',
@@ -73,8 +74,8 @@ function resetToDefault() {
                 </button>
             </div>
             <p class="text-dim mb-4 text-xs">
-                Colors of the whole app, player included. Default follows the instance default set
-                by an admin.
+                {{ theme ? 'Personal choice' : 'Inherited from instance' }} �
+                {{ themeById(effectiveTheme).name }}
             </p>
             <SettingsAppearanceThemePicker
                 v-model="theme"

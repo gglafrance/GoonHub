@@ -192,32 +192,18 @@ export function useCommandPaletteCommands() {
         }
 
         // Settings tabs and sub-tabs
-        for (const tab of visibleSettingsTabs(SETTINGS_TABS, perms.has)) {
+        for (const entry of settingsDestinations(perms.has)) {
+            const scope = SETTINGS_SPACES[entry.space];
             items.push({
-                id: `page:/settings?tab=${tab.id}`,
+                id: 'page:' + entry.to,
                 group: 'pages',
-                label: `Settings: ${tab.label}`,
-                sublabel: 'Settings',
-                icon: tab.icon,
-                to: `/settings?tab=${tab.id}`,
-                keywords: [tab.label],
-                permissions: tab.permissions,
-                hint: tab.admin ? 'Admin' : undefined,
+                label: scope + ' � ' + entry.label,
+                sublabel: entry.group,
+                icon: entry.icon,
+                to: entry.to,
+                keywords: ['Settings', entry.keywords, entry.group, scope],
+                hint: scope,
             });
-            for (const sub of visibleSettingsSubTabs(tab, perms.has)) {
-                const admin = tab.admin || !!sub.permissions;
-                items.push({
-                    id: `page:/settings?tab=${tab.id}&subtab=${sub.id}`,
-                    group: 'pages',
-                    label: `Settings: ${tab.label} › ${sub.label}`,
-                    sublabel: 'Settings',
-                    icon: tab.icon,
-                    to: `/settings?tab=${tab.id}&subtab=${sub.id}`,
-                    keywords: [sub.label, `${tab.label} ${sub.label}`],
-                    permissions: sub.permissions ?? tab.permissions,
-                    hint: admin ? 'Admin' : undefined,
-                });
-            }
         }
 
         return items.filter(allowed);

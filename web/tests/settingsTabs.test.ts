@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     SETTINGS_TABS,
+    settingsDestinations,
     settingsEntryAllowed,
     visibleSettingsSubTabs,
     visibleSettingsTabs,
@@ -165,5 +166,41 @@ describe('visibleSettingsSubTabs', () => {
     test('a tab without sub-tabs gives none', () => {
         const account = SETTINGS_TABS.find((t) => t.id === 'account')!;
         expect(visibleSettingsSubTabs(account, () => true)).toEqual([]);
+    });
+});
+
+describe('settings destinations', () => {
+    test('personal preferences never expose shared settings', () => {
+        const entries = settingsDestinations(
+            withPermissions('appearance:customize', 'audit:view_own'),
+        );
+        expect(entries.every((e) => e.space === 'personal')).toBe(true);
+        expect(entries.some((e) => e.tab === 'tags')).toBe(true);
+    });
+    test('a delegated inviter only sees invitations in the instance', () => {
+        expect(
+            settingsDestinations(withPermissions('invites:create'))
+                .filter((e) => e.space === 'instance')
+                .map((e) => e.sub),
+        ).toEqual(['invites']);
+    });
+    test('default-only access does not expose a personal theme', () => {
+        expect(
+            settingsDestinations(withPermissions('appearance:manage_default'))
+                .filter((e) => e.tab === 'appearance')
+                .map((e) => e.space),
+        ).toEqual(['instance']);
+    });
+    test('destinations have unique links and distinguish monitoring from configuration', () => {
+        const entries = settingsDestinations(() => true);
+        expect(new Set(entries.map((e) => e.to)).size).toBe(entries.length);
+        for (const tab of ['appearance', 'tags'])
+            expect(entries.filter((e) => e.tab === tab).map((e) => e.space)).toEqual([
+                'personal',
+                'instance',
+            ]);
+        expect(entries.find((e) => e.sub === 'history')?.space).toBe('operations');
+        expect(entries.find((e) => e.sub === 'scheduling')?.space).toBe('instance');
+        expect(entries.find((e) => e.tab === 'audit')?.space).toBe('operations');
     });
 });

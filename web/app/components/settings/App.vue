@@ -24,7 +24,7 @@ const smartLimits = ref<SmartPlaylistLimits | null>(null);
 const smartMaxItemsValue = (): number | null => parseSmartPlaylistCap(smartMaxItems.value);
 
 const loadAppSettings = async () => {
-    if (!canManageSettings.value) return;
+    if (!canManageSettings.value || props.activeSubTab !== 'advanced') return;
     try {
         const data = await getAppSettings();
         serveOGMetadata.value = data.serve_og_metadata;
