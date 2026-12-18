@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import type SessionsPanel from '~/components/settings/account/Sessions.vue';
+
 const { changePassword, changeUsername } = useApi();
 const authStore = useAuthStore();
+const perms = useMyPermissions();
 const { message, error, clearMessages } = useSettingsMessage();
+const sessionsPanel = ref<InstanceType<typeof SessionsPanel> | null>(null);
 
 const newUsername = ref('');
 const currentPassword = ref('');
@@ -45,7 +49,9 @@ const handleChangePassword = async () => {
     accountLoading.value = true;
     try {
         await changePassword(currentPassword.value, newPassword.value);
-        message.value = 'Password changed successfully';
+        // the server signs the other sessions out (docs/SESSIONS.md)
+        message.value = 'Password changed. Your other sessions were signed out.';
+        void sessionsPanel.value?.reload();
         currentPassword.value = '';
         newPassword.value = '';
         confirmPassword.value = '';
@@ -186,5 +192,7 @@ const handleChangePassword = async () => {
                 </button>
             </form>
         </div>
+
+        <SettingsAccountSessions v-if="perms.has('sessions:view_own')" ref="sessionsPanel" />
     </div>
 </template>

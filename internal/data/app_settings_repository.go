@@ -8,10 +8,14 @@ import (
 )
 
 type AppSettingsRecord struct {
-	ID                 int       `gorm:"primaryKey" json:"id"`
-	TrashRetentionDays int       `gorm:"column:trash_retention_days" json:"trash_retention_days"`
-	ServeOGMetadata    bool      `gorm:"column:serve_og_metadata" json:"serve_og_metadata"`
-	UpdatedAt          time.Time `gorm:"column:updated_at" json:"updated_at"`
+	ID                 int  `gorm:"primaryKey" json:"id"`
+	TrashRetentionDays int  `gorm:"column:trash_retention_days" json:"trash_retention_days"`
+	ServeOGMetadata    bool `gorm:"column:serve_og_metadata" json:"serve_og_metadata"`
+	TranscodingEnabled bool `gorm:"column:transcoding_enabled" json:"transcoding_enabled"` // on-the-fly conversion of the scenes browsers can't play
+	// SmartPlaylistMaxItems caps the scenes of every smart playlist (nil: the config value
+	// playlists.smart_max_items, docs/SMART_PLAYLISTS.md)
+	SmartPlaylistMaxItems *int      `gorm:"column:smart_playlist_max_items" json:"smart_playlist_max_items"`
+	UpdatedAt             time.Time `gorm:"column:updated_at" json:"updated_at"`
 }
 
 func (AppSettingsRecord) TableName() string {
@@ -32,6 +36,13 @@ func NewAppSettingsRepository(db *gorm.DB) *AppSettingsRepositoryImpl {
 }
 
 func (r *AppSettingsRepositoryImpl) Get() (*AppSettingsRecord, error) {
+	record, _, err := r.getStored()
+	return record, err
+}
+
+// getStored is Get telling whether the record is the stored row (false: the defaults returned
+// when the row doesn't exist).
+func (r *AppSettingsRepositoryImpl) getStored() (*AppSettingsRecord, bool, error) {
 	var record AppSettingsRecord
 	err := r.DB.First(&record).Error
 	if err != nil {
@@ -41,12 +52,13 @@ func (r *AppSettingsRepositoryImpl) Get() (*AppSettingsRecord, error) {
 				ID:                 1,
 				TrashRetentionDays: 7,
 				ServeOGMetadata:    true,
+				TranscodingEnabled: true,
 				UpdatedAt:          time.Now(),
-			}, nil
+			}, false, nil
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return &record, nil
+	return &record, true, nil
 }
 
 func (r *AppSettingsRepositoryImpl) Upsert(record *AppSettingsRecord) error {
@@ -54,6 +66,6 @@ func (r *AppSettingsRepositoryImpl) Upsert(record *AppSettingsRecord) error {
 	record.UpdatedAt = time.Now()
 	return r.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"trash_retention_days", "serve_og_metadata", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"trash_retention_days", "serve_og_metadata", "transcoding_enabled", "smart_playlist_max_items", "updated_at"}),
 	}).Create(record).Error
 }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"goonhub/internal/api/v1/response"
 	"goonhub/internal/api/v1/validators"
@@ -16,16 +17,22 @@ import (
 type JobHandler struct {
 	jobHistoryService *core.JobHistoryService
 	processingService *core.SceneProcessingService
+	jobQueueFeeder    *core.JobQueueFeeder
+	failures          *core.SceneFailureService
 }
 
 // NewJobHandler creates a new JobHandler
 func NewJobHandler(
 	jobHistoryService *core.JobHistoryService,
 	processingService *core.SceneProcessingService,
+	jobQueueFeeder *core.JobQueueFeeder,
+	failures *core.SceneFailureService,
 ) *JobHandler {
 	return &JobHandler{
 		jobHistoryService: jobHistoryService,
 		processingService: processingService,
+		jobQueueFeeder:    jobQueueFeeder,
+		failures:          failures,
 	}
 }
 
@@ -62,7 +69,8 @@ func (h *JobHandler) ListJobs(c *gin.Context) {
 	// before the result handler updates the DB status.
 	var verifiedActive []data.JobHistory
 	for _, job := range activeJobs {
-		if _, inPool := h.processingService.GetExecutingJob(job.JobID); inPool {
+		// Jobs leased to remote workers run outside the pools: their row is the truth.
+		if _, inPool := h.processingService.GetExecutingJob(job.JobID); inPool || job.WorkerID != nil {
 			verifiedActive = append(verifiedActive, job)
 		}
 	}
@@ -85,23 +93,41 @@ func (h *JobHandler) ListJobs(c *gin.Context) {
 		"retention":    h.jobHistoryService.GetRetention(),
 		"pool_config":  poolConfig,
 		"queue_status": gin.H{
-			"metadata_queued":            queueStatus.MetadataQueued,
-			"thumbnail_queued":           queueStatus.ThumbnailQueued,
-			"sprites_queued":             queueStatus.SpritesQueued,
+			"metadata_queued":             queueStatus.MetadataQueued,
+			"thumbnail_queued":            queueStatus.ThumbnailQueued,
+			"sprites_queued":              queueStatus.SpritesQueued,
 			"animated_thumbnails_queued":  queueStatus.AnimatedThumbnailsQueued,
-			"fingerprint_queued":         queueStatus.FingerprintQueued,
-			"metadata_running":           queueStatus.MetadataActive,
-			"thumbnail_running":          queueStatus.ThumbnailActive,
-			"sprites_running":            queueStatus.SpritesActive,
+			"fingerprint_queued":          queueStatus.FingerprintQueued,
+			"integrity_queued":            queueStatus.IntegrityQueued,
+			"metadata_running":            queueStatus.MetadataActive,
+			"thumbnail_running":           queueStatus.ThumbnailActive,
+			"sprites_running":             queueStatus.SpritesActive,
 			"animated_thumbnails_running": queueStatus.AnimatedThumbnailsActive,
-			"fingerprint_running":        queueStatus.FingerprintActive,
-			"metadata_pending":           pendingByPhase["metadata"],
-			"thumbnail_pending":          pendingByPhase["thumbnail"],
-			"sprites_pending":            pendingByPhase["sprites"],
+			"fingerprint_running":         queueStatus.FingerprintActive,
+			"integrity_running":           queueStatus.IntegrityActive,
+			"metadata_pending":            pendingByPhase["metadata"],
+			"thumbnail_pending":           pendingByPhase["thumbnail"],
+			"sprites_pending":             pendingByPhase["sprites"],
 			"animated_thumbnails_pending": pendingByPhase["animated_thumbnails"],
-			"fingerprint_pending":        pendingByPhase["fingerprint"],
+			"fingerprint_pending":         pendingByPhase["fingerprint"],
+			"integrity_pending":           pendingByPhase["integrity"],
 		},
 	})
+}
+
+// validateForceTarget checks the force_target of a phase: what to regenerate for
+// animated_thumbnails, the mode (quick, full) for integrity; no other phase takes one.
+func validateForceTarget(phase, forceTarget string) error {
+	if forceTarget == "" {
+		return nil
+	}
+	switch phase {
+	case "animated_thumbnails":
+		return validators.ValidateForceTarget(forceTarget)
+	case "integrity":
+		return validators.ValidateIntegrityMode(forceTarget)
+	}
+	return fmt.Errorf("force_target is only supported for the animated_thumbnails and integrity phases")
 }
 
 // TriggerPhase manually triggers a processing phase for a scene
@@ -120,15 +146,9 @@ func (h *JobHandler) TriggerPhase(c *gin.Context) {
 	}
 
 	forceTarget := c.Query("force_target")
-	if forceTarget != "" {
-		if phase != "animated_thumbnails" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "force_target is only supported for animated_thumbnails phase"})
-			return
-		}
-		if err := validators.ValidateForceTarget(forceTarget); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
+	if err := validateForceTarget(phase, forceTarget); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
 
 	if err := h.processingService.SubmitPhaseWithForce(uint(sceneID), phase, 1, forceTarget); err != nil {
@@ -142,10 +162,11 @@ func (h *JobHandler) TriggerPhase(c *gin.Context) {
 // TriggerBulkPhase triggers a processing phase for multiple scenes
 func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 	var req struct {
-		Phase       string `json:"phase"`
-		Mode        string `json:"mode"`
-		ForceTarget string `json:"force_target"`
-		SceneIDs    []uint `json:"scene_ids"`
+		Phase          string `json:"phase"`
+		Mode           string `json:"mode"`
+		ForceTarget    string `json:"force_target"`
+		SceneIDs       []uint `json:"scene_ids"`
+		IncludeFailing bool   `json:"include_failing"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
@@ -162,15 +183,9 @@ func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 		return
 	}
 
-	if req.ForceTarget != "" {
-		if req.Phase != "animated_thumbnails" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "force_target is only supported for animated_thumbnails phase"})
-			return
-		}
-		if err := validators.ValidateForceTarget(req.ForceTarget); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
+	if err := validateForceTarget(req.Phase, req.ForceTarget); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
 
 	if len(req.SceneIDs) > 1000 {
@@ -178,7 +193,7 @@ func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 		return
 	}
 
-	result, err := h.processingService.SubmitBulkPhase(req.Phase, req.Mode, req.ForceTarget, req.SceneIDs)
+	result, err := h.processingService.SubmitBulkPhase(req.Phase, req.Mode, req.ForceTarget, req.SceneIDs, req.IncludeFailing)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if req.Phase == "fingerprint" && !h.processingService.IsDuplicationEnabled() {
@@ -189,10 +204,11 @@ func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":   fmt.Sprintf("Bulk %s phase triggered (%s mode)", req.Phase, req.Mode),
-		"submitted": result.Submitted,
-		"skipped":   result.Skipped,
-		"errors":    result.Errors,
+		"message":         fmt.Sprintf("Bulk %s phase triggered (%s mode)", req.Phase, req.Mode),
+		"submitted":       result.Submitted,
+		"skipped":         result.Skipped,
+		"skipped_failing": result.SkippedFailing,
+		"errors":          result.Errors,
 	})
 }
 
@@ -300,5 +316,73 @@ func (h *JobHandler) ClearFailed(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": fmt.Sprintf("Cleared %d failed jobs", deleted),
 		"deleted": deleted,
+	})
+}
+
+// cancelBulkRequest is the body of POST /admin/jobs/cancel-bulk.
+type cancelBulkRequest struct {
+	Phase          string `json:"phase"`
+	IncludeRunning bool   `json:"include_running"`
+}
+
+// CancelBulk cancels every pending and queued job of a phase ("all" for every phase), and its
+// running jobs with include_running.
+// POST /api/v1/admin/jobs/cancel-bulk
+func (h *JobHandler) CancelBulk(c *gin.Context) {
+	var req cancelBulkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
+		return
+	}
+	if _, err := core.ResolveBulkCancelPhases(req.Phase); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	result, err := h.jobQueueFeeder.CancelBulk(req.Phase, req.IncludeRunning)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	total := result.PendingCancelled + int64(result.QueuedSkipped) + int64(result.RunningCancelled)
+	c.JSON(http.StatusOK, gin.H{
+		"message":           fmt.Sprintf("Cancelled %d jobs", total),
+		"phases":            result.Phases,
+		"pending_cancelled": result.PendingCancelled,
+		"queued_skipped":    result.QueuedSkipped,
+		"running_cancelled": result.RunningCancelled,
+		"include_running":   result.IncludeRunning,
+	})
+}
+
+// GetHistoryPurge returns the job history purge settings, the number of rows a purge would
+// delete now and the last purge run.
+// GET /api/v1/admin/jobs/history-purge
+func (h *JobHandler) GetHistoryPurge(c *gin.Context) {
+	preview, err := h.jobHistoryService.PreviewPurge()
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"settings": h.jobHistoryService.GetPurgeSettings(),
+		"preview":  preview,
+		"last_run": h.jobHistoryService.LastPurge(),
+	})
+}
+
+// PurgeHistory purges the old finished jobs now.
+// POST /api/v1/admin/jobs/history-purge
+func (h *JobHandler) PurgeHistory(c *gin.Context) {
+	// Not tied to the request: a closed tab must not stop the purge halfway.
+	result, err := h.jobHistoryService.PurgeHistory(context.Background(), core.HistoryPurgeManual)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"message": fmt.Sprintf("Purged %d job history records", result.Total),
+		"result":  result,
 	})
 }

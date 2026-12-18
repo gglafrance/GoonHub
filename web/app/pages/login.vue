@@ -210,7 +210,11 @@ const handleLogin = async () => {
     top: -200px;
     left: 50%;
     transform: translateX(-50%);
-    background: radial-gradient(circle, rgba(255, 77, 77, 0.08) 0%, transparent 70%);
+    background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--color-lava) 8%, transparent) 0%,
+        transparent 70%
+    );
     animation: orb-drift 12s ease-in-out infinite;
 }
 
@@ -219,7 +223,11 @@ const handleLogin = async () => {
     height: 400px;
     bottom: -150px;
     right: -100px;
-    background: radial-gradient(circle, rgba(255, 77, 77, 0.04) 0%, transparent 70%);
+    background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--color-lava) 4%, transparent) 0%,
+        transparent 70%
+    );
     animation: orb-drift 15s ease-in-out infinite reverse;
 }
 
@@ -259,8 +267,8 @@ const handleLogin = async () => {
 /* ── Logo glow + breathing dot ── */
 .login-logo-glow {
     box-shadow:
-        0 0 30px rgba(255, 77, 77, 0.08),
-        0 0 60px rgba(255, 77, 77, 0.04);
+        0 0 30px color-mix(in srgb, var(--color-lava) 8%, transparent),
+        0 0 60px color-mix(in srgb, var(--color-lava) 4%, transparent);
 }
 
 .login-dot-breathe {
@@ -271,17 +279,17 @@ const handleLogin = async () => {
     0%,
     100% {
         opacity: 0.6;
-        box-shadow: 0 0 12px rgba(255, 77, 77, 0.4);
+        box-shadow: 0 0 12px color-mix(in srgb, var(--color-lava) 40%, transparent);
     }
     50% {
         opacity: 1;
-        box-shadow: 0 0 20px rgba(255, 77, 77, 0.6);
+        box-shadow: 0 0 20px color-mix(in srgb, var(--color-lava) 60%, transparent);
     }
 }
 
 /* ── Card (gradient border pseudo-element) ── */
 .login-card {
-    background: rgba(10, 10, 10, 0.5);
+    background: color-mix(in srgb, var(--color-surface) 50%, transparent);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -321,10 +329,10 @@ const handleLogin = async () => {
 
 /* ── Input focus glow ── */
 .login-input:focus {
-    border-color: rgba(255, 77, 77, 0.35);
+    border-color: color-mix(in srgb, var(--color-lava) 35%, transparent);
     box-shadow:
-        0 0 0 3px rgba(255, 77, 77, 0.08),
-        0 0 20px rgba(255, 77, 77, 0.05);
+        0 0 0 3px color-mix(in srgb, var(--color-lava) 8%, transparent),
+        0 0 20px color-mix(in srgb, var(--color-lava) 5%, transparent);
 }
 
 /* ── Error shake ── */
@@ -354,13 +362,13 @@ const handleLogin = async () => {
 /* ── Submit glow ── */
 .login-submit {
     box-shadow:
-        0 0 20px rgba(255, 77, 77, 0.2),
+        0 0 20px color-mix(in srgb, var(--color-lava) 20%, transparent),
         0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .login-submit:hover:not(:disabled) {
     box-shadow:
-        0 0 30px rgba(255, 77, 77, 0.3),
+        0 0 30px color-mix(in srgb, var(--color-lava) 30%, transparent),
         0 4px 12px rgba(0, 0, 0, 0.3);
     transform: translateY(-1px);
 }
@@ -368,7 +376,7 @@ const handleLogin = async () => {
 .login-submit:active:not(:disabled) {
     transform: translateY(0) scale(0.99);
     box-shadow:
-        0 0 15px rgba(255, 77, 77, 0.15),
+        0 0 15px color-mix(in srgb, var(--color-lava) 15%, transparent),
         0 1px 4px rgba(0, 0, 0, 0.3);
 }
 

@@ -5,10 +5,10 @@ import "fmt"
 // Valid phase constants
 var (
 	// AllPhases includes all processing phases including scan
-	AllPhases = map[string]bool{"metadata": true, "thumbnail": true, "sprites": true, "animated_thumbnails": true, "fingerprint": true, "scan": true}
+	AllPhases = map[string]bool{"metadata": true, "thumbnail": true, "sprites": true, "animated_thumbnails": true, "fingerprint": true, "integrity": true, "scan": true}
 
 	// ProcessingPhases includes only scene processing phases (not scan)
-	ProcessingPhases = map[string]bool{"metadata": true, "thumbnail": true, "sprites": true, "animated_thumbnails": true, "fingerprint": true}
+	ProcessingPhases = map[string]bool{"metadata": true, "thumbnail": true, "sprites": true, "animated_thumbnails": true, "fingerprint": true, "integrity": true}
 
 	// TriggerTypes includes all valid trigger types
 	TriggerTypes = map[string]bool{"on_import": true, "after_job": true, "manual": true, "scheduled": true}
@@ -26,7 +26,7 @@ var (
 // ValidatePhase validates a phase is one of the allowed phases
 func ValidatePhase(phase string) error {
 	if !AllPhases[phase] {
-		return fmt.Errorf("phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint, scan")
+		return fmt.Errorf("phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint, integrity, scan")
 	}
 	return nil
 }
@@ -34,7 +34,7 @@ func ValidatePhase(phase string) error {
 // ValidateProcessingPhase validates a phase is one of the scene processing phases
 func ValidateProcessingPhase(phase string) error {
 	if !ProcessingPhases[phase] {
-		return fmt.Errorf("phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint")
+		return fmt.Errorf("phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint, integrity")
 	}
 	return nil
 }
@@ -67,7 +67,7 @@ func ValidateAfterJobTrigger(phase string, afterPhase *string) error {
 		return fmt.Errorf("after_phase is required when trigger_type is after_job")
 	}
 	if !ProcessingPhases[*afterPhase] {
-		return fmt.Errorf("after_phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint")
+		return fmt.Errorf("after_phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint, integrity")
 	}
 	if *afterPhase == phase {
 		return fmt.Errorf("after_phase cannot be the same as phase")
@@ -79,6 +79,17 @@ func ValidateAfterJobTrigger(phase string, afterPhase *string) error {
 func ValidateJobMode(mode string) error {
 	if !JobModes[mode] {
 		return fmt.Errorf("mode must be one of: missing, all")
+	}
+	return nil
+}
+
+// IntegrityModes are the modes of the integrity phase (carried by force_target)
+var IntegrityModes = map[string]bool{"quick": true, "full": true}
+
+// ValidateIntegrityMode validates an integrity check mode
+func ValidateIntegrityMode(mode string) error {
+	if !IntegrityModes[mode] {
+		return fmt.Errorf("mode must be one of: quick, full")
 	}
 	return nil
 }

@@ -183,9 +183,7 @@ func TestValidateToken_Expired(t *testing.T) {
 		t.Fatalf("login failed: %v", err)
 	}
 
-	tokenHash := sha256Hash(token)
-	revokedRepo.EXPECT().IsRevoked(tokenHash).Return(false, nil)
-
+	// An expired token is refused before the revocation lookup (no IsRevoked call expected)
 	_, err = svc.ValidateToken(token)
 	if err == nil {
 		t.Fatal("expected error for expired token")
@@ -196,11 +194,10 @@ func TestValidateToken_Expired(t *testing.T) {
 }
 
 func TestValidateToken_InvalidFormat(t *testing.T) {
-	svc, _, revokedRepo := newTestAuthService(t)
+	svc, _, _ := newTestAuthService(t)
 
+	// A token that doesn't decrypt is refused without a database query (no IsRevoked call expected)
 	garbled := "not-a-real-token-at-all"
-	tokenHash := sha256Hash(garbled)
-	revokedRepo.EXPECT().IsRevoked(tokenHash).Return(false, nil)
 
 	_, err := svc.ValidateToken(garbled)
 	if err == nil {
@@ -236,9 +233,7 @@ func TestValidateToken_WrongKey(t *testing.T) {
 		t.Fatalf("login failed: %v", err)
 	}
 
-	tokenHash := sha256Hash(token)
-	revokedRepo.EXPECT().IsRevoked(tokenHash).Return(false, nil)
-
+	// Refused at decryption, before the revocation lookup (no IsRevoked call expected)
 	_, err = svc2.ValidateToken(token)
 	if err == nil {
 		t.Fatal("expected error when decrypting with wrong key")

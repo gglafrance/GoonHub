@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { WatchHistoryEntry, DateGroup, ChartActivityCount } from '~/types/watch';
 
+const { containerClass } = useContentWidth();
 const { getUserWatchHistoryByDateRange, getUserWatchHistoryByTimeRange } = useApiScenes();
+const { formatDate } = useDateFormatter();
 
 useHead({ title: 'Watch History' });
 
@@ -12,11 +14,21 @@ useSeoMeta({
     ogDescription: 'Your recently watched scenes',
 });
 
-const rangeDays = ref(30);
-const rangeMode = ref<'preset' | 'custom'>('preset');
-const customSince = ref('');
-const customUntil = ref('');
-const entries = ref<WatchHistoryEntry[]>([]);
+// Range kept in the URL (`days`, `mode`, `since`, `until`): Back from a scene, a reload or a
+// shared link show the same period
+const rangeDays = useUrlQueryRef('days', 30, (raw) => {
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 ? n : undefined;
+});
+const rangeMode = useUrlQueryRef<'preset' | 'custom'>('mode', 'preset', (raw) =>
+    raw === 'custom' ? 'custom' : undefined,
+);
+const customSince = useUrlString('since');
+const customUntil = useUrlString('until');
+// Replaced as a whole, never mutated: no deep reactivity on the up to 2000 entries
+const entries = shallowRef<WatchHistoryEntry[]>([]);
+// the user's ratings / likes / jizz counts of the listed scenes, for the card badges
+const cardData = shallowRef<HistoryCardData>({});
 const isLoading = ref(true);
 
 const totalScenes = computed(() => {
@@ -48,8 +60,7 @@ const formatDateLabel = (dateKey: string) => {
     if (dateKey === todayKey) return 'Today';
     if (dateKey === yesterdayKey) return 'Yesterday';
 
-    const d = new Date(dateKey + 'T00:00:00');
-    return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    return formatDate(dateKey, { utc: true });
 };
 
 const dateGroups = computed<DateGroup[]>(() => {
@@ -77,6 +88,17 @@ const dateGroups = computed<DateGroup[]>(() => {
     }));
 });
 
+// The cards render in order, in chunks (the first ones at once), and only the ones near the
+// viewport stay mounted (HistoryLazyCard): the page is the same, without a long freeze and a
+// huge DOM for a long history
+provideNearViewport(1);
+const cardCounts = computed(() =>
+    dateGroups.value.map((g) => g.entries.filter((e) => e.scene).length),
+);
+const totalCards = computed(() => cardCounts.value.reduce((sum, n) => sum + n, 0));
+const progressive = useProgressiveCount(totalCards, { initial: 48, chunk: 24 });
+const groupLimits = computed(() => groupRenderLimits(cardCounts.value, progressive.limit.value));
+
 const chartCounts = computed<ChartActivityCount[]>(() =>
     dateGroups.value.map((g) => ({ dateKey: g.dateKey, count: g.entries.length })),
 );
@@ -98,18 +120,29 @@ const loadData = async () => {
                 2000,
             );
             entries.value = historyData.entries || [];
+            cardData.value = historyCardData(historyData);
+            progressive.reset();
         } else {
             const historyData = await getUserWatchHistoryByDateRange(rangeDays.value, 2000);
             entries.value = historyData.entries || [];
+            cardData.value = historyCardData(historyData);
+            progressive.reset();
         }
     } catch {
         entries.value = [];
+        cardData.value = {};
     } finally {
         isLoading.value = false;
     }
 };
 
-const scrollToDate = (dateKey: string) => {
+const scrollToDate = async (dateKey: string) => {
+    // a day not rendered yet: render the list down to it first
+    const index = dateGroups.value.findIndex((g) => g.dateKey === dateKey);
+    if (index >= 0 && groupLimits.value[index] === null) {
+        progressive.ensure(groupOffset(cardCounts.value, index) + cardCounts.value[index]!);
+        await nextTick();
+    }
     const el = document.getElementById('date-' + dateKey);
     if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
@@ -141,7 +174,7 @@ definePageMeta({
 
 <template>
     <div class="min-h-screen px-4 py-6 sm:px-5">
-        <div class="mx-auto max-w-415">
+        <div :class="containerClass">
             <!-- Header -->
             <div class="mb-6 flex items-center justify-between">
                 <div class="flex items-center gap-3">
@@ -200,14 +233,17 @@ definePageMeta({
 
             <!-- Date-grouped History -->
             <div v-else class="space-y-8">
-                <HistoryDateSection
-                    v-for="group in dateGroups"
-                    :key="group.dateKey"
-                    :date-key="group.dateKey"
-                    :date-label="group.date"
-                    :entries="group.entries"
-                    :entry-count="group.entries.length"
-                />
+                <template v-for="(group, index) in dateGroups" :key="group.dateKey">
+                    <HistoryDateSection
+                        v-if="groupLimits[index] !== null"
+                        :date-key="group.dateKey"
+                        :date-label="group.date"
+                        :entries="group.entries"
+                        :entry-count="group.entries.length"
+                        :card-data="cardData"
+                        :limit="groupLimits[index] ?? undefined"
+                    />
+                </template>
             </div>
         </div>
     </div>

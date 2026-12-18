@@ -10,6 +10,8 @@ interface WatchTrackingOptions {
     viewThresholdSeconds?: number;
     saveDebounceMs?: number;
     completionThresholdSeconds?: number;
+    // Record views and history without moving the resume position (Goon2gether lobbies)
+    keepResume?: boolean;
 }
 
 /**
@@ -22,6 +24,7 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         viewThresholdSeconds = 5,
         saveDebounceMs = 10000,
         completionThresholdSeconds = 5,
+        keepResume = false,
     } = options;
 
     const { recordWatch } = useApiScenes();
@@ -62,7 +65,7 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         try {
             const currentTime = Math.floor(player.value?.currentTime() ?? 0);
             const duration = Math.floor(cumulativeWatchTime.value);
-            await recordWatch(scene.value.id, duration, currentTime, false);
+            await recordWatch(scene.value.id, duration, currentTime, false, keepResume);
         } catch {
             // Silently fail - view tracking is not critical
         }
@@ -81,7 +84,7 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         try {
             const currentTime = Math.floor(player.value?.currentTime() ?? 0);
             const duration = Math.floor(cumulativeWatchTime.value);
-            await recordWatch(scene.value.id, duration, currentTime, completed);
+            await recordWatch(scene.value.id, duration, currentTime, completed, keepResume);
         } catch {
             // Silently fail
         }
@@ -96,6 +99,17 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         const completed =
             sceneDuration > 0 && currentTime >= sceneDuration - completionThresholdSeconds;
 
+        // The cards shown next get this position right away (a read could reach the server
+        // before this request)
+        if (!keepResume) {
+            useCardProgressStore().setLocal(
+                scene.value.id,
+                completed || currentTime <= 0 || sceneDuration <= 0
+                    ? null
+                    : { last_position: currentTime, duration: sceneDuration },
+            );
+        }
+
         // Use fetch with keepalive and credentials to include HTTP-only auth cookie
         fetch(`/api/v1/scenes/${scene.value.id}/watch`, {
             method: 'POST',
@@ -108,6 +122,7 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
                 duration,
                 position: currentTime,
                 completed,
+                ...(keepResume ? { keep_resume: true } : {}),
             }),
         }).catch(() => {
             // Silently fail - page is unloading anyway
@@ -140,11 +155,21 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
         saveProgress(false, true);
     };
 
+    // Continues a watch of the same scene started by another player (the mini-player handing
+    // the scene back to the watch page): the view is not recorded again and the watched time
+    // keeps growing in the same history entry
+    const continueFrom = (state: { recordedView: boolean; watchedSeconds: number }) => {
+        hasRecordedView.value = state.recordedView;
+        cumulativeWatchTime.value = Math.max(0, state.watchedSeconds);
+        lastTimeUpdate.value = player.value?.currentTime() ?? 0;
+    };
+
     return {
         hasRecordedView,
         cumulativeWatchTime,
         setupTracking,
         cleanup,
         saveProgress,
+        continueFrom,
     };
 };

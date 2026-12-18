@@ -1,12 +1,43 @@
 <script setup lang="ts">
 import type { PlaylistListItem } from '~/types/playlist';
 
-defineProps<{
+const props = defineProps<{
     playlist: PlaylistListItem;
     fluid?: boolean;
 }>();
 
 const { formatDuration } = useFormatter();
+
+// Thumbnails: scene thumbnails, or the (versioned) marker thumbnails of a marker playlist
+const isMarkers = computed(() => props.playlist.kind === 'markers');
+// Smart playlists: scenes resolved for the viewer, no duration on the card
+const isSmart = computed(() => props.playlist.kind === 'smart');
+const thumbs = computed(() =>
+    isMarkers.value
+        ? (props.playlist.thumbnail_markers ?? []).slice(0, 4).map((m) => ({
+              key: `m${m.id}`,
+              src: markerThumbnailUrl(m.id, m.version),
+          }))
+        : props.playlist.thumbnail_scenes.slice(0, 4).map((s) => ({
+              key: `s${s.id}`,
+              src: `/thumbnails/${s.id}`,
+          })),
+);
+// Audience badge (docs/PLAYLISTS.md): none for the instance-public ones
+const visibility = computed(() => playlistVisibilityOption(props.playlist.visibility));
+// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md): the collaborators' avatars, and
+// the viewer's role when they collaborate on it
+const collaborators = computed(() => props.playlist.collaborators ?? []);
+const myCollabRole = computed(() =>
+    props.playlist.my_role === 'manager' || props.playlist.my_role === 'editor'
+        ? playlistRoleLabel(props.playlist.my_role)
+        : '',
+);
+const countLabel = computed(() => {
+    const n = isMarkers.value ? props.playlist.marker_count : props.playlist.scene_count;
+    const word = isMarkers.value ? 'marker' : 'scene';
+    return `${n} ${word}${n === 1 ? '' : 's'}`;
+});
 </script>
 
 <template>
@@ -21,51 +52,89 @@ const { formatDuration } = useFormatter();
             class="bg-void relative grid grid-cols-2 grid-rows-2"
             :class="fluid ? 'aspect-video w-full' : 'h-[158px] sm:h-45'"
         >
-            <template v-if="playlist.thumbnail_scenes.length > 0">
+            <template v-if="thumbs.length > 0">
                 <div
-                    v-for="(thumb, i) in playlist.thumbnail_scenes.slice(0, 4)"
-                    :key="thumb.id"
+                    v-for="(thumb, i) in thumbs"
+                    :key="thumb.key"
                     class="relative overflow-hidden"
                     :class="{
-                        'col-span-2 row-span-2': playlist.thumbnail_scenes.length === 1,
-                        'row-span-2':
-                            playlist.thumbnail_scenes.length === 2 ||
-                            (playlist.thumbnail_scenes.length === 3 && i === 0),
+                        'col-span-2 row-span-2': thumbs.length === 1,
+                        'row-span-2': thumbs.length === 2 || (thumbs.length === 3 && i === 0),
                     }"
                 >
                     <img
-                        :src="`/thumbnails/${thumb.id}`"
+                        :src="thumb.src"
                         class="h-full w-full object-cover transition-transform duration-300
                             group-hover:scale-[1.03]"
-                        :alt="`Scene ${i + 1}`"
+                        :alt="`${isMarkers ? 'Marker' : 'Scene'} ${i + 1}`"
                         loading="lazy"
                     />
                 </div>
             </template>
             <div v-else class="col-span-2 row-span-2 flex items-center justify-center">
-                <Icon name="heroicons:queue-list" size="32" class="text-dim" />
+                <Icon
+                    :name="
+                        isMarkers
+                            ? 'heroicons:bookmark'
+                            : isSmart
+                              ? 'heroicons:sparkles'
+                              : 'heroicons:queue-list'
+                    "
+                    size="32"
+                    class="text-dim"
+                />
             </div>
 
-            <!-- Scene count badge -->
+            <!-- Kind badge (smart playlists) -->
+            <div
+                v-if="isSmart"
+                class="bg-void/90 text-lava absolute top-1.5 left-1.5 z-10 flex items-center gap-1
+                    rounded px-1.5 py-0.5 text-[9px] font-semibold backdrop-blur-sm"
+            >
+                <Icon name="heroicons:sparkles" size="10" />
+                Smart
+            </div>
+
+            <!-- Kind badge (marker playlists) -->
+            <div
+                v-if="isMarkers"
+                class="bg-void/90 text-lava absolute top-1.5 left-1.5 z-10 flex items-center gap-1
+                    rounded px-1.5 py-0.5 text-[9px] font-semibold backdrop-blur-sm"
+            >
+                <Icon name="heroicons:bookmark-solid" size="10" />
+                Markers
+            </div>
+
+            <!-- Collaborative badge -->
+            <div
+                v-if="collaborators.length > 0"
+                class="bg-void/90 absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1 rounded
+                    py-0.5 pr-1.5 pl-0.5 text-[9px] font-semibold text-white backdrop-blur-sm"
+                :title="`Collaborative${myCollabRole ? `: you are ${myCollabRole.toLowerCase()}` : ''}`"
+            >
+                <PlaylistCollabAvatars :users="collaborators" :max="3" />
+                <span v-if="myCollabRole" class="text-lava">{{ myCollabRole }}</span>
+                <Icon v-else name="heroicons:user-group" size="10" class="text-lava" />
+            </div>
+
+            <!-- Item count badge -->
             <div
                 class="bg-void/90 absolute right-1.5 bottom-1.5 z-10 rounded px-1.5 py-0.5 font-mono
                     text-[10px] font-medium text-white backdrop-blur-sm"
             >
-                {{ playlist.scene_count }} {{ playlist.scene_count === 1 ? 'scene' : 'scenes' }}
+                {{ countLabel }}
             </div>
 
             <!-- Visibility badge -->
             <div
                 v-if="playlist.visibility !== 'public'"
-                class="absolute top-1.5 right-1.5 z-10 rounded px-1.5 py-0.5 text-[9px]
-                    font-semibold backdrop-blur-sm"
-                :class="
-                    playlist.visibility === 'private'
-                        ? 'bg-amber-500/90 text-white'
-                        : 'bg-blue-500/90 text-white'
-                "
+                class="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 rounded px-1.5
+                    py-0.5 text-[9px] font-semibold backdrop-blur-sm"
+                :class="playlistVisibilityBadgeClass(playlist.visibility)"
+                :title="visibility.description"
             >
-                {{ playlist.visibility === 'private' ? 'Private' : 'Unlisted' }}
+                <Icon :name="visibility.icon" size="9" />
+                {{ visibility.badge }}
             </div>
 
             <!-- Hover overlay -->
@@ -85,7 +154,9 @@ const { formatDuration } = useFormatter();
             </h3>
             <div class="text-dim mt-1.5 flex items-center justify-between font-mono text-[10px]">
                 <span class="flex items-center gap-1.5">
-                    <span>{{ formatDuration(Number(playlist.total_duration)) }}</span>
+                    <span v-if="!isSmart">
+                        {{ formatDuration(Number(playlist.total_duration)) }}
+                    </span>
                     <span v-if="playlist.like_count > 0" class="flex items-center gap-0.5">
                         <Icon name="heroicons:heart-solid" size="10" class="text-pink-400" />
                         {{ playlist.like_count }}

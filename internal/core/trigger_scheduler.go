@@ -150,14 +150,11 @@ func (s *TriggerScheduler) runScheduledPhase(phase string) {
 		zap.Int("count", len(scenes)),
 	)
 
-	for _, scene := range scenes {
-		if err := s.processingService.SubmitPhase(scene.ID, phase); err != nil {
-			s.logger.Error("Failed to submit scheduled phase job",
-				zap.Uint("scene_id", scene.ID),
-				zap.String("phase", phase),
-				zap.Error(err),
-			)
-		}
+	if failed := s.processingService.SubmitPhaseForScenes(phase, scenes); failed > 0 {
+		s.logger.Error("Failed to submit scheduled phase jobs",
+			zap.String("phase", phase),
+			zap.Int("failed", failed),
+		)
 	}
 }
 

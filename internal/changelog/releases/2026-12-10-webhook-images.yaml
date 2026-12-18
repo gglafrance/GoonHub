@@ -1,0 +1,18 @@
+# Images in the Discord webhooks. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-webhook-images
+date: 2026-12-10
+title: Images in Discord webhooks
+entries:
+  - id: webhook-images
+    category: improved
+    icon: heroicons:photo
+    title: Covers in Discord messages
+    description: >-
+      A webhook can now show images: in **Settings > Webhooks**, choose **Thumbnail** (a small
+      cover on the right) or **Large** (big covers, up to 4 for the new scenes digest). New
+      scenes and duplicates show the scene covers, audit log actions the scene cover, actor
+      picture or studio logo. The images are uploaded with the message, so Discord shows them
+      even if GoonHub is not reachable from the internet. **Send test** shows the newest cover.
+    link: /settings?tab=webhooks
+    link_label: Open Webhooks
+    permissions: [webhooks:manage]

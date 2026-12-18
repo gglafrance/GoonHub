@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -44,9 +45,11 @@ func (r *ExplorerRepositoryImpl) GetStoragePathsWithCounts() ([]StoragePathWithC
 
 	err := r.DB.
 		Table("storage_paths").
-		Select("storage_paths.*, COALESCE(COUNT(scenes.id), 0) as scene_count").
-		Joins("LEFT JOIN scenes ON scenes.storage_path_id = storage_paths.id AND scenes.deleted_at IS NULL AND scenes.trashed_at IS NULL").
-		Group("storage_paths.id").
+		Select("storage_paths.*, COALESCE(live.n, 0) as scene_count").
+		// Counted on the small partial index idx_scenes_live_storage_path, then joined
+		Joins(`LEFT JOIN (SELECT storage_path_id, COUNT(*) AS n FROM scenes
+			WHERE deleted_at IS NULL AND trashed_at IS NULL
+			GROUP BY storage_path_id) live ON live.storage_path_id = storage_paths.id`).
 		Order("storage_paths.is_default DESC, storage_paths.name ASC").
 		Find(&results).Error
 
@@ -75,17 +78,22 @@ func (r *ExplorerRepositoryImpl) GetScenesByFolder(storagePathID uint, folderPat
 	// Query for scenes directly in this folder (not in subfolders)
 	// Match scenes where stored_path starts with fullPath but has no more path separators after that
 	// Exclude trashed scenes
-	baseQuery := r.DB.Model(&Scene{}).
+	// The ids are read first, from idx_scenes_explorer_path alone (their number is the total),
+	// then the page is read among them: filtering the folder on the index instead of the heap.
+	var ids []int64
+	if err := r.DB.Model(&Scene{}).
 		Where("storage_path_id = ?", storagePathID).
 		Where("stored_path LIKE ?", fullPath+"%").
 		Where("stored_path NOT LIKE ?", fullPath+"%"+string(filepath.Separator)+"%").
-		Where("trashed_at IS NULL")
-
-	if err := baseQuery.Count(&total).Error; err != nil {
+		Where("trashed_at IS NULL").
+		Pluck("id", &ids).Error; err != nil {
 		return nil, 0, err
 	}
+	total = int64(len(ids))
 
-	if err := baseQuery.
+	if err := r.DB.Model(&Scene{}).
+		Where("id = ANY(?)", pq.Int64Array(ids)).
+		Where("trashed_at IS NULL").
 		Limit(limit).
 		Offset(offset).
 		Order("title ASC, original_filename ASC").
@@ -126,26 +134,34 @@ func (r *ExplorerRepositoryImpl) GetSubfolders(storagePathID uint, parentPath st
 	// Use a subquery to compute folder_name first, then GROUP BY in outer query
 	// Note: pathLen is embedded directly in SQL since SUBSTRING FROM requires a literal integer
 	// This is safe as pathLen is derived from database values, not user input
+	// The relative path (rest) is computed once per scene: the innermost subquery is kept from
+	// being flattened into the others by OFFSET 0 (SUBSTRING on long UTF-8 paths is costly).
 	query := fmt.Sprintf(`
 		SELECT folder_name,
 		       COUNT(*) as scene_count,
 		       COALESCE(SUM(duration), 0) as total_duration,
 		       COALESCE(SUM(size), 0) as total_size
 		FROM (
-			SELECT SPLIT_PART(SUBSTRING(stored_path FROM %d), '/', 1) as folder_name,
+			SELECT SPLIT_PART(rest, '/', 1) as folder_name,
 			       duration,
 			       size
-			FROM scenes
-			WHERE storage_path_id = ?
-			  AND stored_path LIKE ?
-			  AND POSITION('/' IN SUBSTRING(stored_path FROM %d)) > 0
-			  AND deleted_at IS NULL
-			  AND trashed_at IS NULL
+			FROM (
+				SELECT SUBSTRING(stored_path FROM %d) as rest,
+				       duration,
+				       size
+				FROM scenes
+				WHERE storage_path_id = ?
+				  AND stored_path LIKE ?
+				  AND deleted_at IS NULL
+				  AND trashed_at IS NULL
+				OFFSET 0
+			) AS paths
+			WHERE POSITION('/' IN rest) > 0
 		) AS subq
 		WHERE folder_name != ''
 		GROUP BY folder_name
 		ORDER BY LOWER(folder_name)
-	`, pathLen+1, pathLen+1)
+	`, pathLen+1)
 	err := r.DB.Raw(query, storagePathID, fullParentPath+"%").Scan(&results).Error
 
 	if err != nil {

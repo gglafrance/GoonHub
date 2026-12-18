@@ -17,8 +17,24 @@ export const useJobStatusStore = defineStore('jobStatus', () => {
     const byPhase = computed<Record<string, JobStatusPhase>>(() => status.value?.by_phase ?? {});
     const moreCount = computed(() => status.value?.more_count ?? 0);
 
+    // last jobs:status payload applied (raw JSON)
+    let lastPayload = '';
+
     function updateStatus(newStatus: JobStatusData) {
+        lastPayload = '';
         status.value = newStatus;
+    }
+
+    /**
+     * Applies a jobs:status SSE payload (raw JSON). The server sends one every few seconds: the
+     * same payload while no job runs is skipped, so the tabs do not re-render for nothing. While
+     * jobs run each one is applied (the header popup renders their elapsed time on updates).
+     */
+    function applyStatusPayload(raw: string) {
+        if (raw === lastPayload && !status.value?.active_jobs?.length) return;
+        const parsed: JobStatusData = JSON.parse(raw);
+        lastPayload = raw;
+        status.value = parsed;
     }
 
     function setConnected(connected: boolean) {
@@ -44,6 +60,7 @@ export const useJobStatusStore = defineStore('jobStatus', () => {
         byPhase,
         moreCount,
         updateStatus,
+        applyStatusPayload,
         setConnected,
         markReconnected,
     };

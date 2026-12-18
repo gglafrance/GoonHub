@@ -1,0 +1,23 @@
+# Watch progress on the scene cards. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-card-watch-progress
+date: 2026-12-05
+title: Watch progress on the cards
+entries:
+  - id: card-watch-progress
+    category: new
+    icon: heroicons:play-circle
+    title: See where you stopped on every card
+    description: >-
+      Scenes you started without finishing now show a progress bar at the bottom of their card
+      everywhere: search, actors, studios, playlists, history and more. You can turn it off in
+      **Settings > App > Display**.
+    link: /settings?tab=app&subtab=display
+    link_label: Open Settings
+    permissions: [scenes:view]
+  - id: ab-loop-right-click-restart
+    category: improved
+    icon: heroicons:arrow-uturn-left
+    title: Right-click A or B to restart
+    description: >-
+      In the player, a right-click on the **A** or **B** loop button jumps to that point, or
+      back to the beginning of the video when the point is not set yet.

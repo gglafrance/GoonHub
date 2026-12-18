@@ -8,10 +8,29 @@ interface Options {
     scene: Ref<Scene | null | undefined>;
     onTheaterModeToggle: () => void;
     onABLoopToggle?: () => void;
+    // W: add the scene to Watch later or take it out (docs/WATCH_LATER.md)
+    onWatchLaterToggle?: () => void;
+    // Shift+O: "Add to mosaic" (the A-B loop when set, else the scene; docs/MOSAIC.md)
+    onAddToMosaic?: () => void;
+    // No shortcut while true (e.g. a dialog over the player is being typed in)
+    suspended?: Ref<boolean>;
+    // Shift+N / Shift+P: next and previous item of the playlist or queue played
+    onNext?: () => void;
+    onPrevious?: () => void;
 }
 
 export const useScenePlayerShortcuts = (options: Options) => {
-    const { player, scene, onTheaterModeToggle, onABLoopToggle } = options;
+    const {
+        player,
+        scene,
+        onTheaterModeToggle,
+        onABLoopToggle,
+        onWatchLaterToggle,
+        onAddToMosaic,
+        suspended,
+        onNext,
+        onPrevious,
+    } = options;
     const { keys } = useKeyboardLayout();
 
     const SEEK_SHORT = 5;
@@ -25,7 +44,10 @@ export const useScenePlayerShortcuts = (options: Options) => {
     };
 
     const handleKeydown = (e: KeyboardEvent) => {
+        if (suspended?.value) return;
         if (isInputElement(e.target as HTMLElement)) return;
+        // Ctrl/Cmd/Alt combinations belong to the browser and the app (Ctrl+K: command palette)
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (!player.value) return;
 
         const p = player.value;
@@ -36,9 +58,24 @@ export const useScenePlayerShortcuts = (options: Options) => {
         const getDuration = () => p.duration() ?? 0;
         const getVolume = () => p.volume() ?? 1;
         const getPlaybackRate = () => p.playbackRate() ?? 1;
+        // Keyboard seeks tell the player, which flashes a progress bar in fullscreen
+        // (components/player/SeekBar.vue)
+        const seekTo = (time: number) => {
+            p.currentTime(time);
+            p.trigger(KEYBOARD_SEEK_EVENT);
+        };
+
+        // Next / previous item of a playlist (Shift: N alone mutes, P alone is PiP)
+        if (e.shiftKey && key === 'n' && onNext) {
+            e.preventDefault();
+            onNext();
+        } else if (e.shiftKey && key === 'p' && onPrevious) {
+            e.preventDefault();
+            onPrevious();
+        }
 
         // Play/Pause
-        if (key === ' ' || key === 'k') {
+        else if (key === ' ' || key === 'k') {
             e.preventDefault();
             if (p.paused()) {
                 p.play();
@@ -50,22 +87,22 @@ export const useScenePlayerShortcuts = (options: Options) => {
         // Seek backward (short)
         else if (key === 'arrowleft') {
             e.preventDefault();
-            p.currentTime(Math.max(0, getCurrentTime() - SEEK_SHORT));
+            seekTo(Math.max(0, getCurrentTime() - SEEK_SHORT));
         }
         // Seek forward (short)
         else if (key === 'arrowright') {
             e.preventDefault();
-            p.currentTime(Math.min(getDuration(), getCurrentTime() + SEEK_SHORT));
+            seekTo(Math.min(getDuration(), getCurrentTime() + SEEK_SHORT));
         }
         // Seek backward (long)
         else if (key === 'j') {
             e.preventDefault();
-            p.currentTime(Math.max(0, getCurrentTime() - SEEK_LONG));
+            seekTo(Math.max(0, getCurrentTime() - SEEK_LONG));
         }
         // Seek forward (long)
         else if (key === 'l') {
             e.preventDefault();
-            p.currentTime(Math.min(getDuration(), getCurrentTime() + SEEK_LONG));
+            seekTo(Math.min(getDuration(), getCurrentTime() + SEEK_LONG));
         }
 
         // Volume up
@@ -131,13 +168,13 @@ export const useScenePlayerShortcuts = (options: Options) => {
         else if (key === keys.value.frameBack && !e.shiftKey && p.paused()) {
             e.preventDefault();
             const frameRate = scene.value?.frame_rate ?? DEFAULT_FRAME_RATE;
-            p.currentTime(Math.max(0, getCurrentTime() - 1 / frameRate));
+            seekTo(Math.max(0, getCurrentTime() - 1 / frameRate));
         }
         // Frame step forward (only when paused)
         else if (key === keys.value.frameForward && !e.shiftKey && p.paused()) {
             e.preventDefault();
             const frameRate = scene.value?.frame_rate ?? DEFAULT_FRAME_RATE;
-            p.currentTime(Math.min(getDuration(), getCurrentTime() + 1 / frameRate));
+            seekTo(Math.min(getDuration(), getCurrentTime() + 1 / frameRate));
         }
 
         // Theater mode toggle
@@ -146,10 +183,22 @@ export const useScenePlayerShortcuts = (options: Options) => {
             onTheaterModeToggle();
         }
 
+        // Add the A-B loop (or the scene) to a mosaic
+        else if (key === 'o' && e.shiftKey && onAddToMosaic) {
+            e.preventDefault();
+            onAddToMosaic();
+        }
+
         // AB loop toggle
         else if (key === 'o') {
             e.preventDefault();
             if (onABLoopToggle) onABLoopToggle();
+        }
+
+        // Watch later toggle
+        else if (key === 'w' && !e.shiftKey && onWatchLaterToggle) {
+            e.preventDefault();
+            onWatchLaterToggle();
         }
 
         // Picture-in-Picture toggle

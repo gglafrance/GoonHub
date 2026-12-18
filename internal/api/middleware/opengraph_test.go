@@ -55,8 +55,8 @@ func defaultAppSettings() *data.AppSettingsRecord {
 }
 
 func TestNonCrawlerPassesThrough(t *testing.T) {
-	mw, _, _, _, _, appSettingsRepo := setupOGTest(t)
-	appSettingsRepo.EXPECT().Get().Return(defaultAppSettings(), nil)
+	// A browser request doesn't read the app settings (no Get call expected)
+	mw, _, _, _, _, _ := setupOGTest(t)
 	c, _ := makeRequest("/watch/42", browserUA)
 
 	handled := mw.ServeIfCrawler(c)

@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import type { VttCue } from '~/composables/useVttParser';
+import type { Marker } from '~/types/marker';
+import type { PlaylistQueueItem } from '~/utils/playlistQueue';
+import type { MiniPlayerQueue } from '~/utils/miniPlayer';
+import type ScenePlayer from '~/components/ScenePlayer.vue';
+import type MosaicAddMenu from '~/components/mosaic/AddMenu.vue';
+import type { MosaicAddChoice } from '~/utils/mosaicCollections';
 import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
 
 const route = useRoute();
 const router = useRouter();
 const settingsStore = useSettingsStore();
+const perms = useMyPermissions();
+// "Watch together" (Goon2gether): start a lobby with this scene or add it to one
+const showTogether = ref(false);
 
 const sceneId = computed(() => parseInt(route.params.id as string));
 
@@ -18,8 +27,11 @@ const playlistShuffleSeed = computed(() => {
     const s = route.query.shuffle as string | undefined;
     return s ? parseInt(s, 10) : 0;
 });
-const isPlaylistMode = computed(() => !!playlistUuid.value);
+// Watch later mode (?queue=watch-later, docs/WATCH_LATER.md): the queue plays like a playlist
+const isWatchLaterMode = computed(() => isWatchLaterQuery(route.query));
+const isPlaylistMode = computed(() => !!playlistUuid.value || isWatchLaterMode.value);
 const playlistPlayer = usePlaylistPlayer();
+const watchLater = useWatchLaterStore();
 
 // Centralized data loading with priority tiers
 const watchPageData = useWatchPageData(sceneId);
@@ -54,18 +66,49 @@ watch(
 );
 
 const playerError = ref<unknown>(null);
-const playerRef = ref<{
-    getCurrentTime: () => number;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    player?: any;
-    vttCues?: VttCue[];
-} | null>(null);
+const playerRef = ref<InstanceType<typeof ScenePlayer> | null>(null);
 const showResumePrompt = ref(false);
 const startTime = ref(0);
+// Marker range to loop, from the ?t=&end= query (links from the markers pages)
+const markerLoopRange = ref<{ start: number; end: number } | null>(null);
+
+const parseQueryLoopRange = (): { start: number; end: number } | null => {
+    const start = parseInt(route.query.t as string, 10);
+    const end = parseInt(route.query.end as string, 10);
+    if (isNaN(start) || isNaN(end) || start < 0 || end <= start) return null;
+    return { start, end };
+};
 const forceAutoplay = ref(false);
 
 const thumbnailVersion = ref(0);
 const detailsRefreshKey = ref(0);
+
+// Quick marker dialog (M) open: the player shortcuts are off while its inputs are typed in
+const quickMarkerOpen = ref(false);
+
+// "Add to mosaic" (docs/MOSAIC.md): the A-B loop of the player when both points are set (a
+// range tile), else the whole video
+const mosaicMenu = ref<InstanceType<typeof MosaicAddMenu> | null>(null);
+const abLoopRange = computed(() => {
+    const ab = playerRef.value?.abLoop;
+    if (!scene.value || !ab) return null;
+    return abLoopSource(scene.value.id, ab.pointA.value, ab.pointB.value, scene.value.duration);
+});
+const mosaicChoices = computed<MosaicAddChoice[]>(() => {
+    if (!scene.value) return [];
+    const whole: MosaicAddChoice = {
+        label: 'Whole video',
+        sources: sceneSources([scene.value.id]),
+    };
+    const ab = abLoopRange.value;
+    if (!ab || ab.kind !== 'range') return [whole];
+    return [{ label: `A-B ${formatMosaicRange(ab.start, ab.end)}`, sources: [ab] }, whole];
+});
+const openMosaicMenu = () => {
+    // the menu is outside the player: leave its fullscreen first
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    void mosaicMenu.value?.open();
+};
 
 // Keyboard shortcuts for scene player
 useScenePlayerShortcuts({
@@ -73,6 +116,18 @@ useScenePlayerShortcuts({
     scene: scene,
     onTheaterModeToggle: () => settingsStore.toggleTheaterMode(),
     onABLoopToggle: () => playerRef.value?.abLoop?.toggle(),
+    onWatchLaterToggle: () => {
+        if (scene.value && watchLater.canUse)
+            watchLater.toggleScene(scene.value.id).catch(() => {});
+    },
+    onAddToMosaic: openMosaicMenu,
+    suspended: quickMarkerOpen,
+    onNext: () => {
+        if (isPlaylistMode.value) handlePlaylistNext();
+    },
+    onPrevious: () => {
+        if (isPlaylistMode.value) handlePlaylistPrevious();
+    },
 });
 
 const isProcessing = computed(() => scene.value?.processing_status === 'pending');
@@ -94,6 +149,12 @@ const streamUrl = computed(() => {
     return `/api/v1/scenes/${scene.value.id}/stream`;
 });
 
+// On-the-fly conversion of the formats browsers can't play
+const transcodeUrl = computed(() => {
+    if (!scene.value) return '';
+    return `/api/v1/scenes/${scene.value.id}/transcode`;
+});
+
 const posterUrl = computed(() => {
     if (!scene.value || !scene.value.thumbnail_path) return '';
     const base = `/thumbnails/${scene.value.id}?size=lg`;
@@ -104,9 +165,18 @@ const posterUrl = computed(() => {
 });
 
 // Ambient glow effect
-const playerVttCues = ref<VttCue[]>([]);
+// Shallow: replaced as a whole when the player loads the cues
+const playerVttCues = shallowRef<VttCue[]>([]);
 const isScenePlaying = ref(false);
-const { glowStyle } = useAmbientGlow(playerRef, playerVttCues, posterUrl, isScenePlaying);
+// Account setting: off, the glow does not run at all and its layers are not rendered
+const ambientGlow = computed(() => settingsStore.ambientGlow);
+const { glowLayers } = useAmbientGlow(
+    playerRef,
+    playerVttCues,
+    posterUrl,
+    isScenePlaying,
+    ambientGlow,
+);
 
 // Sync vttCues when they become available (loaded asynchronously by ScenePlayer)
 watch(
@@ -137,6 +207,7 @@ async function loadPage() {
     showResumePrompt.value = false;
     startTime.value = 0;
     forceAutoplay.value = false;
+    markerLoopRange.value = null;
 
     // Load all data via centralized composable
     await watchPageData.refreshAll();
@@ -147,6 +218,11 @@ async function loadPage() {
         if (playlistShuffleSeed.value) {
             playlistPlayer.shuffleWithSeed(playlistShuffleSeed.value, playlistPos.value);
         }
+    } else if (
+        isWatchLaterMode.value &&
+        playlistPlayer.header.value?.to !== WATCH_LATER_HEADER.to
+    ) {
+        await loadWatchLaterQueue();
     }
 
     // Check for timestamp query parameter (e.g., ?t=120)
@@ -157,18 +233,74 @@ async function loadPage() {
             startTime.value = timestamp;
             forceAutoplay.value = true;
             showResumePrompt.value = false;
+            markerLoopRange.value = parseQueryLoopRange();
         }
     }
 }
 
-// Playlist navigation helpers
-const navigateToPlaylistScene = (entry: { scene: { id: number } } | null, index: number) => {
-    if (!entry || !playlistUuid.value) return;
-    const query: Record<string, string> = { playlist: playlistUuid.value, pos: String(index) };
-    if (playlistPlayer.shuffleSeed.value) {
-        query.shuffle = String(playlistPlayer.shuffleSeed.value);
+// The Watch later queue, loaded once when its play mode opens (items watched meanwhile stay in
+// the play order until the page is left)
+async function loadWatchLaterQueue() {
+    try {
+        const list = await useApiWatchLater().fetchWatchLater();
+        playlistPlayer.loadQueue(
+            { header: WATCH_LATER_HEADER, items: watchLaterQueueItems(list.items) },
+            playlistPos.value,
+        );
+        if (playlistShuffleSeed.value) {
+            playlistPlayer.shuffleWithSeed(playlistShuffleSeed.value, playlistPos.value);
+        }
+    } catch {
+        // the scene still plays, without the queue panels
     }
-    router.push({ path: `/watch/${entry.scene.id}`, query });
+}
+
+// Playlist navigation helpers: a scene plays from its start, a marker from its start time
+const playlistItemRoute = (entry: PlaylistQueueItem, index: number) => {
+    const seed = playlistPlayer.shuffleSeed.value;
+    let query: Record<string, string>;
+    if (playlistUuid.value) query = playlistItemQuery(playlistUuid.value, entry, index, seed);
+    else if (isWatchLaterMode.value) query = watchLaterItemQuery(entry, index, seed);
+    else return null;
+    return { path: `/watch/${entry.sceneId}`, query };
+};
+
+const navigateToPlaylistScene = (entry: PlaylistQueueItem | null, index: number) => {
+    if (!entry) return;
+    const to = playlistItemRoute(entry, index);
+    if (to) router.push(to);
+};
+
+// What the mini-player shows of the queue when the page is left while playing: the next item
+// (opened on this page) and the end of the marker range played
+const miniPlayerQueue = computed<MiniPlayerQueue | null>(() => {
+    const header = playlistPlayer.header.value;
+    if (!isPlaylistMode.value || !header) return null;
+    const nextItem = playlistPlayer.nextItem.value;
+    const nextIndex = playlistPlayer.nextIndex.value;
+    const nextRoute =
+        nextItem && nextIndex !== null ? playlistItemRoute(nextItem, nextIndex) : null;
+    return {
+        name: header.name,
+        next: nextItem && nextRoute ? { title: nextItem.title, to: nextRoute } : null,
+        rangeEnd: playlistPlayer.currentItem.value?.end ?? null,
+    };
+});
+
+// Minimize: back to the previous page with the video going on in the mini-player
+const minimize = () => {
+    useMiniPlayerStore().requestMinimize();
+    goBack();
+};
+
+// A queued marker played to its end leaves Watch later (or is marked watched, user setting);
+// queued scenes are handled by the server when their watch completes
+const finishWatchLaterMarker = () => {
+    const item = playlistPlayer.currentItem.value;
+    if (!isWatchLaterMode.value || !item?.markerId) return;
+    useApiWatchLater()
+        .markWatchLaterMarkerWatched(item.markerId)
+        .catch(() => {});
 };
 
 // Register callback for countdown-triggered navigation
@@ -176,16 +308,46 @@ playlistPlayer.onNavigate((entry, index) => {
     navigateToPlaylistScene(entry, index);
 });
 
-const handlePlaylistSceneEnd = () => {
-    if (!isPlaylistMode.value) return;
+// End of the current item: the next one, or (manual advance, end of the playlist) a stop
+const advancePlaylist = () => {
     const next = playlistPlayer.onSceneEnd();
     if (next) {
         navigateToPlaylistScene(next, playlistPlayer.currentIndex.value);
+    } else if (
+        playlistPlayer.currentItem.value?.end != null &&
+        !playlistPlayer.showCountdown.value
+    ) {
+        playerRef.value?.player?.pause();
     }
 };
 
+// Marker playlists: each marker plays its range, then the next one; resume points for both
+const playlistItemPlayback = usePlaylistItemPlayback({
+    player: () => playerRef.value?.player ?? null,
+    item: () => (isPlaylistMode.value ? playlistPlayer.currentItem.value : null),
+    sceneId: () => sceneId.value,
+    onMarkerEnd: () => {
+        finishWatchLaterMarker();
+        advancePlaylist();
+    },
+    save: (item, positionS) => playlistPlayer.saveProgress(item, positionS),
+});
+
+const handlePlaylistSceneEnd = () => {
+    if (!isPlaylistMode.value) return;
+    const item = playlistPlayer.currentItem.value;
+    // The scene ended before the end of the marker range
+    if (item?.end != null) {
+        playlistItemPlayback.finishMarker();
+        return;
+    }
+    // A marker without an end (Watch later) plays to the end of its scene
+    if (item?.markerId) finishWatchLaterMarker();
+    advancePlaylist();
+};
+
 const handlePlaylistGoToScene = (orderIndex: number) => {
-    const entry = playlistPlayer.goToScene(orderIndex);
+    const entry = playlistPlayer.goToItem(orderIndex);
     if (entry) {
         navigateToPlaylistScene(entry, orderIndex);
     }
@@ -220,17 +382,27 @@ const handleStartOver = () => {
     showResumePrompt.value = false;
 };
 
-const goBack = () => {
-    if (playlistUuid.value) {
-        router.push(`/playlists/${playlistUuid.value}`);
-    } else {
-        router.push('/');
-    }
-};
+// Back returns to the list the scene was opened from (through the history, so that it comes
+// back with its filters, page and scroll position), else to the playlist or the library
+const { origin: navOrigin, goBack: goBackToOrigin } = useNavOrigin();
+const backLabel = computed(() => {
+    if (navOrigin.value) return navOriginLabel(navOrigin.value.fullPath);
+    if (isWatchLaterMode.value) return 'Watch later';
+    return isPlaylistMode.value ? 'Playlist' : 'Library';
+});
+const goBack = () =>
+    goBackToOrigin(
+        playlistUuid.value
+            ? `/playlists/${playlistUuid.value}`
+            : isWatchLaterMode.value
+              ? WATCH_LATER_PATH
+              : '/',
+    );
 
 // Tab state for DetailTabs (allows switching tabs from keyboard shortcuts)
-const activeTab = ref<'jobs' | 'thumbnail' | 'details' | 'history' | 'markers'>('details');
-const pendingMarkerAdd = ref(false);
+const activeTab = ref<
+    'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar' | 'source'
+>('details');
 
 provide('getPlayerTime', () => playerRef.value?.getCurrentTime() ?? 0);
 provide('thumbnailVersion', thumbnailVersion);
@@ -239,38 +411,20 @@ provide('seekToTime', (time: number) => {
     startTime.value = time;
     showResumePrompt.value = false;
 });
-provide('activeTab', activeTab);
-provide('pendingMarkerAdd', pendingMarkerAdd);
-
-// Handle 'M' key globally to add markers (even when Markers tab is not open)
-const handleMarkerShortcut = (e: KeyboardEvent) => {
-    const target = e.target as HTMLElement;
-    if (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.isContentEditable ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey
-    ) {
-        return;
-    }
-
-    if (e.key === 'm' || e.key === 'M') {
-        e.preventDefault();
-        // Switch to markers tab and trigger marker add
-        activeTab.value = 'markers';
-        pendingMarkerAdd.value = true;
+// Plays a marker (markers tab, scrubber strip), looping its range when the setting is on
+const handlePlayMarker = (marker: Pick<Marker, 'timestamp' | 'end_timestamp'>) => {
+    showResumePrompt.value = false;
+    if (playerRef.value?.playMarker) {
+        playerRef.value.playMarker(marker);
+    } else {
+        startTime.value = marker.timestamp;
     }
 };
+provide('playMarker', handlePlayMarker);
+provide('activeTab', activeTab);
 
 onMounted(() => {
-    window.addEventListener('keydown', handleMarkerShortcut);
     loadPage();
-});
-
-onUnmounted(() => {
-    window.removeEventListener('keydown', handleMarkerShortcut);
 });
 
 watch(
@@ -282,14 +436,15 @@ watch(
 
 // Handle timestamp query parameter changes (e.g., clicking different markers for same scene)
 watch(
-    () => route.query.t,
-    (newTime) => {
+    () => [route.query.t, route.query.end],
+    ([newTime]) => {
         if (newTime) {
             const timestamp = parseInt(newTime as string, 10);
             if (!isNaN(timestamp) && timestamp >= 0) {
                 startTime.value = timestamp;
                 forceAutoplay.value = true;
                 showResumePrompt.value = false;
+                markerLoopRange.value = parseQueryLoopRange();
             }
         }
     },
@@ -304,8 +459,8 @@ definePageMeta({
     <div class="min-h-screen">
         <!-- Back Navigation Bar -->
         <div
-            class="border-border bg-void/10 sticky top-12 z-40 border-b px-4 py-2.5 backdrop-blur-md
-                sm:px-5"
+            class="border-border bg-void/80 md:bg-void/10 sticky top-[var(--app-header-h)] z-40
+                border-b px-4 py-2.5 backdrop-blur-md sm:px-5"
         >
             <div class="mx-auto flex max-w-415 items-center justify-between">
                 <button
@@ -320,13 +475,59 @@ definePageMeta({
                     >
                         <Icon name="heroicons:arrow-left" size="12" />
                     </div>
-                    <span class="text-xs font-medium">{{
-                        isPlaylistMode ? 'Playlist' : 'Library'
-                    }}</span>
+                    <span class="text-xs font-medium">{{ backLabel }}</span>
                 </button>
 
-                <div v-if="scene" class="text-dim hidden truncate text-xs sm:block">
-                    {{ scene.title }}
+                <div class="flex min-w-0 items-center gap-3">
+                    <div v-if="scene" class="text-dim hidden truncate text-xs sm:block">
+                        {{ scene.title }}
+                    </div>
+                    <!-- The Share dialog: send to friends or a link, optionally at the current time -->
+                    <ShareButton
+                        v-if="scene"
+                        variant="bar"
+                        :subject="{
+                            kind: 'scene',
+                            sceneId: scene.id,
+                            title: scene.title,
+                            duration: scene.duration,
+                        }"
+                        :get-time="() => playerRef?.getCurrentTime() ?? 0"
+                    />
+                    <!-- Watch later (W) -->
+                    <WatchLaterToggle v-if="scene" :scene-id="scene.id" />
+                    <!-- Add to mosaic (Shift+O): the A-B loop when set, else the video -->
+                    <MosaicAddMenu
+                        v-if="scene"
+                        ref="mosaicMenu"
+                        variant="bar"
+                        shortcut="Shift+O"
+                        :choices="mosaicChoices"
+                        :badge="abLoopRange ? 'A-B' : ''"
+                    />
+                    <!-- Mini-player (account setting): browse while the video goes on -->
+                    <button
+                        v-if="scene && settingsStore.miniPlayer && !isProcessing"
+                        class="border-border bg-panel text-dim hover:border-lava/30 hover:text-lava
+                            flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2
+                            text-[11px] font-medium transition-all"
+                        title="Keep the video playing in a mini-player while you browse"
+                        @click="minimize"
+                    >
+                        <Icon name="heroicons:arrow-down-right" size="12" />
+                        <span class="hidden sm:inline">Mini-player</span>
+                    </button>
+                    <button
+                        v-if="scene && perms.has('goon2gether:use')"
+                        class="border-border bg-panel text-dim hover:border-lava/30 hover:text-lava
+                            flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2
+                            text-[11px] font-medium transition-all"
+                        title="Watch this scene with others"
+                        @click="showTogether = true"
+                    >
+                        <Icon name="heroicons:users" size="12" />
+                        Watch together
+                    </button>
                 </div>
             </div>
         </div>
@@ -359,13 +560,13 @@ definePageMeta({
                         hover:text-white"
                     @click="goBack"
                 >
-                    Return to Library
+                    Return to {{ backLabel }}
                 </button>
             </div>
 
             <!-- Error State -->
             <div
-                v-else-if="error || hasProcessingError"
+                v-else-if="error"
                 class="flex h-[70vh] flex-col items-center justify-center text-center"
             >
                 <div
@@ -376,7 +577,7 @@ definePageMeta({
                 </div>
                 <h2 class="mt-4 text-lg font-semibold text-white">Scene Unavailable</h2>
                 <p class="text-dim mt-1 text-xs">
-                    {{ error || 'Scene processing failed. Please try reprocessing.' }}
+                    {{ error }}
                 </p>
                 <button
                     class="border-border bg-surface text-muted hover:border-border-hover mt-6
@@ -384,7 +585,7 @@ definePageMeta({
                         hover:text-white"
                     @click="goBack"
                 >
-                    Return to Library
+                    Return to {{ backLabel }}
                 </button>
             </div>
 
@@ -409,6 +610,23 @@ definePageMeta({
 
                     <!-- Player -->
                     <div v-else class="space-y-4">
+                        <!-- A failed processing step (sprites, thumbnails...) does not stop the
+                             file from playing: warn and keep the player -->
+                        <div
+                            v-if="hasProcessingError"
+                            class="flex items-start gap-2 rounded-lg border border-amber-500/20
+                                bg-amber-500/5 px-3 py-2 text-xs text-amber-300"
+                        >
+                            <Icon
+                                name="heroicons:exclamation-triangle"
+                                size="14"
+                                class="mt-0.5 shrink-0"
+                            />
+                            <span class="min-w-0">
+                                Processing failed for this scene: some previews may be missing. Try
+                                reprocessing it from the Jobs tab.
+                            </span>
+                        </div>
                         <!-- Player Error Alert -->
                         <Transition
                             enter-active-class="transition duration-200 ease-out"
@@ -444,16 +662,28 @@ definePageMeta({
                         <div
                             class="player-glow-container relative"
                             :class="{ 'mx-auto max-w-xl': isPortrait }"
-                            :style="glowStyle"
                         >
-                            <!-- Glow layers -->
-                            <div class="player-glow player-glow--primary" aria-hidden="true" />
-                            <div class="player-glow player-glow--secondary" aria-hidden="true" />
+                            <!-- Glow layers, crossfaded when the colours change -->
+                            <template v-if="ambientGlow">
+                                <div
+                                    v-for="(layerStyle, i) in glowLayers"
+                                    :key="i"
+                                    class="player-glow-layer"
+                                    :style="layerStyle"
+                                    aria-hidden="true"
+                                >
+                                    <div class="player-glow player-glow--primary" />
+                                    <div class="player-glow player-glow--secondary" />
+                                </div>
+                            </template>
 
                             <div
                                 class="border-border bg-void relative z-10 overflow-hidden
                                     rounded-xl border"
-                                :style="{ aspectRatio: playerAspectRatio }"
+                                :style="{
+                                    aspectRatio: playerAspectRatio,
+                                    maxHeight: isPortrait ? '80vh' : undefined,
+                                }"
                             >
                                 <!-- Resume Prompt (overlaid on scene player) -->
                                 <WatchResumePrompt
@@ -468,6 +698,7 @@ definePageMeta({
                                 <LazyScenePlayer
                                     ref="playerRef"
                                     :scene-url="streamUrl"
+                                    :transcode-url="transcodeUrl"
                                     :poster-url="posterUrl"
                                     :scene="scene"
                                     :markers="markers"
@@ -477,9 +708,14 @@ definePageMeta({
                                     :loop="isPlaylistMode ? false : settingsStore.loop"
                                     :default-volume="settingsStore.defaultVolume"
                                     :start-time="startTime"
+                                    :loop-range="markerLoopRange"
                                     :playlist-mode="isPlaylistMode"
                                     :has-next="playlistPlayer.hasNext.value"
                                     :has-previous="playlistPlayer.hasPrevious.value"
+                                    scrubber-toggle
+                                    presence
+                                    mini-player
+                                    :mini-player-queue="miniPlayerQueue"
                                     @play="isScenePlaying = true"
                                     @pause="isScenePlaying = false"
                                     @error="playerError = $event"
@@ -487,8 +723,29 @@ definePageMeta({
                                     @next="handlePlaylistNext"
                                     @previous="handlePlaylistPrevious"
                                 />
+
+                                <!-- Quick marker (M), rendered inside the player element -->
+                                <WatchQuickMarker
+                                    :player="playerRef?.player"
+                                    :target="playerRef?.playerEl"
+                                    :scene-id="scene.id"
+                                    @open-change="quickMarkerOpen = $event"
+                                />
                             </div>
                         </div>
+
+                        <!-- Thumbnail scrubber (Settings > Player, or the player button) -->
+                        <WatchScrubber
+                            v-if="settingsStore.showScrubber"
+                            :player="playerRef?.player ?? null"
+                            :cues="playerRef?.vttCues ?? []"
+                            :markers="markers"
+                            :has-sprites="!!scene.vtt_path"
+                            :direct-stream="!playerRef?.transcodeActive"
+                            @seek="showResumePrompt = false"
+                            @play-marker="handlePlayMarker"
+                            @hide="settingsStore.setShowScrubber(false)"
+                        />
 
                         <!-- Mobile Metadata -->
                         <div class="block xl:hidden">
@@ -502,7 +759,7 @@ definePageMeta({
                                 </span>
                                 <span class="flex items-center gap-1">
                                     <Icon name="heroicons:calendar" size="12" class="text-lava" />
-                                    <NuxtTime :datetime="scene.created_at" format="short" />
+                                    <UiFormattedDate :datetime="scene.created_at" />
                                 </span>
                             </div>
                         </div>
@@ -515,8 +772,9 @@ definePageMeta({
                 <!-- Sidebar: Playlist or Metadata (Desktop) -->
                 <div v-if="!settingsStore.theaterMode" class="hidden xl:block">
                     <WatchPlaylistSidebar
-                        v-if="isPlaylistMode && playlistPlayer.playlist.value"
-                        :playlist="playlistPlayer.playlist.value"
+                        v-if="isPlaylistMode && playlistPlayer.header.value"
+                        :playlist="playlistPlayer.header.value"
+                        :items="playlistPlayer.items.value"
                         :current-index="playlistPlayer.currentIndex.value"
                         :effective-order="playlistPlayer.effectiveOrder.value"
                         :is-shuffled="playlistPlayer.isShuffled.value"
@@ -529,13 +787,14 @@ definePageMeta({
             </div>
 
             <!-- Related Scenes -->
-            <WatchRelatedScenes v-if="scene && !isProcessing && !hasProcessingError" />
+            <WatchRelatedScenes v-if="scene && !isProcessing" />
         </div>
 
         <!-- Playlist Mobile Mini-Bar -->
         <WatchPlaylistMobileBar
-            v-if="isPlaylistMode && playlistPlayer.playlist.value && scene && !isProcessing"
-            :playlist="playlistPlayer.playlist.value"
+            v-if="isPlaylistMode && playlistPlayer.header.value && scene && !isProcessing"
+            :playlist="playlistPlayer.header.value"
+            :items="playlistPlayer.items.value"
             :current-index="playlistPlayer.currentIndex.value"
             :effective-order="playlistPlayer.effectiveOrder.value"
             :is-shuffled="playlistPlayer.isShuffled.value"
@@ -549,11 +808,18 @@ definePageMeta({
             @unshuffle="playlistPlayer.unshuffle()"
         />
 
+        <TogetherAddModal
+            v-if="scene"
+            :visible="showTogether"
+            :items="[{ scene_id: scene.id }]"
+            @close="showTogether = false"
+        />
+
         <!-- Playlist Auto-Advance Overlay -->
         <WatchPlaylistAutoAdvance
             v-if="isPlaylistMode"
             :visible="playlistPlayer.showCountdown.value"
-            :next-scene="playlistPlayer.nextScene.value"
+            :next-item="playlistPlayer.nextItem.value"
             :countdown-remaining="playlistPlayer.countdownRemaining.value"
             @play-now="handlePlaylistCountdownPlayNow"
             @cancel="playlistPlayer.cancelCountdown()"
@@ -562,10 +828,18 @@ definePageMeta({
 </template>
 
 <style scoped>
-.player-glow-container {
-    --glow-color-primary: rgb(255, 77, 77);
-    --glow-color-secondary: rgb(255, 45, 45);
+/* Each layer is its own compositor layer: the crossfade only changes its opacity, the blurred
+   gradients are painted once per colour change */
+.player-glow-layer {
+    --glow-color-primary: var(--color-lava);
+    --glow-color-secondary: var(--color-ember);
     --glow-opacity: 1;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    transition: opacity 1.2s ease-in-out;
+    will-change: opacity;
 }
 
 .player-glow {
@@ -573,11 +847,7 @@ definePageMeta({
     inset: -60px;
     border-radius: 32px;
     pointer-events: none;
-    z-index: 0;
     filter: blur(40px);
-    transition:
-        background 0.3s ease-out,
-        opacity 0.3s ease-out;
 }
 
 .player-glow--primary {

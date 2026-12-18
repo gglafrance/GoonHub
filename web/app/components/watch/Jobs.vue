@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { JobHistory } from '~/types/jobs';
 
+const { formatDateTime } = useDateFormatter();
+
 const route = useRoute();
 const { triggerScenePhase, fetchJobs, cancelJob } = useApi();
 
@@ -92,6 +94,10 @@ const phaseLabel = (phase: string): string => {
             return 'Sprites';
         case 'animated_thumbnails':
             return 'Previews';
+        case 'fingerprint':
+            return 'Fingerprint';
+        case 'integrity':
+            return 'Integrity (quick)';
         default:
             return phase;
     }
@@ -107,6 +113,10 @@ const phaseIcon = (phase: string): string => {
             return 'heroicons:squares-2x2';
         case 'animated_thumbnails':
             return 'heroicons:play-circle';
+        case 'fingerprint':
+            return 'heroicons:finger-print';
+        case 'integrity':
+            return 'heroicons:shield-check';
         default:
             return 'heroicons:cog-6-tooth';
     }
@@ -137,15 +147,7 @@ const formatDuration = (startedAt: string, completedAt?: string): string => {
     return `${minutes}m ${remainingSec}s`;
 };
 
-const formatTime = (dateStr: string): string => {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-};
+const formatTime = (dateStr: string): string => formatDateTime(dateStr);
 
 onMounted(() => {
     loadJobs();
@@ -163,6 +165,7 @@ onMounted(() => {
                     'thumbnail',
                     'sprites',
                     'animated_thumbnails',
+                    'integrity',
                 ] as const"
                 :key="phase"
                 :disabled="triggeringPhase !== null"

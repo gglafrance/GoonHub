@@ -1,0 +1,101 @@
+package middleware
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+func newGzipTestRouter(t *testing.T) *gin.Engine {
+	t.Helper()
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "clip.mp4")
+	if err := os.WriteFile(clip, []byte(strings.Repeat("0123456789", 1000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	r.Use(Gzip())
+	json := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": strings.Repeat("compressible ", 200)}) }
+	file := func(c *gin.Context) { c.File(clip) }
+	r.GET("/api/v1/scenes", json)
+	r.GET("/vtt/:id", json)
+	r.GET("/api/v1/events", json)
+	for _, route := range []string{
+		"/thumbnails/:id", "/sprites/:filename", "/actor-images/:filename", "/studio-logos/:filename",
+		"/marker-thumbnails/:id", "/marker-thumbnails/:id/animated", "/scene-previews/:id", "/emotes/:filename",
+		"/api/v1/profiles/avatar/:userId/:size", "/api/v1/profiles/banner/:userId/:size",
+		"/api/v1/scenes/:id/stream", "/api/v1/shares/:token/stream", "/api/v1/workers/jobs/:id/source",
+	} {
+		r.GET(route, file)
+	}
+	r.NoRoute(json)
+	return r
+}
+
+func gzipGet(r *gin.Engine, path, rangeHeader string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestGzipCompressesAPIResponses(t *testing.T) {
+	r := newGzipTestRouter(t)
+	for _, path := range []string{"/api/v1/scenes", "/vtt/12", "/api/v1/events"} {
+		if w := gzipGet(r, path, ""); w.Header().Get("Content-Encoding") != "gzip" {
+			t.Errorf("%s: Content-Encoding = %q, want gzip", path, w.Header().Get("Content-Encoding"))
+		}
+	}
+}
+
+func TestGzipSkipsMediaStreamsAndSPA(t *testing.T) {
+	r := newGzipTestRouter(t)
+	for _, path := range []string{
+		"/thumbnails/12", "/sprites/12_sheet_001.webp", "/actor-images/a.jpg", "/studio-logos/s.png",
+		"/marker-thumbnails/4", "/marker-thumbnails/4/animated", "/scene-previews/12", "/emotes/e.webp",
+		"/api/v1/profiles/avatar/1/sm", "/api/v1/profiles/banner/1/lg",
+		"/api/v1/scenes/12/stream", "/api/v1/shares/abc/stream", "/api/v1/workers/jobs/1/source",
+		"/settings", // NoRoute: the SPA files are served precompressed
+	} {
+		w := gzipGet(r, path, "")
+		if enc := w.Header().Get("Content-Encoding"); enc != "" {
+			t.Errorf("%s: Content-Encoding = %q, want none", path, enc)
+		}
+	}
+}
+
+// A range of a media file (scene preview, marker clip) is a plain 206 with its length.
+func TestGzipRangeOfMediaIsPartialContent(t *testing.T) {
+	r := newGzipTestRouter(t)
+	w := gzipGet(r, "/scene-previews/12", "bytes=100-199")
+	if w.Code != http.StatusPartialContent {
+		t.Fatalf("status = %d, want 206", w.Code)
+	}
+	if enc := w.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("Content-Encoding = %q on a 206", enc)
+	}
+	if got := w.Header().Get("Content-Length"); got != "100" {
+		t.Fatalf("Content-Length = %q, want 100", got)
+	}
+	if w.Body.Len() != 100 {
+		t.Fatalf("body = %d bytes, want 100", w.Body.Len())
+	}
+}
+
+func TestGzipNotWithoutAcceptEncoding(t *testing.T) {
+	r := newGzipTestRouter(t)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/scenes", nil))
+	if enc := w.Header().Get("Content-Encoding"); enc != "" {
+		t.Fatalf("Content-Encoding = %q without Accept-Encoding", enc)
+	}
+}
