@@ -191,6 +191,21 @@ func (mr *MockTorrentRepositoryMockRecorder) ListFiles(torrentID any) *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListFiles", reflect.TypeOf((*MockTorrentRepository)(nil).ListFiles), torrentID)
 }
 
+// UnavailableScenes mocks base method.
+func (m *MockTorrentRepository) UnavailableScenes(ids []uint) (map[uint]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UnavailableScenes", ids)
+	ret0, _ := ret[0].(map[uint]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UnavailableScenes indicates an expected call of UnavailableScenes.
+func (mr *MockTorrentRepositoryMockRecorder) UnavailableScenes(ids any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnavailableScenes", reflect.TypeOf((*MockTorrentRepository)(nil).UnavailableScenes), ids)
+}
+
 // ListStructuredFiles mocks base method.
 func (m *MockTorrentRepository) ListStructuredFiles() (map[uint][]data.TorrentFile, error) {
 	m.ctrl.T.Helper()

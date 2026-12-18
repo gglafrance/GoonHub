@@ -94,7 +94,18 @@ onMounted(load);
             <TorrentsFileTree v-model:selected="selected" :files="files" :readonly="!canManage">
                 <template #badges="{ file }">
                     <NuxtLink
-                        v-if="byIndex.get(file.index)?.scene_id"
+                        v-if="byIndex.get(file.index)?.scene_trashed"
+                        to="/settings?tab=trash"
+                        class="border-lava/30 bg-lava/10 text-lava flex items-center gap-0.5
+                            rounded-full border px-1.5 py-px text-[10px] whitespace-nowrap
+                            hover:underline"
+                        :title="`Linked to scene #${byIndex.get(file.index)?.scene_id}, which is in the trash (open the trash)`"
+                    >
+                        <Icon name="heroicons:trash" size="10" />
+                        Linked &middot; in trash
+                    </NuxtLink>
+                    <NuxtLink
+                        v-else-if="byIndex.get(file.index)?.scene_id"
                         :to="`/watch/${byIndex.get(file.index)?.scene_id}`"
                         class="border-emerald/30 bg-emerald/10 text-emerald flex items-center
                             gap-0.5 rounded-full border px-1.5 py-px text-[10px] whitespace-nowrap

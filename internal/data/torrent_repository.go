@@ -91,6 +91,10 @@ type TorrentRepository interface {
 
 	// ListFiles returns the files of a torrent by index.
 	ListFiles(torrentID uint) ([]TorrentFile, error)
+	// UnavailableScenes returns, among the given scene IDs, the ones that cannot be opened:
+	// SceneStateTrashed (in the trash) or SceneStateGone (deleted or missing). Live scenes
+	// are absent from the map.
+	UnavailableScenes(ids []uint) (map[uint]string, error)
 	// UpsertFiles writes the structure and live state of files (by index); never touches the
 	// link columns.
 	UpsertFiles(torrentID uint, files []TorrentFile) error
@@ -354,6 +358,40 @@ func (r *TorrentRepositoryImpl) ListFiles(torrentID uint) ([]TorrentFile, error)
 	var out []TorrentFile
 	if err := r.DB.Where("torrent_id = ?", torrentID).Order("file_index").Find(&out).Error; err != nil {
 		return nil, fmt.Errorf("failed to list torrent files: %w", err)
+	}
+	return out, nil
+}
+
+// States of a linked scene that cannot be opened (UnavailableScenes).
+const (
+	SceneStateTrashed = "trashed"
+	SceneStateGone    = "gone"
+)
+
+func (r *TorrentRepositoryImpl) UnavailableScenes(ids []uint) (map[uint]string, error) {
+	out := map[uint]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	arr := make(pq.Int64Array, len(ids))
+	for i, id := range ids {
+		arr[i] = int64(id)
+	}
+	var rows []struct {
+		ID    uint
+		State string
+	}
+	err := r.DB.Raw(`SELECT x.id,
+			CASE WHEN s.id IS NULL OR s.deleted_at IS NOT NULL THEN ? ELSE ? END AS state
+		FROM unnest(?::bigint[]) AS x(id)
+		LEFT JOIN scenes s ON s.id = x.id
+		WHERE s.id IS NULL OR s.deleted_at IS NOT NULL OR s.trashed_at IS NOT NULL`,
+		SceneStateGone, SceneStateTrashed, arr).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the state of linked scenes: %w", err)
+	}
+	for _, row := range rows {
+		out[row.ID] = row.State
 	}
 	return out, nil
 }
