@@ -28,6 +28,7 @@ export type SettingsTabId =
     | 'webhooks';
 
 export interface SettingsSubTabConfig {
+    icon: string;
     id: string;
     label: string;
     permissions?: PermissionName[];
@@ -51,12 +52,22 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'App',
         icon: 'heroicons:cog-6-tooth',
         subTabs: [
-            { id: 'general', label: 'General' },
-            { id: 'display', label: 'Display' },
-            { id: 'sort-defaults', label: 'Sort Defaults' },
-            { id: 'card-template', label: 'Card Template' },
-            { id: 'search', label: 'Search', permissions: ['settings:manage'] },
-            { id: 'advanced', label: 'Advanced', permissions: ['settings:manage'] },
+            { id: 'general', icon: 'heroicons:adjustments-horizontal', label: 'General' },
+            { id: 'display', icon: 'heroicons:computer-desktop', label: 'Display' },
+            { id: 'sort-defaults', icon: 'heroicons:bars-arrow-down', label: 'Sort Defaults' },
+            { id: 'card-template', icon: 'heroicons:rectangle-stack', label: 'Card Template' },
+            {
+                id: 'search',
+                icon: 'heroicons:magnifying-glass',
+                label: 'Search',
+                permissions: ['settings:manage'],
+            },
+            {
+                id: 'advanced',
+                icon: 'heroicons:film',
+                label: 'Advanced',
+                permissions: ['settings:manage'],
+            },
         ],
     },
     {
@@ -97,6 +108,32 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             'sessions:view_all',
             'sessions:revoke_everyone',
         ],
+        subTabs: [
+            {
+                id: 'members',
+                icon: 'heroicons:users',
+                label: 'Users',
+                permissions: ['users:manage'],
+            },
+            {
+                id: 'roles',
+                icon: 'heroicons:shield-check',
+                label: 'Roles',
+                permissions: ['users:manage', 'roles:manage'],
+            },
+            {
+                id: 'invites',
+                icon: 'heroicons:envelope',
+                label: 'Invitations',
+                permissions: ['invites:create', 'invites:manage_all'],
+            },
+            {
+                id: 'sessions',
+                icon: 'heroicons:device-phone-mobile',
+                label: 'All sessions',
+                permissions: ['sessions:view_all', 'sessions:revoke_everyone'],
+            },
+        ],
     },
     {
         id: 'jobs',
@@ -105,15 +142,15 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         admin: true,
         permissions: ['jobs:manage'],
         subTabs: [
-            { id: 'manual', label: 'Manual' },
-            { id: 'history', label: 'History' },
-            { id: 'workers', label: 'Workers' },
-            { id: 'scheduling', label: 'Scheduling' },
-            { id: 'processing', label: 'Processing' },
-            { id: 'triggers', label: 'Triggers' },
-            { id: 'retry', label: 'Retry' },
-            { id: 'dlq', label: 'DLQ' },
-            { id: 'failing', label: 'Failing' },
+            { id: 'manual', icon: 'heroicons:play', label: 'Manual' },
+            { id: 'history', icon: 'heroicons:clock', label: 'History' },
+            { id: 'workers', icon: 'heroicons:cpu-chip', label: 'Workers' },
+            { id: 'scheduling', icon: 'heroicons:calendar-days', label: 'Scheduling' },
+            { id: 'processing', icon: 'heroicons:cog-6-tooth', label: 'Processing' },
+            { id: 'triggers', icon: 'heroicons:bolt', label: 'Triggers' },
+            { id: 'retry', icon: 'heroicons:arrow-path', label: 'Retry' },
+            { id: 'dlq', icon: 'heroicons:inbox-stack', label: 'DLQ' },
+            { id: 'failing', icon: 'heroicons:exclamation-triangle', label: 'Failing' },
         ],
     },
     {
@@ -174,14 +211,49 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             'torrents:indexer_manage',
         ],
         subTabs: [
-            { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
-            { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
-            { id: 'library', label: 'Library', permissions: ['torrents:link'] },
-            { id: 'seeding', label: 'Seeding', permissions: ['torrents:policies'] },
-            { id: 'operations', label: 'Operations', permissions: ['torrents:policies'] },
-            { id: 'previews', label: 'Previews', permissions: ['torrents:integration'] },
+            {
+                id: 'integration',
+                icon: 'heroicons:puzzle-piece',
+                label: 'Integration',
+                permissions: ['torrents:integration'],
+            },
+            {
+                id: 'qbittorrent',
+                icon: 'heroicons:arrow-down-tray',
+                label: 'qBittorrent',
+                permissions: ['torrents:client_settings'],
+            },
+            {
+                id: 'library',
+                icon: 'heroicons:link',
+                label: 'Library',
+                permissions: ['torrents:link'],
+            },
+            {
+                id: 'seeding',
+                icon: 'heroicons:arrow-up-tray',
+                label: 'Seeding',
+                permissions: ['torrents:policies'],
+            },
+            {
+                id: 'operations',
+                icon: 'heroicons:wrench-screwdriver',
+                label: 'Operations',
+                permissions: ['torrents:policies'],
+            },
+            {
+                id: 'previews',
+                icon: 'heroicons:photo',
+                label: 'Previews',
+                permissions: ['torrents:integration'],
+            },
             // Tracker index accounts, proxies, exclusions (docs/TRACKER_INDEX.md)
-            { id: 'trackers', label: 'Trackers', permissions: ['torrents:indexer_manage'] },
+            {
+                id: 'trackers',
+                icon: 'heroicons:globe-alt',
+                label: 'Trackers',
+                permissions: ['torrents:indexer_manage'],
+            },
         ],
     },
     {
@@ -229,4 +301,154 @@ export function visibleSettingsTabs(
             settingsEntryAllowed(tab, has) &&
             (!tab.subTabs || visibleSettingsSubTabs(tab, has).length > 0),
     );
+}
+
+export const SETTINGS_SPACES = {
+    personal: 'My settings',
+    instance: 'Instance',
+    operations: 'Operations',
+} as const;
+export type SettingsSpace = keyof typeof SETTINGS_SPACES;
+
+export function settingsDestinations(has: PermissionCheck) {
+    const entries: {
+        tab: SettingsTabId;
+        sub: string;
+        space: SettingsSpace;
+        group: string;
+        label: string;
+        icon: string;
+        keywords: string;
+        to: string;
+    }[] = [];
+    for (const tab of visibleSettingsTabs(SETTINGS_TABS, has)) {
+        function add(
+            space: SettingsSpace,
+            group: string,
+            label = tab.label,
+            sub = '',
+            keywords = '',
+        ) {
+            const to =
+                '/settings?tab=' +
+                tab.id +
+                (sub ? '&subtab=' + sub : '') +
+                (space === 'instance' && ['appearance', 'tags'].includes(tab.id)
+                    ? '&scope=instance'
+                    : '');
+            entries.push({
+                tab: tab.id,
+                sub,
+                space,
+                group,
+                label,
+                icon: subs.find((item) => item.id === sub)?.icon ?? tab.icon,
+                keywords: [tab.label, sub, keywords].join(' '),
+                to,
+            });
+        }
+        const subs = visibleSettingsSubTabs(tab, has);
+        switch (tab.id) {
+            case 'account':
+                add('personal', 'Account', 'Account & security', '', 'password sessions');
+                break;
+            case 'privacy':
+                add('personal', 'Account');
+                break;
+            case 'audit':
+                if (has('audit:view')) add('operations', 'Monitoring');
+                else add('personal', 'Account', 'My activity');
+                break;
+            case 'appearance':
+                if (has('appearance:customize'))
+                    add('personal', 'Experience', 'Appearance', '', 'theme accent');
+                if (has('appearance:manage_default'))
+                    add('instance', 'Community', 'Default appearance', '', 'theme accent');
+                break;
+            case 'player':
+            case 'homepage':
+            case 'navigation':
+                add('personal', 'Experience');
+                break;
+            case 'app':
+                for (const st of subs) {
+                    if (st.id === 'advanced')
+                        add(
+                            'instance',
+                            'Media',
+                            'Playback & limits',
+                            st.id,
+                            'transcoding playlists metadata',
+                        );
+                    else if (st.id === 'search') add('instance', 'Media', 'Search index', st.id);
+                    else
+                        add(
+                            'personal',
+                            'Browsing',
+                            st.id === 'general' ? 'Pagination & markers' : st.label,
+                            st.id,
+                        );
+                }
+                break;
+            case 'tags':
+                add('personal', 'Browsing', 'Tag sorting');
+                if (has('tags:manage'))
+                    add('instance', 'Library', 'Shared tags', '', 'merge colors');
+                break;
+            case 'parsing-rules':
+                add('personal', 'Browsing', 'File naming rules');
+                break;
+            case 'users':
+                for (const st of subs) add('instance', 'Access', st.label, st.id);
+                break;
+            case 'jobs':
+                for (const st of subs) {
+                    if (['manual', 'history', 'dlq', 'failing'].includes(st.id))
+                        add(
+                            'operations',
+                            'Jobs',
+                            (
+                                {
+                                    manual: 'Run jobs',
+                                    history: 'Job history',
+                                    dlq: 'Dead letter queue',
+                                    failing: 'Failing jobs',
+                                } as Record<string, string>
+                            )[st.id]!,
+                            st.id,
+                        );
+                    else
+                        add(
+                            'instance',
+                            'Automation',
+                            st.id === 'workers' ? 'Worker pools' : st.label,
+                            st.id,
+                        );
+                }
+                break;
+            case 'workers':
+                add('instance', 'Automation', 'Remote workers');
+                break;
+            case 'health':
+                add('operations', 'Monitoring');
+                break;
+            case 'duplicates':
+            case 'trash':
+                add('operations', 'Maintenance');
+                break;
+            case 'emotes':
+            case 'announcements':
+                add('instance', 'Community');
+                break;
+            case 'webhooks':
+                add('instance', 'Integrations');
+                break;
+            case 'torrents':
+                for (const st of subs) add('instance', 'Torrents', st.label, st.id);
+                break;
+            default:
+                add('instance', 'Library');
+        }
+    }
+    return entries;
 }

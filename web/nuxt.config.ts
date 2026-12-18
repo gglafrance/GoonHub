@@ -146,6 +146,14 @@ export default defineNuxtConfig({
     icon: {
         clientBundle: {
             scan: true,
+            // Dynamic settings icons that the template scanner cannot discover.
+            icons: [
+                'heroicons:swatch',
+                'heroicons:computer-desktop',
+                'heroicons:puzzle-piece',
+                'heroicons:wrench-screwdriver',
+                'heroicons:inbox-stack',
+            ],
         },
     },
 

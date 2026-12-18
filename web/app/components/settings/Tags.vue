@@ -7,8 +7,9 @@ const { fetchTags, deleteTag, updateTagColor, fetchDuplicateTags } = useApiTags(
 const { message, error, clearMessages } = useSettingsMessage();
 const settingsStore = useSettingsStore();
 // Everyone sets the default sort; the tag management needs tags:manage
+const props = defineProps<{ instance: boolean }>();
 const perms = useMyPermissions();
-const canManage = computed(() => perms.has('tags:manage'));
+const canManage = computed(() => props.instance && perms.has('tags:manage'));
 
 const tags = ref<Tag[]>([]);
 const duplicates = ref<TagDuplicateGroup[]>([]);
@@ -153,7 +154,7 @@ async function onMerged(res: TagMergeResult) {
         </div>
 
         <!-- Default sort -->
-        <div class="glass-panel p-5">
+        <div v-if="!instance" class="glass-panel p-5">
             <h3 class="mb-5 text-sm font-semibold text-white">Preferences</h3>
             <div>
                 <label
