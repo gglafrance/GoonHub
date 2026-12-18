@@ -140,7 +140,14 @@ describe('visibleSettingsTabs', () => {
                 id: 'app',
                 label: 'App',
                 icon: 'x',
-                subTabs: [{ id: 'search', label: 'Search', permissions: ['settings:manage'] }],
+                subTabs: [
+                    {
+                        id: 'search',
+                        icon: 'heroicons:magnifying-glass',
+                        label: 'Search',
+                        permissions: ['settings:manage'],
+                    },
+                ],
             },
         ];
         expect(visibleSettingsTabs(tabs, withPermissions())).toEqual([]);
@@ -170,6 +177,13 @@ describe('visibleSettingsSubTabs', () => {
 });
 
 describe('settings destinations', () => {
+    test('each destination within a space has a distinct icon', () => {
+        const entries = settingsDestinations(() => true);
+        for (const space of new Set(entries.map((e) => e.space))) {
+            const icons = entries.filter((e) => e.space === space).map((e) => e.icon);
+            expect(new Set(icons).size).toBe(icons.length);
+        }
+    });
     test('personal preferences never expose shared settings', () => {
         const entries = settingsDestinations(
             withPermissions('appearance:customize', 'audit:view_own'),

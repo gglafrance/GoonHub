@@ -28,6 +28,7 @@ export type SettingsTabId =
     | 'webhooks';
 
 export interface SettingsSubTabConfig {
+    icon: string;
     id: string;
     label: string;
     permissions?: PermissionName[];
@@ -51,12 +52,22 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         label: 'App',
         icon: 'heroicons:cog-6-tooth',
         subTabs: [
-            { id: 'general', label: 'General' },
-            { id: 'display', label: 'Display' },
-            { id: 'sort-defaults', label: 'Sort Defaults' },
-            { id: 'card-template', label: 'Card Template' },
-            { id: 'search', label: 'Search', permissions: ['settings:manage'] },
-            { id: 'advanced', label: 'Advanced', permissions: ['settings:manage'] },
+            { id: 'general', icon: 'heroicons:adjustments-horizontal', label: 'General' },
+            { id: 'display', icon: 'heroicons:computer-desktop', label: 'Display' },
+            { id: 'sort-defaults', icon: 'heroicons:bars-arrow-down', label: 'Sort Defaults' },
+            { id: 'card-template', icon: 'heroicons:rectangle-stack', label: 'Card Template' },
+            {
+                id: 'search',
+                icon: 'heroicons:magnifying-glass',
+                label: 'Search',
+                permissions: ['settings:manage'],
+            },
+            {
+                id: 'advanced',
+                icon: 'heroicons:film',
+                label: 'Advanced',
+                permissions: ['settings:manage'],
+            },
         ],
     },
     {
@@ -98,15 +109,27 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             'sessions:revoke_everyone',
         ],
         subTabs: [
-            { id: 'members', label: 'Users', permissions: ['users:manage'] },
-            { id: 'roles', label: 'Roles', permissions: ['users:manage', 'roles:manage'] },
+            {
+                id: 'members',
+                icon: 'heroicons:users',
+                label: 'Users',
+                permissions: ['users:manage'],
+            },
+            {
+                id: 'roles',
+                icon: 'heroicons:shield-check',
+                label: 'Roles',
+                permissions: ['users:manage', 'roles:manage'],
+            },
             {
                 id: 'invites',
+                icon: 'heroicons:envelope',
                 label: 'Invitations',
                 permissions: ['invites:create', 'invites:manage_all'],
             },
             {
                 id: 'sessions',
+                icon: 'heroicons:device-phone-mobile',
                 label: 'All sessions',
                 permissions: ['sessions:view_all', 'sessions:revoke_everyone'],
             },
@@ -119,15 +142,15 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         admin: true,
         permissions: ['jobs:manage'],
         subTabs: [
-            { id: 'manual', label: 'Manual' },
-            { id: 'history', label: 'History' },
-            { id: 'workers', label: 'Workers' },
-            { id: 'scheduling', label: 'Scheduling' },
-            { id: 'processing', label: 'Processing' },
-            { id: 'triggers', label: 'Triggers' },
-            { id: 'retry', label: 'Retry' },
-            { id: 'dlq', label: 'DLQ' },
-            { id: 'failing', label: 'Failing' },
+            { id: 'manual', icon: 'heroicons:play', label: 'Manual' },
+            { id: 'history', icon: 'heroicons:clock', label: 'History' },
+            { id: 'workers', icon: 'heroicons:cpu-chip', label: 'Workers' },
+            { id: 'scheduling', icon: 'heroicons:calendar-days', label: 'Scheduling' },
+            { id: 'processing', icon: 'heroicons:cog-6-tooth', label: 'Processing' },
+            { id: 'triggers', icon: 'heroicons:bolt', label: 'Triggers' },
+            { id: 'retry', icon: 'heroicons:arrow-path', label: 'Retry' },
+            { id: 'dlq', icon: 'heroicons:inbox-stack', label: 'DLQ' },
+            { id: 'failing', icon: 'heroicons:exclamation-triangle', label: 'Failing' },
         ],
     },
     {
@@ -188,14 +211,49 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
             'torrents:indexer_manage',
         ],
         subTabs: [
-            { id: 'integration', label: 'Integration', permissions: ['torrents:integration'] },
-            { id: 'qbittorrent', label: 'qBittorrent', permissions: ['torrents:client_settings'] },
-            { id: 'library', label: 'Library', permissions: ['torrents:link'] },
-            { id: 'seeding', label: 'Seeding', permissions: ['torrents:policies'] },
-            { id: 'operations', label: 'Operations', permissions: ['torrents:policies'] },
-            { id: 'previews', label: 'Previews', permissions: ['torrents:integration'] },
+            {
+                id: 'integration',
+                icon: 'heroicons:puzzle-piece',
+                label: 'Integration',
+                permissions: ['torrents:integration'],
+            },
+            {
+                id: 'qbittorrent',
+                icon: 'heroicons:arrow-down-tray',
+                label: 'qBittorrent',
+                permissions: ['torrents:client_settings'],
+            },
+            {
+                id: 'library',
+                icon: 'heroicons:link',
+                label: 'Library',
+                permissions: ['torrents:link'],
+            },
+            {
+                id: 'seeding',
+                icon: 'heroicons:arrow-up-tray',
+                label: 'Seeding',
+                permissions: ['torrents:policies'],
+            },
+            {
+                id: 'operations',
+                icon: 'heroicons:wrench-screwdriver',
+                label: 'Operations',
+                permissions: ['torrents:policies'],
+            },
+            {
+                id: 'previews',
+                icon: 'heroicons:photo',
+                label: 'Previews',
+                permissions: ['torrents:integration'],
+            },
             // Tracker index accounts, proxies, exclusions (docs/TRACKER_INDEX.md)
-            { id: 'trackers', label: 'Trackers', permissions: ['torrents:indexer_manage'] },
+            {
+                id: 'trackers',
+                icon: 'heroicons:globe-alt',
+                label: 'Trackers',
+                permissions: ['torrents:indexer_manage'],
+            },
         ],
     },
     {
@@ -284,7 +342,7 @@ export function settingsDestinations(has: PermissionCheck) {
                 space,
                 group,
                 label,
-                icon: tab.icon,
+                icon: subs.find((item) => item.id === sub)?.icon ?? tab.icon,
                 keywords: [tab.label, sub, keywords].join(' '),
                 to,
             });
