@@ -43,6 +43,21 @@ type MosaicTile struct {
 	Muted    bool    `json:"muted"`
 }
 
+// MarshalJSON always writes Start and End for a range tile, even 0: a range from the very
+// beginning of the scene has Start 0, and clients reject a range without a start. Other kinds
+// omit them.
+func (t MosaicTile) MarshalJSON() ([]byte, error) {
+	type plain MosaicTile
+	if t.Kind != MosaicTileRange {
+		return json.Marshal(plain(t))
+	}
+	return json.Marshal(struct {
+		plain
+		Start float64 `json:"start"`
+		End   float64 `json:"end"`
+	}{plain: plain(t), Start: t.Start, End: t.End})
+}
+
 // MosaicTiles is the JSONB list of the tiles of a mosaic, in grid order.
 type MosaicTiles []MosaicTile
 

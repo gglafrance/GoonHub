@@ -11,15 +11,16 @@ import (
 // whose thumbnail stands for the tile (the marker's scene for a marker), 0 when the tile is not
 // playable for the user anymore. No file information.
 type MosaicTileResponse struct {
-	Kind           string  `json:"kind"`
-	SceneID        uint    `json:"scene_id,omitempty"`
-	MarkerID       uint    `json:"marker_id,omitempty"`
-	Start          float64 `json:"start,omitempty"`
-	End            float64 `json:"end,omitempty"`
-	Volume         int     `json:"volume"`
-	Muted          bool    `json:"muted"`
-	Key            string  `json:"key"`
-	PreviewSceneID uint    `json:"preview_scene_id"`
+	Kind     string `json:"kind"`
+	SceneID  uint   `json:"scene_id,omitempty"`
+	MarkerID uint   `json:"marker_id,omitempty"`
+	// Start and End (seconds) are set for a range tile only, 0 included
+	Start          *float64 `json:"start,omitempty"`
+	End            *float64 `json:"end,omitempty"`
+	Volume         int      `json:"volume"`
+	Muted          bool     `json:"muted"`
+	Key            string   `json:"key"`
+	PreviewSceneID uint     `json:"preview_scene_id"`
 }
 
 // MosaicResponse is a saved mosaic.
@@ -52,17 +53,20 @@ type MosaicAddTilesResponse struct {
 }
 
 func newMosaicTile(t data.MosaicTile, preview uint) MosaicTileResponse {
-	return MosaicTileResponse{
+	out := MosaicTileResponse{
 		Kind:           t.Kind,
 		SceneID:        t.SceneID,
 		MarkerID:       t.MarkerID,
-		Start:          t.Start,
-		End:            t.End,
 		Volume:         t.Volume,
 		Muted:          t.Muted,
 		Key:            core.MosaicTileKey(t),
 		PreviewSceneID: preview,
 	}
+	if t.Kind == data.MosaicTileRange {
+		start, end := t.Start, t.End
+		out.Start, out.End = &start, &end
+	}
+	return out
 }
 
 // NewMosaicResponse converts a mosaic.

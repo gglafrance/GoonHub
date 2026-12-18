@@ -91,9 +91,12 @@ export function savedTileSource(
             return t.scene_id ? { kind: 'scene', sceneId: t.scene_id } : null;
         case 'marker':
             return t.marker_id ? { kind: 'marker', markerId: t.marker_id } : null;
-        case 'range':
-            if (!t.scene_id || t.start == null || t.end == null || !(t.end > t.start)) return null;
-            return { kind: 'range', sceneId: t.scene_id, start: t.start, end: t.end };
+        case 'range': {
+            // A range from the very beginning may come without its start (0 omitted)
+            const start = t.start ?? 0;
+            if (!t.scene_id || t.end == null || !(t.end > start)) return null;
+            return { kind: 'range', sceneId: t.scene_id, start, end: t.end };
+        }
         default:
             return null;
     }
