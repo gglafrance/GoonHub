@@ -1,5 +1,6 @@
 import videojs from 'video.js';
 import type { PlaybackNotice, ScenePlayback, ScenePlaybackMode } from '~/types/scene';
+import { MseSession, mseAvailable, type MseStreamEnd } from '~/utils/mseConversion';
 
 type Player = ReturnType<typeof videojs>;
 
@@ -7,15 +8,21 @@ type Player = ReturnType<typeof videojs>;
 // video/mp4 source and hides the start offset of the stream from the rest of the player.
 const TRANSCODE_MIME = 'video/x-goonhub-transcode';
 
-// Each seek restarts the stream (and possibly ffmpeg): a single seek (click, key press)
-// loads at once, but seeks while dragging the progress bar or in a quick series (repeated
-// arrow keys) are debounced, the last one wins.
+// A seek outside the loaded data restarts the stream (and possibly ffmpeg): a single seek
+// (click, key press) loads at once, but seeks while dragging the progress bar or in a quick
+// series (repeated arrow keys) are debounced, the last one wins.
 const SEEK_DEBOUNCE_MS = 350;
+
+// localStorage key turning off the playback through Media Source Extensions ("off"): the
+// element then loads each stream itself (every seek reloads it, at a keyframe for a remux)
+const MSE_STORAGE_KEY = 'goonhub:conversion-mse';
 
 interface TranscodeSource {
     src: string;
     type: string;
     goonhubStart?: number;
+    // blob: URL of the MediaSource playing the conversion (playback through MSE)
+    goonhubMse?: string;
 }
 
 interface TimeRangesLike {
@@ -41,6 +48,9 @@ interface TranscodeController {
     tech: TechLike | null;
     // the next seek of the tech is dropped (the stream is replaced instead)
     skipTechSeek: boolean;
+    // played through Media Source Extensions: the element has the scene timeline and seeks
+    // itself (the player loads the streams it needs on "seeking")
+    mse: boolean;
     requestSeek: (time: number) => void;
 }
 
@@ -76,9 +86,16 @@ const registerMiddleware = () => {
                     next(new Error('No transcode controller'));
                     return;
                 }
-                c.offset = Math.max(0, Number(src.goonhubStart) || 0);
                 c.pendingSeek = null;
                 c.skipTechSeek = false;
+                if (src.goonhubMse) {
+                    c.mse = true;
+                    c.offset = 0;
+                    next(null, { src: src.goonhubMse, type: 'video/mp4' });
+                    return;
+                }
+                c.mse = false;
+                c.offset = Math.max(0, Number(src.goonhubStart) || 0);
                 next(null, { src: transcodeStartUrl(c.baseUrl, c.offset), type: 'video/mp4' });
             },
             setTech(tech: TechLike) {
@@ -100,7 +117,8 @@ const registerMiddleware = () => {
             },
             currentTime(time: number) {
                 const c = ctl();
-                if (!c) return time;
+                // (through MSE the element is already at the position asked, loaded or not)
+                if (!c || c.mse) return time;
                 return c.pendingSeek ?? time + c.offset;
             },
             duration(duration: number) {
@@ -125,7 +143,7 @@ const registerMiddleware = () => {
             },
             setCurrentTime(time: number) {
                 const c = ctl();
-                if (!c) return time;
+                if (!c || c.mse) return time;
                 // Seeks reload the stream at the new position
                 c.requestSeek(time);
                 c.skipTechSeek = true;
@@ -165,6 +183,29 @@ export const useTranscodePlayback = (
     let lastSeekAt = 0;
     let lastTime = 0;
     let lastAutoRetry = 0;
+    // Playback through Media Source Extensions (the session of the current conversion),
+    // and whether it failed for this scene (codecs the browser refuses in MSE)
+    let mse: MseSession | null = null;
+    let mseBlocked = false;
+    // Where the last stream stopped before the end of the scene (ffmpeg failed there): a
+    // failure once the playback gets there
+    let mseEarlyEnd: number | null = null;
+
+    const usesMse = () => {
+        if (mseBlocked || !mseAvailable()) return false;
+        try {
+            return localStorage.getItem(MSE_STORAGE_KEY) !== 'off';
+        } catch {
+            return true;
+        }
+    };
+
+    const dropMse = () => {
+        mse?.destroy();
+        mse = null;
+        mseEarlyEnd = null;
+        if (controller) controller.mse = false;
+    };
 
     // Whether the HEVC plan is used (the scene has one and the browser decodes HEVC)
     const usesHevc = () => usesHevcPlan(options.playback(), hevcFailed, browserPlaysHevc());
@@ -245,6 +286,11 @@ export const useTranscodePlayback = (
             return;
         }
 
+        if (usesMse()) {
+            loadMse(p, check.start, start, play);
+            return;
+        }
+
         const rate = p.playbackRate() ?? 1;
         p.loop(false);
         keepStateOnReload(p, !play);
@@ -259,6 +305,104 @@ export const useTranscodePlayback = (
         };
         p.src(source);
         if (play) p.play()?.catch(() => {});
+    };
+
+    // The <video> element of the player (the tech)
+    const techVideo = (p: Player) => p.el()?.querySelector('video') ?? null;
+
+    // Loads the stream starting at streamStart (where the server said it starts) for the
+    // position target through MSE, in the session of this conversion (created when needed).
+    const loadMse = (p: Player, streamStart: number, target: number, play: boolean) => {
+        const c = controller!;
+        c.pendingSeek = null;
+        mseEarlyEnd = null;
+        let session = mse;
+        if (!session || !session.usable || session.baseUrl !== c.baseUrl) {
+            mse?.destroy();
+            session = new MseSession(c.baseUrl, c.duration, () => techVideo(p)?.currentTime ?? 0);
+            mse = session;
+            const created = session;
+            const rate = p.playbackRate() ?? 1;
+            keepStateOnReload(p, !play);
+            p.one('loadedmetadata', () => {
+                if (rate !== 1) p.playbackRate(rate);
+            });
+            // The element loops by itself: the seek to 0 loads the start when needed
+            p.loop(options.loop());
+            const source: TranscodeSource = {
+                src: c.baseUrl,
+                type: TRANSCODE_MIME,
+                goonhubMse: created.url,
+            };
+            p.src(source);
+            // Start position, once the source is attached (applied with the metadata)
+            created.whenOpen().then(() => {
+                const video = techVideo(p);
+                if (mse === created && video) video.currentTime = target;
+            });
+        } else {
+            const video = techVideo(p);
+            if (video && Math.abs(video.currentTime - target) > 0.05) video.currentTime = target;
+        }
+        const running = session;
+        session
+            .stream(transcodeStartUrl(c.baseUrl, streamStart), streamStart, target)
+            .then((end) => onMseStreamEnd(running, end, target, play));
+        if (play) p.play()?.catch(() => {});
+    };
+
+    const onMseStreamEnd = (
+        session: MseSession,
+        end: MseStreamEnd,
+        target: number,
+        play: boolean,
+    ) => {
+        const p = player.value;
+        if (session !== mse || !p) return;
+        switch (end.kind) {
+            case 'early':
+                mseEarlyEnd = end.at;
+                checkMseEarlyEnd();
+                break;
+            case 'failed':
+                diagnose(p.currentTime() ?? target, play || !p.paused());
+                break;
+            case 'unsupported':
+                // These codecs don't play through MSE here: let the element load the streams
+                mseBlocked = true;
+                dropMse();
+                loadTranscode(p.currentTime() ?? target, play || !p.paused());
+                break;
+            default:
+                // complete, replaced by another stream, or closed by a playback error
+                break;
+        }
+    };
+
+    // The playback reached where the conversion stopped early: it failed on this file
+    const checkMseEarlyEnd = () => {
+        const p = player.value;
+        if (mseEarlyEnd === null || !p || !mse || mse.activeStream()) return;
+        const at = mseEarlyEnd;
+        if ((p.currentTime() ?? 0) < at - 1) return;
+        mseEarlyEnd = null;
+        conversionFailed(at);
+    };
+
+    // Playback through MSE: a seek outside the loaded data (and the stream being loaded)
+    // loads a new stream there
+    const onSeeking = () => {
+        const p = player.value;
+        if (!p || !controller?.mse || !mse) return;
+        const time = techVideo(p)?.currentTime ?? p.currentTime() ?? 0;
+        if (mse.covers(time)) {
+            if (seekTimer) {
+                clearSeekTimer();
+                controller.pendingSeek = null;
+            }
+            return;
+        }
+        requestSeek(time);
     };
 
     const runPendingSeek = () => {
@@ -335,13 +479,17 @@ export const useTranscodePlayback = (
             pendingSeek: null,
             tech: null,
             skipTechSeek: false,
+            mse: false,
             requestSeek,
         };
         controllers.set(p, controller);
         document.addEventListener('pointerup', onPointerUp, true);
         p.on('timeupdate', () => {
             lastTime = p.currentTime() ?? lastTime;
+            checkMseEarlyEnd();
         });
+        p.on('waiting', checkMseEarlyEnd);
+        p.on('seeking', onSeeking);
         // A browser without the decoder for this HEVC profile may play the sound only
         p.on('loadedmetadata', () => {
             if (usesHevc() && !forceTranscode && p.videoWidth() === 0) {
@@ -350,7 +498,8 @@ export const useTranscodePlayback = (
         });
         // The element can't loop a stream that starts in the middle of the scene
         p.on('ended', () => {
-            if (!active.value || !controller) return;
+            // (through MSE the element loops itself and the stream end tells about failures)
+            if (!active.value || !controller || controller.mse) return;
             const reached = p.currentTime() ?? lastTime;
             const duration = options.duration();
             if (conversionEndedEarly(reached, duration)) {
@@ -372,6 +521,8 @@ export const useTranscodePlayback = (
         loadToken++;
         forceTranscode = false;
         notice.value = null;
+        dropMse();
+        mseBlocked = false;
         const playback = playbackPlan();
         if (needsConversionNow(playback)) {
             if (!playback!.transcode_enabled) {
@@ -439,6 +590,8 @@ export const useTranscodePlayback = (
         const p = player.value;
         if (!p) return false;
         const code = p.error()?.code ?? 0;
+        // A media source that hit an error can't be fed anymore: the next load opens another
+        if (controller?.mse) dropMse();
         // 3: decode error, 4: source not supported
         if (
             isDecodeError(code) &&
@@ -479,6 +632,7 @@ export const useTranscodePlayback = (
 
     const detach = () => {
         clearSeekTimer();
+        dropMse();
         document.removeEventListener('pointerup', onPointerUp, true);
         if (player.value) controllers.delete(player.value);
         controller = null;
