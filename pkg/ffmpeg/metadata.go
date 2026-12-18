@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -23,6 +24,12 @@ type VideoMetadata struct {
 	AudioCodec    string  `json:"audio_codec"`
 }
 
+// probeSideData is one entry of a stream's side_data_list (only the display matrix is read).
+type probeSideData struct {
+	SideDataType string  `json:"side_data_type"`
+	Rotation     float64 `json:"rotation"`
+}
+
 type ffprobeOutput struct {
 	Streams []struct {
 		CodecType    string `json:"codec_type"`
@@ -32,6 +39,10 @@ type ffprobeOutput struct {
 		RFrameRate   string `json:"r_frame_rate"`
 		AvgFrameRate string `json:"avg_frame_rate"`
 		Duration     string `json:"duration"`
+		Tags         struct {
+			Rotate string `json:"rotate"`
+		} `json:"tags"`
+		SideDataList []probeSideData `json:"side_data_list"`
 	} `json:"streams"`
 	Format struct {
 		Duration string `json:"duration"`
@@ -82,6 +93,12 @@ func GetMetadataWithBinary(ctx context.Context, ffprobeBin, videoPath string) (*
 		if stream.CodecType == "video" && width == 0 {
 			width = stream.Width
 			height = stream.Height
+			// Phone videos are often stored sideways with a rotation to apply on display.
+			// Players and ffmpeg (autorotate) show them turned, so the frame size is the
+			// displayed one: width and height swap on a quarter turn.
+			if isQuarterTurn(streamRotation(stream.Tags.Rotate, stream.SideDataList)) {
+				width, height = height, width
+			}
 			videoCodec = stream.CodecName
 			frameRate = parseFrameRate(stream.RFrameRate)
 			if d, err := strconv.ParseFloat(stream.Duration, 64); err == nil && d > 0 {
@@ -113,6 +130,31 @@ func GetMetadataWithBinary(ctx context.Context, ffprobeBin, videoPath string) (*
 		VideoCodec:    videoCodec,
 		AudioCodec:    audioCodec,
 	}, nil
+}
+
+// streamRotation returns the rotation of a video stream in degrees: the display matrix
+// side data (current ffprobe), else the legacy "rotate" tag. 0 when there is none.
+func streamRotation(rotateTag string, sideData []probeSideData) float64 {
+	for _, sd := range sideData {
+		if sd.SideDataType == "Display Matrix" || sd.Rotation != 0 {
+			return sd.Rotation
+		}
+	}
+	if rotateTag != "" {
+		if r, err := strconv.ParseFloat(rotateTag, 64); err == nil {
+			return r
+		}
+	}
+	return 0
+}
+
+// isQuarterTurn reports whether a rotation in degrees is 90 or 270 (either direction).
+func isQuarterTurn(rotation float64) bool {
+	r := int(math.Round(rotation)) % 360
+	if r < 0 {
+		r += 360
+	}
+	return r == 90 || r == 270
 }
 
 func parseFrameRate(rate string) float64 {
