@@ -15,16 +15,7 @@ const emit = defineEmits<{
 
 const { formatDuration, formatSize } = useFormatter();
 
-const resolution = computed(() => {
-    const h = props.scene.height;
-    if (!h) return '';
-    if (h >= 2160) return '4K';
-    if (h >= 1440) return '1440p';
-    if (h >= 1080) return '1080p';
-    if (h >= 720) return '720p';
-    if (h >= 480) return '480p';
-    return `${h}p`;
-});
+const resolution = computed(() => resolutionLabel(props.scene.height, props.scene.width));
 
 const facts = computed(() => {
     const out: { icon: string; label: string; title?: string }[] = [];

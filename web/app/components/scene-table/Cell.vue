@@ -68,7 +68,7 @@ const actorsText = computed(() => props.scene.actors?.join(', ') ?? '');
     </span>
 
     <span v-else-if="column === 'resolution'" class="font-mono">
-        {{ resolutionLabel(scene.height) || '-' }}
+        {{ resolutionLabel(scene.height, scene.width) || '-' }}
     </span>
 
     <span v-else-if="column === 'file_size'" class="font-mono">

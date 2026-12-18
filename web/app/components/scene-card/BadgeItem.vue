@@ -49,19 +49,7 @@ const badge = computed(() => {
                   : null;
         case 'resolution':
             if (props.scene.height) {
-                const h = props.scene.height;
-                const label =
-                    h >= 2160
-                        ? '4K'
-                        : h >= 1440
-                          ? '1440p'
-                          : h >= 1080
-                            ? '1080p'
-                            : h >= 720
-                              ? '720p'
-                              : h >= 480
-                                ? '480p'
-                                : `${h}p`;
+                const label = resolutionLabel(props.scene.height, props.scene.width);
                 return { icon: null, text: label, class: 'bg-void/90' };
             }
             return null;

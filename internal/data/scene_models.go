@@ -73,6 +73,26 @@ func IsValidSceneType(sceneType string) bool {
 	return false
 }
 
+// SceneResolutionSideSQL is the short side of the frame of the scene aliased "s": its
+// resolution class in any orientation (a portrait 1080x1920 video is 1080p, not 1440p). It is
+// the height when the width is unknown. Resolution filters compare it, as the search index does
+// with Scene.ResolutionSide.
+const SceneResolutionSideSQL = "(CASE WHEN s.width > 0 AND s.width < s.height THEN s.width ELSE s.height END)"
+
+// ResolutionSide is the short side of the frame (see SceneResolutionSideSQL).
+func (s *Scene) ResolutionSide() int {
+	return ResolutionSide(s.Width, s.Height)
+}
+
+// ResolutionSide is the short side of a width x height frame, the height when the width is
+// unknown.
+func ResolutionSide(width, height int) int {
+	if width > 0 && width < height {
+		return width
+	}
+	return height
+}
+
 type Scene struct {
 	ID               uint           `gorm:"primarykey" json:"id"`
 	CreatedAt        time.Time      `json:"created_at"`

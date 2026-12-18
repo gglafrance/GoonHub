@@ -88,13 +88,21 @@ export function sceneTableColumnDef(id: SceneTableColumn): SceneTableColumnDef |
     return SCENE_TABLE_COLUMNS.find((c) => c.id === id);
 }
 
-// Resolution label from the frame height (as the card badge)
-export function resolutionLabel(height?: number): string {
-    if (!height) return '';
-    if (height >= 2160) return '4K';
-    if (height >= 1440) return '1440p';
-    if (height >= 1080) return '1080p';
-    if (height >= 720) return '720p';
-    if (height >= 480) return '480p';
-    return `${height}p`;
+// Short side of the frame: the resolution class of a video in any orientation (a portrait
+// 1080x1920 video is 1080p, not 1440p). Falls back to the height when the width is unknown.
+export function resolutionShortSide(width?: number, height?: number): number {
+    if (!height) return 0;
+    return width && width > 0 ? Math.min(width, height) : height;
+}
+
+// Resolution label from the short side of the frame (as the card badge)
+export function resolutionLabel(height?: number, width?: number): string {
+    const side = resolutionShortSide(width, height);
+    if (!side) return '';
+    if (side >= 2160) return '4K';
+    if (side >= 1440) return '1440p';
+    if (side >= 1080) return '1080p';
+    if (side >= 720) return '720p';
+    if (side >= 480) return '480p';
+    return `${side}p`;
 }
