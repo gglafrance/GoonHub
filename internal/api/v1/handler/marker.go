@@ -149,10 +149,11 @@ func (h *MarkerHandler) ListLabelSuggestions(c *gin.Context) {
 }
 
 // markerListOptions reads the sort, seed (random sort) and filter query parameters
-// (ranges_only, and comma-separated labels, tags (scene), marker_tags, actors, plus studio,
-// q (label or scene title contains), live_only and ids (only these markers)).
+// (ranges_only, and comma-separated labels, tags (scene), marker_tags, actors, plus actor_id,
+// studio, q (label or scene title contains), live_only and ids (only these markers)).
 func markerListOptions(c *gin.Context, defaultSort string) data.MarkerListOptions {
 	seed, _ := strconv.ParseInt(c.Query("seed"), 10, 64)
+	actorID, _ := strconv.ParseUint(c.Query("actor_id"), 10, 32)
 	return data.MarkerListOptions{
 		SortBy:     c.DefaultQuery("sort", defaultSort),
 		Seed:       seed,
@@ -160,6 +161,7 @@ func markerListOptions(c *gin.Context, defaultSort string) data.MarkerListOption
 		Labels:     splitQueryList(c.Query("labels")),
 		Tags:       splitQueryList(c.Query("tags")),
 		Actors:     splitQueryList(c.Query("actors")),
+		ActorID:    uint(actorID),
 		Studio:     strings.TrimSpace(c.Query("studio")),
 		MarkerTags: splitQueryList(c.Query("marker_tags")),
 		Query:      strings.TrimSpace(c.Query("q")),

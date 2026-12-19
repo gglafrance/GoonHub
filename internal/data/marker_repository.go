@@ -194,6 +194,9 @@ type MarkerListOptions struct {
 	Tags []string
 	// Actors keeps markers whose scene has all these actors (by name).
 	Actors []string
+	// ActorID keeps markers whose scene has this actor (the actor page lists them by id, as
+	// names may hold a comma).
+	ActorID uint
 	// Studio keeps markers whose scene belongs to this studio (by name).
 	Studio string
 	// MarkerTags keeps markers having all these marker tags (by name).
@@ -208,7 +211,7 @@ type MarkerListOptions struct {
 
 // HasSceneFilters reports whether a filter on the marker's scene is set.
 func (o MarkerListOptions) HasSceneFilters() bool {
-	return len(o.Tags) > 0 || len(o.Actors) > 0 || o.Studio != ""
+	return len(o.Tags) > 0 || len(o.Actors) > 0 || o.ActorID != 0 || o.Studio != ""
 }
 
 // randomOrderSQL is a seeded pseudo-random ORDER BY expression; the seed is bound as a text
@@ -245,6 +248,10 @@ func markerFilterSQL(opts MarkerListOptions, alias string, withLabels bool) (str
 			SELECT sa.scene_id FROM scene_actors sa JOIN actors a ON a.id = sa.actor_id
 			WHERE a.name IN ? GROUP BY sa.scene_id HAVING COUNT(DISTINCT a.name) = ?)`
 		args = append(args, opts.Actors, len(uniqueStrings(opts.Actors)))
+	}
+	if opts.ActorID != 0 {
+		sql += " AND " + alias + ".scene_id IN (SELECT sa.scene_id FROM scene_actors sa WHERE sa.actor_id = ?)"
+		args = append(args, opts.ActorID)
 	}
 	if len(opts.MarkerTags) > 0 {
 		sql += " AND " + alias + `.id IN (

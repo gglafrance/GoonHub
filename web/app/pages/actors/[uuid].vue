@@ -1066,6 +1066,9 @@ definePageMeta({
                     </div>
                 </div>
 
+                <!-- Markers of the actor's scenes (hidden when there is none) -->
+                <ActorsMarkersSection :actor-id="actor.id" />
+
                 <!-- Scenes Section -->
                 <div>
                     <div class="mb-4 flex items-center justify-between">
