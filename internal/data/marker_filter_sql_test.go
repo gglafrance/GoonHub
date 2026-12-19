@@ -19,6 +19,7 @@ func TestMarkerFilterSQL(t *testing.T) {
 		{"labels ignored", MarkerListOptions{Labels: []string{"a"}}, false, nil, 0},
 		{"tags need all", MarkerListOptions{Tags: []string{"x", "y", "x"}}, true, []string{"scene_tags", "HAVING COUNT(DISTINCT t.name) = ?"}, 2},
 		{"actors", MarkerListOptions{Actors: []string{"z"}}, true, []string{"scene_actors"}, 2},
+		{"actor id", MarkerListOptions{ActorID: 7}, true, []string{"sa.actor_id = ?"}, 1},
 		{"studio", MarkerListOptions{Studio: "S"}, true, []string{"studios"}, 2},
 		{"marker tags need all", MarkerListOptions{MarkerTags: []string{"Cum", "Suck"}}, true, []string{"marker_tags", "m.id IN"}, 2},
 		{"query on label or scene title", MarkerListOptions{Query: " 50%_off "}, true, []string{"m.label ILIKE ?", "qs.title ILIKE ?"}, 2},

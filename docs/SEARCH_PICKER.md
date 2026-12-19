@@ -37,6 +37,7 @@ the marker filters out of the URL the same way.
 | Parameter | Meaning |
 |---|---|
 | `q` | label or scene title contains the text (ignoring case) |
+| `actor_id` | only markers of scenes with this actor (by id). Used by the Markers section of the actor page |
 | `live_only=true` | only markers of scenes still in the library (not trashed, not deleted) |
 | `ids` | only these markers (comma-separated ids, at most 100; still only those the user sees). Used by the mosaic to resolve the markers of its URL |
 

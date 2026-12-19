@@ -1,0 +1,17 @@
+# Markers on the actor page. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-actor-markers
+date: 2026-12-19
+title: Markers on actor pages
+entries:
+  - id: actor-markers
+    category: new
+    icon: heroicons:bookmark
+    title: Markers of an actor
+    description: >-
+      An actor page now has two tabs: **Scenes** and **Markers**. The Markers tab lists every
+      marker of the scenes the actor appears in, with a search on the label or the scene title
+      and a sort (recent, oldest, label, random). Open one to play the scene from that moment,
+      or add it to Watch later, a mosaic or a marker playlist. The tab is kept in the link, so
+      Back and a reload stay on it.
+    link: /actors
+    link_label: Browse actors
