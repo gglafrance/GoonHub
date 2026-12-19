@@ -8,9 +8,10 @@ entries:
     icon: heroicons:bookmark
     title: Markers of an actor
     description: >-
-      An actor page now has a **Markers** section above the scenes: every marker of the
-      scenes the actor appears in, sorted by most recent, oldest or label. Open one to play
-      the scene from that moment, or add it to Watch later, a mosaic or a marker playlist.
-      The section is hidden when the actor has no marker.
+      An actor page now has two tabs: **Scenes** and **Markers**. The Markers tab lists every
+      marker of the scenes the actor appears in, with a search on the label or the scene title
+      and a sort (recent, oldest, label, random). Open one to play the scene from that moment,
+      or add it to Watch later, a mosaic or a marker playlist. The tab is kept in the link, so
+      Back and a reload stay on it.
     link: /actors
     link_label: Browse actors

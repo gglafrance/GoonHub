@@ -73,6 +73,37 @@ watch(selectMode, (on) => {
 // A card's hover checkbox turns select mode on, Escape clears the selection
 useCardSelectMode(selectMode, hasSelection, clearSelection);
 
+// Tabs: the actor's scenes (default) and the markers of these scenes (?tab=markers)
+type ActorTab = 'scenes' | 'markers';
+const actorTabs: { id: ActorTab; label: string; icon: string }[] = [
+    { id: 'scenes', label: 'Scenes', icon: 'heroicons:film' },
+    { id: 'markers', label: 'Markers', icon: 'heroicons:bookmark' },
+];
+const activeTab = useUrlQueryRef<ActorTab>('tab', 'scenes', (raw) =>
+    raw === 'scenes' || raw === 'markers' ? raw : undefined,
+);
+// The scene selection and its toolbar belong to the scenes tab
+watch(activeTab, (tab) => {
+    if (tab !== 'scenes') selectMode.value = false;
+});
+
+// Count shown on the Markers tab (null until known)
+const { fetchAllMarkers } = useApiMarkers();
+const markersTotal = ref<number | null>(null);
+const loadMarkersTotal = async () => {
+    if (!actor.value) return;
+    try {
+        const res = await fetchAllMarkers(1, 1, 'recent', {
+            actor_id: String(actor.value.id),
+            live_only: 'true',
+        });
+        markersTotal.value = res.pagination.total_items;
+    } catch {
+        markersTotal.value = null;
+    }
+};
+const tabCount = (tab: ActorTab) => (tab === 'scenes' ? scenesTotal.value : markersTotal.value);
+
 const handleBulkComplete = () => {
     clearSelection();
     selectMode.value = false;
@@ -170,7 +201,7 @@ const loadActor = async () => {
         isLoading.value = true;
         error.value = null;
         actor.value = await api.fetchActorByUUID(actorUuid.value);
-        await Promise.all([loadScenes(scenesPage.value), loadInteractions()]);
+        await Promise.all([loadScenes(scenesPage.value), loadInteractions(), loadMarkersTotal()]);
     } catch (err) {
         error.value = err instanceof Error ? err.message : 'Failed to load actor';
     } finally {
@@ -1066,146 +1097,176 @@ definePageMeta({
                     </div>
                 </div>
 
-                <!-- Markers of the actor's scenes (hidden when there is none) -->
-                <ActorsMarkersSection :actor-id="actor.id" />
-
-                <!-- Scenes Section -->
+                <!-- Tabs: scenes and the markers of these scenes -->
                 <div>
-                    <div class="mb-4 flex items-center justify-between">
-                        <h2 class="text-sm font-semibold tracking-wide text-white uppercase">
-                            Scenes
-                        </h2>
-                        <div class="flex items-center gap-2">
-                            <span
-                                class="border-border bg-panel text-dim rounded-full border px-2.5
-                                    py-0.5 font-mono text-[11px]"
-                            >
-                                {{ scenesTotal }} scenes
-                            </span>
-                        </div>
-                    </div>
-
-                    <!-- Search and Sort Controls -->
-                    <div class="mb-4 flex flex-row gap-2 sm:items-center sm:gap-3">
-                        <!-- Search Input -->
-                        <div class="relative flex-1">
-                            <Icon
-                                name="heroicons:magnifying-glass"
-                                size="16"
-                                class="text-dim absolute top-1/2 left-3 -translate-y-1/2"
-                            />
-                            <input
-                                v-model="scenesQuery"
-                                type="text"
-                                placeholder="Search scenes..."
-                                class="border-border bg-surface placeholder:text-dim h-10 w-full
-                                    rounded-lg border py-2 pr-3 pl-9 text-sm text-white
-                                    transition-colors focus:border-white/20 focus:outline-none"
-                                @input="onSearchInput"
-                            />
-                        </div>
-
-                        <!-- Sort Dropdown -->
-                        <UiSortSelect v-model="scenesSort" :options="sortOptions" />
-
-                        <button
-                            v-if="scenesSort === 'random'"
-                            class="border-border bg-surface hover:border-lava/40 hover:bg-lava/10
-                                flex h-10 w-10 shrink-0 items-center justify-center rounded-lg
-                                border transition-all"
-                            title="Reshuffle"
-                            @click="reshuffle()"
+                    <!-- The border is on the outer box and the scroller overlaps it by 1px, so the
+                         active tab underline covers the border -->
+                    <div class="border-border mb-4 border-b" role="tablist">
+                        <div
+                            class="scrollbar-none -mb-px flex gap-1 overflow-x-auto
+                                overflow-y-hidden"
                         >
-                            <Icon name="heroicons:arrow-path" size="16" class="text-white" />
-                        </button>
-
-                        <!-- Select mode toggle -->
-                        <SceneSelectionControls
-                            :select-mode="selectMode"
-                            :has-selection="hasSelection"
-                            :is-selecting-all="isSelectingAll"
-                            :all-page-scenes-selected="allPageScenesSelected"
-                            :all-scenes-selected="allScenesSelected"
-                            :total-scenes="scenesTotal"
-                            tall
-                            hide-actions-mobile
-                            @update:select-mode="selectMode = $event"
-                            @deselect-all="clearSelection()"
-                            @select-page="selectAllOnPage()"
-                            @select-all="selectAllScenes()"
-                        />
-
-                        <!-- Grid / table -->
-                        <SceneTableViewControls page="actor" tall />
+                            <button
+                                v-for="tab in actorTabs"
+                                :key="tab.id"
+                                type="button"
+                                role="tab"
+                                :aria-selected="activeTab === tab.id"
+                                class="flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2
+                                    text-xs font-medium transition-colors"
+                                :class="
+                                    activeTab === tab.id
+                                        ? 'border-lava text-white'
+                                        : 'text-dim border-transparent hover:text-white'
+                                "
+                                @click="activeTab = tab.id"
+                            >
+                                <Icon
+                                    :name="tab.icon"
+                                    size="14"
+                                    :class="activeTab === tab.id ? 'text-lava' : ''"
+                                />
+                                {{ tab.label }}
+                                <span
+                                    v-if="tabCount(tab.id) !== null"
+                                    class="rounded-full px-1.5 font-mono text-[10px] leading-4"
+                                    :class="
+                                        activeTab === tab.id
+                                            ? 'bg-lava/15 text-lava'
+                                            : 'text-dim bg-white/5'
+                                    "
+                                >
+                                    {{ tabCount(tab.id) }}
+                                </span>
+                            </button>
+                        </div>
                     </div>
 
-                    <div v-if="isLoadingScenes" class="flex h-32 items-center justify-center">
-                        <LoadingSpinner label="Loading scenes..." />
-                    </div>
+                    <ActorsMarkersTab v-if="activeTab === 'markers'" :actor-id="actor.id" />
 
-                    <div
-                        v-else-if="scenes.length === 0"
-                        class="border-border flex h-32 flex-col items-center justify-center
-                            rounded-xl border border-dashed text-center"
-                    >
-                        <Icon name="heroicons:film" size="24" class="text-dim" />
-                        <p class="text-dim mt-2 text-sm">No scenes found</p>
-                    </div>
+                    <template v-else>
+                        <!-- Search and Sort Controls -->
+                        <div class="mb-4 flex flex-row gap-2 sm:items-center sm:gap-3">
+                            <!-- Search Input -->
+                            <div class="relative flex-1">
+                                <Icon
+                                    name="heroicons:magnifying-glass"
+                                    size="16"
+                                    class="text-dim absolute top-1/2 left-3 -translate-y-1/2"
+                                />
+                                <input
+                                    v-model="scenesQuery"
+                                    type="text"
+                                    placeholder="Search scenes..."
+                                    class="border-border bg-surface placeholder:text-dim h-10 w-full
+                                        rounded-lg border py-2 pr-3 pl-9 text-sm text-white
+                                        transition-colors focus:border-white/20 focus:outline-none"
+                                    @input="onSearchInput"
+                                />
+                            </div>
 
-                    <div v-else>
-                        <Pagination
-                            v-if="!settingsStore.infiniteScroll"
-                            v-model="scenesPage"
-                            position="top"
-                            :total="scenesTotal"
-                            :limit="scenesLimit"
-                        />
-                        <SceneListLoadPrevious
-                            v-else-if="loadedPages.first > 1"
-                            :first-page="loadedPages.first"
-                            :loading="isLoadingMoreScenes"
-                            @load-previous="loadPreviousScenes"
-                        />
+                            <!-- Sort Dropdown -->
+                            <UiSortSelect v-model="scenesSort" :options="sortOptions" />
 
-                        <SceneCollection
+                            <button
+                                v-if="scenesSort === 'random'"
+                                class="border-border bg-surface hover:border-lava/40
+                                    hover:bg-lava/10 flex h-10 w-10 shrink-0 items-center
+                                    justify-center rounded-lg border transition-all"
+                                title="Reshuffle"
+                                @click="reshuffle()"
+                            >
+                                <Icon name="heroicons:arrow-path" size="16" class="text-white" />
+                            </button>
+
+                            <!-- Select mode toggle -->
+                            <SceneSelectionControls
+                                :select-mode="selectMode"
+                                :has-selection="hasSelection"
+                                :is-selecting-all="isSelectingAll"
+                                :all-page-scenes-selected="allPageScenesSelected"
+                                :all-scenes-selected="allScenesSelected"
+                                :total-scenes="scenesTotal"
+                                tall
+                                hide-actions-mobile
+                                @update:select-mode="selectMode = $event"
+                                @deselect-all="clearSelection()"
+                                @select-page="selectAllOnPage()"
+                                @select-all="selectAllScenes()"
+                            />
+
+                            <!-- Grid / table -->
+                            <SceneTableViewControls page="actor" tall />
+                        </div>
+
+                        <div v-if="isLoadingScenes" class="flex h-32 items-center justify-center">
+                            <LoadingSpinner label="Loading scenes..." />
+                        </div>
+
+                        <div
+                            v-else-if="scenes.length === 0"
+                            class="border-border flex h-32 flex-col items-center justify-center
+                                rounded-xl border border-dashed text-center"
+                        >
+                            <Icon name="heroicons:film" size="24" class="text-dim" />
+                            <p class="text-dim mt-2 text-sm">No scenes found</p>
+                        </div>
+
+                        <div v-else>
+                            <Pagination
+                                v-if="!settingsStore.infiniteScroll"
+                                v-model="scenesPage"
+                                position="top"
+                                :total="scenesTotal"
+                                :limit="scenesLimit"
+                            />
+                            <SceneListLoadPrevious
+                                v-else-if="loadedPages.first > 1"
+                                :first-page="loadedPages.first"
+                                :loading="isLoadingMoreScenes"
+                                @load-previous="loadPreviousScenes"
+                            />
+
+                            <SceneCollection
+                                :scenes="scenes"
+                                :ratings="scenesRatings"
+                                :likes="scenesSidecars.likes"
+                                :jizz-counts="scenesSidecars.jizzCounts"
+                                :watched="scenesSidecars.watched"
+                                :table="isTable"
+                                :select-mode="selectMode"
+                                :is-scene-selected="isSceneSelected"
+                                :sort="scenesSort"
+                                default-sort="created_at_desc"
+                                @toggle-selection="toggleSceneSelection"
+                                @drag-select="(ids, additive) => dragSelect(ids, additive)"
+                                @sort="onTableSort"
+                            />
+                            <SceneListInfiniteLoader
+                                v-if="settingsStore.infiniteScroll"
+                                :has-more="hasMoreScenes"
+                                :loading="isLoadingMoreScenes"
+                                :total="scenesTotal"
+                                @load-more="loadMoreScenes"
+                            />
+                            <Pagination
+                                v-else
+                                v-model="scenesPage"
+                                :total="scenesTotal"
+                                :limit="scenesLimit"
+                            />
+                        </div>
+
+                        <!-- Bulk Toolbar -->
+                        <BulkToolbar
+                            v-if="hasSelection"
+                            :scene-ids="getSelectedSceneIDs()"
+                            :selection-count="selectionCount"
                             :scenes="scenes"
-                            :ratings="scenesRatings"
-                            :likes="scenesSidecars.likes"
-                            :jizz-counts="scenesSidecars.jizzCounts"
-                            :watched="scenesSidecars.watched"
-                            :table="isTable"
-                            :select-mode="selectMode"
-                            :is-scene-selected="isSceneSelected"
-                            :sort="scenesSort"
-                            default-sort="created_at_desc"
-                            @toggle-selection="toggleSceneSelection"
-                            @drag-select="(ids, additive) => dragSelect(ids, additive)"
-                            @sort="onTableSort"
+                            @clear-selection="clearSelection()"
+                            @complete="handleBulkComplete"
                         />
-                        <SceneListInfiniteLoader
-                            v-if="settingsStore.infiniteScroll"
-                            :has-more="hasMoreScenes"
-                            :loading="isLoadingMoreScenes"
-                            :total="scenesTotal"
-                            @load-more="loadMoreScenes"
-                        />
-                        <Pagination
-                            v-else
-                            v-model="scenesPage"
-                            :total="scenesTotal"
-                            :limit="scenesLimit"
-                        />
-                    </div>
-
-                    <!-- Bulk Toolbar -->
-                    <BulkToolbar
-                        v-if="hasSelection"
-                        :scene-ids="getSelectedSceneIDs()"
-                        :selection-count="selectionCount"
-                        :scenes="scenes"
-                        @clear-selection="clearSelection()"
-                        @complete="handleBulkComplete"
-                    />
+                    </template>
                 </div>
             </div>
 
