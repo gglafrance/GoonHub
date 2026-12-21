@@ -86,7 +86,9 @@ the read-only `POST` (explorer searches, path validation, import summary, torren
 article inspection, RSS rule preview, qBittorrent connection test), Goon2gether
 membership (join, leave, queue, invite code) and everything social: follows, friends,
 privacy, presence and messages. Those are private to the users (`docs/SOCIAL.md`: privacy has
-no administrator bypass) and must not be readable by an administrator through the log.
+no administrator bypass) and must not be readable by an administrator through the log. Opening a
+room from the library map (`together.explore_together`) is recorded without the friend it was
+opened with.
 
 ## Secrets
 
