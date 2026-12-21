@@ -37,6 +37,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		FeedHandler: &handler.FeedHandler{},
 		// Saved mosaics (docs/MOSAIC.md)
 		MosaicHandler: &handler.MosaicHandler{},
+		// TV channels (docs/TV_CHANNELS.md)
+		TVHandler: &handler.TVHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)

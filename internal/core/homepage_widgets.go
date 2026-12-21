@@ -29,6 +29,8 @@ type HomepageWidgetDeps struct {
 	JobHistory    data.JobHistoryRepository
 	Duplicates    *DuplicateService
 	StoragePaths  data.StoragePathRepository
+	// TV tells whether there is anything on TV (nil: no)
+	TV *TVService
 	// Permissions tells whether a user has a permission (nil: no permission at all)
 	Permissions UserPermissionChecker
 }

@@ -31,6 +31,8 @@ type RouterExtras struct {
 	IntegrityHandler *handler.IntegrityHandler
 	// MosaicHandler serves /mosaics, the saved mosaics (docs/MOSAIC.md); nil: no routes
 	MosaicHandler *handler.MosaicHandler
+	// TVHandler serves /tv and /admin/tv, the TV channels (docs/TV_CHANNELS.md); nil: no routes
+	TVHandler *handler.TVHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

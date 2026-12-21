@@ -126,6 +126,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageRepository,
 		provideWatchLaterRepository,
 		provideMosaicRepository,
+		provideTVRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -244,6 +245,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageService,
 		provideWatchLaterService,
 		provideMosaicService,
+		provideTVService,
 		provideActivityService,
 
 		// Remote Workers
@@ -338,6 +340,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideWatchLaterHandler,
 		provideFeedHandler,
 		provideMosaicHandler,
+		provideTVHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -861,6 +864,7 @@ func provideHomepageService(
 	duplicateService *core.DuplicateService,
 	storagePathRepo data.StoragePathRepository,
 	rbacService *core.RBACService,
+	tvService *core.TVService,
 	logger *logging.Logger,
 ) *core.HomepageService {
 	svc := core.NewHomepageService(
@@ -877,6 +881,7 @@ func provideHomepageService(
 		logger.Logger,
 	)
 	svc.SetWidgetDeps(core.HomepageWidgetDeps{
+		TV:            tvService,
 		DB:            db,
 		Markers:       markerRepo,
 		RelatedScenes: relatedScenesService,
@@ -1281,6 +1286,22 @@ func provideActivityService(
 	return svc
 }
 
+// --- TV channels (docs/TV_CHANNELS.md) ---
+
+func provideTVRepository(db *gorm.DB) data.TVRepository {
+	return data.NewTVRepository(db)
+}
+
+func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, logger *logging.Logger) *core.TVService {
+	return core.NewTVService(core.TVServiceDeps{
+		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence, Logger: logger.Logger,
+	})
+}
+
+func provideTVHandler(service *core.TVService) *handler.TVHandler {
+	return handler.NewTVHandler(service)
+}
+
 // --- Saved mosaics (docs/MOSAIC.md) ---
 
 func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
@@ -1474,6 +1495,7 @@ func provideServer(
 	sessions *core.SessionService,
 	torrents *core.TorrentIntegration,
 	activity *core.ActivityService,
+	tvService *core.TVService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1490,6 +1512,7 @@ func provideServer(
 	srv.SetWebhooks(webhooks)
 	srv.SetSessions(sessions)
 	srv.SetActivity(activity)
+	srv.SetTV(tvService)
 	return srv
 }
 
@@ -1597,12 +1620,13 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, tvHandler *handler.TVHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		MosaicHandler:    mosaicHandler,
+		TVHandler:        tvHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,

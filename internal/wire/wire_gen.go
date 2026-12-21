@@ -191,7 +191,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	auditRepository := provideAuditRepository(db)
 	auditService := provideAuditService(auditRepository, configConfig, eventBus, logger)
 	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, auditService, logger)
-	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, rbacService, logger)
+	tvRepository := provideTVRepository(db)
+	tvService := provideTVService(tvRepository, searchService, tagRepository, eventBus, watchHistoryService, presenceService, logger)
+	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, rbacService, tvService, logger)
 	homepageHandler := provideHomepageHandler(homepageService)
 	markerHandler := provideMarkerHandler(markerService, markerLabelRepository, tagRepository, db, configConfig, logger)
 	importRepository := provideImportRepository(db)
@@ -273,12 +275,13 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	mosaicRepository := provideMosaicRepository(db)
 	mosaicService := provideMosaicService(mosaicRepository, eventBus, configConfig, logger)
 	mosaicHandler := provideMosaicHandler(mosaicService)
-	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, userRepository, configConfig)
+	tvHandler := provideTVHandler(tvService)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, tvHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService, tvService)
 	return serverServer, nil
 }
 
@@ -715,6 +718,7 @@ func provideHomepageService(
 	duplicateService *core.DuplicateService,
 	storagePathRepo data.StoragePathRepository,
 	rbacService *core.RBACService,
+	tvService *core.TVService,
 	logger *logging.Logger,
 ) *core.HomepageService {
 	svc := core.NewHomepageService(
@@ -731,6 +735,7 @@ func provideHomepageService(
 		logger.Logger,
 	)
 	svc.SetWidgetDeps(core.HomepageWidgetDeps{
+		TV:            tvService,
 		DB:            db,
 		Markers:       markerRepo,
 		RelatedScenes: relatedScenesService,
@@ -1097,6 +1102,20 @@ func provideActivityService(
 	return svc
 }
 
+func provideTVRepository(db *gorm.DB) data.TVRepository {
+	return data.NewTVRepository(db)
+}
+
+func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, logger *logging.Logger) *core.TVService {
+	return core.NewTVService(core.TVServiceDeps{
+		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence, Logger: logger.Logger,
+	})
+}
+
+func provideTVHandler(service *core.TVService) *handler.TVHandler {
+	return handler.NewTVHandler(service)
+}
+
 func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
 	return data.NewMosaicRepository(db)
 }
@@ -1280,6 +1299,7 @@ func provideServer(
 	sessions *core.SessionService,
 	torrents *core.TorrentIntegration,
 	activity *core.ActivityService,
+	tvService *core.TVService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1296,6 +1316,7 @@ func provideServer(
 	srv.SetWebhooks(webhooks)
 	srv.SetSessions(sessions)
 	srv.SetActivity(activity)
+	srv.SetTV(tvService)
 	return srv
 }
 
@@ -1395,12 +1416,13 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, tvHandler *handler.TVHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		MosaicHandler:    mosaicHandler,
+		TVHandler:        tvHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,
