@@ -16,6 +16,7 @@ const SHAPES: Record<string, string> = {
     jizz: 'rows',
     activity_calendar: 'calendar',
     playlists: 'stack',
+    exploration: 'stats',
     friends: 'avatars',
 };
 const shape = computed(() => SHAPES[props.type] ?? 'cards');

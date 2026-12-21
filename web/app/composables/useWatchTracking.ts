@@ -130,9 +130,19 @@ export const useWatchTracking = (options: WatchTrackingOptions) => {
     };
 
     const onEnded = () => {
-        if (scene.value) {
-            saveProgress(true);
+        if (!scene.value) return;
+        // A clip shorter than the view threshold, played whole, counts as a view: it could
+        // never be recorded otherwise (nor explored on the library map)
+        const duration = scene.value.duration ?? 0;
+        if (
+            !hasRecordedView.value &&
+            duration > 0 &&
+            duration <= viewThresholdSeconds &&
+            cumulativeWatchTime.value >= duration * 0.8
+        ) {
+            hasRecordedView.value = true;
         }
+        saveProgress(true);
     };
 
     const setupTracking = () => {

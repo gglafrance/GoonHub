@@ -89,6 +89,8 @@ export interface UserSettings {
     // a video playing on the watch page goes on in a floating mini-player when another page
     // opens (on by default, docs/MINI_PLAYER.md)
     mini_player?: boolean;
+    // the library map names the zones and scenes never watched (off: "???", docs/LIBRARY_MAP.md)
+    library_map_show_names?: boolean;
     content_width: ContentWidth;
     // Watch later (docs/WATCH_LATER.md): remove an item once watched to the end (on by
     // default), and where new items go

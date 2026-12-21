@@ -73,6 +73,11 @@ export type PermissionName =
     // Mosaic player (docs/MOSAIC.md)
     | 'mosaic:use'
     | 'mosaic:save'
+    // Library map (docs/LIBRARY_MAP.md)
+    | 'library_map:use'
+    | 'library_map:expedition'
+    | 'library_map:compare'
+    | 'library_map:manage'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

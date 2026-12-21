@@ -85,6 +85,8 @@ export const useSettingsStore = defineStore(
         const cardWatchProgress = computed(() => settings.value?.card_watch_progress ?? true);
         // A video playing on the watch page goes on in the floating mini-player (on by default)
         const miniPlayer = computed(() => settings.value?.mini_player ?? true);
+        // The library map names what was never watched (off by default, docs/LIBRARY_MAP.md)
+        const libraryMapShowNames = computed(() => settings.value?.library_map_show_names ?? false);
         // Maximum width of the scene list pages (default, wide or full)
         const contentWidth = computed<ContentWidth>(() =>
             normalizeContentWidth(settings.value?.content_width),
@@ -234,6 +236,7 @@ export const useSettingsStore = defineStore(
                     | 'show_scrubber'
                     | 'scrubber_mode'
                     | 'content_width'
+                    | 'library_map_show_names'
                 >
             >,
         ) => {
@@ -256,6 +259,10 @@ export const useSettingsStore = defineStore(
 
         // Mode switch in the header of the scrubber
         const setScrubberMode = (mode: ScrubberMode) => saveDisplaySetting({ scrubber_mode: mode });
+
+        // Eye button of the library map
+        const setLibraryMapShowNames = (enabled: boolean) =>
+            saveDisplaySetting({ library_map_show_names: enabled });
 
         // Width switch in the display menu of the scene lists
         const setContentWidth = (width: ContentWidth) =>
@@ -410,6 +417,8 @@ export const useSettingsStore = defineStore(
             ambientGlow,
             cardWatchProgress,
             miniPlayer,
+            libraryMapShowNames,
+            setLibraryMapShowNames,
             contentWidth,
             setContentWidth,
             videosPerPage,

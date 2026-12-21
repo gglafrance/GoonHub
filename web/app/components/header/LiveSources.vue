@@ -21,6 +21,8 @@ const feedStore = useFeedStore();
 const playlistInvites = usePlaylistInvitesStore();
 // Saved mosaics: the list of the "Add to mosaic" menus and their toasts (docs/MOSAIC.md)
 const mosaics = useMosaicsStore();
+// Library map: whether it is on, and its changes (docs/LIBRARY_MAP.md)
+const libraryMap = useLibraryMapStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -102,7 +104,18 @@ watch(
     { immediate: true },
 );
 
+// Library map: the Map entry is hidden while it is turned off
+watch(
+    () => libraryMap.allowed,
+    (can) => {
+        if (can) libraryMap.start();
+        else libraryMap.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
+    libraryMap.stop();
     mosaics.stop();
     feedStore.stop();
     socialStore.stop();
@@ -132,6 +145,7 @@ watch(
         if (feedStore.canView) feedStore.refresh();
         if (playlistInvites.canCollaborate) playlistInvites.refresh();
         if (mosaics.canSave) mosaics.reconnected();
+        libraryMap.refresh();
     },
 );
 </script>
