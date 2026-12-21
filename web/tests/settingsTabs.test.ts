@@ -53,6 +53,18 @@ describe('visibleSettingsTabs', () => {
         ).not.toContain('audit');
     });
 
+    test('the tracklists are open to the editors and to the analysis managers', () => {
+        for (const perm of ['analysis:manage', 'tracklist:edit'] as const) {
+            const found = settingsDestinations(withPermissions(perm)).filter(
+                (d) => d.tab === 'analysis',
+            );
+            expect(found.map((d) => d.label)).toEqual(['Tracklists']);
+        }
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('analysis');
+    });
+
     test('the webhooks tab is an admin tab for webhooks:view or webhooks:manage', () => {
         for (const perm of ['webhooks:view', 'webhooks:manage'] as const) {
             const tabs = visibleSettingsTabs(SETTINGS_TABS, withPermissions(perm));

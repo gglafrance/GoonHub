@@ -20,7 +20,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 8. [User Interactions](#user-interactions)
 9. [Job System](#job-system) (and [Integrity Checks](#integrity-checks))
 10. [Storage & Scanning](#storage--scanning)
-11. [Duplicate Detection](#duplicate-detection)
+11. [Duplicate Detection](#duplicate-detection) (and [Fingerprint Analyses](#fingerprint-analyses))
 12. [Goon2gether](#goon2gether)
 13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new), [Mini-player](#mini-player))
 14. [Audit Log](#audit-log)
@@ -2303,6 +2303,64 @@ from the same group have no pair between them and can group again.
 
 ---
 
+## Fingerprint Analyses
+
+Features computed from the stored fingerprints, apart from the duplicate groups (migration 146,
+`docs/TRACKLISTS.md`).
+
+### `scene_segments`
+
+Passages shared by two scenes, stored once per pair with the lowest scene ID first. Times are
+seconds. A new analysis of a scene replaces all its passages except the hidden ones.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `scene_a_id`, `scene_b_id` | BIGINT | NO | - | FK to `scenes.id` (ON DELETE CASCADE) |
+| `a_start`, `a_end`, `b_start`, `b_end` | DOUBLE PRECISION | NO | - | The passage in each scene |
+| `match_type` | VARCHAR(10) | NO | - | `audio`, `visual` or `both` |
+| `confidence` | DOUBLE PRECISION | NO | - | 0 to 1 |
+| `hidden_at` | TIMESTAMPTZ | YES | NULL | Hidden for good by an editor |
+| `hidden_by` | BIGINT | YES | NULL | FK to `users.id` (ON DELETE SET NULL) |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_scene_segments_scene_a_id` on `(scene_a_id, scene_b_id)`,
+`idx_scene_segments_scene_b_id` on `scene_b_id`, `idx_scene_segments_hidden_at` (partial, hidden rows).
+
+**Constraints:** CHECK `scene_a_id < scene_b_id`, ends after starts, known `match_type`.
+
+### `scene_compilation_flags`
+
+What an editor said a scene is: `scene_id` (PK, FK to `scenes.id`, ON DELETE CASCADE),
+`is_compilation` BOOLEAN, `set_by` (FK to `users.id`, ON DELETE SET NULL), `updated_at`. No row:
+decided from the passages and `scenes.type`.
+
+### `segment_settings`
+
+Settings of the tracklists (singleton table), listed in `docs/TRACKLISTS.md`.
+
+### `fingerprint_analysis_states`
+
+State of an analysis for a scene, also its queue. PK `(kind, scene_id)`; `kind` is `segments`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `kind` | VARCHAR(20) | NO | - | Analysis |
+| `scene_id` | BIGINT | NO | - | FK to `scenes.id` (ON DELETE CASCADE) |
+| `status` | VARCHAR(10) | NO | - | `pending`, `done` or `failed` |
+| `fingerprint_at` | TIMESTAMPTZ | YES | NULL | `scenes.fingerprint_at` when analyzed: different means outdated |
+| `attempts`, `error` | INTEGER, TEXT | NO | 0, '' | Failures |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+### `fingerprint_analysis_runs`
+
+Last library run of each analysis (PK `kind`): `status` (`running`, `paused`, `cancelled`,
+`completed`), `scope` (`missing`, `all`), `last_scene_id` (resume point), `total`, `processed`,
+`failed`, `found`, `active_ms`, `message`, `started_by`, `started_at`, `updated_at`, `finished_at`.
+Only an administrator starts a run.
+
+---
+
 ## Goon2gether
 
 Synchronized watch lobbies and custom emotes (migrations 099, 101 and 107, `docs/GOON2GETHER.md`). The live
@@ -3296,6 +3354,7 @@ Internal references still use BIGSERIAL `id` for performance.
 - Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
 - Saved mosaics: `ON DELETE CASCADE` on the user (`user_mosaics`); their tiles are JSON without foreign keys
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)
+- Fingerprint analyses: `ON DELETE CASCADE` on the scenes (`scene_segments`, `scene_compilation_flags`, `fingerprint_analysis_states`)
 - Optional references: `ON DELETE SET NULL` (scenes.studio_id)
 
 ### JSONB Columns

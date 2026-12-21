@@ -7,11 +7,21 @@ import WatchHistory from './History.vue';
 import WatchMarkers from './Markers.vue';
 import WatchSimilar from './Similar.vue';
 import WatchSource from './Source.vue';
+import WatchTracklist from './Tracklist.vue';
 import type { WatchPageData } from '~/composables/useWatchPageData';
 import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
 import { SCENE_TORRENT_SOURCE_KEY } from '~/composables/useSceneTorrentSource';
+import { SCENE_TRACKLIST_KEY } from '~/composables/useSceneTracklist';
 
-type TabType = 'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar' | 'source';
+type TabType =
+    | 'jobs'
+    | 'thumbnail'
+    | 'details'
+    | 'history'
+    | 'markers'
+    | 'tracklist'
+    | 'similar'
+    | 'source';
 
 // Inject activeTab from parent (watch page) or use local state
 const injectedActiveTab = inject<Ref<TabType> | undefined>('activeTab', undefined);
@@ -25,6 +35,7 @@ const tabComponentMap: Record<TabType, Component> = {
     jobs: WatchJobs,
     history: WatchHistory,
     markers: WatchMarkers,
+    tracklist: WatchTracklist,
     similar: WatchSimilar,
     source: WatchSource,
 };
@@ -68,6 +79,27 @@ watch(
     () => [sourceCount.value, torrentSource.loading.value] as const,
     ([count, loadingSource]) => {
         if (activeTab.value === 'source' && count === 0 && !loadingSource) {
+            activeTab.value = 'details';
+        }
+    },
+);
+
+// The Tracklist tab (docs/TRACKLISTS.md) shows when there is something in it, and on declared
+// compilations to tell why there is nothing
+const tracklist = useSceneTracklist(computed(() => watchPageData?.scene.value?.id ?? 0));
+provide(SCENE_TRACKLIST_KEY, tracklist);
+const showTracklist = computed(
+    () =>
+        perms.has('tracklist:view') &&
+        (tracklistCount(tracklist.list.value) > 0 ||
+            tracklist.list.value?.is_compilation === true ||
+            (tracklist.list.value !== null &&
+                ['compilation', 'pmv'].includes(watchPageData?.scene.value?.type ?? ''))),
+);
+watch(
+    () => [showTracklist.value, tracklist.loading.value] as const,
+    ([shown, loadingTracklist]) => {
+        if (activeTab.value === 'tracklist' && !shown && !loadingTracklist) {
             activeTab.value = 'details';
         }
     },
@@ -137,6 +169,20 @@ const markersTabLabel = computed(() => markerTabLabel(watchPageData?.markers.val
                 @click="activeTab = 'markers'"
             >
                 {{ markersTabLabel }}
+            </button>
+            <button
+                v-if="showTracklist"
+                :class="[
+                    `border-b-2 px-3 pb-2.5 text-[11px] font-medium whitespace-nowrap
+                    transition-colors`,
+                    activeTab === 'tracklist'
+                        ? 'border-lava text-white'
+                        : 'text-dim border-transparent hover:text-white',
+                ]"
+                title="Parts shared with other videos of the library"
+                @click="activeTab = 'tracklist'"
+            >
+                {{ tracklistTabLabel(tracklist.list.value) }}
             </button>
             <button
                 v-if="similarCount > 0"
