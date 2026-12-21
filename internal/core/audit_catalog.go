@@ -69,6 +69,7 @@ var AuditCategories = []AuditCategory{
 	{"marker", "Markers"},
 	{"playlist", "Playlists"},
 	{"mosaic", "Mosaics"},
+	{"swipe", "Swipe Match"},
 	{"share", "Share links"},
 	{"jobs", "Jobs"},
 	{"worker", "Remote workers"},
@@ -226,6 +227,10 @@ var auditActionList = []AuditAction{
 	{"mosaic.tiles_add", "mosaic", "Added to a mosaic", sevInfo},
 	{"mosaic.tiles_remove", "mosaic", "Removed tiles from a mosaic", sevInfo},
 	{"mosaic.duplicate", "mosaic", "Duplicated a mosaic", sevInfo},
+	{"swipe.create", "swipe", "Created a Swipe Match session", sevInfo},
+	{"swipe.end", "swipe", "Ended a Swipe Match session", sevInfo},
+	{"swipe.delete", "swipe", "Deleted a Swipe Match session", sevInfo},
+	{"swipe.settings_update", "swipe", "Changed the Swipe Match settings", sevNotice},
 	{"share.create", "share", "Created a share link", sevNotice},
 	{"share.delete", "share", "Deleted a share link", sevInfo},
 

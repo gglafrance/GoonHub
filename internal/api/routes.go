@@ -471,6 +471,12 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Swipe Match (docs/SWIPE_MATCH.md): swipe:use and scenes:view; the sessions of the user
+				// only (service)
+				if extras.SwipeHandler != nil {
+					extras.SwipeHandler.RegisterSwipeRoutes(protected, perm)
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

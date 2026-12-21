@@ -35,6 +35,7 @@ type MessageService struct {
 	social   data.SocialRepository
 	access   MessageAccessResolver
 	lobbies  LobbyInvites
+	swipes   SwipeInvites
 	emotes   EmoteLookup
 	eventBus *EventBus
 	cfg      config.MessagesConfig
@@ -67,6 +68,11 @@ const (
 	// messageBodyHardLimit is the database limit (chk_messages_body_length)
 	messageBodyHardLimit = 10000
 )
+
+// SetSwipeInvites gives the service the Swipe Match sessions (the invitation cards sent as
+// messages, docs/SWIPE_MATCH.md). Without it those cards are not available. Call it before the
+// service is used.
+func (s *MessageService) SetSwipeInvites(swipes SwipeInvites) { s.swipes = swipes }
 
 func normalizeMessagesConfig(cfg config.MessagesConfig) config.MessagesConfig {
 	if cfg.MaxLength <= 0 {
@@ -369,6 +375,18 @@ func (s *MessageService) prepareAttachment(ctx context.Context, sender MessageAc
 			return err
 		}
 		msg.AttachmentLobbyUUID = &lid
+	case data.AttachmentSwipe:
+		if s.swipes == nil {
+			return apperrors.ErrShareNotAvailable("Swipe Match is not available")
+		}
+		sid, err := uuid.Parse(in.SwipeID)
+		if err != nil {
+			return apperrors.NewValidationErrorWithField("swipe_id", "invalid session id")
+		}
+		if err := s.swipes.CanSendCard(sid, sender.ID); err != nil {
+			return err
+		}
+		msg.AttachmentSwipeUUID = &sid
 	default:
 		return apperrors.NewValidationErrorWithField("kind", fmt.Sprintf("unknown attachment kind %q", kind))
 	}

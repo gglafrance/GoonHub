@@ -9,6 +9,7 @@ import (
 	"goonhub/internal/data"
 	"goonhub/internal/infrastructure/logging"
 	"goonhub/internal/streaming"
+	"goonhub/internal/swipe"
 	"goonhub/internal/together"
 	"goonhub/internal/workers"
 	"net/http"
@@ -56,6 +57,7 @@ type Server struct {
 	webhooks          *core.WebhookService
 	sessions          *core.SessionService
 	activity          *core.ActivityService
+	swipe             *swipe.Service
 	srv               *http.Server
 }
 
@@ -63,6 +65,12 @@ type Server struct {
 // cleanup run while the server runs; docs/ACTIVITY_FEED.md).
 func (s *Server) SetActivity(a *core.ActivityService) {
 	s.activity = a
+}
+
+// SetSwipe gives the server Swipe Match (the sweep of its expired sessions runs while the
+// server runs; docs/SWIPE_MATCH.md).
+func (s *Server) SetSwipe(sw *swipe.Service) {
+	s.swipe = sw
 }
 
 // SetPresence sets the presence service (its loop runs while the server runs; the last seen
@@ -290,6 +298,9 @@ func (s *Server) Start() error {
 	if s.activity != nil {
 		s.activity.Start()
 	}
+	if s.swipe != nil {
+		s.swipe.Start()
+	}
 
 	// Session activity saves and cleanup of the stale sessions
 	if s.sessions != nil {
@@ -419,6 +430,9 @@ func (s *Server) Start() error {
 	}
 	if s.activity != nil {
 		s.activity.Stop()
+	}
+	if s.swipe != nil {
+		s.swipe.Stop()
 	}
 
 	if s.sessions != nil {

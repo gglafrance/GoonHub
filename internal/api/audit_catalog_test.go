@@ -37,6 +37,7 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		FeedHandler: &handler.FeedHandler{},
 		// Saved mosaics (docs/MOSAIC.md)
 		MosaicHandler: &handler.MosaicHandler{},
+		SwipeHandler:  &handler.SwipeHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)
