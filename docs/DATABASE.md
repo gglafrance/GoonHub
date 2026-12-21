@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later), [Saved Mosaics](#saved-mosaics))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later), [Saved Mosaics](#saved-mosaics), [PMV Generator](#pmv-generator))
 6. [Social Graph](#social-graph) (and [Messages](#messages), [Activity Feed](#activity-feed))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -900,6 +900,69 @@ scene, a marker or a range of a scene) playing at once, each with its own sound.
 Creations take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the
 limit `mosaic.max_per_user` holds under concurrent creations; changes lock the row
 (`SELECT ... FOR UPDATE`) and bump `version`.
+
+---
+
+## PMV Generator
+
+Music videos made of short excerpts cut on the beat (migration 151, `docs/PMV.md`).
+
+### `pmv_settings`
+
+Instance settings (singleton table).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key, CHECK `id = 1` |
+| `enabled` | BOOLEAN | NO | true | Whether the generator is offered |
+| `max_track_mb` | INTEGER | NO | 150 | Largest file accepted (1 to 2000) |
+| `max_track_minutes` | INTEGER | NO | 15 | Longest music accepted (1 to 60) |
+| `max_projects_per_user` | INTEGER | NO | 50 | PMVs per account (0 = no limit) |
+| `max_storage_mb_per_user` | INTEGER | NO | 1000 | Music storage per account (0 = no limit) |
+| `max_cuts_per_project` | INTEGER | NO | 1500 | Cuts per PMV (10 to 10000) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+### `pmv_tracks`
+
+The musics of each account. The files are GoonHub's own copies in `pmv.music_dir`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `uuid` | UUID | NO | - | Public identifier |
+| `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
+| `name` | VARCHAR(200) | NO | - | Name (not blank) |
+| `filename` | VARCHAR(80) | NO | - | File in `pmv.music_dir` (random name) |
+| `size_bytes` | BIGINT | NO | 0 | Size of the copy, counted in the storage of the account |
+| `duration` | DOUBLE PRECISION | NO | - | Seconds (> 0) |
+| `analysis` | JSONB | NO | - | What the beat detection found (tempo, beats, sections, energy, waveform), done once |
+| `rhythm` | JSONB | NO | - | The beats and sections in use: those detected, or the corrections of the user |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_pmv_tracks_uuid` UNIQUE on `uuid`, `idx_pmv_tracks_user` on
+`(user_id, created_at DESC)`.
+
+### `pmv_projects`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `uuid` | UUID | NO | - | Public identifier (`/pmv/<uuid>`) |
+| `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
+| `track_id` | BIGINT | NO | - | Music, FK to `pmv_tracks.id` (a music in use is not deleted) |
+| `name` | VARCHAR(100) | NO | - | Name (not blank) |
+| `visibility` | VARCHAR(10) | NO | `'private'` | `private`, `friends`, `mutuals`, `followers` or `public` |
+| `sources` | JSONB | NO | `'[]'` | Where the excerpts come from: `[{kind: markers\|playlist\|actor\|tag\|picked, ...}]` |
+| `settings` | JSONB | NO | `'{}'` | Seed, pace, shot lengths, order, framing, mix, effects |
+| `cuts` | JSONB | NO | `'[]'` | The edit: `[{id, scene_id, marker_id, label, src_in, src_out, start, end, locked, fit}]`, seconds, covering the music. No foreign key: a cut whose scene is gone is shown as broken |
+| `cut_count` | INTEGER | NO | 0 | Number of cuts |
+| `scene_ids` | BIGINT[] | NO | `'{}'` | Distinct scenes of the cuts in order of appearance (covers, missing scenes) |
+| `version` | BIGINT | NO | 1 | Bumped by every change; a save with an older `expected_version` is refused (409) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_pmv_projects_uuid` UNIQUE on `uuid`, `idx_pmv_projects_user` on
+`(user_id, updated_at DESC)`, `idx_pmv_projects_track` on `track_id`, `idx_pmv_projects_shared` on
+`updated_at DESC` where `visibility <> 'private'`.
 
 ---
 
@@ -3295,6 +3358,7 @@ Internal references still use BIGSERIAL `id` for performance.
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
 - Saved mosaics: `ON DELETE CASCADE` on the user (`user_mosaics`); their tiles are JSON without foreign keys
+- PMVs and their music: `ON DELETE CASCADE` on the user (`pmv_projects`, `pmv_tracks`); the cuts are JSON without foreign keys
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)
 - Optional references: `ON DELETE SET NULL` (scenes.studio_id)
 
@@ -3305,6 +3369,7 @@ Used for flexible, user-configurable data:
 - `user_nav_layouts.layout` - Header bars layout (`docs/NAVIGATION.md`)
 - `saved_searches.filters` - Search filter parameters
 - `user_mosaics.tiles` - Tiles of a saved mosaic (`docs/MOSAIC.md`)
+- `pmv_tracks.analysis`, `pmv_tracks.rhythm`, `pmv_projects.sources`, `pmv_projects.settings`, `pmv_projects.cuts` - PMV generator (`docs/PMV.md`)
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
 - `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
 - `torrent_ops_settings.settings` - Torrent health, disk guard, throttling and toast settings (`docs/TORRENTS.md`)

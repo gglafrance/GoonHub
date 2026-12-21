@@ -128,6 +128,13 @@ grant (superuser roles never get a grant row).
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
 | `mosaic:use` | Mosaic | The mosaic pages (`/mosaic`, `/mosaic/new`) and the nav entry, the "Mosaic" buttons (selection bar, playlist, marker label page) and "Open without saving" in the "Add to mosaic" menus: several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). The tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `mosaic:save` | Mosaic | Saved mosaics: several mosaics per account kept on the server (`/mosaics` routes, with `mosaic:use`; `scenes:view` too except the deletion), the hub list, Save as mosaic, the saved mosaic pages and the "Add to mosaic" menus on videos, A-B loops, markers and selections. A user only ever reads and changes their own mosaics | `user`, from `mosaic:use` |
+| `pmv:use` | PMV | The PMV pages and nav entry, the "Make a PMV" buttons, one's own projects and the generator (`/pmv` routes, with `scenes:view`; `docs/PMV.md`). Off for everyone when the generator is turned off in Settings > PMV | `user`, from `scenes:view` |
+| `pmv:upload_music` | PMV | Upload music for one's PMVs, within the size, duration and storage limits of the instance | `user`, from `pmv:use` |
+| `pmv:view_shared` | PMV | Watch the PMVs other users share (with their music), under their audience | `user`, from `pmv:use` |
+| `pmv:share` | PMV | Share one's PMVs, music included, with friends, mutuals or followers | `user`, from `pmv:use` |
+| `pmv:publish` | PMV | Publish one's PMVs, music included, to every user | `moderator` |
+| `pmv:moderate` | PMV | Take another user's public PMV back to private | `moderator` |
+| `pmv:manage` | PMV | Settings > PMV: on or off, limits of the music, storage, projects and cuts | from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -255,6 +262,11 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   their owner; a new tile must be playable for them (live scene, a marker they see, a range
   inside its scene), the payloads carry ids, ranges and volumes only (no file information), and
   their live event `mosaic:changed` is personal (`PublishToUser`).
+- PMV (`docs/PMV.md`): a project and its music are read by their owner and by the audience the
+  owner chose (with `pmv:view_shared`, blocks applied); anyone else gets a 404, administrators
+  included. The payload is resolved for the viewer: scenes they cannot play have no id, markers
+  they do not see have no id, the labels and the sources are only sent to the owner, and there is no
+  file information. The generator only draws from what the user sees.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -347,7 +359,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `pmv:use` for PMV, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
