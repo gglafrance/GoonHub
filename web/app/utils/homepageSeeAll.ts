@@ -164,6 +164,7 @@ const WIDGET_LINKS: Partial<Record<string, WidgetLink>> = {
     },
     watch_later: () => ({ path: '/watch-later', permission: 'watch_later:use' }),
     friends_activity: () => ({ path: '/feed', permission: 'feed:view' }),
+    on_tv_now: () => ({ path: '/tv', permission: 'tv:watch' }),
     moments: (cfg) => markersLink(cfg, cfgString(cfg, 'order', 'random')),
     marker_compilation: (cfg) => markersLink(cfg, cfgString(cfg, 'order', 'random')),
     recent_markers: (cfg) => markersLink(cfg, 'recent'),

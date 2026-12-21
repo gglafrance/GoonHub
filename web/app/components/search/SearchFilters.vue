@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// neutral: only the criteria that mean the same for everyone (the rules of a TV channel,
+// docs/TV_CHANNELS.md): nothing about the user's own activity, no file size
+defineProps<{ neutral?: boolean }>();
+
 const searchStore = useSearchContext();
 // The size filter needs files:view_size
 const perms = useMyPermissions();
@@ -36,7 +40,7 @@ const resolutionOptions = [
             <SearchFiltersFilterTags />
 
             <!-- Marker Labels -->
-            <SearchFiltersFilterMarkerLabels />
+            <SearchFiltersFilterMarkerLabels v-if="!neutral" />
 
             <!-- Actors -->
             <SearchFiltersFilterActors />
@@ -51,10 +55,10 @@ const resolutionOptions = [
             <SearchFiltersFilterDuration />
 
             <!-- File size -->
-            <SearchFiltersFilterSize v-if="perms.has('files:view_size')" />
+            <SearchFiltersFilterSize v-if="!neutral && perms.has('files:view_size')" />
 
             <!-- Library status -->
-            <SearchFiltersFilterStatus />
+            <SearchFiltersFilterStatus :neutral="neutral" />
 
             <!-- Date Range -->
             <SearchFiltersFilterDateRange />
@@ -69,13 +73,13 @@ const resolutionOptions = [
             />
 
             <!-- Liked -->
-            <SearchFiltersFilterLiked />
+            <SearchFiltersFilterLiked v-if="!neutral" />
 
             <!-- Rating -->
-            <SearchFiltersFilterRatingRange />
+            <SearchFiltersFilterRatingRange v-if="!neutral" />
 
             <!-- Jizz Count -->
-            <SearchFiltersFilterJizzRange />
+            <SearchFiltersFilterJizzRange v-if="!neutral" />
 
             <!-- Reset -->
             <button

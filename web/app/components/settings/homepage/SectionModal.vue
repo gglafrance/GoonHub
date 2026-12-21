@@ -57,15 +57,12 @@ onMounted(() => {
     onUnmounted(() => window.removeEventListener('keydown', handleEscape));
 });
 
-const perms = useMyPermissions();
+const allowedType = useHomepageSectionAccess();
 
 // Section type options with icons and descriptions
 const typeOptions = computed(() => {
     return Object.entries(SECTION_TYPE_LABELS)
-        .filter(([value]) => {
-            const permission = SECTION_TYPE_META[value as SectionType]?.permission;
-            return !permission || perms.has(permission);
-        })
+        .filter(([value]) => allowedType(value as SectionType))
         .map(([value, label]) => ({
             value: value as SectionType,
             label,

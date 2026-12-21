@@ -20,6 +20,7 @@ describe('isMiniPlayerBlockedPath', () => {
         ['/mosaic/3', true],
         ['/mosaic/new', true],
         ['/mosaic/6f1d8a4e-1111-4c2b-9d3e-000000000136', true],
+        ['/tv', true],
         ['/share/token', true],
         ['/login', true],
         ['/invite/code', true],

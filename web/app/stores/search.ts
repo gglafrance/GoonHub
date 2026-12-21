@@ -551,9 +551,13 @@ export const useProfileListSearchStore = defineStore('search-profile-list', sear
 /** The rule builder of the smart playlists (docs/SMART_PLAYLISTS.md), never in the URL. */
 export const useSmartPlaylistSearchStore = defineStore('search-smart-playlist', searchStoreSetup);
 
+/** The rules editor of the TV channels (docs/TV_CHANNELS.md): isolated too. */
+export const useTvRulesSearchStore = defineStore('search-tv-rules', searchStoreSetup);
+
 /** Any search store instance (they only differ by their id). */
 export type SearchStore =
     | ReturnType<typeof useSearchStore>
     | ReturnType<typeof usePickerSearchStore>
     | ReturnType<typeof useProfileListSearchStore>
-    | ReturnType<typeof useSmartPlaylistSearchStore>;
+    | ReturnType<typeof useSmartPlaylistSearchStore>
+    | ReturnType<typeof useTvRulesSearchStore>;

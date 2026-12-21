@@ -198,6 +198,10 @@ describe('homepageSeeAll: scene widgets', () => {
             path: '/feed',
             permission: 'feed:view',
         });
+        expect(homepageSeeAll(section('on_tv_now'))).toEqual({
+            path: '/tv',
+            permission: 'tv:watch',
+        });
         expect(homepageSeeAll(section('folder_latest', { storage_path_id: 2 }))).toEqual({
             path: '/explorer/2',
             permission: 'explorer:access',

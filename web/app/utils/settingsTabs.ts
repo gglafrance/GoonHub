@@ -24,6 +24,7 @@ export type SettingsTabId =
     | 'trash'
     | 'emotes'
     | 'torrents'
+    | 'tv'
     | 'announcements'
     | 'webhooks';
 
@@ -195,6 +196,28 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:face-smile',
         admin: true,
         permissions: ['emotes:manage'],
+    },
+    {
+        // TV channels (docs/TV_CHANNELS.md)
+        id: 'tv',
+        label: 'TV',
+        icon: 'heroicons:tv',
+        admin: true,
+        permissions: ['tv:manage_settings', 'tv:manage_channels'],
+        subTabs: [
+            {
+                id: 'general',
+                icon: 'heroicons:adjustments-horizontal',
+                label: 'General',
+                permissions: ['tv:manage_settings'],
+            },
+            {
+                id: 'channels',
+                icon: 'heroicons:tv',
+                label: 'Channels',
+                permissions: ['tv:manage_channels'],
+            },
+        ],
     },
     {
         // qBittorrent integration (docs/TORRENTS.md); features add their settings as their own
@@ -445,6 +468,9 @@ export function settingsDestinations(has: PermissionCheck) {
                 break;
             case 'torrents':
                 for (const st of subs) add('instance', 'Torrents', st.label, st.id);
+                break;
+            case 'tv':
+                for (const st of subs) add('instance', 'TV', st.label, st.id);
                 break;
             default:
                 add('instance', 'Library');

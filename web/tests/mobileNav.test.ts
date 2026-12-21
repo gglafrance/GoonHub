@@ -30,6 +30,7 @@ describe('buildMobileNav', () => {
             'watch_later',
             'together',
             'mosaic',
+            'tv',
             'feed',
             'history',
             'actors',
@@ -101,6 +102,7 @@ describe('buildMobileNav', () => {
             'watch_later',
             'together',
             'mosaic',
+            'tv',
             'feed',
             'history',
         ];
@@ -127,6 +129,7 @@ describe('buildMobileNav', () => {
             'watch_later',
             'together',
             'mosaic',
+            'tv',
             'feed',
             'history',
             'actors',

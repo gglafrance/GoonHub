@@ -86,6 +86,11 @@ export type PermissionName =
     | 'invites:grant_roles'
     | 'invites:grant_permissions'
     | 'invites:bypass_limits'
+    // TV channels (docs/TV_CHANNELS.md)
+    | 'tv:watch'
+    | 'tv:personal'
+    | 'tv:manage_channels'
+    | 'tv:manage_settings'
     // qBittorrent integration (docs/TORRENTS.md)
     | 'torrents:view'
     | 'torrents:add'

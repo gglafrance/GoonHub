@@ -21,6 +21,8 @@ const feedStore = useFeedStore();
 const playlistInvites = usePlaylistInvitesStore();
 // Saved mosaics: the list of the "Add to mosaic" menus and their toasts (docs/MOSAIC.md)
 const mosaics = useMosaicsStore();
+// Whether there is a TV: its entry is hidden while it is off (docs/TV_CHANNELS.md)
+const tv = useTvStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -102,7 +104,17 @@ watch(
     { immediate: true },
 );
 
+watch(
+    () => tv.canWatch,
+    (can) => {
+        if (can) tv.start();
+        else tv.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
+    tv.stop();
     mosaics.stop();
     feedStore.stop();
     socialStore.stop();
@@ -132,6 +144,7 @@ watch(
         if (feedStore.canView) feedStore.refresh();
         if (playlistInvites.canCollaborate) playlistInvites.refresh();
         if (mosaics.canSave) mosaics.reconnected();
+        if (tv.canWatch) tv.refresh();
     },
 );
 </script>

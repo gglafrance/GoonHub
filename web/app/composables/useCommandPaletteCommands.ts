@@ -34,6 +34,7 @@ export function useCommandPaletteCommands() {
     const { fetchSceneActors } = useApiActors();
     const { fetchSceneStudio } = useApiStudios();
     const watchLater = useWatchLaterStore();
+    const tvStore = useTvStore();
 
     const perms = useMyPermissions();
     const allowed = (item: { permissions?: readonly PermissionName[] }) =>
@@ -106,6 +107,19 @@ export function useCommandPaletteCommands() {
                 keywords: ['grid', 'multi', 'several videos', 'split screen'],
                 permissions: ['mosaic:use'],
             },
+            ...(tvStore.enabled
+                ? [
+                      {
+                          id: 'page:/tv',
+                          group: 'pages' as const,
+                          label: 'TV',
+                          icon: 'heroicons:tv',
+                          to: '/tv',
+                          keywords: ['channels', 'live', 'guide', 'zap'],
+                          permissions: ['tv:watch' as const],
+                      },
+                  ]
+                : []),
             {
                 id: 'page:/markers',
                 group: 'pages',

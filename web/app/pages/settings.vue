@@ -313,6 +313,7 @@ definePageMeta({ middleware: ['auth'] });
                     <SettingsHealth v-if="activeTab === 'health'" />
                     <SettingsTrash v-if="activeTab === 'trash'" />
                     <SettingsEmotes v-if="activeTab === 'emotes'" />
+                    <SettingsTv v-if="activeTab === 'tv'" :active-sub-tab="activeSubTab" />
                     <SettingsTorrents
                         v-if="activeTab === 'torrents'"
                         :active-sub-tab="activeSubTab"

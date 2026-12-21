@@ -13,10 +13,12 @@ const setShortcutsVisible = (value: boolean) => {
     shortcutsVisible.value = value;
 };
 
-// Items of a feature turned off server side are hidden (Torrents while the integration is off)
+// Items of a feature turned off server side are hidden (Torrents while the integration is off, TV
+// while it is off)
 const torrentsStore = useTorrentsStore();
+const tvStore = useTvStore();
 const navHas = navPermissionCheck(perms.has, (feature) =>
-    feature === 'torrents' ? torrentsStore.enabled : true,
+    feature === 'torrents' ? torrentsStore.enabled : tvStore.enabled,
 );
 const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, navHas));
 const showNavRow = computed(() => !isNavBarEmpty(resolved.value.nav));

@@ -32,8 +32,14 @@ const mosaicSection = computed(() => ({
     items: MOSAIC_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
 }));
 
+const tvSection = computed(() => ({
+    category: 'TV',
+    items: TV_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
 const shortcuts = computed(() => {
     const player = playerSections.value;
+    if (route.path === TV_PATH) return [tvSection.value, ...player, triageSection.value];
     if (isMosaicPlayerPath(route.path))
         return [mosaicSection.value, ...player, triageSection.value];
     return props.triageFirst ? [triageSection.value, ...player] : [...player, triageSection.value];
