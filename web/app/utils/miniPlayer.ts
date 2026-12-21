@@ -45,7 +45,15 @@ export function normalizeMiniPlayerCorner(value: unknown): MiniPlayerCorner {
 // /mosaic/new and saved /mosaic/<uuid>, all under /mosaic), a shared
 // link) or where nobody is signed in: the mini-player does not open there, and is hidden and
 // paused while one of them is open.
-const BLOCKED_PREFIXES = ['/watch/', '/together/', '/mosaic', '/share/', '/login', '/invite/'];
+const BLOCKED_PREFIXES = [
+    '/watch/',
+    '/together/',
+    '/match/',
+    '/mosaic',
+    '/share/',
+    '/login',
+    '/invite/',
+];
 
 /** Whether the mini-player must stay away from this page (path without query). */
 export function isMiniPlayerBlockedPath(path: string): boolean {

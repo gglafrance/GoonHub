@@ -73,6 +73,12 @@ export type PermissionName =
     // Mosaic player (docs/MOSAIC.md)
     | 'mosaic:use'
     | 'mosaic:save'
+    // Swipe Match (docs/SWIPE_MATCH.md)
+    | 'swipe:use'
+    | 'swipe:create'
+    | 'swipe:invite'
+    | 'swipe:invite_any_user'
+    | 'swipe:configure'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

@@ -120,6 +120,19 @@ describe('visibleSettingsTabs', () => {
         );
     });
 
+    test('the Swipe Match tab needs swipe:configure', () => {
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('settings:manage'))),
+        ).not.toContain('swipe-match');
+        const has = withPermissions('swipe:configure');
+        const tabs = visibleSettingsTabs(SETTINGS_TABS, has);
+        expect(tabs.find((t) => t.id === 'swipe-match')?.admin).toBe(true);
+        expect(settingsDestinations(has).find((d) => d.to.includes('swipe-match'))).toMatchObject({
+            space: 'instance',
+            group: 'Community',
+        });
+    });
+
     test('the announcements tab needs announcements:publish or announcements:manage', () => {
         expect(
             ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),

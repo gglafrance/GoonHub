@@ -219,7 +219,8 @@ interface KeyLike {
     target: unknown;
 }
 
-const isTypingTarget = (target: unknown): boolean => {
+/** A text field, a select or an editable element: single key shortcuts must not run there. */
+export const isTypingTarget = (target: unknown): boolean => {
     if (!target || typeof target !== 'object') return false;
     const el = target as { tagName?: string; isContentEditable?: boolean };
     const tag = (el.tagName ?? '').toUpperCase();
