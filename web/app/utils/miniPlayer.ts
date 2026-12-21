@@ -42,10 +42,18 @@ export function normalizeMiniPlayerCorner(value: unknown): MiniPlayerCorner {
 }
 
 // Pages that play their own video (the watch page, Goon2gether lobbies, the mosaics (hub, draft
-// /mosaic/new and saved /mosaic/<uuid>, all under /mosaic), a shared
+// /mosaic/new and saved /mosaic/<uuid>, all under /mosaic), the PMVs, a shared
 // link) or where nobody is signed in: the mini-player does not open there, and is hidden and
 // paused while one of them is open.
-const BLOCKED_PREFIXES = ['/watch/', '/together/', '/mosaic', '/share/', '/login', '/invite/'];
+const BLOCKED_PREFIXES = [
+    '/watch/',
+    '/together/',
+    '/mosaic',
+    '/pmv',
+    '/share/',
+    '/login',
+    '/invite/',
+];
 
 /** Whether the mini-player must stay away from this page (path without query). */
 export function isMiniPlayerBlockedPath(path: string): boolean {

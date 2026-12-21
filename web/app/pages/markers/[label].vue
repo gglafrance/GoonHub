@@ -40,6 +40,14 @@ const {
     applySaved,
 } = useMarkerFilters(fixedSort, false);
 
+// "Make a PMV" (docs/PMV.md): the markers listed here
+const pmvSource = computed(() =>
+    markersPmvSource({
+        ...(filtersEnabled.value ? filterSnapshot() : {}),
+        labels: [label.value],
+    }),
+);
+
 const applySavedFilter = (values: SavedMarkerFilterValues) => {
     applySaved(values);
     showFilters.value = true;
@@ -172,6 +180,14 @@ definePageMeta({
                             button-class="border-border bg-panel text-dim hover:border-lava/30 flex
                                 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px]
                                 font-medium transition-all hover:text-white"
+                        />
+                        <PmvMakeButton
+                            v-if="total > 0"
+                            :source="pmvSource"
+                            button-class="border-border bg-panel text-dim hover:border-lava/30 flex
+                                items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px]
+                                font-medium transition-all hover:text-white"
+                            compact-label
                         />
                         <MarkersPlaylistAddButton
                             v-if="total > 0"

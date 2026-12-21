@@ -29,6 +29,8 @@ describe('isMiniPlayerBlockedPath', () => {
         ['/actors/5', false],
         ['/watch-later', false],
         ['/mosaics', false],
+        ['/pmv', true],
+        ['/pmv/edit/6f1d8a4e-1111-4c2b-9d3e-000000000151', true],
         ['/playlists/uuid', false],
     ])('%s -> %p', (path, blocked) => {
         expect(isMiniPlayerBlockedPath(path)).toBe(blocked);

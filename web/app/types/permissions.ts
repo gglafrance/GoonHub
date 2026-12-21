@@ -73,6 +73,14 @@ export type PermissionName =
     // Mosaic player (docs/MOSAIC.md)
     | 'mosaic:use'
     | 'mosaic:save'
+    // PMV generator (docs/PMV.md)
+    | 'pmv:use'
+    | 'pmv:upload_music'
+    | 'pmv:view_shared'
+    | 'pmv:share'
+    | 'pmv:publish'
+    | 'pmv:moderate'
+    | 'pmv:manage'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

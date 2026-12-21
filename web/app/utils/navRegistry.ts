@@ -180,6 +180,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...navLeft,
     },
     {
+        id: 'pmv',
+        label: 'PMV',
+        icon: 'heroicons:musical-note',
+        to: '/pmv',
+        permission: 'pmv:use',
+        ...navLeft,
+    },
+    {
         id: 'feed',
         label: 'Feed',
         icon: 'heroicons:rss',
@@ -257,12 +265,14 @@ export function navItemAllowed(
 }
 
 /** Features that can be turned off server side, hiding the items of their permission. */
-export type NavFeature = 'torrents';
+export type NavFeature = 'torrents' | 'pmv';
 
 /** The feature of a permission, when its items are hidden while that feature is off. */
 export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {
     // the Torrents entry while the qBittorrent integration is disabled (docs/TORRENTS.md)
     'torrents:view': 'torrents',
+    // the PMV entry while PMVs are turned off (docs/PMV.md)
+    'pmv:use': 'pmv',
 };
 
 /**

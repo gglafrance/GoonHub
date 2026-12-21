@@ -24,6 +24,7 @@ export type SettingsTabId =
     | 'trash'
     | 'emotes'
     | 'torrents'
+    | 'pmv'
     | 'announcements'
     | 'webhooks';
 
@@ -264,6 +265,14 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         permissions: ['announcements:publish', 'announcements:manage'],
     },
     {
+        // PMV generator (docs/PMV.md)
+        id: 'pmv',
+        label: 'PMV',
+        icon: 'heroicons:musical-note',
+        admin: true,
+        permissions: ['pmv:manage'],
+    },
+    {
         // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
         id: 'webhooks',
         label: 'Webhooks',
@@ -438,6 +447,7 @@ export function settingsDestinations(has: PermissionCheck) {
                 break;
             case 'emotes':
             case 'announcements':
+            case 'pmv':
                 add('instance', 'Community');
                 break;
             case 'webhooks':
