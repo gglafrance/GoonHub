@@ -126,6 +126,13 @@ const (
 	PermIntegrityRun  = "integrity:run"
 )
 
+// Fingerprint analysis permissions (docs/TRACKLISTS.md): they only read stored fingerprints.
+const (
+	PermTracklistView  = "tracklist:view"
+	PermTracklistEdit  = "tracklist:edit"
+	PermAnalysisManage = "analysis:manage"
+)
+
 // What's new permissions (docs/WHATS_NEW.md).
 const (
 	PermAnnouncementsPublish = "announcements:publish"
@@ -180,6 +187,8 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermScenesDelete, Group: PermGroupScenes, Description: "Delete scenes and their files (explorer bulk delete)"},
 	{Name: PermScenesReprocess, Group: PermGroupScenes, Description: "Reprocess a scene"},
 	{Name: PermScenesShare, Group: PermGroupScenes, Description: "Create and delete share links", GrantFrom: PermScenesView},
+	{Name: PermTracklistView, Group: PermGroupScenes, Description: "Tracklist tab: the scenes a compilation is made of, and the compilations a scene appears in", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermTracklistEdit, Group: PermGroupScenes, Description: "Correct the tracklists for everyone: hide wrong entries, restore them, tell whether a video is a compilation", GrantRoles: []string{"moderator"}},
 	{Name: PermMarkersCreate, Group: PermGroupMarkers, Description: "Create, edit and delete one's own markers and marker tags", GrantFrom: PermScenesView},
 	{Name: PermMarkerLabelsManage, Group: PermGroupMarkers, Description: "Create, rename, recolor, merge and delete marker labels and set their default tags", GrantRoles: []string{"moderator"}},
 	{Name: PermTagsManage, Group: PermGroupLibrary, Description: "Create, rename, recolor, merge and delete tags", GrantRoles: []string{"moderator"}},
@@ -239,6 +248,7 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermJobsViewStatus, Group: PermGroupProcessing, Description: "Job status in the header and its live events", GrantRoles: []string{"moderator"}},
 	{Name: PermIntegrityView, Group: PermGroupProcessing, Description: "Integrity check results: the Corrupt files section of Settings > Health, the integrity line of the watch page (error details also need files:view_technical)", GrantRoles: []string{"moderator"}},
 	{Name: PermIntegrityRun, Group: PermGroupProcessing, Description: "Launch integrity checks (quick or full, read only): one scene, a selection or the library"},
+	{Name: PermAnalysisManage, Group: PermGroupProcessing, Description: "Fingerprint analyses (tracklists): settings, analyze the library or a scene, pause and cancel", GrantFrom: PermSettingsManage},
 	{Name: PermJobsManage, Group: PermGroupAdmin, Description: "Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases"},
 	{Name: PermUsersManage, Group: PermGroupAdmin, Description: "Users, their role, overrides, password, marker sharing"},
 	{Name: PermRolesManage, Group: PermGroupAdmin, Description: "Roles, parents and role permissions"},

@@ -56,6 +56,7 @@ type Server struct {
 	webhooks          *core.WebhookService
 	sessions          *core.SessionService
 	activity          *core.ActivityService
+	analyses          []*core.AnalysisRunner
 	srv               *http.Server
 }
 
@@ -64,6 +65,10 @@ type Server struct {
 func (s *Server) SetActivity(a *core.ActivityService) {
 	s.activity = a
 }
+
+// SetFingerprintAnalyses gives the server the analyses of the stored fingerprints
+// (docs/TRACKLISTS.md): they run while the server runs.
+func (s *Server) SetFingerprintAnalyses(runners ...*core.AnalysisRunner) { s.analyses = runners }
 
 // SetPresence sets the presence service (its loop runs while the server runs; the last seen
 // times are saved at shutdown).
@@ -216,6 +221,15 @@ func (s *Server) Start() error {
 	if s.matchingService != nil && s.processingService != nil {
 		s.processingService.SetMatchingService(s.matchingService)
 		s.logger.Info("Matching service wired to processing service")
+	}
+
+	// Fingerprint analyses (tracklists): new fingerprints are queued; a library run is only
+	// started by an administrator
+	for _, a := range s.analyses {
+		if s.processingService != nil {
+			s.processingService.GetPoolManager().FingerprintCommitter().OnIndexed(a.FingerprintCompleted)
+		}
+		a.Start()
 	}
 
 	// Recover any interrupted scans from previous runs
@@ -408,6 +422,10 @@ func (s *Server) Start() error {
 
 	if s.duplicateService != nil {
 		s.duplicateService.StopDeletionCleanupTicker()
+	}
+
+	for _, a := range s.analyses {
+		a.Stop()
 	}
 
 	if s.torrents != nil {

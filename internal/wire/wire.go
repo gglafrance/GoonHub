@@ -111,6 +111,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// Library Health Repository
 		provideLibraryHealthRepository,
 		provideIntegrityRepository,
+		data.NewFingerprintAnalysisRepository,
+		data.NewSegmentRepository,
 
 		// Import Repository
 		provideImportRepository,
@@ -227,6 +229,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// Library Health Service
 		provideLibraryHealthService,
 		provideIntegrityService,
+		provideSegmentService,
 
 		// Import Service
 		provideImportService,
@@ -324,6 +327,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		// Library Health Handler
 		provideLibraryHealthHandler,
 		provideIntegrityHandler,
+		handler.NewTracklistHandler,
 
 		// Remote Worker Handler
 		provideWorkerHandler,
@@ -1342,6 +1346,21 @@ func provideLibraryHealthService(repo data.LibraryHealthRepository, sceneRepo da
 	return svc
 }
 
+// --- Fingerprint analyses (docs/TRACKLISTS.md) ---
+
+// provideSegmentService creates the tracklists; without ClickHouse the stored results are still
+// served.
+func provideSegmentService(repo data.SegmentRepository, analysis data.FingerprintAnalysisRepository, clickhouse *chClient.Client, markers *core.MarkerService, playlists *core.PlaylistService, logger *logging.Logger) *core.SegmentService {
+	return core.NewSegmentService(repo, analysis, fingerprintIndex(clickhouse), markers, playlists, logger.Logger)
+}
+
+func fingerprintIndex(clickhouse *chClient.Client) core.FingerprintIndex {
+	if clickhouse == nil {
+		return nil // not a nil client in a non-nil interface
+	}
+	return clickhouse
+}
+
 func provideIntegrityRepository(db *gorm.DB) data.IntegrityRepository {
 	return data.NewIntegrityRepository(db)
 }
@@ -1474,6 +1493,7 @@ func provideServer(
 	sessions *core.SessionService,
 	torrents *core.TorrentIntegration,
 	activity *core.ActivityService,
+	segments *core.SegmentService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1490,6 +1510,7 @@ func provideServer(
 	srv.SetWebhooks(webhooks)
 	srv.SetSessions(sessions)
 	srv.SetActivity(activity)
+	srv.SetFingerprintAnalyses(segments.Runner())
 	return srv
 }
 
@@ -1597,12 +1618,13 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, tracklistHandler *handler.TracklistHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		MosaicHandler:    mosaicHandler,
+		TracklistHandler: tracklistHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,
