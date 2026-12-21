@@ -102,6 +102,7 @@ audience.
 | `now_watching` | Presence | friends | what the user is watching (also needs `online_status`) |
 | `feed` | Activity feed | friends | the user's activities in the activity feed of the people who follow them or are their friends (`docs/ACTIVITY_FEED.md`); each kind of activity also needs its own item (`liked`, `ratings`, `jizz`, `recent_markers`, `friends_list`, `followers_list`, `profile` for lists) |
 | `playlist_invites` | Invitations | friends | not information but who may invite the user to collaborate on a playlist (`docs/COLLABORATIVE_PLAYLISTS.md`); "Only me" turns invitations off. Inviting a non-friend also needs `playlists:collaborate_any_user` |
+| `swipe_invites` | Invitations | friends | not information but who may invite the user to a Swipe Match (`docs/SWIPE_MATCH.md`); "Only me" turns invitations off. Inviting a non-friend also needs `swipe:invite_any_user` |
 
 Custom lists of a profile (`docs/PROFILES.md`, "Custom lists") add no item: a list has its own
 audience and depends on the items of its criteria (`liked`, `ratings`, `jizz`, `activity`,

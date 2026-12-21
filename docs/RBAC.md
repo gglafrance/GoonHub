@@ -128,6 +128,11 @@ grant (superuser roles never get a grant row).
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
 | `mosaic:use` | Mosaic | The mosaic pages (`/mosaic`, `/mosaic/new`) and the nav entry, the "Mosaic" buttons (selection bar, playlist, marker label page) and "Open without saving" in the "Add to mosaic" menus: several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). The tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `mosaic:save` | Mosaic | Saved mosaics: several mosaics per account kept on the server (`/mosaics` routes, with `mosaic:use`; `scenes:view` too except the deletion), the hub list, Save as mosaic, the saved mosaic pages and the "Add to mosaic" menus on videos, A-B loops, markers and selections. A user only ever reads and changes their own mosaics | `user`, from `mosaic:use` |
+| `swipe:use` | Swipe Match | The `/match` pages and nav entry: join the sessions one is invited to, vote, see the matches (`/swipe` routes, with `scenes:view`; `docs/SWIPE_MATCH.md`). A user only reaches the sessions they are in; a vote is never told to anybody else | `user`, `moderator`, from `scenes:view` |
+| `swipe:create` | Swipe Match | Create sessions with one's friends and add cards to them | `user`, `moderator`, from `scenes:view` |
+| `swipe:invite` | Swipe Match | Invite more people to one's running sessions | `user`, `moderator`, from `scenes:view` |
+| `swipe:invite_any_user` | Swipe Match | Invite people who are not friends (their privacy item `swipe_invites` still applies) | moderator |
+| `swipe:configure` | Swipe Match | Settings > Swipe Match: on or off, limits, lifetime (`/admin/swipe-settings`) | from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -347,7 +352,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `swipe:use` for Swipe Match, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
