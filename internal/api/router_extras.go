@@ -31,6 +31,8 @@ type RouterExtras struct {
 	IntegrityHandler *handler.IntegrityHandler
 	// MosaicHandler serves /mosaics, the saved mosaics (docs/MOSAIC.md); nil: no routes
 	MosaicHandler *handler.MosaicHandler
+	// PMVHandler serves /pmv and /admin/pmv, the PMV generator (docs/PMV.md); nil: no routes
+	PMVHandler *handler.PMVHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

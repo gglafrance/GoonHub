@@ -126,6 +126,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageRepository,
 		provideWatchLaterRepository,
 		provideMosaicRepository,
+		providePMVRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -244,6 +245,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageService,
 		provideWatchLaterService,
 		provideMosaicService,
+		providePMVService,
 		provideActivityService,
 
 		// Remote Workers
@@ -338,6 +340,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideWatchLaterHandler,
 		provideFeedHandler,
 		provideMosaicHandler,
+		providePMVHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -1295,6 +1298,30 @@ func provideMosaicHandler(service *core.MosaicService) *handler.MosaicHandler {
 	return handler.NewMosaicHandler(service)
 }
 
+// --- PMV generator (docs/PMV.md) ---
+
+func providePMVRepository(db *gorm.DB) data.PMVRepository {
+	return data.NewPMVRepository(db)
+}
+
+func providePMVService(repo data.PMVRepository, playlists *core.PlaylistService, transcoder *streaming.Transcoder, streams *streaming.Manager, cfg *config.Config, logger *logging.Logger) *core.PMVService {
+	service := core.NewPMVService(repo, playlists, core.PMVOptions{
+		MusicDir:       cfg.PMV.MusicDir,
+		MarkerDuration: cfg.Playlists.MarkerDefaultDuration,
+		Limits: core.PMVLimits{
+			MaxStreams:     streams.Stats().Stream.MaxPerIP,
+			MaxConversions: transcoder.Settings().MaxConcurrent,
+		},
+		Transcoding: transcoder.Enabled,
+	}, logger.Logger)
+	service.Start()
+	return service
+}
+
+func providePMVHandler(service *core.PMVService) *handler.PMVHandler {
+	return handler.NewPMVHandler(service)
+}
+
 func provideFeedHandler(service *core.ActivityService) *handler.FeedHandler {
 	return handler.NewFeedHandler(service)
 }
@@ -1597,12 +1624,13 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, pmvHandler *handler.PMVHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		MosaicHandler:    mosaicHandler,
+		PMVHandler:       pmvHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,

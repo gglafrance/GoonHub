@@ -65,6 +65,14 @@ const (
 	// Mosaic player (docs/MOSAIC.md)
 	PermMosaicUse  = "mosaic:use"
 	PermMosaicSave = "mosaic:save"
+	// PMV generator (docs/PMV.md)
+	PermPMVUse         = "pmv:use"
+	PermPMVUploadMusic = "pmv:upload_music"
+	PermPMVShare       = "pmv:share"
+	PermPMVPublish     = "pmv:publish"
+	PermPMVViewShared  = "pmv:view_shared"
+	PermPMVModerate    = "pmv:moderate"
+	PermPMVManage      = "pmv:manage"
 	// Sessions (docs/SESSIONS.md)
 	PermSessionsViewOwn        = "sessions:view_own"
 	PermSessionsRevokeOwn      = "sessions:revoke_own"
@@ -149,6 +157,7 @@ const (
 	PermGroupProfile    = "Profile"
 	PermGroupWatchLater = "Watch later"
 	PermGroupMosaic     = "Mosaic"
+	PermGroupPMV        = "PMV"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -204,6 +213,13 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMosaicUse, Group: PermGroupMosaic, Description: "Mosaic page: play several scenes and markers at once in a grid, each with its own sound", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMosaicSave, Group: PermGroupMosaic, Description: "Keep saved mosaics: several mosaics per account, kept on the server, and the \"Add to mosaic\" menus on videos, A-B loops and markers", GrantRoles: []string{"user"}, GrantFrom: PermMosaicUse},
+	{Name: PermPMVUse, Group: PermGroupPMV, Description: "PMV page: make music videos of short excerpts cut on the beat, edit and play them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermPMVUploadMusic, Group: PermGroupPMV, Description: "Upload music for one's PMVs (within the storage quota of the instance)", GrantRoles: []string{"user"}, GrantFrom: PermPMVUse},
+	{Name: PermPMVViewShared, Group: PermGroupPMV, Description: "Watch the PMVs shared by other users", GrantRoles: []string{"user"}, GrantFrom: PermPMVUse},
+	{Name: PermPMVShare, Group: PermGroupPMV, Description: "Share one's PMVs, music included, with friends, mutual follows or followers", GrantRoles: []string{"user"}, GrantFrom: PermPMVUse},
+	{Name: PermPMVPublish, Group: PermGroupPMV, Description: "Publish one's PMVs, music included, to every user", GrantRoles: []string{"moderator"}},
+	{Name: PermPMVModerate, Group: PermGroupPMV, Description: "Take other users' public PMVs off the instance", GrantRoles: []string{"moderator"}},
+	{Name: PermPMVManage, Group: PermGroupPMV, Description: "Turn PMVs on or off and set their limits (music size and duration, storage, projects, cuts)", GrantFrom: PermSettingsManage},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

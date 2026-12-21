@@ -117,6 +117,9 @@ watch_later:
 mosaic:
   max_per_user: 20 # saved mosaics a user keeps (docs/MOSAIC.md; 0 = no limit)
 
+pmv:
+  music_dir: "./data/pmv-music" # music uploaded for the PMVs (docs/PMV.md; GoonHub data, never a media directory)
+
 streaming:
   max_global_streams: 100             # total concurrent streams allowed
   max_streams_per_ip: 10              # per-IP limit
