@@ -84,6 +84,8 @@ type ProfileBlockDeps struct {
 	RunList func(ctx context.Context, ownerID uint, viewer ProfileViewer, f data.Filters, page, limit int) ([]data.Scene, int64, error)
 	// ListFigures fills the owner's figures of the given kinds (already checked for the viewer)
 	ListFigures func(ctx context.Context, ownerID uint, items []ProfileSceneItem, kinds []string) error
+	// TierLists returns the last changed tier lists of the owner the viewer may see (nil: none)
+	TierLists func(ownerID, viewerID uint, limit int) ([]TierListCard, int64, error)
 	// Now returns the current time (tests).
 	Now func() time.Time
 }

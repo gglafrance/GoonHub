@@ -31,6 +31,10 @@ type RouterExtras struct {
 	IntegrityHandler *handler.IntegrityHandler
 	// MosaicHandler serves /mosaics, the saved mosaics (docs/MOSAIC.md); nil: no routes
 	MosaicHandler *handler.MosaicHandler
+	// DuelHandler serves /duels and /admin/duel-settings (docs/DUELS.md); nil: no routes
+	DuelHandler *handler.DuelHandler
+	// TierListHandler serves /tier-lists (docs/TIER_LISTS.md); nil: no routes
+	TierListHandler *handler.TierListHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

@@ -31,15 +31,17 @@ type MessageAccessResolver interface {
 // administrator bypass. Who may write to whom is the recipient's message policy, checked at
 // send time.
 type MessageService struct {
-	repo     data.MessageRepository
-	social   data.SocialRepository
-	access   MessageAccessResolver
-	lobbies  LobbyInvites
-	emotes   EmoteLookup
-	eventBus *EventBus
-	cfg      config.MessagesConfig
-	logger   *zap.Logger
-	now      func() time.Time
+	repo    data.MessageRepository
+	social  data.SocialRepository
+	access  MessageAccessResolver
+	lobbies LobbyInvites
+	// tierLists resolves the shared tier lists (docs/TIER_LISTS.md)
+	tierLists TierListShares
+	emotes    EmoteLookup
+	eventBus  *EventBus
+	cfg       config.MessagesConfig
+	logger    *zap.Logger
+	now       func() time.Time
 
 	mu               sync.Mutex
 	limiters         map[uint]*rate.Limiter
@@ -110,6 +112,9 @@ func normalizeMessagesConfig(cfg config.MessagesConfig) config.MessagesConfig {
 	}
 	return cfg
 }
+
+// SetTierLists lets the messages share tier lists.
+func (s *MessageService) SetTierLists(lists TierListShares) { s.tierLists = lists }
 
 // NewMessageService creates the message service. lobbies may be nil (Goon2gether disabled:
 // lobby invites are refused and shown as not available). It listens to the relation changes
@@ -354,6 +359,26 @@ func (s *MessageService) prepareAttachment(ctx context.Context, sender MessageAc
 			return apperrors.ErrShareNotAvailable("this playlist does not exist")
 		}
 		msg.AttachmentPlaylistID = &id
+	case data.AttachmentTierList:
+		if s.tierLists == nil {
+			return apperrors.ErrShareNotAvailable("tier lists are not available")
+		}
+		if !sender.Access.Has(PermScenesView) {
+			return apperrors.NewForbiddenError("you are not allowed to share tier lists")
+		}
+		lid, err := uuid.Parse(in.TierListUUID)
+		if err != nil {
+			return apperrors.NewValidationErrorWithField("tier_list_uuid", "invalid tier list id")
+		}
+		// As a playlist: the sender must see it, the recipient's card is resolved when read
+		id, err := s.tierLists.ShareableID(sender.Access, lid)
+		if apperrors.IsNotFound(err) {
+			return apperrors.ErrShareNotAvailable("this tier list does not exist")
+		}
+		if err != nil {
+			return err
+		}
+		msg.AttachmentTierListID = &id
 	case data.AttachmentLobby:
 		if s.lobbies == nil {
 			return apperrors.ErrShareNotAvailable("watch lobbies are disabled")

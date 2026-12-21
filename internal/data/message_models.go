@@ -16,12 +16,13 @@ const (
 	AttachmentMarker   = "marker"
 	AttachmentPlaylist = "playlist"
 	AttachmentLobby    = "lobby"
+	AttachmentTierList = "tier_list"
 )
 
 // ValidAttachmentKind reports whether kind is a known attachment kind.
 func ValidAttachmentKind(kind string) bool {
 	switch kind {
-	case AttachmentScene, AttachmentMarker, AttachmentPlaylist, AttachmentLobby:
+	case AttachmentScene, AttachmentMarker, AttachmentPlaylist, AttachmentLobby, AttachmentTierList:
 		return true
 	}
 	return false
@@ -65,6 +66,7 @@ type Message struct {
 	AttachmentMarkerID   *uint      `gorm:"column:attachment_marker_id"`
 	AttachmentPlaylistID *uint      `gorm:"column:attachment_playlist_id"`
 	AttachmentLobbyUUID  *uuid.UUID `gorm:"column:attachment_lobby_uuid;type:uuid"`
+	AttachmentTierListID *uint      `gorm:"column:attachment_tier_list_id"`
 	AttachmentTimeS      *float64   `gorm:"column:attachment_time_s"`
 	EditedAt             *time.Time `gorm:"column:edited_at"`
 	DeletedAt            *time.Time `gorm:"column:deleted_at"`

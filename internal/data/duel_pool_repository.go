@@ -53,7 +53,9 @@ type poolSource struct {
 
 const rankedPoolSQL = `SELECT item_id AS id, last_duel_at AS at FROM duel_ratings WHERE user_id = @user AND item_type = @type`
 
-const tierListPoolSQL = `SELECT item_id AS id, added_at AS at FROM tier_list_items WHERE tier_list_id = @ref AND (NOT @tray OR tier_key IS NULL)`
+// tierListPoolSQL: the items not placed yet are the business of the owner of the list
+const tierListPoolSQL = `SELECT i.item_id AS id, i.added_at AS at FROM tier_list_items i JOIN tier_lists l ON l.id = i.tier_list_id
+			WHERE l.id = @ref AND (NOT @tray OR i.tier_key IS NULL) AND (l.user_id = @user OR i.tier_key IS NOT NULL)`
 
 // poolSources lists the sources of each type. "all" is only offered where the table is small
 // (actors, studios) or bounded by what the user sees (markers).

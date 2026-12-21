@@ -471,6 +471,15 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Duels (docs/DUELS.md) and tier lists (docs/TIER_LISTS.md): scenes:view for every
+				// item type; the services only ever read items the user sees
+				if dh := extras.DuelHandler; dh != nil {
+					dh.RegisterDuelRoutes(protected)
+				}
+				if th := extras.TierListHandler; th != nil {
+					th.RegisterTierListRoutes(protected)
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

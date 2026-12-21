@@ -126,6 +126,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageRepository,
 		provideWatchLaterRepository,
 		provideMosaicRepository,
+		provideDuelRepository,
+		provideTierListRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -244,6 +246,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageService,
 		provideWatchLaterService,
 		provideMosaicService,
+		provideRankedPools,
+		provideDuelService,
+		provideTierListService,
 		provideActivityService,
 
 		// Remote Workers
@@ -338,6 +343,8 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideWatchLaterHandler,
 		provideFeedHandler,
 		provideMosaicHandler,
+		provideDuelHandler,
+		provideTierListHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -1187,10 +1194,11 @@ func provideProfileRepository(db *gorm.DB) data.ProfileRepository {
 	return data.NewProfileRepository(db)
 }
 
-func provideProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *core.SocialService, privacy *core.PrivacyService, homepage *core.HomepageService, searchService *core.SearchService, tagRepo data.TagRepository, savedSearchRepo data.SavedSearchRepository, interactionRepo data.InteractionRepository, cfg *config.Config, logger *logging.Logger) *core.ProfileService {
+func provideProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *core.SocialService, privacy *core.PrivacyService, homepage *core.HomepageService, searchService *core.SearchService, tagRepo data.TagRepository, savedSearchRepo data.SavedSearchRepository, interactionRepo data.InteractionRepository, tierLists *core.TierListService, cfg *config.Config, logger *logging.Logger) *core.ProfileService {
 	return core.NewProfileService(repo, socialRepo, markerRepo, social, privacy, homepage, cfg.Profiles, logger.Logger).
 		WithCustomLists(searchService, tagRepo, savedSearchRepo).
-		WithListFigures(interactionRepo)
+		WithListFigures(interactionRepo).
+		WithTierLists(tierLists)
 }
 
 func provideProfileHandler(profiles *core.ProfileService, cfg *config.Config, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository) *handler.ProfileHandler {
@@ -1225,8 +1233,9 @@ func provideLobbyInvites(cfg *config.Config, hub *together.Hub) core.LobbyInvite
 // provideMessageService creates the messages (docs/MESSAGES.md), subscribed to the relation
 // changes (whether one can still write). The server emotes of Goon2gether are accepted as
 // reactions while it is enabled.
-func provideMessageService(repo data.MessageRepository, socialRepo data.SocialRepository, social *core.SocialService, rbacService *core.RBACService, lobbies core.LobbyInvites, emotes *together.EmoteService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MessageService {
+func provideMessageService(repo data.MessageRepository, socialRepo data.SocialRepository, social *core.SocialService, rbacService *core.RBACService, lobbies core.LobbyInvites, emotes *together.EmoteService, tierLists *core.TierListService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MessageService {
 	s := core.NewMessageService(repo, socialRepo, social, rbacService, lobbies, eventBus, cfg.Messages, logger.Logger)
+	s.SetTierLists(tierLists)
 	if cfg.Goon2gether.Enabled && emotes != nil {
 		s.SetEmotes(emotes)
 	}
@@ -1293,6 +1302,36 @@ func provideMosaicService(repo data.MosaicRepository, eventBus *core.EventBus, c
 
 func provideMosaicHandler(service *core.MosaicService) *handler.MosaicHandler {
 	return handler.NewMosaicHandler(service)
+}
+
+// --- Duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md) ---
+
+func provideDuelRepository(db *gorm.DB) data.DuelRepository {
+	return data.NewDuelRepository(db)
+}
+
+func provideTierListRepository(db *gorm.DB) data.TierListRepository {
+	return data.NewTierListRepository(db)
+}
+
+func provideRankedPools(repo data.DuelRepository, lists data.TierListRepository, playlists *core.PlaylistService, searches data.SavedSearchRepository, searchService *core.SearchService, tagRepo data.TagRepository) *core.RankedPools {
+	return core.NewRankedPools(repo, lists, playlists, searches, searchService, tagRepo)
+}
+
+func provideDuelService(repo data.DuelRepository, pools *core.RankedPools, logger *logging.Logger) *core.DuelService {
+	return core.NewDuelService(repo, pools, logger.Logger)
+}
+
+func provideTierListService(repo data.TierListRepository, duels data.DuelRepository, pools *core.RankedPools, playlists *core.PlaylistService, eventBus *core.EventBus, logger *logging.Logger) *core.TierListService {
+	return core.NewTierListService(repo, duels, pools, playlists, eventBus, logger.Logger)
+}
+
+func provideDuelHandler(service *core.DuelService) *handler.DuelHandler {
+	return handler.NewDuelHandler(service)
+}
+
+func provideTierListHandler(service *core.TierListService) *handler.TierListHandler {
+	return handler.NewTierListHandler(service)
 }
 
 func provideFeedHandler(service *core.ActivityService) *handler.FeedHandler {
@@ -1597,12 +1636,14 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, duelHandler *handler.DuelHandler, tierListHandler *handler.TierListHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		MosaicHandler:    mosaicHandler,
+		DuelHandler:      duelHandler,
+		TierListHandler:  tierListHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,

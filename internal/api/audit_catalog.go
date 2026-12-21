@@ -140,6 +140,21 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/mosaics/:uuid/tiles":        {Action: "mosaic.tiles_add", Resource: "mosaic", IDParam: "uuid", Fields: []string{"tiles"}},
 	"POST " + v1 + "/mosaics/:uuid/tiles/remove": {Action: "mosaic.tiles_remove", Resource: "mosaic", IDParam: "uuid", Fields: []string{"keys"}},
 	"POST " + v1 + "/mosaics/:uuid/duplicate":    {Action: "mosaic.duplicate", Resource: "mosaic", IDParam: "uuid", Fields: []string{"name"}},
+	// Duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md); the answers and the moves are
+	// excluded below
+	"POST " + v1 + "/duels/sessions":                {Action: "duel.start", Fields: []string{"item_type", "mode"}},
+	"DELETE " + v1 + "/duels/sessions/:uuid":        {Action: "duel.delete", Resource: "duel_session", IDParam: "uuid"},
+	"POST " + v1 + "/duels/ranking/:type/ratings":   {Action: "duel.ratings_apply", Resource: "ranking", IDParam: "type"},
+	"PUT " + v1 + "/admin/duel-settings":            {Action: "settings.duels_update", Fields: []string{"duels_enabled", "tier_lists_enabled", "max_pool_items", "reliable_min_duels", "reliable_max_deviation", "max_lists_per_user", "max_items_per_list"}},
+	"POST " + v1 + "/tier-lists":                    {Action: "tier_list.create", Fields: []string{"name", "item_type", "visibility"}},
+	"PUT " + v1 + "/tier-lists/:uuid":               {Action: "tier_list.update", Resource: "tier_list", IDParam: "uuid", Fields: []string{"name", "visibility"}},
+	"DELETE " + v1 + "/tier-lists/:uuid":            {Action: "tier_list.delete", Resource: "tier_list", IDParam: "uuid"},
+	"POST " + v1 + "/tier-lists/:uuid/items":        {Action: "tier_list.items_add", Resource: "tier_list", IDParam: "uuid"},
+	"POST " + v1 + "/tier-lists/:uuid/items/remove": {Action: "tier_list.items_remove", Resource: "tier_list", IDParam: "uuid"},
+	"POST " + v1 + "/tier-lists/:uuid/refresh":      {Action: "tier_list.refresh", Resource: "tier_list", IDParam: "uuid"},
+	"POST " + v1 + "/tier-lists/:uuid/duplicate":    {Action: "tier_list.duplicate", Resource: "tier_list", IDParam: "uuid", Fields: []string{"name"}},
+	"POST " + v1 + "/tier-lists/:uuid/playlist":     {Action: "tier_list.playlist", Resource: "tier_list", IDParam: "uuid", Fields: []string{"name", "tiers"}},
+	"POST " + v1 + "/tier-lists/:uuid/unpublish":    {Action: "tier_list.unpublish", Resource: "tier_list", IDParam: "uuid"},
 	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
 	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
 	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
@@ -314,6 +329,15 @@ var auditExcludedRoutes = []string{
 	// minute) and the opening of a mosaic
 	"PUT " + v1 + "/mosaics/:uuid",
 	"POST " + v1 + "/mosaics/:uuid/opened",
+	// Duels: the answers (one every few seconds), the next pairs and the count of a pool, which
+	// only read; the moves inside a tier list
+	"POST " + v1 + "/duels/pool-preview",
+	"POST " + v1 + "/duels/sessions/:uuid/next",
+	"POST " + v1 + "/duels/sessions/:uuid/results",
+	"POST " + v1 + "/duels/sessions/:uuid/undo",
+	"DELETE " + v1 + "/duels/hidden/:type/:id",
+	"POST " + v1 + "/tier-lists/:uuid/items/move",
+	"POST " + v1 + "/tier-lists/:uuid/items/unpin",
 	// Personal preferences saved as the user goes (volume, layout...)
 	"PATCH " + v1 + "/settings",
 	"PUT " + v1 + "/settings",

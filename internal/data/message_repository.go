@@ -259,7 +259,7 @@ func (r *MessageRepositoryImpl) SoftDeleteMessage(ctx context.Context, id uint, 
 	deleted := false
 	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Exec(`UPDATE messages SET body = '', attachment_kind = NULL, attachment_scene_id = NULL,
-			attachment_marker_id = NULL, attachment_playlist_id = NULL, attachment_lobby_uuid = NULL, attachment_time_s = NULL,
+			attachment_marker_id = NULL, attachment_playlist_id = NULL, attachment_lobby_uuid = NULL, attachment_time_s = NULL, attachment_tier_list_id = NULL,
 			deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, at, id)
 		if res.Error != nil {
 			return fmt.Errorf("failed to delete the message: %w", res.Error)

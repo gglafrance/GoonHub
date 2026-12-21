@@ -91,6 +91,7 @@ const (
 	PrivacyRatings         = "ratings"
 	PrivacyJizz            = "jizz"
 	PrivacyPlaylists       = "playlists"
+	PrivacyTierLists       = "tier_lists"
 	// Friends activity feed (docs/ACTIVITY_FEED.md)
 	PrivacyFeed = "feed"
 	// PrivacyPlaylistInvites: who can invite the user to collaborate on a playlist
@@ -130,6 +131,7 @@ var PrivacyCatalog = []PrivacyItem{
 	{Key: PrivacyRatings, Label: "Ratings", Description: "Your ratings chart and the videos you rated, with their rating", Group: PrivacyGroupProfile, Default: AudienceFriends},
 	{Key: PrivacyJizz, Label: "Jizz", Description: "The videos you came to, how many times and when", Group: PrivacyGroupProfile, Default: AudienceFriends},
 	{Key: PrivacyPlaylists, Label: "Playlists", Description: "Your playlists listed on your profile. Each playlist is still only shown to its own audience (its visibility); hiding the list does not hide them from the playlists page", Group: PrivacyGroupProfile, Default: AudiencePublic},
+	{Key: PrivacyTierLists, Label: "Tier lists", Description: "Your tier lists listed on your profile. Each list is still only shown to its own audience (its visibility); hiding them here does not hide them from the tier lists page", Group: PrivacyGroupProfile, Default: AudiencePublic},
 	{Key: PrivacyFriendsList, Label: "Friends list", Description: "Who your friends are", Group: PrivacyGroupConnections, Default: AudiencePublic},
 	{Key: PrivacyFollowersList, Label: "Followers and following", Description: "Who follows you and who you follow", Group: PrivacyGroupConnections, Default: AudiencePublic},
 	{Key: PrivacyOnlineStatus, Label: "Online status", Description: "Whether you are online", Group: PrivacyGroupPresence, Default: AudienceFriends},

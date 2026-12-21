@@ -43,7 +43,7 @@ type lobbyRef struct {
 // of item, one hub call per distinct lobby invite.
 func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Message, viewer *UserAccess) (map[uint]*AttachmentView, error) {
 	out := make(map[uint]*AttachmentView)
-	var sceneIDs, markerIDs, playlistIDs []uint
+	var sceneIDs, markerIDs, playlistIDs, tierListIDs []uint
 	lobbies := make(map[lobbyRef]*LobbyInviteCard)
 	for _, m := range msgs {
 		if m.DeletedAt != nil || m.AttachmentKind == nil {
@@ -61,6 +61,10 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 		case data.AttachmentPlaylist:
 			if m.AttachmentPlaylistID != nil {
 				playlistIDs = append(playlistIDs, *m.AttachmentPlaylistID)
+			}
+		case data.AttachmentTierList:
+			if m.AttachmentTierListID != nil {
+				tierListIDs = append(tierListIDs, *m.AttachmentTierListID)
 			}
 		case data.AttachmentLobby:
 			if m.AttachmentLobbyUUID != nil && m.SenderID != nil {
@@ -100,6 +104,13 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 			playlists[r.ID] = r
 		}
 	}
+	var tierLists map[uint]*ShareTierListCard
+	if canScenes && s.tierLists != nil && len(tierListIDs) > 0 {
+		var err error
+		if tierLists, err = s.tierLists.ShareCards(viewer, tierListIDs); err != nil {
+			return nil, err
+		}
+	}
 	if s.lobbies != nil && viewer.Has(PermTogetherUse) {
 		for ref := range lobbies {
 			card, err := s.lobbies.InviteCard(ref.id, ref.inviter, viewer)
@@ -123,6 +134,8 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 			out[m.ID] = s.markerView(m, markers, canScenes)
 		case data.AttachmentPlaylist:
 			out[m.ID] = s.playlistView(m, playlists, canScenes, viewer)
+		case data.AttachmentTierList:
+			out[m.ID] = tierListView(m, tierLists, canScenes)
 		case data.AttachmentLobby:
 			out[m.ID] = s.lobbyView(m, lobbies, viewer)
 		default:
@@ -226,6 +239,23 @@ func (s *MessageService) playlistView(m data.Message, rows map[uint]data.SharePl
 		card.ThumbnailURL = fmt.Sprintf("/marker-thumbnails/%d?v=%d", *r.ThumbnailMarkerID, data.MarkerThumbnailVersion(*r.ThumbnailMarkerAt))
 	}
 	return &AttachmentView{Kind: data.AttachmentPlaylist, Available: true, Playlist: card}
+}
+
+func tierListView(m data.Message, cards map[uint]*ShareTierListCard, canScenes bool) *AttachmentView {
+	if !canScenes {
+		return unavailable(data.AttachmentTierList, ShareReasonNoPermission)
+	}
+	if m.AttachmentTierListID == nil {
+		return unavailable(data.AttachmentTierList, ShareReasonNotFound)
+	}
+	card, ok := cards[*m.AttachmentTierListID]
+	switch {
+	case !ok:
+		return unavailable(data.AttachmentTierList, ShareReasonNotFound)
+	case card == nil:
+		return unavailable(data.AttachmentTierList, ShareReasonPrivate)
+	}
+	return &AttachmentView{Kind: data.AttachmentTierList, Available: true, TierList: card}
 }
 
 func (s *MessageService) lobbyView(m data.Message, cards map[lobbyRef]*LobbyInviteCard, viewer *UserAccess) *AttachmentView {

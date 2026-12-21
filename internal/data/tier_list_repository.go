@@ -30,7 +30,8 @@ type TierListRepository interface {
 	CountOf(userID uint) (int64, error)
 	// Items returns every item of a list, in tier and position order (tray last).
 	Items(listID uint) ([]TierListItem, error)
-	// Previews returns what the viewer sees of the items of some lists, perList at most each.
+	// Previews returns what the viewer sees of the items of some lists (without the tray, for the
+	// lists of others), perList at most each.
 	Previews(viewerID uint, lists []TierList, perList int) (map[uint]TierListPreview, error)
 	// Mutate changes a list of the user under its lock. The version goes up when something
 	// changed. gorm.ErrRecordNotFound for another user's.
@@ -197,7 +198,7 @@ func (r *TierListRepositoryImpl) Previews(viewerID uint, lists []TierList, perLi
 	}
 	for itemType, ids := range byType {
 		live, args := liveRankedSQL(itemType, "x", viewerID)
-		args = append([]any{uintsToInt64Array(ids)}, args...)
+		args = append([]any{uintsToInt64Array(ids), viewerID}, args...)
 		var rows []struct {
 			TierListItem
 			Total int64
@@ -206,7 +207,7 @@ func (r *TierListRepositoryImpl) Previews(viewerID uint, lists []TierList, perLi
 				SELECT i.*, COUNT(*) OVER (PARTITION BY i.tier_list_id) AS total,
 					ROW_NUMBER() OVER (PARTITION BY i.tier_list_id ORDER BY `+tierOrderSQL+` NULLS LAST, i.position, i.item_id) AS rn
 				FROM tier_list_items i JOIN tier_lists l ON l.id = i.tier_list_id JOIN `+rankedTables[itemType]+` x ON x.id = i.item_id
-				WHERE i.tier_list_id = ANY(?) AND `+live+`
+				WHERE i.tier_list_id = ANY(?) AND (l.user_id = ? OR i.tier_key IS NOT NULL) AND `+live+`
 			) p WHERE rn <= ? ORDER BY tier_list_id, rn`, append(args, perList)...).Scan(&rows).Error; err != nil {
 			return nil, fmt.Errorf("failed to read the items of the tier lists: %w", err)
 		}
