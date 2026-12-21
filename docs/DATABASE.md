@@ -22,13 +22,14 @@ This document provides a comprehensive reference of the GoonHub database schema.
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
 12. [Goon2gether](#goon2gether)
-13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new), [Mini-player](#mini-player))
-14. [Audit Log](#audit-log)
-15. [Webhooks](#webhooks)
-16. [Torrents](#torrents)
-17. [Scene Text Search](#scene-text-search)
-18. [Entity Relationship Diagram](#entity-relationship-diagram)
-19. [Key Patterns & Conventions](#key-patterns--conventions)
+13. [TV Channels](#tv-channels)
+14. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new), [Mini-player](#mini-player))
+15. [Audit Log](#audit-log)
+16. [Webhooks](#webhooks)
+17. [Torrents](#torrents)
+18. [Scene Text Search](#scene-text-search)
+19. [Entity Relationship Diagram](#entity-relationship-diagram)
+20. [Key Patterns & Conventions](#key-patterns--conventions)
 
 ---
 
@@ -2414,6 +2415,83 @@ under `filename` (random hex name, never a media directory) and served at `/emot
 
 ---
 
+## TV Channels
+
+Linear channels computed by the server (migration 148, `docs/TV_CHANNELS.md`): a channel is a
+stored schedule, not a running stream.
+
+### `tv_settings`
+
+Single row (`id = 1`, CHECK `chk_tv_settings_singleton`), created by the migration.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key, always 1 |
+| `settings` | JSONB | NO | `'{}'` | Settings of the instance (`core.TVSettings`); a missing key has its default, so the TV is off until `enabled` is set |
+| `updated_by` | BIGINT | YES | - | Last user who changed them, FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+### `tv_channels`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `owner_user_id` | BIGINT | YES | - | NULL: a channel of the instance. Else a personal channel, FK to `users.id` (CASCADE), only seen by its owner |
+| `number` | INTEGER | NO | - | Channel number, 1 to 9999, unique among the instance channels and per owner |
+| `position` | INTEGER | NO | 0 | Order in the lists |
+| `name` | VARCHAR(60) | NO | - | Name (not blank) |
+| `description` | VARCHAR(500) | NO | `''` | Description |
+| `icon` | VARCHAR(64) | NO | `''` | Icon (`heroicons:...`), used without a logo |
+| `color` | VARCHAR(7) | NO | `''` | `#rrggbb`, empty for the accent of the theme |
+| `enabled` | BOOLEAN | NO | TRUE | On the TV |
+| `audience` | VARCHAR(10) | NO | `'everyone'` | `everyone`, or `roles` (those of `tv_channel_roles`; none left: nobody) |
+| `rules` | JSONB | NO | `'{}'` | What it airs: `{filters, min_year, max_year, orientation, order}` (`filters` as `saved_searches.filters`, nothing personal) |
+| `slots` | JSONB | NO | `'[]'` | Time slots with their own rules: `[{name, days, start, end, rules}]` |
+| `options` | JSONB | NO | `'{}'` | Settings replacing those of the instance |
+| `seed` | BIGINT | NO | - | Seed of the schedule |
+| `version` | BIGINT | NO | 1 | Bumped by every change: a schedule computed for an older version is not stored |
+| `outdated` | BOOLEAN | NO | FALSE | What it airs changed since its schedule was made |
+| `schedule_error` | VARCHAR(255) | NO | `''` | Why the last generation failed |
+| `generated_at` | TIMESTAMPTZ | YES | - | Last generation |
+| `created_by` | BIGINT | YES | - | FK to `users.id` (SET NULL) |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | Creation, last change |
+
+**Indexes:** `idx_tv_channels_instance_number` UNIQUE on `number` WHERE `owner_user_id IS NULL`,
+`idx_tv_channels_owner_number` UNIQUE on `(owner_user_id, number)` WHERE `owner_user_id IS NOT NULL`.
+
+**Constraints:** CHECK on the number, the name, the audience and the JSON types (`chk_tv_channels_*`).
+
+### `tv_channel_roles`
+
+`channel_id` (FK to `tv_channels.id`, CASCADE), `role_name` (VARCHAR(50), FK to `roles.name`,
+`ON UPDATE CASCADE ON DELETE CASCADE`), primary key on both, index on `role_name`.
+
+### `tv_channel_logos`
+
+`channel_id` (primary key, FK to `tv_channels.id`, CASCADE), `image` (BYTEA, a 256 px JPEG re-encoded
+by the server), `updated_at`.
+
+### `tv_programmes`
+
+The schedules: a rolling window generated ahead, pruned once the repeat delay no longer needs it.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `channel_id` | BIGINT | NO | - | FK to `tv_channels.id` (CASCADE) |
+| `scene_id` | BIGINT | YES | - | FK to `scenes.id` (SET NULL: the place of a deleted scene still to come is filled again) |
+| `starts_at`, `ends_at` | TIMESTAMPTZ | NO | - | On air from, to (CHECK `ends_at > starts_at`) |
+| `block` | BIGINT | NO | 0 | Shared by the short videos of one block, 0 out of a block |
+
+**Indexes:** `uq_tv_programmes_channel_start` UNIQUE on `(channel_id, starts_at)`, DEFERRABLE (moving
+the rest of a schedule is one `UPDATE`), `idx_tv_programmes_channel_end` on `(channel_id, ends_at)`,
+`idx_tv_programmes_scene` on `scene_id`, `idx_tv_programmes_end` on `ends_at`.
+
+Schedules are written under a lock of the channel row (`SELECT ... FOR UPDATE`) after a check of its
+`version`.
+
+---
+
 ## Application Settings
 
 ### `app_settings`
@@ -3276,6 +3354,7 @@ Configuration tables use `id = 1` with CHECK constraint:
 - `search_config`
 - `worker_settings`
 - `qbittorrent_settings`, `torrent_ops_settings`
+- `tv_settings`
 
 Use `INSERT ... ON CONFLICT DO UPDATE` or `UPDATE WHERE id = 1`.
 
@@ -3295,6 +3374,7 @@ Internal references still use BIGSERIAL `id` for performance.
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
 - Saved mosaics: `ON DELETE CASCADE` on the user (`user_mosaics`); their tiles are JSON without foreign keys
+- TV: `ON DELETE CASCADE` from the channel (`tv_channel_roles`, `tv_channel_logos`, `tv_programmes`) and from the owner of a personal channel; `ON DELETE SET NULL` from the scene (`tv_programmes`)
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)
 - Optional references: `ON DELETE SET NULL` (scenes.studio_id)
 
@@ -3305,6 +3385,7 @@ Used for flexible, user-configurable data:
 - `user_nav_layouts.layout` - Header bars layout (`docs/NAVIGATION.md`)
 - `saved_searches.filters` - Search filter parameters
 - `user_mosaics.tiles` - Tiles of a saved mosaic (`docs/MOSAIC.md`)
+- `tv_settings.settings`, `tv_channels.rules`, `slots`, `options` - TV settings and what the channels air (`docs/TV_CHANNELS.md`)
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
 - `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
 - `torrent_ops_settings.settings` - Torrent health, disk guard, throttling and toast settings (`docs/TORRENTS.md`)

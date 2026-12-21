@@ -56,6 +56,7 @@ the user on every device. Editor: Settings > Navigation.
 | `together` | both | yes | | `goon2gether:use` |
 | `watch_later` (live badge: items in the queue, `docs/WATCH_LATER.md`) | both | yes | | `watch_later:use` |
 | `mosaic` (several videos at once: the hub of the saved mosaics, `docs/MOSAIC.md`) | both | yes | | `mosaic:use` |
+| `tv` (`docs/TV_CHANNELS.md`) | both | yes | | `tv:watch`, and hidden while the TV is off (`NAV_FEATURE_PERMISSIONS`) |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
 | `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |

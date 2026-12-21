@@ -12,7 +12,8 @@ YouTube's miniplayer. It is on by default and can be turned off per account in
   **Mini-player** button of the watch page bar opens it explicitly (even paused): it goes back to
   the previous page with the video in the mini-player.
 - **Never opens, and is hidden and paused**, on the pages that play their own video or where
-  nobody is signed in: `/watch/*`, `/together/*` (Goon2gether lobbies), `/mosaic`, `/share/*`,
+  nobody is signed in: `/watch/*`, `/together/*` (Goon2gether lobbies), `/mosaic`, `/tv`,
+  `/share/*`,
   `/login`, `/invite/*` (`isMiniPlayerBlockedPath`, `utils/miniPlayer.ts`). Hidden, it does not
   report the presence; it comes back (paused) when such a page is left.
 - **The watch page of the same scene takes it back**: expand (button, or the title), or any

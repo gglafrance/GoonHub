@@ -128,6 +128,10 @@ grant (superuser roles never get a grant row).
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
 | `mosaic:use` | Mosaic | The mosaic pages (`/mosaic`, `/mosaic/new`) and the nav entry, the "Mosaic" buttons (selection bar, playlist, marker label page) and "Open without saving" in the "Add to mosaic" menus: several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). The tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `mosaic:save` | Mosaic | Saved mosaics: several mosaics per account kept on the server (`/mosaics` routes, with `mosaic:use`; `scenes:view` too except the deletion), the hub list, Save as mosaic, the saved mosaic pages and the "Add to mosaic" menus on videos, A-B loops, markers and selections. A user only ever reads and changes their own mosaics | `user`, from `mosaic:use` |
+| `tv:watch` | TV | Watch the TV channels: the `/tv` page and its guide, the nav entry and the homepage widget (`/tv` routes, with `scenes:view`), while the TV is turned on (`docs/TV_CHANNELS.md`). A channel can be kept to some roles | `user`, from `scenes:view` |
+| `tv:personal` | TV | Make personal TV channels, seen by their owner only (`/tv/channels`, `/tv/personal/channels` routes, with `tv:watch`), while the instance allows them | `user`, from `tv:watch` |
+| `tv:manage_channels` | TV | Create, edit, order, duplicate and delete the channels of the instance, choose who sees them, preview and rebuild their schedules (Settings > TV > Channels, with `scenes:view`) | from `settings:manage` |
+| `tv:manage_settings` | TV | Turn the TV on or off, change its settings and make every schedule again (Settings > TV > General) | from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -255,6 +259,12 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   their owner; a new tile must be playable for them (live scene, a marker they see, a range
   inside its scene), the payloads carry ids, ranges and volumes only (no file information), and
   their live event `mosaic:changed` is personal (`PublishToUser`).
+- TV channels (`docs/TV_CHANNELS.md`): the rules of a channel are resolved without a viewer and
+  can't use anyone's own activity; a scene is then played through the usual scene and streaming
+  routes. The programmes carry no file information, a scene that is gone is sent with its times
+  only, a channel kept to some roles is not found (404) for the others (a superuser sees them
+  all), and a personal channel is never seen by anyone but its owner. `tv:changed` has no data
+  and goes to the holders of `tv:watch`.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -347,8 +357,8 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
-Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `tv:watch` for TV, `explorer:access` for Explorer, `duplicates:manage` for
+Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled, as TV while it is off) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
 
