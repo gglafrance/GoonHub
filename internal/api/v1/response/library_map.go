@@ -78,14 +78,15 @@ func newLibraryMapZonePtr(z *core.LibraryMapZone) *LibraryMapZoneResponse {
 
 // LibraryMapCrumbResponse is a zone the map is zoomed into.
 type LibraryMapCrumbResponse struct {
-	Ref  string `json:"ref"`
-	Name string `json:"name"`
+	Ref   string `json:"ref"`
+	Name  string `json:"name"`
+	Known bool   `json:"known"`
 }
 
 func newLibraryMapPath(path []core.LibraryMapCrumb) []LibraryMapCrumbResponse {
 	out := make([]LibraryMapCrumbResponse, len(path))
 	for i, c := range path {
-		out[i] = LibraryMapCrumbResponse{Ref: c.Ref, Name: c.Name}
+		out[i] = LibraryMapCrumbResponse{Ref: c.Ref, Name: c.Name, Known: c.Known}
 	}
 	return out
 }

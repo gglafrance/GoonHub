@@ -123,6 +123,8 @@ type libraryMapLibraryZone struct {
 type LibraryMapCrumb struct {
 	Ref  string
 	Name string
+	// Known: the user watched a scene of the zone (an unknown one may stay unnamed)
+	Known bool
 }
 
 // LibraryMapOthers groups the zones left out: a scene can be in several of them.
@@ -415,10 +417,10 @@ func (s *LibraryMapService) name(ctx context.Context, by data.LibraryMapGrouping
 	return out, nil
 }
 
-func (s *LibraryMapService) crumbs(ctx context.Context, refs []libraryMapRef) ([]LibraryMapCrumb, error) {
+func (s *LibraryMapService) crumbs(ctx context.Context, userID uint, refs []libraryMapRef) ([]LibraryMapCrumb, error) {
 	out := make([]LibraryMapCrumb, 0, len(refs))
 	for _, r := range refs {
-		c := LibraryMapCrumb{Ref: r.String()}
+		c := LibraryMapCrumb{Ref: r.String(), Known: r.none}
 		switch {
 		case r.none:
 			c.Name = libraryMapNoneNames[r.by]
@@ -439,6 +441,13 @@ func (s *LibraryMapService) crumbs(ctx context.Context, refs []libraryMapRef) ([
 				return nil, apperrors.NewNotFoundError("map zone", c.Ref)
 			}
 			c.Name = i.Name
+		}
+		if !c.Known {
+			watched, err := s.userTotal(ctx, userID, []libraryMapRef{r})
+			if err != nil {
+				return nil, err
+			}
+			c.Known = watched.Scenes > 0
 		}
 		out = append(out, c)
 	}
@@ -516,7 +525,7 @@ func (s *LibraryMapService) Map(ctx context.Context, userID uint, q LibraryMapQu
 	offset := max(q.Offset, 0)
 
 	v := &LibraryMapView{Overlaps: libraryMapOverlaps(q.By)}
-	if v.Path, err = s.crumbs(ctx, refs); err != nil {
+	if v.Path, err = s.crumbs(ctx, userID, refs); err != nil {
 		return nil, err
 	}
 	if v.Total, err = s.libraryTotal(ctx, refs); err != nil {
@@ -660,7 +669,7 @@ func (s *LibraryMapService) Scenes(ctx context.Context, userID uint, in []string
 	if out.PageSize < 1 || out.PageSize > libraryMapMaxPage {
 		out.PageSize = libraryMapMaxPage
 	}
-	if out.Path, err = s.crumbs(ctx, refs); err != nil {
+	if out.Path, err = s.crumbs(ctx, userID, refs); err != nil {
 		return nil, err
 	}
 	if out.Total, err = s.libraryTotal(ctx, refs); err != nil {

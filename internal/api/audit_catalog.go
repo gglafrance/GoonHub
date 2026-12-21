@@ -136,7 +136,7 @@ var auditRoutes = map[string]auditRoute{
 	"PUT " + v1 + "/playlists/:uuid/smart":                {Action: "playlist.rules_change", Resource: "playlist", IDParam: "uuid"},
 	// Library map (docs/LIBRARY_MAP.md)
 	"PUT " + v1 + "/admin/library-map/settings": {Action: "settings.library_map_update", Fields: []string{"enabled", "watched_min_seconds", "watched_min_percent", "count_imported_views", "expedition_default", "expedition_max", "max_zones", "compare_min_scenes"}},
-	"POST " + v1 + "/library-map/together":      {Action: "together.explore_together", Fields: []string{"user_id"}},
+	"POST " + v1 + "/library-map/together":      {Action: "together.explore_together"},
 
 	// Saved mosaics (personal, docs/MOSAIC.md); the autosave PUT is excluded below
 	"POST " + v1 + "/mosaics":                    {Action: "mosaic.create", Fields: []string{"name"}},

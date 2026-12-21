@@ -281,7 +281,7 @@ func TestLibraryMapOverlapAndNone(t *testing.T) {
 	if _, err := e.Map(context.Background(), 7, LibraryMapQuery{By: data.LibraryMapByTag, In: []string{"tag:1"}}); !apperrors.IsValidation(err) {
 		t.Errorf("tag in tag: %v", err)
 	}
-	if v := e.view(t, 7, LibraryMapQuery{By: data.LibraryMapByFolder, In: []string{"tag:1"}}); v.Total.Scenes != 7 || v.Overlaps {
+	if v := e.view(t, 7, LibraryMapQuery{By: data.LibraryMapByFolder, In: []string{"tag:1"}}); v.Total.Scenes != 7 || v.Overlaps || !v.Path[0].Known {
 		t.Errorf("folders of a tag = %+v", v)
 	}
 }
@@ -349,7 +349,7 @@ func TestLibraryMapFoldersAndSites(t *testing.T) {
 		}
 	}
 	page, err := e.Scenes(context.Background(), 1, []string{"files:1:a"}, "", 1, 10)
-	if err != nil || len(page.Scenes) != 2 || page.Total.Scenes != 2 {
+	if err != nil || len(page.Scenes) != 2 || page.Total.Scenes != 2 || page.Path[0].Known {
 		t.Errorf("files of a folder = %+v, %v", page, err)
 	}
 	// www.example.com and example.com are one site
