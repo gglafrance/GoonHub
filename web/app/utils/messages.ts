@@ -9,6 +9,7 @@ import type {
     ShareTarget,
 } from '~/types/messages';
 import type { ShareSubject } from '~/types/share';
+import { rankedCount } from './rankedItems';
 import { formatClock, tokenizeChat } from './together';
 
 /** Message SSE events, all targeted at the participants (also listed in sse-worker.js). */
@@ -183,6 +184,7 @@ export function shareCardLink(att: MessageAttachment): string | null {
         return m.end != null && m.end > m.start ? `${base}&end=${m.end}` : base;
     }
     if (att.kind === 'playlist' && att.playlist) return `/playlists/${att.playlist.uuid}`;
+    if (att.kind === 'tier_list' && att.tier_list) return `/tier-lists/${att.tier_list.uuid}`;
     return null;
 }
 
@@ -190,6 +192,7 @@ const KIND_LABELS: Record<string, string> = {
     scene: 'Video',
     marker: 'Marker',
     playlist: 'Playlist',
+    tier_list: 'Tier list',
     lobby: 'Watch together',
 };
 
@@ -246,6 +249,17 @@ export function shareCardInfo(att: MessageAttachment): ShareCardInfo {
             badge: smart ? 'Smart' : `${p.item_count} ${unit}${p.item_count === 1 ? '' : 's'}`,
         };
     }
+    if (att.kind === 'tier_list' && att.tier_list) {
+        const t = att.tier_list;
+        return {
+            kindLabel,
+            icon: 'heroicons:bars-3-bottom-left',
+            title: t.name,
+            subtitle: `By ${t.owner_username}`,
+            thumbnail: t.thumbnail_url ?? null,
+            badge: rankedCount(t.item_count, t.item_type),
+        };
+    }
     if (att.kind === 'lobby' && att.lobby) {
         const l = att.lobby;
         const playing = l.now_playing?.title ? `Playing ${l.now_playing.title}` : '';
@@ -279,7 +293,9 @@ export function unavailableShareText(att: MessageAttachment): string {
               ? 'This marker'
               : att.kind === 'playlist'
                 ? 'This playlist'
-                : 'This lobby';
+                : att.kind === 'tier_list'
+                  ? 'This tier list'
+                  : 'This lobby';
     switch (att.reason) {
         case 'trashed':
             return `${what} is in the trash`;
@@ -308,6 +324,8 @@ export function messagePreviewText(preview: MessagePreview | null, myId: number)
             return `${prefix}Shared a marker`;
         case 'playlist':
             return `${prefix}Shared a playlist`;
+        case 'tier_list':
+            return `${prefix}Shared a tier list`;
         case 'lobby':
             return `${prefix}Sent a lobby invite`;
         default:
@@ -421,7 +439,15 @@ export function shareCandidates(
 
 /** The items of a share, one target per item. */
 export function shareItemKey(t: ShareTarget): string {
-    return [t.kind, t.scene_id, t.marker_id, t.playlist_uuid, t.lobby_id, t.time].join(':');
+    return [
+        t.kind,
+        t.scene_id,
+        t.marker_id,
+        t.playlist_uuid,
+        t.tier_list_uuid,
+        t.lobby_id,
+        t.time,
+    ].join(':');
 }
 
 /** Count shown on the header badge: empty under 1, "99+" over 99. */

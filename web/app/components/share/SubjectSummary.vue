@@ -24,6 +24,8 @@ const line = computed(() => {
         }
         case 'playlist':
             return { icon: 'heroicons:queue-list', text: s.name, extra: 'playlist' };
+        case 'tier_list':
+            return { icon: 'heroicons:bars-3-bottom-left', text: s.name, extra: 'tier list' };
         case 'lobby':
             return { icon: 'heroicons:users', text: s.name, extra: 'lobby invite' };
     }

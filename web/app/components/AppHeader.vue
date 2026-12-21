@@ -13,11 +13,20 @@ const setShortcutsVisible = (value: boolean) => {
     shortcutsVisible.value = value;
 };
 
-// Items of a feature turned off server side are hidden (Torrents while the integration is off)
+// Items of a feature turned off server side are hidden (Torrents while the integration is off,
+// Duels and Tier lists)
 const torrentsStore = useTorrentsStore();
-const navHas = navPermissionCheck(perms.has, (feature) =>
-    feature === 'torrents' ? torrentsStore.enabled : true,
-);
+const duelsStore = useDuelsStore();
+const navHas = navPermissionCheck(perms.has, (feature) => {
+    switch (feature) {
+        case 'torrents':
+            return torrentsStore.enabled;
+        case 'duels':
+            return duelsStore.canDuel;
+        case 'tier_lists':
+            return duelsStore.canViewTierLists;
+    }
+});
 const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, navHas));
 const showNavRow = computed(() => !isNavBarEmpty(resolved.value.nav));
 const mobileNav = computed(() => buildMobileNav(resolved.value));

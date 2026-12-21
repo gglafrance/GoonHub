@@ -17,6 +17,7 @@ export type ProfileBlockType =
     | 'jizz'
     | 'activity_calendar'
     | 'playlists'
+    | 'tier_lists'
     | 'friends'
     | 'custom_list';
 
@@ -337,6 +338,21 @@ export interface ProfilePlaylistsPayload {
         scene_count: number;
         cover_scene_id?: number;
         updated_at: string;
+    }[];
+}
+
+/** tier_lists block: the owner's tier lists the viewer may see (docs/TIER_LISTS.md). */
+export interface ProfileTierListsPayload {
+    owner_id?: number;
+    items: {
+        uuid: string;
+        name: string;
+        item_type: string;
+        item_count: number;
+        updated_at: string;
+        tiers: { key: string; name: string; color: string }[];
+        /** Pictures of the first items, best tier first */
+        images: { name: string; url: string; tier: string }[];
     }[];
 }
 

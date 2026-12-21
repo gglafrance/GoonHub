@@ -320,6 +320,7 @@ definePageMeta({ middleware: ['auth'] });
                     <SettingsAnnouncements v-if="activeTab === 'announcements'" />
                     <SettingsAudit v-if="activeTab === 'audit'" />
                     <SettingsWebhooks v-if="activeTab === 'webhooks'" />
+                    <SettingsDuels v-if="activeTab === 'duels'" />
                 </div>
             </div>
         </main>

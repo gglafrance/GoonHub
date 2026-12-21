@@ -15,6 +15,8 @@ describe('isDataMutation', () => {
         expect(mutates('POST', '/api/v1/scenes/1/like')).toBe(true);
         expect(mutates('POST', '/api/v1/scenes/1/tags')).toBe(true);
         expect(mutates('PATCH', '/api/v1/settings')).toBe(true);
+        // a ranking turned into star ratings
+        expect(mutates('POST', '/api/v1/duels/ranking/scene/ratings')).toBe(true);
         expect(mutates('POST', '/api/v1/messages/conversations/3/messages')).toBe(true);
     });
 
@@ -27,6 +29,7 @@ describe('isDataMutation', () => {
         expect(mutates('POST', '/api/v1/messages/conversations/3/read')).toBe(false);
         expect(mutates('POST', '/api/v1/messages/conversations/3/typing')).toBe(false);
         expect(mutates('POST', '/api/v1/whats-new/read')).toBe(false);
+        expect(mutates('POST', '/api/v1/duels/sessions/abc/results')).toBe(false);
         expect(mutates('PUT', '/api/v1/playlists/abc-1/progress')).toBe(false);
         expect(mutates('POST', '/api/v1/auth/logout')).toBe(false);
     });

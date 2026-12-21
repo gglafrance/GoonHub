@@ -2,7 +2,7 @@
 
 export type MessagePolicy = 'everyone' | 'mutuals' | 'friends' | 'nobody';
 
-export type AttachmentKind = 'scene' | 'marker' | 'playlist' | 'lobby';
+export type AttachmentKind = 'scene' | 'marker' | 'playlist' | 'tier_list' | 'lobby';
 
 export type ReadOnlyReason = 'no_permission' | 'deleted_user' | 'policy';
 
@@ -46,6 +46,16 @@ export interface SharePlaylistCard {
     thumbnail_url?: string;
 }
 
+export interface ShareTierListCard {
+    uuid: string;
+    name: string;
+    item_type: string;
+    visibility: string;
+    owner_username: string;
+    item_count: number;
+    thumbnail_url?: string;
+}
+
 export interface LobbyInviteCard {
     id: string;
     name: string;
@@ -66,6 +76,7 @@ export interface MessageAttachment {
     scene?: ShareSceneCard;
     marker?: ShareMarkerCard;
     playlist?: SharePlaylistCard;
+    tier_list?: ShareTierListCard;
     lobby?: LobbyInviteCard;
 }
 
@@ -149,6 +160,7 @@ export interface ShareTarget {
     time?: number;
     marker_id?: number;
     playlist_uuid?: string;
+    tier_list_uuid?: string;
     lobby_id?: string;
 }
 

@@ -216,6 +216,24 @@ describe('share cards', () => {
                 },
             }),
         ).toBe('/playlists/u-1');
+        const tierList = {
+            kind: 'tier_list' as const,
+            available: true,
+            tier_list: {
+                uuid: 'u-2',
+                name: 'Best',
+                item_type: 'actor',
+                visibility: 'friends',
+                owner_username: 'bob',
+                item_count: 1,
+            },
+        };
+        expect(shareCardLink(tierList)).toBe('/tier-lists/u-2');
+        expect(shareCardInfo(tierList)).toMatchObject({
+            kindLabel: 'Tier list',
+            subtitle: 'By bob',
+            badge: '1 actor',
+        });
         expect(shareCardLink({ kind: 'lobby', available: true })).toBeNull();
         expect(shareCardLink({ kind: 'scene', available: false, reason: 'trashed' })).toBeNull();
     });
@@ -276,6 +294,9 @@ describe('share cards', () => {
         expect(
             unavailableShareText({ kind: 'playlist', available: false, reason: 'private' }),
         ).toBe('This playlist is private');
+        expect(
+            unavailableShareText({ kind: 'tier_list', available: false, reason: 'not_found' }),
+        ).toBe('This tier list no longer exists');
         expect(
             unavailableShareText({ kind: 'marker', available: false, reason: 'no_permission' }),
         ).toBe('This marker is not available to you');

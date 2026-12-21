@@ -252,6 +252,7 @@ function handleSceneDeleted() {
                     :scene-id="scene.id"
                     :initial-rating="initialRating"
                 />
+                <DuelsRankBadge v-if="scene" :id="scene.id" type="scene" />
 
                 <div class="bg-border/50 h-px w-full" />
 
