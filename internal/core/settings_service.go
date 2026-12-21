@@ -486,6 +486,17 @@ func WithCardWatchProgress(enabled *bool) SettingsOption {
 	}
 }
 
+// WithLibraryMapShowNames shows the names of the zones and scenes never watched on the library
+// map (docs/LIBRARY_MAP.md); nil keeps the current value.
+func WithLibraryMapShowNames(enabled *bool) SettingsOption {
+	return func(settings *data.UserSettings) error {
+		if enabled != nil {
+			settings.LibraryMapShowNames = *enabled
+		}
+		return nil
+	}
+}
+
 // WithMiniPlayer turns the floating mini-player (a playing video goes on in a corner when the
 // user leaves the watch page) on or off; nil keeps the current value (on for a new row).
 func WithMiniPlayer(enabled *bool) SettingsOption {

@@ -29,6 +29,7 @@ type HomepageWidgetDeps struct {
 	JobHistory    data.JobHistoryRepository
 	Duplicates    *DuplicateService
 	StoragePaths  data.StoragePathRepository
+	LibraryMap    *LibraryMapService
 	// Permissions tells whether a user has a permission (nil: no permission at all)
 	Permissions UserPermissionChecker
 }

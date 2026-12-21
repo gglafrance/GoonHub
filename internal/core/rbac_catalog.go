@@ -65,6 +65,11 @@ const (
 	// Mosaic player (docs/MOSAIC.md)
 	PermMosaicUse  = "mosaic:use"
 	PermMosaicSave = "mosaic:save"
+	// Library map (docs/LIBRARY_MAP.md)
+	PermLibraryMapUse        = "library_map:use"
+	PermLibraryMapExpedition = "library_map:expedition"
+	PermLibraryMapCompare    = "library_map:compare"
+	PermLibraryMapManage     = "library_map:manage"
 	// Sessions (docs/SESSIONS.md)
 	PermSessionsViewOwn        = "sessions:view_own"
 	PermSessionsRevokeOwn      = "sessions:revoke_own"
@@ -149,6 +154,7 @@ const (
 	PermGroupProfile    = "Profile"
 	PermGroupWatchLater = "Watch later"
 	PermGroupMosaic     = "Mosaic"
+	PermGroupLibraryMap = "Library map"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -204,6 +210,10 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermWatchLaterMarkers, Group: PermGroupWatchLater, Description: "Queue markers in Watch later (each plays from its start)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMosaicUse, Group: PermGroupMosaic, Description: "Mosaic page: play several scenes and markers at once in a grid, each with its own sound", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMosaicSave, Group: PermGroupMosaic, Description: "Keep saved mosaics: several mosaics per account, kept on the server, and the \"Add to mosaic\" menus on videos, A-B loops and markers", GrantRoles: []string{"user"}, GrantFrom: PermMosaicUse},
+	{Name: PermLibraryMapUse, Group: PermGroupLibraryMap, Description: "Library map: the library as zones (tags, actors, studios...) that light up as one watches them, and the exploration homepage widget. The folder zones also need files:view_paths and explorer:access", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermLibraryMapExpedition, Group: PermGroupLibraryMap, Description: "Expeditions: draw videos never watched from the map and play them in a row", GrantRoles: []string{"user"}, GrantFrom: PermLibraryMapUse},
+	{Name: PermLibraryMapCompare, Group: PermGroupLibraryMap, Description: "Compare one's map with the friends who share their exploration (rough levels per zone), and explore together in a Goon2gether room (which also needs goon2gether:host)", GrantRoles: []string{"user"}, GrantFrom: PermLibraryMapUse},
+	{Name: PermLibraryMapManage, Group: PermGroupLibraryMap, Description: "Library map settings of the instance: on or off, when a video counts as watched, expedition and zone limits", GrantFrom: PermSettingsManage},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

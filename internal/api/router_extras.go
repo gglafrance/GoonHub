@@ -31,6 +31,8 @@ type RouterExtras struct {
 	IntegrityHandler *handler.IntegrityHandler
 	// MosaicHandler serves /mosaics, the saved mosaics (docs/MOSAIC.md); nil: no routes
 	MosaicHandler *handler.MosaicHandler
+	// LibraryMapHandler serves /library-map (docs/LIBRARY_MAP.md); nil: no routes
+	LibraryMapHandler *handler.LibraryMapHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

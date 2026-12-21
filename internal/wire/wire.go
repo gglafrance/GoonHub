@@ -126,6 +126,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageRepository,
 		provideWatchLaterRepository,
 		provideMosaicRepository,
+		provideLibraryMapRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -244,6 +245,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageService,
 		provideWatchLaterService,
 		provideMosaicService,
+		provideLibraryMapService,
 		provideActivityService,
 
 		// Remote Workers
@@ -338,6 +340,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideWatchLaterHandler,
 		provideFeedHandler,
 		provideMosaicHandler,
+		provideLibraryMapHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -860,6 +863,7 @@ func provideHomepageService(
 	jobHistoryRepo data.JobHistoryRepository,
 	duplicateService *core.DuplicateService,
 	storagePathRepo data.StoragePathRepository,
+	libraryMap *core.LibraryMapService,
 	rbacService *core.RBACService,
 	logger *logging.Logger,
 ) *core.HomepageService {
@@ -883,6 +887,7 @@ func provideHomepageService(
 		JobHistory:    jobHistoryRepo,
 		Duplicates:    duplicateService,
 		StoragePaths:  storagePathRepo,
+		LibraryMap:    libraryMap,
 		Permissions:   rbacService,
 	})
 	return svc
@@ -1057,9 +1062,10 @@ func provideSearchHandler(searchService *core.SearchService, searchConfigRepo da
 	return handler.NewSearchHandler(searchService, searchConfigRepo)
 }
 
-func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, watchLater *core.WatchLaterService) *handler.WatchHistoryHandler {
+func provideWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, watchLater *core.WatchLaterService, libraryMap *core.LibraryMapService) *handler.WatchHistoryHandler {
 	h := handler.NewWatchHistoryHandler(service, heatmapService).WithCardData(markerService, interactionRepo, tagRepo, actorRepo)
 	h.WatchLater = watchLater
+	h.LibraryMap = libraryMap
 	return h
 }
 
@@ -1187,10 +1193,12 @@ func provideProfileRepository(db *gorm.DB) data.ProfileRepository {
 	return data.NewProfileRepository(db)
 }
 
-func provideProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *core.SocialService, privacy *core.PrivacyService, homepage *core.HomepageService, searchService *core.SearchService, tagRepo data.TagRepository, savedSearchRepo data.SavedSearchRepository, interactionRepo data.InteractionRepository, cfg *config.Config, logger *logging.Logger) *core.ProfileService {
-	return core.NewProfileService(repo, socialRepo, markerRepo, social, privacy, homepage, cfg.Profiles, logger.Logger).
+func provideProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *core.SocialService, privacy *core.PrivacyService, homepage *core.HomepageService, searchService *core.SearchService, tagRepo data.TagRepository, savedSearchRepo data.SavedSearchRepository, interactionRepo data.InteractionRepository, libraryMap *core.LibraryMapService, cfg *config.Config, logger *logging.Logger) *core.ProfileService {
+	svc := core.NewProfileService(repo, socialRepo, markerRepo, social, privacy, homepage, cfg.Profiles, logger.Logger).
 		WithCustomLists(searchService, tagRepo, savedSearchRepo).
 		WithListFigures(interactionRepo)
+	svc.SetLibraryMap(libraryMap)
+	return svc
 }
 
 func provideProfileHandler(profiles *core.ProfileService, cfg *config.Config, markerService *core.MarkerService, interactionRepo data.InteractionRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository) *handler.ProfileHandler {
@@ -1293,6 +1301,25 @@ func provideMosaicService(repo data.MosaicRepository, eventBus *core.EventBus, c
 
 func provideMosaicHandler(service *core.MosaicService) *handler.MosaicHandler {
 	return handler.NewMosaicHandler(service)
+}
+
+// --- Library map (docs/LIBRARY_MAP.md) ---
+
+func provideLibraryMapRepository(db *gorm.DB) data.LibraryMapRepository {
+	return data.NewLibraryMapRepository(db)
+}
+
+func provideLibraryMapService(repo data.LibraryMapRepository, socialRepo data.SocialRepository, privacy *core.PrivacyService, eventBus *core.EventBus, logger *logging.Logger) *core.LibraryMapService {
+	return core.NewLibraryMapService(repo, socialRepo, privacy, eventBus, logger.Logger)
+}
+
+// provideLibraryMapHandler: without Goon2gether, exploring together is refused.
+func provideLibraryMapHandler(service *core.LibraryMapService, rbacService *core.RBACService, hub *together.Hub, cfg *config.Config) *handler.LibraryMapHandler {
+	h := handler.NewLibraryMapHandler(service, rbacService)
+	if cfg.Goon2gether.Enabled && hub != nil {
+		h.Lobbies = hub
+	}
+	return h
 }
 
 func provideFeedHandler(service *core.ActivityService) *handler.FeedHandler {
@@ -1597,16 +1624,17 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, libraryMapHandler *handler.LibraryMapHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
-		TorrentHandler:   torrentHandler,
-		FeedHandler:      feedHandler,
-		IntegrityHandler: integrityHandler,
-		MosaicHandler:    mosaicHandler,
-		Audit:            audit,
-		AuditConfig:      cfg.Audit,
-		AuditHandler:     auditHandler,
-		WebhookHandler:   webhookHandler,
+		TorrentHandler:    torrentHandler,
+		FeedHandler:       feedHandler,
+		IntegrityHandler:  integrityHandler,
+		MosaicHandler:     mosaicHandler,
+		LibraryMapHandler: libraryMapHandler,
+		Audit:             audit,
+		AuditConfig:       cfg.Audit,
+		AuditHandler:      auditHandler,
+		WebhookHandler:    webhookHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

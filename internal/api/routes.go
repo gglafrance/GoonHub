@@ -471,6 +471,25 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					}
 				}
 
+				// Library map (docs/LIBRARY_MAP.md): the folder zones also need files:view_paths and
+				// explorer:access (handler)
+				if lm := extras.LibraryMapHandler; lm != nil {
+					protected.GET("/library-map/status", perm(core.PermLibraryMapUse), lm.Status)
+					lmap := protected.Group("/library-map", perm(core.PermScenesView), perm(core.PermLibraryMapUse))
+					{
+						lmap.GET("", lm.Map)
+						lmap.GET("/scenes", lm.Scenes)
+						lmap.GET("/discoveries", lm.Discoveries)
+						lmap.GET("/expedition", perm(core.PermLibraryMapExpedition), lm.Expedition)
+						lmap.GET("/expedition/summary", perm(core.PermLibraryMapExpedition), lm.ExpeditionSummary)
+						lmap.GET("/people", perm(core.PermLibraryMapCompare), lm.People)
+						lmap.GET("/compare", perm(core.PermLibraryMapCompare), lm.Compare)
+						lmap.POST("/together", perm(core.PermLibraryMapCompare), perm(core.PermTogetherHost), lm.Together)
+					}
+					protected.GET("/admin/library-map/settings", perm(core.PermLibraryMapManage), lm.GetSettings)
+					protected.PUT("/admin/library-map/settings", perm(core.PermLibraryMapManage), lm.UpdateSettings)
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

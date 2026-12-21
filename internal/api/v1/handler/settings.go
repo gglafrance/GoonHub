@@ -238,6 +238,7 @@ func (h *SettingsHandler) UpdateAllSettings(c *gin.Context) {
 		core.WithWhatsNewAutoOpen(req.WhatsNewAutoOpen),
 		core.WithCardWatchProgress(req.CardWatchProgress),
 		core.WithMiniPlayer(req.MiniPlayer),
+		core.WithLibraryMapShowNames(req.LibraryMapShowNames),
 		core.WithContentWidth(req.ContentWidth),
 		core.WithWatchLaterAutoRemove(req.WatchLaterAutoRemove),
 		core.WithWatchLaterAddPosition(req.WatchLaterAddPosition),
@@ -379,6 +380,9 @@ func (h *SettingsHandler) patchOptions(req *request.PatchSettingsRequest) []core
 	}
 	if req.CardWatchProgress != nil {
 		opts = append(opts, core.WithCardWatchProgress(req.CardWatchProgress))
+	}
+	if req.LibraryMapShowNames != nil {
+		opts = append(opts, core.WithLibraryMapShowNames(req.LibraryMapShowNames))
 	}
 	if req.MiniPlayer != nil {
 		opts = append(opts, core.WithMiniPlayer(req.MiniPlayer))

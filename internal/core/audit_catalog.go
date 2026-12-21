@@ -221,6 +221,8 @@ var auditActionList = []AuditAction{
 	{"playlist.invitation_accept", "playlist", "Accepted an invitation to collaborate on a playlist", sevInfo},
 	{"playlist.invitation_decline", "playlist", "Declined an invitation to collaborate on a playlist", sevInfo},
 	{"playlist.leave", "playlist", "Left a collaborative playlist", sevInfo},
+	{"settings.library_map_update", "settings", "Changed the library map settings", sevInfo},
+	{"together.explore_together", "together", "Started a shared exploration of the library map", sevInfo},
 	{"mosaic.create", "mosaic", "Created a mosaic", sevInfo},
 	{"mosaic.delete", "mosaic", "Deleted a mosaic", sevInfo},
 	{"mosaic.tiles_add", "mosaic", "Added to a mosaic", sevInfo},
