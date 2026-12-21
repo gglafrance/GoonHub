@@ -110,6 +110,10 @@ func (r *ActorRepositoryImpl) Merge(target *Actor, source *Actor) (*ActorMergeSt
 				return fmt.Errorf("%s: %w", step.name, err)
 			}
 		}
+		// Duels, hidden items and tier lists (docs/DUELS.md)
+		if err := mergeRankedItem(tx, RankedActor, source.ID, target.ID); err != nil {
+			return fmt.Errorf("merge rankings: %w", err)
+		}
 		if err := replaceHomepageUUID(tx, source.UUID.String(), target.UUID.String()); err != nil {
 			return err
 		}

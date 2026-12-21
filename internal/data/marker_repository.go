@@ -693,6 +693,12 @@ func (r *MarkerRepositoryImpl) ApplyMarkerDedup(merges []MarkerDedupMerge) error
 					return fmt.Errorf("failed to add tags to marker %d: %w", m.KeepID, err)
 				}
 			}
+			// Duels, hidden items and tier lists (docs/DUELS.md)
+			for _, id := range m.RemoveIDs {
+				if err := mergeRankedItem(tx, RankedMarker, id, m.KeepID); err != nil {
+					return fmt.Errorf("failed to merge the rankings of marker %d: %w", id, err)
+				}
+			}
 			if len(m.RemoveIDs) > 0 {
 				if err := tx.Where("id IN ?", m.RemoveIDs).Delete(&UserSceneMarker{}).Error; err != nil {
 					return fmt.Errorf("failed to delete duplicates of marker %d: %w", m.KeepID, err)
