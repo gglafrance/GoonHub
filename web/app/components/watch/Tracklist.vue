@@ -36,7 +36,7 @@ const hide = async () => {
     if (!ids) return;
     try {
         await useApiTracklist().hideSegments(ids);
-        report('Hidden for everyone. It can be restored in Settings > Tracklists');
+        report('Hidden for everyone. It can be restored in Settings > Library > Tracklists');
         await tracklist?.reload();
     } catch (e: unknown) {
         report(e instanceof Error ? e.message : 'Failed to hide the entry', true);

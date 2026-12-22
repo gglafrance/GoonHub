@@ -1,6 +1,6 @@
 # Themes and accent colors
 
-Each account picks a color theme and an accent color (Settings > Appearance). An admin sets the
+Each account picks a color theme and an accent color (Settings > Browsingearance). An admin sets the
 instance default, used by the accounts that did not pick their own and by the login page. The
 default look is **Deep Space** with the **Lava** accent (`#ff4d4d`): the app looks exactly as it
 did before themes existed.
@@ -22,7 +22,7 @@ wins over the Tailwind theme layer:
    head while the page is parsed, before the app loads. `<html>` and `<body>` take
    `var(--color-void)` as background. No flash of the default colors on reload.
 2. **At runtime**: the appearance store (`web/app/stores/appearance.ts`, started by
-   `plugins/appearance.client.ts`) applies, by priority: the preview of Settings > Appearance
+   `plugins/appearance.client.ts`) applies, by priority: the preview of Settings > Browsingearance
    while picking, the user's appearance from the settings (`settings.appearance`, resolved by the
    server), the instance default when signed out (`GET /api/v1/appearance`), and before any of
    those is known the cached appearance. It rewrites the sheet, updates the `theme-color` meta and
@@ -139,7 +139,7 @@ attribute).
 |---|---|---|
 | `appearance:customize` | Choose one's own theme and a preset accent; resetting to the default is a change too | `user`, from `scenes:view` |
 | `appearance:custom_accent` | Any accent color (color picker, hex code); needs `appearance:customize` too | `user`, from `scenes:view` |
-| `appearance:manage_default` | Set the instance default (Settings > Appearance > Instance Default) | from `settings:manage` |
+| `appearance:manage_default` | Set the instance default (Settings > Browsingearance > Instance Default) | from `settings:manage` |
 
 Without `appearance:customize` the user gets the instance default whatever is stored, the
 Appearance tab only shows the Instance Default section (when they have

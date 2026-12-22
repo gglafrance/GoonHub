@@ -35,11 +35,7 @@ const selected = computed({
 
 <template>
     <SettingsHomepageWidgetConfigScenesField :label="label ?? 'Storage path'">
-        <select
-            v-model="selected"
-            class="border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3 py-2
-                text-xs text-white focus:outline-none"
-        >
+        <select v-model="selected" class="settings-select w-full">
             <option v-if="allowAny !== false" value="">Any</option>
             <option v-for="path in paths" :key="path.id" :value="String(path.id)">
                 {{ path.name }} ({{ path.path }})

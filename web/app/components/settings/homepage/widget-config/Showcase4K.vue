@@ -36,7 +36,7 @@ const unwatchedOnly = computed({
                     <button
                         v-for="r in resolutions"
                         :key="r.value"
-                        class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-all"
+                        class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                         :class="
                             minHeight === r.value
                                 ? 'border-lava/40 bg-lava/10 text-lava'
@@ -53,7 +53,7 @@ const unwatchedOnly = computed({
                     <button
                         v-for="o in orders"
                         :key="o.value"
-                        class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-all"
+                        class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                         :class="
                             order === o.value
                                 ? 'border-lava/40 bg-lava/10 text-lava'

@@ -3,7 +3,7 @@
 Each user can rearrange the two header bars: the **top bar** (logo row) and the **nav row**
 (links row). Items can be reordered, moved to another zone or bar, grouped into folders
 (dropdown buttons) or hidden. The layout is stored per account on the server, so it follows
-the user on every device. Editor: Settings > Navigation.
+the user on every device. Editor: Settings > Menu.
 
 ## Model
 
@@ -125,7 +125,7 @@ Storage: table `user_nav_layouts` (migration 106, `docs/DATABASE.md`).
   and their toasts, presence, public lobby count, the Watch later queue, the feed unread count, the layout), whatever is shown: badges work
   wherever an item is placed, even in a folder or hidden.
 - `useHeaderItems()`: badges, menu row labels (toggles show their state) and actions.
-- Settings > Navigation (`settings/Navigation.vue`, `settings/navigation/*`): live preview with
+- Settings > Menu (`settings/Navigation.vue`, `settings/navigation/*`): live preview with
   the real bars, the zones of both bars and the Hidden tray as drop areas (HTML5 drag and drop),
   and a toolbar for the selected entry (move left/right, move to a zone, a folder or Hidden,
   show again; rename, icon and dissolve for a folder) for keyboards and touch screens. New
@@ -135,7 +135,7 @@ Storage: table `user_nav_layouts` (migration 106, `docs/DATABASE.md`).
 
 Below the `md` breakpoint (768 px, `MOBILE_NAV_QUERY`) the two bars are replaced by a phone
 layout built from the same resolved layout (`utils/mobileNav.ts`, `buildMobileNav`, tests in
-`web/tests/mobileNav.test.ts`), so the order and the hidden items of Settings > Navigation
+`web/tests/mobileNav.test.ts`), so the order and the hidden items of Settings > Menu
 apply on phones too:
 
 - **Top bar** (`header/mobile/TopBar.vue`): the logo, then the quick icons the layout shows
@@ -150,7 +150,7 @@ apply on phones too:
   icon), then rows: Friends, Messages (when not in the top bar), Friends online (expands the
   contacts online), the Safe mode and Preview sound switches, Settings and Logout. Closes on the
   Menu tab, the backdrop, Esc, a swipe down on its handle and any navigation.
-- Keyboard shortcuts are left out on phones. Settings > Navigation shows what the edited layout
+- Keyboard shortcuts are left out on phones. Settings > Menu shows what the edited layout
   gives on phones ("On phones").
 
 `useMobileNav()` holds the shared state (mobile or not, Menu open, typing). The app chrome is

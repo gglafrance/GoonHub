@@ -24,14 +24,12 @@ const tz = computed({
 <template>
     <div class="space-y-4">
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-                Months shown
-            </label>
+            <label class="mb-1.5 block text-[13px] font-medium text-white"> Months shown </label>
             <div class="flex flex-wrap items-center gap-1.5">
                 <button
                     v-for="option in MONTH_OPTIONS"
                     :key="option.value"
-                    class="rounded-md border px-2 py-1 text-[11px] transition-all"
+                    class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                     :class="
                         months === option.value
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -47,11 +45,10 @@ const tz = computed({
                     type="number"
                     min="3"
                     max="120"
-                    class="border-border bg-void/80 w-20 rounded-md border px-2 py-1 text-xs
-                        text-white"
+                    class="settings-input w-20"
                 />
             </div>
-            <p class="text-dim mt-1 text-[10px]">Current month included. Only dated O count.</p>
+            <p class="text-dim mt-1 text-xs">Current month included. Only dated O count.</p>
         </div>
         <SettingsHomepageWidgetConfigStatsSharedTimezoneField v-model="tz" />
     </div>

@@ -19,11 +19,11 @@ const toggle = (key: string) =>
 <template>
     <div class="space-y-3">
         <div class="flex items-baseline justify-between">
-            <span class="text-dim text-[10px] font-medium tracking-wider uppercase">Events</span>
-            <span class="text-dim text-[10px]">{{ modelValue.events.length }} selected</span>
+            <span class="text-[13px] font-medium text-white">Events</span>
+            <span class="text-dim text-xs">{{ modelValue.events.length }} selected</span>
         </div>
         <section v-for="group in groups" :key="group.category.key" class="space-y-1">
-            <h4 class="text-[11px] font-semibold text-white/70">{{ group.category.label }}</h4>
+            <h4 class="text-[13px] font-semibold text-white/70">{{ group.category.label }}</h4>
             <div
                 v-for="ev in group.events"
                 :key="ev.key"
@@ -37,22 +37,22 @@ const toggle = (key: string) =>
                 <label class="flex cursor-pointer items-start gap-2.5 px-3 py-2">
                     <input
                         type="checkbox"
-                        class="accent-lava mt-0.5 h-3.5 w-3.5 shrink-0"
+                        class="accent-lava mt-0.5 h-4 w-4 shrink-0"
                         :checked="selected.has(ev.key)"
                         @change="toggle(ev.key)"
                     />
                     <span class="min-w-0">
-                        <span class="flex flex-wrap items-center gap-1.5 text-xs text-white">
+                        <span class="flex flex-wrap items-center gap-1.5 text-[13px] text-white">
                             {{ ev.label }}
                             <span
                                 v-if="ev.digest"
-                                class="rounded-full border border-white/10 px-1.5 text-[9px]
+                                class="rounded-full border border-white/10 px-1.5 text-xs
                                     text-white/50"
                             >
                                 digest
                             </span>
                         </span>
-                        <span class="text-dim block text-[10px]">{{ ev.description }}</span>
+                        <span class="text-dim block text-xs">{{ ev.description }}</span>
                     </span>
                 </label>
                 <SettingsWebhooksFilterFields

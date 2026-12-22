@@ -3,7 +3,6 @@ import type { FailingAction, FailingScene } from '~/types/jobs';
 import {
     failingActionMessage,
     failingBulkBody,
-    failingPhaseLabel,
     failingPhasesWithTotals,
     failingQueryString,
     failingTotal,
@@ -14,6 +13,8 @@ import {
 // failures. No action here touches a file.
 const { fetchFailingScenes, retryFailingScene, clearFailingScene, bulkFailingScenes } =
     useApiJobs();
+
+const { phaseLabel } = useJobFormatting();
 
 const loading = ref(true);
 const actionLoading = ref<string | null>(null);
@@ -34,8 +35,15 @@ const confirmAction = ref<FailingAction | null>(null);
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / limit)));
 const allTotal = computed(() => failingTotal(totals.value));
 const phases = computed(() => failingPhasesWithTotals(totals.value));
+const phaseOptions = computed(() => [
+    { value: '', label: `All ${allTotal.value}` },
+    ...phases.value.map((p) => ({
+        value: p as string,
+        label: `${phaseLabel(p)} ${totals.value[p]}`,
+    })),
+]);
 const bulkTarget = computed(() =>
-    selected.value.length > 0 ? `${selected.value.length} selected` : `all ${total.value} shown`,
+    selected.value.length > 0 ? `${selected.value.length} selected` : `all ${total.value}`,
 );
 
 const load = async () => {
@@ -129,124 +137,77 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
 </script>
 
 <template>
-    <div class="space-y-5">
-        <!-- Summary and filters -->
-        <div class="glass-panel p-4">
-            <div class="mb-3 flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-white">Failing Scenes</h3>
-                <button
-                    class="text-dim text-[11px] transition-colors hover:text-white"
-                    @click="load"
-                >
-                    Refresh
-                </button>
-            </div>
-            <p class="text-dim mb-4 text-[11px]">
-                Scenes whose job failed
-                <span class="text-white">{{ threshold || 'several' }}</span>
-                times in a row on the same file. "Missing" runs and automatic retries skip them
-                until the file changes. Retry queues the job anyway, Clear forgets the failures.
-                Files are never touched.
-            </p>
+    <div class="space-y-4">
+        <p class="text-dim max-w-3xl text-[13px]">
+            They failed {{ threshold || 'several' }} times in a row on the same file. Missing runs
+            and automatic retries skip them until the file changes. Retry queues the job anyway,
+            Clear forgets the failures. The files are never touched.
+        </p>
 
-            <div class="mb-3 flex flex-wrap gap-2">
-                <button
-                    :class="[
-                        'rounded-lg border px-3 py-1.5 text-[11px] transition-colors',
-                        phase === ''
-                            ? 'border-lava/40 bg-lava/10 text-white'
-                            : 'text-dim border-white/5 bg-white/2 hover:border-white/10',
-                    ]"
-                    @click="setPhase('')"
-                >
-                    All <span class="ml-1 font-semibold">{{ allTotal }}</span>
-                </button>
-                <button
-                    v-for="p in phases"
-                    :key="p"
-                    :class="[
-                        'rounded-lg border px-3 py-1.5 text-[11px] transition-colors',
-                        phase === p
-                            ? 'border-lava/40 bg-lava/10 text-white'
-                            : 'text-dim border-white/5 bg-white/2 hover:border-white/10',
-                    ]"
-                    @click="setPhase(p)"
-                >
-                    {{ failingPhaseLabel(p) }}
-                    <span class="ml-1 font-semibold">{{ totals[p] }}</span>
-                </button>
-            </div>
-
-            <div class="relative">
+        <div class="flex flex-wrap items-center gap-3">
+            <UiSegmented
+                :model-value="phase"
+                :options="phaseOptions"
+                label="Kind of job"
+                @update:model-value="setPhase"
+            />
+            <div class="relative min-w-48 flex-1">
                 <Icon
                     name="heroicons:magnifying-glass"
-                    size="13"
-                    class="text-dim absolute top-1/2 left-2.5 -translate-y-1/2"
+                    size="16"
+                    class="text-dim absolute top-1/2 left-3 -translate-y-1/2"
                 />
                 <input
                     v-model="search"
-                    type="text"
-                    placeholder="Filter by error text..."
-                    class="bg-surface border-border focus:border-lava/40 w-full rounded-lg border
-                        py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-white/30
-                        focus:outline-none"
+                    type="search"
+                    placeholder="Text of the error"
+                    aria-label="Text of the error"
+                    class="settings-input w-full pl-9"
                 />
             </div>
+            <button type="button" class="settings-button" @click="load">Refresh</button>
         </div>
 
-        <!-- Alerts -->
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
-        <div
-            v-if="message"
-            class="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs
-                text-emerald-400"
-        >
-            {{ message }}
-        </div>
+        <SettingsNotice v-if="error" tone="error" :message="error" />
+        <SettingsNotice v-if="message" tone="success" :message="message" />
 
-        <div class="glass-panel p-5">
-            <!-- Bulk actions -->
-            <div v-if="total > 0" class="mb-3 flex items-center justify-between gap-3">
-                <span class="text-dim text-[11px]">
-                    {{ total }} failing{{ phase ? ` (${failingPhaseLabel(phase)})` : '' }}
-                </span>
-                <div class="flex items-center gap-2">
-                    <button
-                        :disabled="actionLoading !== null"
-                        class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5
-                            text-[11px] font-medium text-emerald-400 transition-colors
-                            hover:bg-emerald-500/20 disabled:opacity-50"
-                        @click="confirmAction = 'retry'"
-                    >
-                        Retry {{ bulkTarget }}
-                    </button>
-                    <button
-                        :disabled="actionLoading !== null"
-                        class="text-dim rounded-lg border border-white/10 bg-white/5 px-3 py-1.5
-                            text-[11px] font-medium transition-colors hover:text-white
-                            disabled:opacity-50"
-                        @click="confirmAction = 'clear'"
-                    >
-                        Clear {{ bulkTarget }}
-                    </button>
-                </div>
+        <div v-if="total > 0" class="flex flex-wrap items-center justify-between gap-3 text-[13px]">
+            <span class="text-dim">
+                {{ total.toLocaleString() }} failing{{
+                    phase ? ` (${phaseLabel(phase).toLowerCase()})` : ''
+                }}
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    :disabled="actionLoading !== null"
+                    class="settings-button"
+                    @click="confirmAction = 'retry'"
+                >
+                    Retry {{ bulkTarget }}
+                </button>
+                <button
+                    type="button"
+                    :disabled="actionLoading !== null"
+                    class="settings-button"
+                    @click="confirmAction = 'clear'"
+                >
+                    Clear {{ bulkTarget }}
+                </button>
             </div>
+        </div>
 
-            <div v-if="loading && items.length === 0" class="text-dim py-8 text-center text-xs">
-                Loading...
-            </div>
-            <div v-else-if="items.length === 0" class="text-dim py-8 text-center text-xs">
+        <div class="settings-panel">
+            <p v-if="loading && items.length === 0" class="text-dim py-10 text-center text-[13px]">
+                Loading…
+            </p>
+            <p v-else-if="items.length === 0" class="text-dim py-10 text-center text-[13px]">
                 {{
                     phase || search
-                        ? 'No failing scene matches these filters'
-                        : 'No failing scene: every job either succeeded or can still be retried'
+                        ? 'No failing video matches.'
+                        : 'Nothing keeps failing: every job succeeded or can still be retried.'
                 }}
-            </div>
+            </p>
             <SettingsJobsFailingTable
                 v-else
                 v-model:selected="selected"
@@ -255,38 +216,20 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
                 @retry="(id: number) => runRowAction('retry', id)"
                 @clear="(id: number) => runRowAction('clear', id)"
             />
-
-            <!-- Pagination -->
-            <div
-                v-if="total > limit"
-                class="border-border mt-4 flex items-center justify-between border-t pt-3"
-            >
-                <span class="text-dim text-[11px]">{{ total }} total</span>
-                <div class="flex items-center gap-3">
-                    <button
-                        :disabled="page <= 1"
-                        class="text-dim text-[11px] transition-colors hover:text-white
-                            disabled:opacity-30"
-                        @click="goToPage(page - 1)"
-                    >
-                        Previous
-                    </button>
-                    <span class="text-dim text-[11px]">{{ page }} / {{ totalPages }}</span>
-                    <button
-                        :disabled="page >= totalPages"
-                        class="text-dim text-[11px] transition-colors hover:text-white
-                            disabled:opacity-30"
-                        @click="goToPage(page + 1)"
-                    >
-                        Next
-                    </button>
-                </div>
-            </div>
         </div>
+
+        <SettingsJobsPager
+            v-if="total > limit"
+            :page="page"
+            :total-pages="totalPages"
+            :total="total"
+            @prev="goToPage(page - 1)"
+            @next="goToPage(page + 1)"
+        />
 
         <UiConfirmModal
             :visible="confirmAction !== null"
-            :title="confirmAction === 'retry' ? 'Retry failing scenes?' : 'Clear failures?'"
+            :title="confirmAction === 'retry' ? 'Retry the failing videos?' : 'Clear the failures?'"
             :confirm-label="confirmAction === 'retry' ? 'Retry' : 'Clear'"
             :icon="confirmAction === 'retry' ? 'heroicons:arrow-path' : 'heroicons:x-mark'"
             @close="confirmAction = null"
@@ -300,7 +243,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
             <p v-else>
                 This forgets the failures of
                 <span class="text-white">{{ bulkTarget }}</span>
-                without queuing anything: the next "Missing" run will include them again.
+                without queuing anything: the next Missing run includes them again.
             </p>
         </UiConfirmModal>
     </div>

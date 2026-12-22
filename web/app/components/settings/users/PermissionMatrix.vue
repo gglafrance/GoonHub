@@ -40,18 +40,20 @@ const groups = computed(() =>
 <template>
     <div class="space-y-4">
         <div v-for="group in groups" :key="group.group">
-            <div class="text-dim mb-1.5 text-[10px] font-semibold tracking-wider uppercase">
+            <div class="mb-2 text-[13px] font-semibold text-white capitalize">
                 {{ group.group }}
             </div>
-            <div class="border-border/50 divide-border/50 divide-y rounded-lg border">
+            <div class="border-border divide-border divide-y rounded-lg border">
                 <div
                     v-for="{ perm, effective: eff } in group.rows"
                     :key="perm.id"
                     class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2"
                 >
-                    <div class="min-w-0 flex-1">
-                        <div class="font-mono text-[11px] text-white">{{ perm.name }}</div>
-                        <div class="text-dim text-[10px]">{{ perm.description }}</div>
+                    <div class="min-w-0 flex-1 basis-56">
+                        <div class="text-[13px] text-white">
+                            {{ perm.description || perm.name }}
+                        </div>
+                        <div class="text-dim font-mono text-xs break-all">{{ perm.name }}</div>
                     </div>
                     <SettingsUsersTriState
                         :model-value="superuser ? 'inherit' : choiceOf(settings, perm.id)"
@@ -59,7 +61,7 @@ const groups = computed(() =>
                         :inherit-label="inheritLabel"
                         @update:model-value="emit('change', perm.id, $event)"
                     />
-                    <div class="flex w-36 shrink-0 items-center gap-1.5 text-[10px]">
+                    <div class="flex w-40 shrink-0 items-center gap-1.5 text-[13px]">
                         <template v-if="eff">
                             <Icon
                                 :name="
@@ -72,7 +74,7 @@ const groups = computed(() =>
                                 {{ eff.granted ? 'Granted' : 'Refused' }}
                             </span>
                             <span class="text-dim truncate" :title="eff.source">
-                                ({{ describeSource(eff.source) }})
+                                {{ describeSource(eff.source) }}
                             </span>
                         </template>
                         <span v-else class="text-dim">-</span>

@@ -1,78 +1,91 @@
-// Tabs and sub-tabs of the settings page, shared with the command palette. A tab or sub-tab
-// with `permissions` is shown when the user has at least one of them; `admin` only places the
-// tab in the sidebar's Admin section. Tests in web/tests/settingsTabs.test.ts.
+// Sections and pages of the settings, shared with the command palette (docs/SETTINGS.md). A
+// section is an entry of the sidebar, its pages are the tabs at the top of the content. The
+// sidebar is meant to fit on a screen: a new page goes into an existing section when it can.
+// Pages are addressed by ?tab=&subtab= (&scope= when a tab exists for the account and for the
+// server): keep these stable, other pages link to them. Tests in web/tests/settingsTabs.test.ts.
 import type { PermissionName } from '~/types/permissions';
 
-export type SettingsTabId =
-    | 'account'
-    | 'privacy'
-    | 'player'
-    | 'app'
-    | 'appearance'
-    | 'homepage'
-    | 'navigation'
-    | 'tags'
-    | 'marker-labels'
-    | 'parsing-rules'
-    | 'audit'
-    | 'users'
-    | 'jobs'
-    | 'storage'
-    | 'workers'
-    | 'duplicates'
-    | 'tracklists'
-    | 'health'
-    | 'trash'
-    | 'emotes'
-    | 'library-map'
-    | 'torrents'
-    | 'pmv'
-    | 'tv'
-    | 'announcements'
-    | 'swipe-match'
-    | 'webhooks'
-    | 'duels';
+export type SettingsGroup = 'you' | 'server';
 
-export interface SettingsSubTabConfig {
-    icon: string;
+export const SETTINGS_GROUPS: Record<SettingsGroup, string> = {
+    you: 'You',
+    server: 'Server',
+};
+
+export interface SettingsPage {
+    label: string;
+    /** One sentence under the title. */
+    description: string;
+    tab: string;
+    sub?: string;
+    scope?: 'instance';
+    /** Shown with at least one of them. */
+    permissions?: PermissionName[];
+    /** Hidden with this permission (the full version of the page is somewhere else). */
+    unless?: PermissionName;
+    /** Tables and boards use the whole width; forms keep a readable line length. */
+    wide?: boolean;
+    keywords?: string;
+}
+
+export interface SettingsSection {
     id: string;
     label: string;
-    permissions?: PermissionName[];
-}
-
-export interface SettingsTabConfig {
-    id: SettingsTabId;
-    label: string;
     icon: string;
-    admin?: boolean;
-    permissions?: PermissionName[];
-    subTabs?: SettingsSubTabConfig[];
+    group: SettingsGroup;
+    pages: SettingsPage[];
 }
 
-export const SETTINGS_TABS: SettingsTabConfig[] = [
-    { id: 'account', label: 'Account', icon: 'heroicons:user-circle' },
-    { id: 'privacy', label: 'Privacy', icon: 'heroicons:lock-closed' },
-    { id: 'player', label: 'Player', icon: 'heroicons:play-circle' },
+export const SETTINGS_SECTIONS: SettingsSection[] = [
     {
-        id: 'app',
-        label: 'App',
-        icon: 'heroicons:cog-6-tooth',
-        subTabs: [
-            { id: 'general', icon: 'heroicons:adjustments-horizontal', label: 'General' },
-            { id: 'display', icon: 'heroicons:computer-desktop', label: 'Display' },
-            { id: 'sort-defaults', icon: 'heroicons:bars-arrow-down', label: 'Sort Defaults' },
-            { id: 'card-template', icon: 'heroicons:rectangle-stack', label: 'Card Template' },
+        id: 'account',
+        label: 'Account',
+        icon: 'heroicons:user-circle',
+        group: 'you',
+        pages: [
             {
-                id: 'search',
-                icon: 'heroicons:magnifying-glass',
-                label: 'Search',
-                permissions: ['settings:manage'],
+                label: 'Sign-in & devices',
+                description: 'Your username, your password and where you are signed in.',
+                tab: 'account',
+                keywords: 'account security password username sessions devices',
             },
             {
-                id: 'advanced',
-                icon: 'heroicons:film',
-                label: 'Advanced',
-                permissions: ['settings:manage'],
+                // Everyone's actions are in People > Audit log (docs/AUDIT_LOG.md)
+                label: 'My activity',
+                description: 'What was done with your account.',
+                tab: 'audit',
+                permissions: ['audit:view_own'],
+                unless: 'audit:view',
+                wide: true,
+                keywords: 'audit log',
+            },
+        ],
+    },
+    {
+        id: 'privacy',
+        label: 'Privacy',
+        icon: 'heroicons:lock-closed',
+        group: 'you',
+        pages: [
+            {
+                label: 'Privacy',
+                description: 'Who sees your profile and activity, and who can reach you.',
+                tab: 'privacy',
+                keywords: 'friends followers visibility invisible messages',
+            },
+        ],
+    },
+    {
+        id: 'player',
+        label: 'Player',
+        icon: 'heroicons:play-circle',
+        group: 'you',
+        pages: [
+            {
+                label: 'Player',
+                description: 'How videos play and what the player shows.',
+                tab: 'player',
+                keywords: 'playback video volume',
             },
         ],
     },
@@ -80,64 +93,196 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         id: 'appearance',
         label: 'Appearance',
         icon: 'heroicons:swatch',
-        permissions: ['appearance:customize', 'appearance:manage_default'],
-    },
-    { id: 'homepage', label: 'Homepage', icon: 'heroicons:home' },
-    { id: 'navigation', label: 'Navigation', icon: 'heroicons:bars-3' },
-    { id: 'tags', label: 'Tags', icon: 'heroicons:tag' },
-    {
-        id: 'marker-labels',
-        label: 'Marker Labels',
-        icon: 'heroicons:bookmark',
-        permissions: ['marker_labels:manage'],
-    },
-    { id: 'parsing-rules', label: 'Parsing Rules', icon: 'heroicons:funnel' },
-    {
-        // Everyone's actions with audit:view, one's own with audit:view_own (docs/AUDIT_LOG.md)
-        id: 'audit',
-        label: 'Audit log',
-        icon: 'heroicons:clipboard-document-list',
-        permissions: ['audit:view', 'audit:view_own'],
-    },
-    {
-        id: 'users',
-        label: 'Users',
-        icon: 'heroicons:users',
-        admin: true,
-        // invites: the Invites panel (docs/INVITES.md), also for non-admin inviters; sessions:
-        // the active sessions of every user (docs/SESSIONS.md)
-        permissions: [
-            'users:manage',
-            'roles:manage',
-            'invites:create',
-            'invites:manage_all',
-            'sessions:view_all',
-            'sessions:revoke_everyone',
+        group: 'you',
+        pages: [
+            {
+                label: 'Appearance',
+                description: 'The theme and accent color of your account, on every device.',
+                tab: 'appearance',
+                permissions: ['appearance:customize'],
+                keywords: 'theme dark color',
+            },
         ],
-        subTabs: [
+    },
+    {
+        id: 'browsing',
+        label: 'Browsing',
+        icon: 'heroicons:squares-2x2',
+        group: 'you',
+        pages: [
             {
-                id: 'members',
-                icon: 'heroicons:users',
-                label: 'Users',
-                permissions: ['users:manage'],
+                label: 'Lists & markers',
+                description: 'Pages, dates, markers and keyboard.',
+                tab: 'app',
+                sub: 'general',
+                keywords: 'general pagination',
             },
             {
-                id: 'roles',
-                icon: 'heroicons:shield-check',
-                label: 'Roles',
-                permissions: ['users:manage', 'roles:manage'],
+                label: 'Layout',
+                description: 'How dense and how wide the lists are.',
+                tab: 'app',
+                sub: 'display',
+                keywords: 'display grid table columns density width',
             },
             {
-                id: 'invites',
-                icon: 'heroicons:envelope',
-                label: 'Invitations',
-                permissions: ['invites:create', 'invites:manage_all'],
+                label: 'Sorting',
+                description: 'The order used until you pick another one on the page.',
+                tab: 'app',
+                sub: 'sort-defaults',
+                keywords: 'sort order tags default',
             },
             {
-                id: 'sessions',
-                icon: 'heroicons:device-phone-mobile',
-                label: 'All sessions',
-                permissions: ['sessions:view_all', 'sessions:revoke_everyone'],
+                label: 'Video cards',
+                description: 'What the cards of the grids show.',
+                tab: 'app',
+                sub: 'card-template',
+                keywords: 'card template badges',
+            },
+        ],
+    },
+    {
+        id: 'homepage',
+        label: 'Homepage',
+        icon: 'heroicons:home',
+        group: 'you',
+        pages: [
+            {
+                label: 'Homepage',
+                description: 'The tabs and sections of your homepage.',
+                tab: 'homepage',
+                keywords: 'widgets sections',
+            },
+        ],
+    },
+    {
+        id: 'navigation',
+        label: 'Menu',
+        icon: 'heroicons:bars-3',
+        group: 'you',
+        pages: [
+            {
+                label: 'Menu',
+                description: 'What the header shows, in which order and in which folders.',
+                tab: 'navigation',
+                keywords: 'navigation header bar folders',
+            },
+        ],
+    },
+    {
+        id: 'parsing-rules',
+        label: 'Filename rules',
+        icon: 'heroicons:funnel',
+        group: 'you',
+        pages: [
+            {
+                label: 'Filename rules',
+                description: 'Clean the file names before they are searched on PornDB.',
+                tab: 'parsing-rules',
+                keywords: 'parsing presets regex naming',
+            },
+        ],
+    },
+    {
+        id: 'general',
+        label: 'General',
+        icon: 'heroicons:adjustments-horizontal',
+        group: 'server',
+        pages: [
+            {
+                label: 'Playback & limits',
+                description: 'Conversion of the videos, link previews and limits per account.',
+                tab: 'app',
+                sub: 'advanced',
+                permissions: ['settings:manage'],
+                keywords: 'advanced transcoding cache playlists mosaics metadata',
+            },
+            {
+                label: 'Search',
+                description: 'The search index and how many results it returns.',
+                tab: 'app',
+                sub: 'search',
+                permissions: ['settings:manage'],
+                keywords: 'meilisearch index reindex',
+            },
+            {
+                label: 'Default look',
+                description: 'For the people who have not picked their own theme.',
+                tab: 'appearance',
+                scope: 'instance',
+                permissions: ['appearance:manage_default'],
+                keywords: 'theme accent appearance',
+            },
+        ],
+    },
+    {
+        id: 'library',
+        label: 'Library',
+        icon: 'heroicons:folder',
+        group: 'server',
+        pages: [
+            {
+                label: 'Storage',
+                description: 'The folders the videos are read from.',
+                tab: 'storage',
+                permissions: ['storage:manage'],
+                wide: true,
+                keywords: 'paths folders disk',
+            },
+            {
+                // the Corrupt files section (integrity checks) is shown with integrity:view alone
+                label: 'Health',
+                description: 'Missing, unreadable and incomplete videos.',
+                tab: 'health',
+                permissions: ['library:health', 'integrity:view'],
+                wide: true,
+                keywords: 'corrupt files integrity issues',
+            },
+            {
+                label: 'Duplicates',
+                description: 'How similar two videos must be to count as duplicates.',
+                tab: 'duplicates',
+                permissions: ['duplicates:manage'],
+                keywords: 'fingerprint thresholds copies',
+            },
+            {
+                // Features computed from the stored fingerprints (docs/TRACKLISTS.md)
+                label: 'Tracklists',
+                description: 'Finds which videos a compilation is made of.',
+                tab: 'tracklists',
+                permissions: ['analysis:manage', 'tracklist:edit'],
+                keywords: 'fingerprint analysis compilation',
+            },
+            {
+                label: 'Trash',
+                description: 'Deleted videos, until they are removed for good.',
+                tab: 'trash',
+                permissions: ['trash:manage'],
+                wide: true,
+                keywords: 'deleted restore',
+            },
+        ],
+    },
+    {
+        id: 'tags',
+        label: 'Tags & labels',
+        icon: 'heroicons:tag',
+        group: 'server',
+        pages: [
+            {
+                label: 'Tags',
+                description: 'Create, rename, color and merge the tags of the library.',
+                tab: 'tags',
+                scope: 'instance',
+                permissions: ['tags:manage'],
+                wide: true,
+                keywords: 'shared merge colors duplicates',
+            },
+            {
+                label: 'Marker labels',
+                description: 'The labels offered when someone adds a marker.',
+                tab: 'marker-labels',
+                permissions: ['marker_labels:manage'],
+                wide: true,
             },
         ],
     },
@@ -145,391 +290,379 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         id: 'jobs',
         label: 'Jobs',
         icon: 'heroicons:queue-list',
-        admin: true,
-        permissions: ['jobs:manage'],
-        subTabs: [
-            { id: 'manual', icon: 'heroicons:play', label: 'Manual' },
-            { id: 'history', icon: 'heroicons:clock', label: 'History' },
-            { id: 'workers', icon: 'heroicons:cpu-chip', label: 'Workers' },
-            { id: 'scheduling', icon: 'heroicons:calendar-days', label: 'Scheduling' },
-            { id: 'processing', icon: 'heroicons:cog-6-tooth', label: 'Processing' },
-            { id: 'triggers', icon: 'heroicons:bolt', label: 'Triggers' },
-            { id: 'retry', icon: 'heroicons:arrow-path', label: 'Retry' },
-            { id: 'dlq', icon: 'heroicons:inbox-stack', label: 'DLQ' },
-            { id: 'failing', icon: 'heroicons:exclamation-triangle', label: 'Failing' },
+        group: 'server',
+        pages: [
+            {
+                label: 'Run',
+                description: 'Scan the library or process the videos again.',
+                tab: 'jobs',
+                sub: 'manual',
+                permissions: ['jobs:manage'],
+                keywords: 'manual scan start',
+            },
+            {
+                label: 'History',
+                description: 'What is running, what is waiting and what is done.',
+                tab: 'jobs',
+                sub: 'history',
+                permissions: ['jobs:manage'],
+                wide: true,
+                keywords: 'active queue cancel purge',
+            },
+            {
+                label: 'Failing',
+                description: 'The videos whose jobs keep failing.',
+                tab: 'jobs',
+                sub: 'failing',
+                permissions: ['jobs:manage'],
+                wide: true,
+                keywords: 'errors',
+            },
+            {
+                label: 'Dead letters',
+                description: 'Jobs that failed after every retry.',
+                tab: 'jobs',
+                sub: 'dlq',
+                permissions: ['jobs:manage'],
+                wide: true,
+                keywords: 'dlq queue abandoned',
+            },
         ],
     },
     {
-        id: 'storage',
-        label: 'Storage',
-        icon: 'heroicons:folder',
-        admin: true,
-        permissions: ['storage:manage'],
-    },
-    {
-        id: 'workers',
-        label: 'Workers',
-        icon: 'heroicons:server-stack',
-        admin: true,
-        permissions: ['jobs:manage'],
-    },
-    {
-        id: 'duplicates',
-        label: 'Duplicates',
-        icon: 'heroicons:document-duplicate',
-        admin: true,
-        permissions: ['duplicates:manage'],
-    },
-    {
-        // Features computed from the stored fingerprints (docs/TRACKLISTS.md)
-        id: 'tracklists',
-        label: 'Tracklists',
-        icon: 'heroicons:queue-list',
-        admin: true,
-        permissions: ['analysis:manage', 'tracklist:edit'],
-    },
-    {
-        id: 'health',
-        label: 'Health',
-        icon: 'heroicons:heart',
-        admin: true,
-        // the Corrupt files section (integrity checks) is shown with integrity:view alone
-        permissions: ['library:health', 'integrity:view'],
-    },
-    {
-        id: 'trash',
-        label: 'Trash',
-        icon: 'heroicons:trash',
-        admin: true,
-        permissions: ['trash:manage'],
-    },
-    {
-        id: 'emotes',
-        label: 'Emotes',
-        icon: 'heroicons:face-smile',
-        admin: true,
-        permissions: ['emotes:manage'],
-    },
-    {
-        // Watched threshold, zones and expeditions of the library map (docs/LIBRARY_MAP.md)
-        id: 'library-map',
-        label: 'Library map',
-        icon: 'heroicons:map',
-        admin: true,
-        permissions: ['library_map:manage'],
-    },
-    {
-        // TV channels (docs/TV_CHANNELS.md)
-        id: 'tv',
-        label: 'TV',
-        icon: 'heroicons:tv',
-        admin: true,
-        permissions: ['tv:manage_settings', 'tv:manage_channels'],
-        subTabs: [
+        id: 'processing',
+        label: 'Processing',
+        icon: 'heroicons:cpu-chip',
+        group: 'server',
+        pages: [
             {
-                id: 'general',
-                icon: 'heroicons:adjustments-horizontal',
-                label: 'General',
+                label: 'Worker pools',
+                description: 'How many jobs of each kind run at once on this server.',
+                tab: 'jobs',
+                sub: 'workers',
+                permissions: ['jobs:manage'],
+                keywords: 'concurrency pools',
+            },
+            {
+                label: 'Schedule',
+                description: 'When and in which order the queued jobs run.',
+                tab: 'jobs',
+                sub: 'scheduling',
+                permissions: ['jobs:manage'],
+                wide: true,
+                keywords: 'scheduling quiet hours priority timezone',
+            },
+            {
+                label: 'Quality',
+                description: 'Thumbnails, sprites and previews of the next videos processed.',
+                tab: 'jobs',
+                sub: 'processing',
+                permissions: ['jobs:manage'],
+                keywords: 'processing thumbnails sprites previews',
+            },
+            {
+                label: 'Triggers',
+                description: 'What starts each step of the processing.',
+                tab: 'jobs',
+                sub: 'triggers',
+                permissions: ['jobs:manage'],
+                keywords: 'cron import',
+            },
+            {
+                label: 'Retries',
+                description: 'How often a failed job is tried again.',
+                tab: 'jobs',
+                sub: 'retry',
+                permissions: ['jobs:manage'],
+                keywords: 'retry delay backoff',
+            },
+            {
+                label: 'Remote workers',
+                description: 'Other machines that process videos for this server.',
+                tab: 'workers',
+                permissions: ['jobs:manage'],
+                wide: true,
+                keywords: 'token routing gpu',
+            },
+        ],
+    },
+    {
+        id: 'people',
+        label: 'People',
+        icon: 'heroicons:users',
+        group: 'server',
+        pages: [
+            {
+                label: 'Users',
+                description: 'The accounts, their roles and their own permissions.',
+                tab: 'users',
+                sub: 'members',
+                permissions: ['users:manage'],
+                wide: true,
+                keywords: 'members accounts password',
+            },
+            {
+                label: 'Roles',
+                description: 'What each role allows.',
+                tab: 'users',
+                sub: 'roles',
+                permissions: ['users:manage', 'roles:manage'],
+                wide: true,
+                keywords: 'permissions rbac',
+            },
+            {
+                // docs/INVITES.md, also for the inviters who are not admins
+                label: 'Invitations',
+                description: 'Links that let someone create an account.',
+                tab: 'users',
+                sub: 'invites',
+                permissions: ['invites:create', 'invites:manage_all'],
+                wide: true,
+                keywords: 'invites link',
+            },
+            {
+                // docs/SESSIONS.md
+                label: 'Sessions',
+                description: 'Every device signed in, for all accounts.',
+                tab: 'users',
+                sub: 'sessions',
+                permissions: ['sessions:view_all', 'sessions:revoke_everyone'],
+                wide: true,
+                keywords: 'devices sign out revoke',
+            },
+            {
+                label: 'Audit log',
+                description: 'Who did what, and when.',
+                tab: 'audit',
+                permissions: ['audit:view'],
+                wide: true,
+                keywords: 'activity actions',
+            },
+        ],
+    },
+    {
+        id: 'play',
+        label: 'Play',
+        icon: 'heroicons:puzzle-piece',
+        group: 'server',
+        pages: [
+            {
+                label: 'TV',
+                description: 'On or off, how the programmes are planned and the chat.',
+                tab: 'tv',
+                sub: 'general',
                 permissions: ['tv:manage_settings'],
+                keywords: 'television schedule guide',
             },
             {
-                id: 'channels',
-                icon: 'heroicons:tv',
-                label: 'Channels',
+                label: 'TV channels',
+                description: 'What each channel broadcasts.',
+                tab: 'tv',
+                sub: 'channels',
                 permissions: ['tv:manage_channels'],
+                wide: true,
+                keywords: 'television',
+            },
+            {
+                // docs/SWIPE_MATCH.md
+                label: 'Swipe Match',
+                description: 'On or off, and the limits of the sessions.',
+                tab: 'swipe-match',
+                permissions: ['swipe:configure'],
+                keywords: 'deck participants limits',
+            },
+            {
+                // docs/PMV.md
+                label: 'PMV',
+                description: 'On or off, and the limits of the music videos people make.',
+                tab: 'pmv',
+                permissions: ['pmv:manage'],
+                keywords: 'music video generator',
+            },
+            {
+                // docs/DUELS.md, docs/TIER_LISTS.md
+                label: 'Duels & tier lists',
+                description: 'On or off, and the limits of the rankings.',
+                tab: 'duels',
+                permissions: ['settings:manage'],
+                keywords: 'ranking limits versus',
+            },
+            {
+                // docs/LIBRARY_MAP.md
+                label: 'Library map',
+                description: 'When a video counts as explored, and the size of the expeditions.',
+                tab: 'library-map',
+                permissions: ['library_map:manage'],
+                keywords: 'fog zones expeditions',
             },
         ],
     },
     {
-        // qBittorrent integration (docs/TORRENTS.md); features add their settings as their own
-        // sections or sub-tabs here
+        id: 'community',
+        label: 'Community',
+        icon: 'heroicons:megaphone',
+        group: 'server',
+        pages: [
+            {
+                label: 'Announcements',
+                description: "Messages shown to everyone in What's new.",
+                tab: 'announcements',
+                permissions: ['announcements:publish', 'announcements:manage'],
+                keywords: 'news',
+            },
+            {
+                label: 'Emotes',
+                description: 'The custom emotes of the Goon2gether chat.',
+                tab: 'emotes',
+                permissions: ['emotes:manage'],
+                keywords: 'chat goon2gether',
+            },
+            {
+                // docs/WEBHOOKS.md: view reads, manage edits
+                label: 'Webhooks',
+                description: 'Posts to Discord when something happens here.',
+                tab: 'webhooks',
+                permissions: ['webhooks:view', 'webhooks:manage'],
+                keywords: 'discord notifications',
+            },
+        ],
+    },
+    {
+        // docs/TORRENTS.md; features add their settings as their own page here
         id: 'torrents',
         label: 'Torrents',
         icon: 'heroicons:arrow-down-tray',
-        admin: true,
-        permissions: [
-            'torrents:integration',
-            'torrents:client_settings',
-            'torrents:link',
-            'torrents:policies',
-            'torrents:indexer_manage',
-        ],
-        subTabs: [
+        group: 'server',
+        pages: [
             {
-                id: 'integration',
-                icon: 'heroicons:puzzle-piece',
-                label: 'Integration',
+                label: 'Connection',
+                description: 'The qBittorrent client GoonHub talks to.',
+                tab: 'torrents',
+                sub: 'integration',
                 permissions: ['torrents:integration'],
+                keywords: 'integration url password mappings',
             },
             {
-                id: 'qbittorrent',
-                icon: 'heroicons:arrow-down-tray',
                 label: 'qBittorrent',
+                description: 'The preferences of the client itself.',
+                tab: 'torrents',
+                sub: 'qbittorrent',
                 permissions: ['torrents:client_settings'],
+                keywords: 'client preferences speed',
             },
             {
-                id: 'library',
-                icon: 'heroicons:link',
-                label: 'Library',
+                label: 'Library links',
+                description: 'How torrents and videos are linked together.',
+                tab: 'torrents',
+                sub: 'library',
                 permissions: ['torrents:link'],
+                keywords: 'import backfill inheritance deletion',
             },
             {
-                id: 'seeding',
-                icon: 'heroicons:arrow-up-tray',
                 label: 'Seeding',
+                description: 'Which torrents seed, and for how long.',
+                tab: 'torrents',
+                sub: 'seeding',
                 permissions: ['torrents:policies'],
+                wide: true,
+                keywords: 'rotation ratio policies',
             },
             {
-                id: 'operations',
-                icon: 'heroicons:wrench-screwdriver',
                 label: 'Operations',
+                description: 'Disk guard and speed limits.',
+                tab: 'torrents',
+                sub: 'operations',
                 permissions: ['torrents:policies'],
+                keywords: 'throttle disk',
             },
             {
-                id: 'previews',
-                icon: 'heroicons:photo',
                 label: 'Previews',
+                description: 'Watching a video before it is fully downloaded.',
+                tab: 'torrents',
+                sub: 'previews',
                 permissions: ['torrents:integration'],
             },
-            // Tracker index accounts, proxies, exclusions (docs/TRACKER_INDEX.md)
             {
-                id: 'trackers',
-                icon: 'heroicons:globe-alt',
+                // docs/TRACKER_INDEX.md
                 label: 'Trackers',
+                description: 'Tracker accounts, proxies and exclusions.',
+                tab: 'torrents',
+                sub: 'trackers',
                 permissions: ['torrents:indexer_manage'],
+                wide: true,
+                keywords: 'index crawl cookies',
             },
         ],
-    },
-    {
-        id: 'announcements',
-        label: 'Announcements',
-        icon: 'heroicons:megaphone',
-        admin: true,
-        permissions: ['announcements:publish', 'announcements:manage'],
-    },
-    {
-        // Swipe Match (docs/SWIPE_MATCH.md): on or off, limits, session lifetime
-        id: 'swipe-match',
-        label: 'Swipe Match',
-        icon: 'heroicons:heart',
-        admin: true,
-        permissions: ['swipe:configure'],
-    },
-    {
-        // PMV generator (docs/PMV.md)
-        id: 'pmv',
-        label: 'PMV',
-        icon: 'heroicons:musical-note',
-        admin: true,
-        permissions: ['pmv:manage'],
-    },
-    {
-        // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
-        id: 'webhooks',
-        label: 'Webhooks',
-        icon: 'heroicons:bell-alert',
-        admin: true,
-        permissions: ['webhooks:view', 'webhooks:manage'],
-    },
-    {
-        // On/off and limits of the duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md)
-        id: 'duels',
-        label: 'Duels & tier lists',
-        icon: 'heroicons:scale',
-        admin: true,
-        permissions: ['settings:manage'],
     },
 ];
 
 type PermissionCheck = (permission: PermissionName) => boolean;
 
-/** True when the entry has no permission requirement or the user has one of them. */
-export function settingsEntryAllowed(
-    entry: { permissions?: readonly PermissionName[] },
-    has: PermissionCheck,
-): boolean {
-    return !entry.permissions || entry.permissions.some((p) => has(p));
+export function settingsPageAllowed(page: SettingsPage, has: PermissionCheck): boolean {
+    if (page.unless && has(page.unless)) return false;
+    return !page.permissions || page.permissions.some((p) => has(p));
 }
 
-/** Sub-tabs of a tab the user can open. */
-export function visibleSettingsSubTabs(
-    tab: SettingsTabConfig,
+/** Sections with the pages the user can open; a section without any is hidden. */
+export function visibleSettingsSections(
     has: PermissionCheck,
-): SettingsSubTabConfig[] {
-    return (tab.subTabs ?? []).filter((st) => settingsEntryAllowed(st, has));
+    sections: readonly SettingsSection[] = SETTINGS_SECTIONS,
+): SettingsSection[] {
+    return sections
+        .map((s) => ({ ...s, pages: s.pages.filter((p) => settingsPageAllowed(p, has)) }))
+        .filter((s) => s.pages.length > 0);
 }
 
-/** Tabs the user can open; a tab whose sub-tabs are all hidden is hidden too. */
-export function visibleSettingsTabs(
-    tabs: readonly SettingsTabConfig[],
-    has: PermissionCheck,
-): SettingsTabConfig[] {
-    return tabs.filter(
-        (tab) =>
-            settingsEntryAllowed(tab, has) &&
-            (!tab.subTabs || visibleSettingsSubTabs(tab, has).length > 0),
+/** Stable key of a page, also the key of its component and of its search index. */
+export function settingsPageKey(page: Pick<SettingsPage, 'tab' | 'sub' | 'scope'>): string {
+    return page.tab + (page.sub ? '/' + page.sub : '') + (page.scope ? '@' + page.scope : '');
+}
+
+export function settingsPageLink(page: SettingsPage): string {
+    return (
+        '/settings?tab=' +
+        page.tab +
+        (page.sub ? '&subtab=' + page.sub : '') +
+        (page.scope ? '&scope=' + page.scope : '')
     );
 }
 
-export const SETTINGS_SPACES = {
-    personal: 'My settings',
-    instance: 'Instance',
-    operations: 'Operations',
-} as const;
-export type SettingsSpace = keyof typeof SETTINGS_SPACES;
+export interface SettingsQuery {
+    tab?: unknown;
+    subtab?: unknown;
+    scope?: unknown;
+}
+export interface SettingsLocation {
+    section: SettingsSection;
+    page: SettingsPage;
+}
 
-export function settingsDestinations(has: PermissionCheck) {
-    const entries: {
-        tab: SettingsTabId;
-        sub: string;
-        space: SettingsSpace;
-        group: string;
-        label: string;
-        icon: string;
-        keywords: string;
-        to: string;
-    }[] = [];
-    for (const tab of visibleSettingsTabs(SETTINGS_TABS, has)) {
-        function add(
-            space: SettingsSpace,
-            group: string,
-            label = tab.label,
-            sub = '',
-            keywords = '',
-        ) {
-            const to =
-                '/settings?tab=' +
-                tab.id +
-                (sub ? '&subtab=' + sub : '') +
-                (space === 'instance' && ['appearance', 'tags'].includes(tab.id)
-                    ? '&scope=instance'
-                    : '');
-            entries.push({
-                tab: tab.id,
-                sub,
-                space,
-                group,
-                label,
-                icon: subs.find((item) => item.id === sub)?.icon ?? tab.icon,
-                keywords: [tab.label, sub, keywords].join(' '),
-                to,
-            });
-        }
-        const subs = visibleSettingsSubTabs(tab, has);
-        switch (tab.id) {
-            case 'account':
-                add('personal', 'Account', 'Account & security', '', 'password sessions');
-                break;
-            case 'privacy':
-                add('personal', 'Account');
-                break;
-            case 'audit':
-                if (has('audit:view')) add('operations', 'Monitoring');
-                else add('personal', 'Account', 'My activity');
-                break;
-            case 'appearance':
-                if (has('appearance:customize'))
-                    add('personal', 'Experience', 'Appearance', '', 'theme accent');
-                if (has('appearance:manage_default'))
-                    add('instance', 'Community', 'Default appearance', '', 'theme accent');
-                break;
-            case 'player':
-            case 'homepage':
-            case 'navigation':
-                add('personal', 'Experience');
-                break;
-            case 'app':
-                for (const st of subs) {
-                    if (st.id === 'advanced')
-                        add(
-                            'instance',
-                            'Media',
-                            'Playback & limits',
-                            st.id,
-                            'transcoding playlists metadata',
-                        );
-                    else if (st.id === 'search') add('instance', 'Media', 'Search index', st.id);
-                    else
-                        add(
-                            'personal',
-                            'Browsing',
-                            st.id === 'general' ? 'Pagination & markers' : st.label,
-                            st.id,
-                        );
-                }
-                break;
-            case 'tags':
-                add('personal', 'Browsing', 'Tag sorting');
-                if (has('tags:manage'))
-                    add('instance', 'Library', 'Shared tags', '', 'merge colors');
-                break;
-            case 'parsing-rules':
-                add('personal', 'Browsing', 'File naming rules');
-                break;
-            case 'users':
-                for (const st of subs) add('instance', 'Access', st.label, st.id);
-                break;
-            case 'jobs':
-                for (const st of subs) {
-                    if (['manual', 'history', 'dlq', 'failing'].includes(st.id))
-                        add(
-                            'operations',
-                            'Jobs',
-                            (
-                                {
-                                    manual: 'Run jobs',
-                                    history: 'Job history',
-                                    dlq: 'Dead letter queue',
-                                    failing: 'Failing jobs',
-                                } as Record<string, string>
-                            )[st.id]!,
-                            st.id,
-                        );
-                    else
-                        add(
-                            'instance',
-                            'Automation',
-                            st.id === 'workers' ? 'Worker pools' : st.label,
-                            st.id,
-                        );
-                }
-                break;
-            case 'workers':
-                add('instance', 'Automation', 'Remote workers');
-                break;
-            case 'health':
-                add('operations', 'Monitoring');
-                break;
-            case 'duplicates':
-            case 'trash':
-                add('operations', 'Maintenance');
-                break;
-            case 'emotes':
-            case 'announcements':
-            case 'pmv':
-                add('instance', 'Community');
-                break;
-            case 'swipe-match':
-                add('instance', 'Community', tab.label, '', 'deck participants limits');
-                break;
-            case 'duels':
-                add('instance', 'Community', tab.label, '', 'ranking limits versus');
-                break;
-            case 'webhooks':
-                add('instance', 'Integrations');
-                break;
-            case 'tracklists':
-                add('instance', 'Media', tab.label, '', 'fingerprint analysis compilation');
-                break;
-            case 'torrents':
-                for (const st of subs) add('instance', 'Torrents', st.label, st.id);
-                break;
-            case 'tv':
-                for (const st of subs) add('instance', 'TV', st.label, st.id);
-                break;
-            default:
-                add('instance', 'Library');
-        }
-    }
-    return entries;
+/**
+ * Page of a URL among the visible sections: the exact one, else the first of the same tab
+ * (links without a sub-tab), else null (no tab, unknown tab or no permission).
+ */
+export function findSettingsPage(
+    sections: readonly SettingsSection[],
+    query: SettingsQuery,
+): SettingsLocation | null {
+    const all = sections.flatMap((section) => section.pages.map((page) => ({ section, page })));
+    // The tag sorting used to be the personal side of the Tags tab
+    const alias = query.tab === 'tags' && !all.some((e) => e.page.tab === 'tags');
+    const tab = alias ? 'app' : query.tab;
+    const sub = alias ? 'sort-defaults' : query.subtab;
+    const sameTab = all.filter((e) => e.page.tab === tab);
+    const sameSub = sameTab.filter((e) => e.page.sub === (sub || undefined));
+    return (
+        sameSub.find((e) => e.page.scope === (query.scope || undefined)) ??
+        sameSub[0] ??
+        sameTab[0] ??
+        null
+    );
+}
+
+/** A section with one page has no tabs: its page goes by the name of the section. */
+export function settingsPageTitle({ section, page }: SettingsLocation): string {
+    return section.pages.length === 1 && section.label !== page.label
+        ? `${section.label}: ${page.label}`
+        : page.label;
 }

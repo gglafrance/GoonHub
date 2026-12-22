@@ -55,14 +55,12 @@ const tz = computed({
 <template>
     <div class="space-y-4">
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-                Tiles
-            </label>
+            <label class="mb-1.5 block text-[13px] font-medium text-white"> Tiles </label>
             <div class="flex flex-wrap gap-1.5">
                 <button
                     v-for="tile in TILES"
                     :key="tile.value"
-                    class="rounded-md border px-2 py-1 text-[11px] transition-all"
+                    class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                     :class="
                         selectedTiles.includes(tile.value)
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -76,11 +74,11 @@ const tz = computed({
             </div>
         </div>
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
+            <label class="mb-1.5 block text-[13px] font-medium text-white">
                 Period (views and O)
             </label>
             <UiSelectMenu v-model="period" :options="PERIODS" />
-            <p class="text-dim mt-1 text-[10px]">Compared to the previous period.</p>
+            <p class="text-dim mt-1 text-xs">Compared to the previous period.</p>
         </div>
         <SettingsHomepageWidgetConfigStatsSharedTimezoneField v-model="tz" />
     </div>

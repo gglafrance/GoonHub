@@ -36,11 +36,11 @@ const setChoice = (opt: InvitePermissionOption, choice: PermissionChoice) => {
     <div class="border-border rounded-lg border">
         <button
             type="button"
-            class="flex w-full items-center justify-between px-3 py-2 text-left text-[11px]"
+            class="flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px]"
             @click="open = !open"
         >
             <span class="text-muted">
-                Permission overrides
+                Permissions
                 <span v-if="model.length > 0" class="text-white">({{ model.length }})</span>
             </span>
             <Icon
@@ -53,11 +53,11 @@ const setChoice = (opt: InvitePermissionOption, choice: PermissionChoice) => {
             v-if="open"
             class="border-border max-h-64 space-y-3 overflow-y-auto border-t px-3 py-2"
         >
-            <p class="text-dim text-[10px]">
+            <p class="text-dim text-[13px]">
                 On top of the role. You can only allow permissions you have yourself.
             </p>
             <div v-for="[group, perms] in groups" :key="group">
-                <div class="text-dim mb-1 text-[10px] font-medium tracking-wider uppercase">
+                <div class="mb-1 text-[13px] font-semibold text-white capitalize">
                     {{ group }}
                 </div>
                 <div
@@ -66,8 +66,8 @@ const setChoice = (opt: InvitePermissionOption, choice: PermissionChoice) => {
                     class="flex items-center justify-between gap-3 py-1"
                 >
                     <div class="min-w-0">
-                        <div class="truncate font-mono text-[11px] text-white">{{ perm.name }}</div>
-                        <div class="text-dim truncate text-[10px]">
+                        <div class="truncate font-mono text-xs text-white">{{ perm.name }}</div>
+                        <div class="text-dim truncate text-xs">
                             {{
                                 perm.can_allow ? perm.description : 'Deny only: you do not have it'
                             }}

@@ -2,6 +2,7 @@
 import type { DLQEntry, DLQListResponse } from '~/types/jobs';
 
 const { formatDateTime } = useDateFormatter();
+const { phaseLabel, phaseIcon } = useJobFormatting();
 
 const { fetchDLQ, retryFromDLQ, abandonDLQ } = useApi();
 
@@ -12,14 +13,23 @@ const message = ref('');
 
 const entries = ref<DLQEntry[]>([]);
 const selectedEntryId = ref<string | null>(null);
-const selectedEntry = computed(
-    () => entries.value.find((e) => e.job_id === selectedEntryId.value) ?? entries.value[0] ?? null,
-);
 const stats = ref({ pending_review: 0, retrying: 0, abandoned: 0, total: 0 });
 const total = ref(0);
 const page = ref(1);
 const limit = ref(25);
 const statusFilter = ref<string>('');
+
+const filters = computed(() => [
+    { value: '', label: `All ${stats.value.total}` },
+    { value: 'pending_review', label: `To review ${stats.value.pending_review}` },
+    { value: 'retrying', label: `Retrying ${stats.value.retrying}` },
+    { value: 'abandoned', label: `Abandoned ${stats.value.abandoned}` },
+]);
+const STATUS: Record<string, string> = {
+    pending_review: 'to review',
+    retrying: 'retrying',
+    abandoned: 'abandoned',
+};
 
 const totalPages = computed(() => Math.ceil(total.value / limit.value));
 
@@ -109,262 +119,126 @@ const statusClass = (status: string): string => {
     }
 };
 
-const phaseIcon = (phase: string): string => {
-    switch (phase) {
-        case 'metadata':
-            return 'heroicons:document-text';
-        case 'thumbnail':
-            return 'heroicons:photo';
-        case 'sprites':
-            return 'heroicons:squares-2x2';
-        case 'animated_thumbnails':
-            return 'heroicons:play-circle';
-        case 'integrity':
-            return 'heroicons:shield-check';
-        default:
-            return 'heroicons:cog-6-tooth';
-    }
-};
-
 onMounted(() => {
     loadDLQ();
 });
 </script>
 
 <template>
-    <div class="space-y-5">
-        <!-- Stats Panel -->
-        <div class="glass-panel p-4">
-            <div class="mb-3 flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-white">Dead Letter Queue</h3>
-                <button
-                    class="text-dim text-[11px] transition-colors hover:text-white"
-                    @click="loadDLQ"
-                >
-                    Refresh
-                </button>
-            </div>
-            <p class="text-dim mb-4 text-[11px]">
-                Jobs that have exhausted all retry attempts are moved here for manual review.
+    <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <UiSegmented
+                :model-value="statusFilter"
+                :options="filters"
+                label="Status"
+                @update:model-value="changeFilter"
+            />
+            <button type="button" class="settings-button" @click="loadDLQ">Refresh</button>
+        </div>
+
+        <SettingsNotice v-if="error" tone="error" :message="error" />
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+
+        <div class="settings-panel">
+            <p v-if="loading" class="text-dim py-10 text-center text-[13px]">Loading…</p>
+            <p v-else-if="entries.length === 0" class="text-dim py-10 text-center text-[13px]">
+                {{ statusFilter ? 'No job with this status.' : 'No job was given up.' }}
             </p>
-
-            <div class="grid grid-cols-4 gap-3">
-                <button
-                    :class="[
-                        'rounded-lg border px-3 py-2.5 text-left transition-colors',
-                        statusFilter === ''
-                            ? 'border-white/20 bg-white/5'
-                            : 'border-white/5 bg-white/2 hover:border-white/10',
-                    ]"
-                    @click="changeFilter('')"
-                >
-                    <div class="text-dim mb-1 text-[10px] font-medium tracking-wider uppercase">
-                        Total
-                    </div>
-                    <div class="text-lg font-semibold text-white">{{ stats.total }}</div>
-                </button>
-                <button
-                    :class="[
-                        'rounded-lg border px-3 py-2.5 text-left transition-colors',
-                        statusFilter === 'pending_review'
-                            ? 'border-amber-500/30 bg-amber-500/10'
-                            : 'border-white/5 bg-white/2 hover:border-white/10',
-                    ]"
-                    @click="changeFilter('pending_review')"
-                >
-                    <div class="text-dim mb-1 text-[10px] font-medium tracking-wider uppercase">
-                        Pending
-                    </div>
-                    <div class="text-lg font-semibold text-amber-400">
-                        {{ stats.pending_review }}
-                    </div>
-                </button>
-                <button
-                    :class="[
-                        'rounded-lg border px-3 py-2.5 text-left transition-colors',
-                        statusFilter === 'retrying'
-                            ? 'border-blue-500/30 bg-blue-500/10'
-                            : 'border-white/5 bg-white/2 hover:border-white/10',
-                    ]"
-                    @click="changeFilter('retrying')"
-                >
-                    <div class="text-dim mb-1 text-[10px] font-medium tracking-wider uppercase">
-                        Retrying
-                    </div>
-                    <div class="text-lg font-semibold text-blue-400">{{ stats.retrying }}</div>
-                </button>
-                <button
-                    :class="[
-                        'rounded-lg border px-3 py-2.5 text-left transition-colors',
-                        statusFilter === 'abandoned'
-                            ? 'border-white/20 bg-white/5'
-                            : 'border-white/5 bg-white/2 hover:border-white/10',
-                    ]"
-                    @click="changeFilter('abandoned')"
-                >
-                    <div class="text-dim mb-1 text-[10px] font-medium tracking-wider uppercase">
-                        Abandoned
-                    </div>
-                    <div class="text-dim text-lg font-semibold">{{ stats.abandoned }}</div>
-                </button>
-            </div>
-        </div>
-
-        <!-- Alerts -->
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
-
-        <div
-            v-if="message"
-            class="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs
-                text-emerald-400"
-        >
-            {{ message }}
-        </div>
-
-        <!-- DLQ Table -->
-        <div class="glass-panel p-5">
-            <div v-if="loading" class="text-dim py-8 text-center text-xs">Loading...</div>
-            <div v-else-if="entries.length === 0" class="text-dim py-8 text-center text-xs">
-                {{ statusFilter ? 'No entries with this status' : 'No failed jobs in the queue' }}
-            </div>
             <div v-else class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
+                <table class="w-full text-left text-[13px]">
                     <thead>
-                        <tr
-                            class="text-dim border-border border-b text-[11px] tracking-wider
-                                uppercase"
-                        >
-                            <th class="pr-4 pb-2 font-medium">Scene</th>
-                            <th class="pr-4 pb-2 font-medium">Phase</th>
-                            <th class="pr-4 pb-2 font-medium">Status</th>
-                            <th class="pr-4 pb-2 font-medium">Failures</th>
-                            <th class="pr-4 pb-2 font-medium">Created</th>
-                            <th class="pb-2 font-medium">Actions</th>
+                        <tr class="text-dim border-border border-b whitespace-nowrap">
+                            <th class="px-4 py-2.5 font-medium">Video</th>
+                            <th class="py-2.5 pr-4 font-medium">Job</th>
+                            <th class="py-2.5 pr-4 font-medium">Status</th>
+                            <th class="py-2.5 pr-4 text-right font-medium">Failures</th>
+                            <th class="py-2.5 pr-4 font-medium">Since</th>
+                            <th class="py-2.5 pr-4" />
                         </tr>
                     </thead>
                     <tbody>
-                        <tr
-                            v-for="entry in entries"
-                            :key="entry.job_id"
-                            class="border-border/50 cursor-pointer border-b last:border-0
-                                hover:bg-white/2"
-                            :class="{ 'bg-white/3': selectedEntryId === entry.job_id }"
-                            @click="selectedEntryId = entry.job_id"
-                        >
-                            <td class="max-w-40 truncate py-2.5 pr-4 text-white">
-                                {{ entry.scene_title || `Scene #${entry.scene_id}` }}
-                            </td>
-                            <td class="text-dim py-2.5 pr-4">
-                                <span class="flex items-center gap-1.5">
-                                    <Icon :name="phaseIcon(entry.phase)" size="11" />
-                                    {{ entry.phase }}
-                                </span>
-                            </td>
-                            <td class="py-2.5 pr-4">
-                                <span
-                                    class="inline-block rounded-full border px-2 py-0.5 text-[10px]
-                                        font-medium"
-                                    :class="statusClass(entry.status)"
-                                >
-                                    {{ entry.status.replace('_', ' ') }}
-                                </span>
-                            </td>
-                            <td class="text-dim py-2.5 pr-4">
-                                <span class="text-lava font-medium">{{ entry.failure_count }}</span>
-                            </td>
-                            <td class="text-dim py-2.5 pr-4 text-[11px]">
-                                {{ formatTime(entry.created_at) }}
-                            </td>
-                            <td class="py-2.5">
-                                <div
-                                    v-if="entry.status === 'pending_review'"
-                                    class="flex items-center gap-2"
-                                >
-                                    <button
-                                        :disabled="actionLoading !== null"
-                                        class="rounded px-2 py-1 text-[10px] font-medium
-                                            text-emerald-400 transition-colors
-                                            hover:bg-emerald-500/10 disabled:opacity-50"
-                                        @click="handleRetry(entry.job_id)"
+                        <template v-for="entry in entries" :key="entry.job_id">
+                            <tr
+                                class="border-border h-12 cursor-pointer border-b last:border-0
+                                    hover:bg-white/3"
+                                :class="{ 'bg-white/3': selectedEntryId === entry.job_id }"
+                                title="Show the error"
+                                @click="
+                                    selectedEntryId =
+                                        selectedEntryId === entry.job_id ? null : entry.job_id
+                                "
+                            >
+                                <td class="max-w-64 min-w-40 truncate px-4 text-white">
+                                    {{ entry.scene_title || `Scene #${entry.scene_id}` }}
+                                </td>
+                                <td class="text-dim pr-4 whitespace-nowrap">
+                                    <span class="flex items-center gap-1.5">
+                                        <Icon :name="phaseIcon(entry.phase)" size="15" />
+                                        {{ phaseLabel(entry.phase) }}
+                                    </span>
+                                </td>
+                                <td class="pr-4 whitespace-nowrap">
+                                    <span
+                                        class="inline-block rounded-md border px-1.5 py-px text-xs
+                                            font-medium"
+                                        :class="statusClass(entry.status)"
                                     >
-                                        Retry
-                                    </button>
-                                    <button
-                                        :disabled="actionLoading !== null"
-                                        class="text-dim rounded px-2 py-1 text-[10px] font-medium
-                                            transition-colors hover:bg-white/5 hover:text-white
-                                            disabled:opacity-50"
-                                        @click="handleAbandon(entry.job_id)"
+                                        {{ STATUS[entry.status] ?? entry.status }}
+                                    </span>
+                                </td>
+                                <td class="text-lava pr-4 text-right tabular-nums">
+                                    {{ entry.failure_count }}
+                                </td>
+                                <td class="text-dim pr-4 whitespace-nowrap tabular-nums">
+                                    {{ formatTime(entry.created_at) }}
+                                </td>
+                                <td class="pr-3">
+                                    <div
+                                        v-if="entry.status === 'pending_review'"
+                                        class="flex items-center justify-end gap-2"
                                     >
-                                        Abandon
-                                    </button>
-                                </div>
-                                <div
-                                    v-else-if="entry.status === 'retrying'"
-                                    class="text-dim text-[10px]"
-                                >
-                                    Processing...
-                                </div>
-                                <div v-else class="text-dim text-[10px]">-</div>
-                            </td>
-                        </tr>
+                                        <button
+                                            type="button"
+                                            :disabled="actionLoading !== null"
+                                            class="settings-button h-7 px-2.5"
+                                            @click.stop="handleRetry(entry.job_id)"
+                                        >
+                                            Retry
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="actionLoading !== null"
+                                            class="settings-button h-7 border-transparent px-2.5"
+                                            @click.stop="handleAbandon(entry.job_id)"
+                                        >
+                                            Abandon
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr
+                                v-if="selectedEntryId === entry.job_id"
+                                class="border-border border-b bg-white/3 last:border-0"
+                            >
+                                <td colspan="6" class="px-4 pt-1 pb-4">
+                                    <code class="text-lava text-xs break-all whitespace-pre-wrap">{{
+                                        entry.last_error || 'No error details'
+                                    }}</code>
+                                </td>
+                            </tr>
+                        </template>
                     </tbody>
                 </table>
-
-                <!-- Error Details (shown on hover/click) -->
-                <div class="border-border mt-4 border-t pt-4">
-                    <div class="text-dim mb-2 text-[10px] font-medium tracking-wider uppercase">
-                        Error Details
-                        <span v-if="selectedEntry" class="text-white/30 normal-case">
-                            &mdash;
-                            {{ selectedEntry.scene_title || `Scene #${selectedEntry.scene_id}` }}
-                        </span>
-                    </div>
-                    <div
-                        v-if="selectedEntry"
-                        class="bg-surface rounded-lg border border-white/5 p-3"
-                    >
-                        <code class="text-lava text-[11px] break-all">
-                            {{ selectedEntry.last_error || 'No error details' }}
-                        </code>
-                    </div>
-                    <div v-else class="text-dim py-2 text-[11px]">
-                        Click a row to view its error details
-                    </div>
-                </div>
-            </div>
-
-            <!-- Pagination -->
-            <div
-                v-if="total > limit"
-                class="border-border mt-4 flex items-center justify-between border-t pt-3"
-            >
-                <span class="text-dim text-[11px]">{{ total }} total entries</span>
-                <div class="flex items-center gap-3">
-                    <button
-                        :disabled="page <= 1"
-                        class="text-dim disabled:hover:text-dim text-[11px] transition-colors
-                            hover:text-white disabled:opacity-30"
-                        @click="prevPage"
-                    >
-                        Previous
-                    </button>
-                    <span class="text-dim text-[11px]">{{ page }} / {{ totalPages }}</span>
-                    <button
-                        :disabled="page >= totalPages"
-                        class="text-dim disabled:hover:text-dim text-[11px] transition-colors
-                            hover:text-white disabled:opacity-30"
-                        @click="nextPage"
-                    >
-                        Next
-                    </button>
-                </div>
             </div>
         </div>
+
+        <SettingsJobsPager
+            v-if="total > limit"
+            :page="page"
+            :total-pages="totalPages"
+            :total="total"
+            @prev="prevPage"
+            @next="nextPage"
+        />
     </div>
 </template>

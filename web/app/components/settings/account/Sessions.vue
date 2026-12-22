@@ -72,55 +72,38 @@ defineExpose({ reload: load });
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-white">Sessions</h3>
-            <button
-                v-if="canRevoke && otherCount > 0"
-                :disabled="revokingOthers"
-                class="border-border hover:border-lava/40 hover:text-lava text-dim rounded-lg border
-                    px-3 py-1.5 text-[11px] font-medium transition-colors
-                    disabled:cursor-not-allowed disabled:opacity-40"
-                @click="confirmOthers = true"
-            >
-                Sign out all other sessions
-            </button>
-        </div>
-        <p class="text-dim mb-3 text-xs">
-            Devices signed in to your account. Sign out the ones you do not recognize, then change
-            your password.
-        </p>
-
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2 text-xs"
+    <div>
+        <SettingsSection
+            title="Devices"
+            description="Where you are signed in. If you do not recognize one, sign it out and change your password."
         >
-            {{ error }}
-        </div>
-        <div
-            v-if="notice"
-            class="border-emerald/20 bg-emerald/5 text-emerald mb-3 rounded-lg border px-3 py-2
-                text-xs"
-        >
-            {{ notice }}
-        </div>
-
-        <div v-if="loading && sessions.length === 0" class="text-dim py-6 text-center text-xs">
-            Loading...
-        </div>
-        <div v-else-if="sessions.length === 0" class="text-dim py-6 text-center text-xs">
-            No active session.
-        </div>
-        <ul v-else class="divide-border/50 divide-y">
-            <SettingsSessionsSessionRow
-                v-for="s in sorted"
-                :key="s.id"
-                :session="s"
-                :can-revoke="canRevoke"
-                :revoking="revoking.has(s.id)"
-                @revoke="revoke(s)"
-            />
-        </ul>
+            <template v-if="canRevoke && otherCount > 0" #actions>
+                <button
+                    type="button"
+                    :disabled="revokingOthers"
+                    class="settings-button"
+                    @click="confirmOthers = true"
+                >
+                    Sign out the others
+                </button>
+            </template>
+            <div v-if="error || notice" class="p-3">
+                <SettingsNotice :tone="error ? 'error' : 'success'" :message="error || notice" />
+            </div>
+            <p v-if="!sessions.length" class="text-dim px-5 py-6 text-center text-[13px]">
+                {{ loading ? 'Loading…' : 'No active session.' }}
+            </p>
+            <ul v-else class="divide-border divide-y px-4 sm:px-5">
+                <SettingsSessionsSessionRow
+                    v-for="s in sorted"
+                    :key="s.id"
+                    :session="s"
+                    :can-revoke="canRevoke"
+                    :revoking="revoking.has(s.id)"
+                    @revoke="revoke(s)"
+                />
+            </ul>
+        </SettingsSection>
 
         <UiConfirmModal
             :visible="confirmOthers"

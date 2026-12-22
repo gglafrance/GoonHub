@@ -55,10 +55,7 @@ const onKey = (e: KeyboardEvent) => {
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
-const inputClass = `border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-    focus:ring-lava/20 w-full rounded-lg border px-3 py-2 text-xs text-white transition-all
-    focus:ring-1 focus:outline-none`;
-const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider uppercase';
+const labelClass = 'mb-1.5 block text-[13px] font-medium text-white';
 </script>
 
 <template>
@@ -70,13 +67,13 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
             @click.self="emit('close')"
         >
             <div
-                class="glass-panel border-border w-full max-w-5xl border p-4 sm:p-6"
+                class="settings-page settings-panel w-full max-w-5xl p-4 sm:p-6"
                 role="dialog"
                 aria-modal="true"
                 :aria-label="creating ? 'Add webhook' : 'Edit webhook'"
             >
                 <div class="mb-4 flex items-center justify-between gap-3">
-                    <h3 class="text-sm font-semibold text-white">
+                    <h3 class="text-[15px] font-semibold text-white">
                         {{ creating ? 'Add webhook' : `Edit ${webhook?.name}` }}
                     </h3>
                     <button
@@ -95,15 +92,15 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                                 <span :class="labelClass">Name</span>
                                 <input
                                     v-model="input.name"
-                                    :class="inputClass"
+                                    class="settings-input w-full"
                                     maxlength="100"
                                     placeholder="Admin channel"
                                 />
                             </label>
                             <label class="flex items-end justify-between gap-3 pb-1">
-                                <span class="text-xs text-white">
+                                <span class="text-[13px] text-white">
                                     Enabled
-                                    <span class="text-dim block text-[10px]">
+                                    <span class="text-dim block text-xs">
                                         Off: nothing is sent
                                     </span>
                                 </span>
@@ -113,8 +110,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                                 <span :class="labelClass">Discord webhook URL</span>
                                 <input
                                     v-model="input.url"
-                                    :class="inputClass"
-                                    class="font-mono"
+                                    class="settings-input w-full font-mono"
                                     type="password"
                                     autocomplete="off"
                                     :placeholder="
@@ -123,24 +119,24 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                                             : `${webhook?.url_masked} (leave empty to keep it)`
                                     "
                                 />
-                                <span class="text-dim mt-1 block text-[10px]">
-                                    Channel settings > Integrations > Webhooks > Copy Webhook URL.
-                                    Stored on the server, never shown again.
+                                <span class="text-dim mt-1 block text-xs">
+                                    In Discord: channel settings > Integrations > Webhooks > Copy
+                                    Webhook URL. Never shown again once saved.
                                 </span>
                             </label>
                             <label>
                                 <span :class="labelClass">Mention</span>
                                 <input
                                     v-model="input.mention"
-                                    :class="inputClass"
+                                    class="settings-input w-full"
                                     placeholder="role:123..., user:123..., @here"
                                 />
                             </label>
                             <label>
-                                <span :class="labelClass">Digest window (minutes)</span>
+                                <span :class="labelClass">Digest window, in minutes</span>
                                 <input
                                     v-model.number="input.digest_minutes"
-                                    :class="inputClass"
+                                    class="settings-input w-full"
                                     type="number"
                                     min="1"
                                     max="1440"
@@ -150,7 +146,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                                 <span :class="labelClass">Bot name</span>
                                 <input
                                     v-model="input.username"
-                                    :class="inputClass"
+                                    class="settings-input w-full"
                                     maxlength="80"
                                     placeholder="Webhook default"
                                 />
@@ -159,7 +155,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                                 <span :class="labelClass">Avatar URL</span>
                                 <input
                                     v-model="input.avatar_url"
-                                    :class="inputClass"
+                                    class="settings-input w-full"
                                     placeholder="https://..."
                                 />
                             </label>
@@ -176,28 +172,16 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wider u
                             @update:model-value="(v: WebhookInput) => (input = v)"
                         />
 
-                        <div
-                            v-if="error"
-                            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2
-                                text-xs"
-                        >
-                            {{ error }}
-                        </div>
+                        <SettingsNotice v-if="error" tone="error" :message="error" />
                         <div class="flex justify-end gap-2">
-                            <button
-                                type="button"
-                                class="border-border rounded-lg border px-3 py-1.5 text-xs
-                                    text-white transition-colors hover:bg-white/5"
-                                @click="emit('close')"
-                            >
+                            <button type="button" class="settings-button" @click="emit('close')">
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 :disabled="saving"
                                 :title="problem || undefined"
-                                class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs
-                                    font-semibold text-white transition-all disabled:opacity-40"
+                                class="settings-button-primary"
                             >
                                 {{ saving ? 'Saving...' : 'Save' }}
                             </button>

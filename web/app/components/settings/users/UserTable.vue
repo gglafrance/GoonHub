@@ -83,39 +83,33 @@ const handleShareMarkers = async (user: AdminUser, share: boolean) => {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4 flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-white">User Management</h3>
-            <button
-                class="bg-lava hover:bg-lava-glow rounded-lg px-3 py-1.5 text-[11px] font-semibold
-                    text-white transition-all"
-                @click="open('create')"
-            >
-                Create User
+    <div class="space-y-3">
+        <div class="flex justify-end">
+            <button type="button" class="settings-button-primary" @click="open('create')">
+                <Icon name="heroicons:plus" size="16" />
+                Create a user
             </button>
         </div>
 
-        <div v-if="loading" class="text-dim py-8 text-center text-xs">Loading...</div>
-        <div v-else class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-                <thead>
-                    <tr
-                        class="text-dim border-border border-b text-[11px] tracking-wider uppercase"
-                    >
-                        <th class="pr-4 pb-2 font-medium">Username</th>
-                        <th class="pr-4 pb-2 font-medium">Role</th>
+        <SettingsLoading v-if="loading && users.length === 0" />
+        <div v-else class="settings-panel overflow-x-auto">
+            <table class="w-full text-left text-[13px] max-lg:block">
+                <thead class="max-lg:hidden">
+                    <tr class="text-dim border-border border-b whitespace-nowrap">
+                        <th class="px-4 py-2.5 font-medium sm:pl-5">Name</th>
+                        <th class="py-2.5 pr-4 font-medium">Role</th>
                         <th
-                            class="pr-4 pb-2 font-medium"
-                            title="Markers visible (read-only) to every user"
+                            class="py-2.5 pr-4 font-medium"
+                            title="Everyone sees the markers of this user"
                         >
-                            Shared markers
+                            Shares markers
                         </th>
-                        <th class="pr-4 pb-2 font-medium">Created</th>
-                        <th class="pr-4 pb-2 font-medium">Last Login</th>
-                        <th class="pb-2 font-medium">Actions</th>
+                        <th class="py-2.5 pr-4 font-medium">Created</th>
+                        <th class="py-2.5 pr-4 font-medium">Last sign-in</th>
+                        <th class="py-2.5 pr-4" />
                     </tr>
                 </thead>
-                <tbody>
+                <tbody class="max-lg:block">
                     <SettingsUsersUserRow
                         v-for="u in users"
                         :key="u.id"
@@ -137,14 +131,14 @@ const handleShareMarkers = async (user: AdminUser, share: boolean) => {
             :visible="modal === 'create'"
             :roles="roles"
             @close="close"
-            @created="done('User created successfully', true, true)"
+            @created="done('User created', true, true)"
         />
         <SettingsUserEditRoleModal
             :visible="modal === 'role'"
             :user="target"
             :roles="roles"
             @close="close"
-            @updated="done('User role updated successfully', true, true)"
+            @updated="done('User role updated', true, true)"
         />
         <SettingsUsersUserPermissionsModal
             :visible="modal === 'permissions'"
@@ -170,7 +164,7 @@ const handleShareMarkers = async (user: AdminUser, share: boolean) => {
             :visible="modal === 'delete'"
             :user="target"
             @close="close"
-            @deleted="done('User deleted successfully', true, true)"
+            @deleted="done('User deleted', true, true)"
         />
     </div>
 </template>

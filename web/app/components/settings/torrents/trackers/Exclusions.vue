@@ -66,44 +66,43 @@ async function remove(r: TrackerExclusionView) {
 </script>
 
 <template>
-    <div class="glass-panel space-y-4 p-5">
-        <div>
-            <h3 class="text-sm font-semibold text-white">Exclusions</h3>
-            <p class="text-dim mt-0.5 text-[11px]">
-                Rules are not case sensitive. A category also matches the subcategories; a keyword
-                is a part of the title.
-            </p>
-        </div>
-        <SettingsTorrentsTrackersExclusionForm :accounts="accounts" @added="load" />
-        <div v-if="loading" class="text-dim text-xs">Loading...</div>
-        <div v-for="g in groups" v-show="!loading" :key="g.value" class="space-y-1.5">
-            <h4 class="text-[11px] font-semibold text-white">
-                {{ g.label }} <span class="text-dim font-normal">· {{ g.hint }}</span>
-            </h4>
-            <p v-if="g.rules.length === 0" class="text-dim text-[11px]">No rule.</p>
-            <ul v-else class="flex flex-wrap gap-1.5">
-                <li
-                    v-for="r in g.rules"
-                    :key="r.id"
-                    class="border-border bg-surface flex items-center gap-1.5 rounded-full border
-                        py-0.5 pr-1 pl-2.5 text-[11px]"
-                >
-                    <span class="text-dim">{{ r.field }}:</span>
-                    <span class="text-white">{{ r.value }}</span>
-                    <span class="text-dim">· {{ trackerName(r.tracker) }}</span>
-                    <button
-                        type="button"
-                        class="text-dim hover:text-lava rounded-full p-0.5 disabled:opacity-40"
-                        :disabled="deleting === r.id"
-                        :aria-label="`Delete the rule ${r.field}: ${r.value}`"
-                        @click="remove(r)"
+    <SettingsSection
+        title="Exclusions"
+        description="Not case sensitive. A category also matches its subcategories, a keyword is a part of the title."
+    >
+        <div class="space-y-5 p-4 sm:p-5">
+            <SettingsTorrentsTrackersExclusionForm :accounts="accounts" @added="load" />
+            <div v-if="loading" class="text-dim text-[13px]">Loading...</div>
+            <div v-for="g in groups" v-show="!loading" :key="g.value" class="space-y-1.5">
+                <h4 class="text-sm font-semibold text-white">
+                    {{ g.label }}
+                    <span class="text-dim block text-[13px] font-normal">{{ g.hint }}</span>
+                </h4>
+                <p v-if="g.rules.length === 0" class="text-dim text-[13px]">No rule.</p>
+                <ul v-else class="flex flex-wrap gap-1.5">
+                    <li
+                        v-for="r in g.rules"
+                        :key="r.id"
+                        class="border-border bg-surface flex items-center gap-1.5 rounded-full
+                            border py-1 pr-1.5 pl-3 text-[13px]"
                     >
-                        <Icon name="heroicons:x-mark" size="12" />
-                    </button>
-                </li>
-            </ul>
+                        <span class="text-dim">{{ r.field }}:</span>
+                        <span class="text-white">{{ r.value }}</span>
+                        <span class="text-dim">· {{ trackerName(r.tracker) }}</span>
+                        <button
+                            type="button"
+                            class="text-dim hover:text-lava rounded-full p-0.5 disabled:opacity-40"
+                            :disabled="deleting === r.id"
+                            :aria-label="`Delete the rule ${r.field}: ${r.value}`"
+                            @click="remove(r)"
+                        >
+                            <Icon name="heroicons:x-mark" size="14" />
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <p v-if="note" class="text-emerald text-[13px]">{{ note }}</p>
+            <p v-if="error" class="text-lava text-[13px]">{{ error }}</p>
         </div>
-        <p v-if="note" class="text-emerald text-[11px]">{{ note }}</p>
-        <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
-    </div>
+    </SettingsSection>
 </template>

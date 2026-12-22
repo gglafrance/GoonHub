@@ -36,7 +36,7 @@ const actionBlocker = (category: HealthCategoryInfo): string => {
 
 const note = (category: HealthCategoryInfo): string => {
     if (category.key === 'no_preview' && !props.summary.scene_preview_enabled) {
-        return 'Scene previews are disabled in Jobs > Processing';
+        return 'Scene previews are off in Processing > Quality';
     }
     if (category.fromCheck && countOf(category) === undefined) {
         return 'Run a file check to count them';
@@ -46,92 +46,69 @@ const note = (category: HealthCategoryInfo): string => {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4">
-            <h3 class="text-sm font-semibold text-white">Issues</h3>
-            <p class="text-dim mt-1 text-[11px]">
-                Counted live from the database, except missing and unreadable files which come from
-                the last file check. Actions only queue the jobs that are missing; you are told how
-                many before anything is queued.
-            </p>
-        </div>
-
-        <div class="space-y-5">
-            <div v-for="group in HEALTH_GROUPS" :key="group.id">
+    <div class="space-y-9">
+        <div v-for="(group, i) in HEALTH_GROUPS" :key="group.id" class="space-y-3">
+            <SettingsSection
+                :title="group.label"
+                :description="
+                    i === 0 ? 'You see how many jobs an action queues before it starts.' : undefined
+                "
+            >
                 <div
-                    class="text-dim mb-2 flex items-center gap-1.5 text-[10px] font-semibold
-                        tracking-wider uppercase"
+                    v-for="category in group.categories"
+                    :key="category.key"
+                    class="flex flex-wrap items-center gap-x-5 gap-y-2.5 px-4 py-3 sm:px-5"
+                    :class="{ 'bg-lava/5': selected === category.key }"
                 >
-                    <Icon :name="group.icon" size="12" />
-                    {{ group.label }}
-                </div>
-                <div class="border-border divide-border/50 divide-y rounded-lg border bg-white/2">
+                    <div class="min-w-0 flex-1 basis-56">
+                        <p class="text-sm font-medium text-white">{{ category.label }}</p>
+                        <p class="text-dim mt-0.5 text-[13px]">{{ category.description }}</p>
+                        <p v-if="note(category)" class="mt-0.5 text-[13px] text-amber-300">
+                            {{ note(category) }}
+                        </p>
+                    </div>
+                    <div class="text-sm tabular-nums sm:w-24 sm:text-right">
+                        <template v-if="countOf(category) !== undefined">
+                            <span
+                                class="font-semibold"
+                                :class="countOf(category) === 0 ? 'text-emerald' : 'text-amber-400'"
+                            >
+                                {{ countOf(category)!.toLocaleString() }}
+                            </span>
+                            <span
+                                v-if="percentOf(countOf(category)!)"
+                                class="text-dim text-xs max-sm:ml-1.5 sm:block"
+                            >
+                                {{ percentOf(countOf(category)!) }}
+                            </span>
+                        </template>
+                        <span v-else class="text-dim">Not known</span>
+                    </div>
                     <div
-                        v-for="category in group.categories"
-                        :key="category.key"
-                        class="flex items-center gap-3 px-3 py-2.5 transition-colors"
-                        :class="selected === category.key ? 'bg-lava/5' : ''"
+                        class="flex justify-end gap-2 max-sm:ml-auto sm:w-52"
+                        :class="{ 'max-sm:hidden': !countOf(category) }"
                     >
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-medium text-white">
-                                    {{ category.label }}
-                                </span>
-                            </div>
-                            <p class="text-dim mt-0.5 truncate text-[11px]">
-                                {{ category.description }}
-                            </p>
-                            <p v-if="note(category)" class="mt-0.5 text-[10px] text-amber-500/80">
-                                {{ note(category) }}
-                            </p>
-                        </div>
-
-                        <div class="w-24 shrink-0 text-right">
-                            <template v-if="countOf(category) !== undefined">
-                                <span
-                                    class="text-sm font-semibold tabular-nums"
-                                    :class="
-                                        countOf(category) === 0 ? 'text-emerald' : 'text-amber-500'
-                                    "
-                                >
-                                    {{ countOf(category)!.toLocaleString() }}
-                                </span>
-                                <span
-                                    v-if="percentOf(countOf(category)!)"
-                                    class="text-dim block text-[10px]"
-                                >
-                                    {{ percentOf(countOf(category)!) }}
-                                </span>
-                            </template>
-                            <span v-else class="text-dim text-sm">&mdash;</span>
-                        </div>
-
-                        <div class="flex w-40 shrink-0 justify-end gap-2">
-                            <button
-                                v-if="category.action && (countOf(category) ?? 0) > 0"
-                                :disabled="busy || actionBlocker(category) !== ''"
-                                :title="actionBlocker(category)"
-                                class="bg-lava/80 hover:bg-lava disabled:bg-lava/30 rounded-lg
-                                    px-2.5 py-1 text-[11px] font-medium whitespace-nowrap text-white
-                                    transition-all disabled:cursor-not-allowed"
-                                @click="emit('action', category.action)"
-                            >
-                                {{ healthActionLabel(category.action) }}
-                            </button>
-                            <button
-                                :disabled="!countOf(category)"
-                                class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1
-                                    text-[11px] font-medium text-white transition-all
-                                    hover:bg-white/10 disabled:cursor-not-allowed
-                                    disabled:opacity-30"
-                                @click="emit('view', category.key)"
-                            >
-                                {{ selected === category.key ? 'Hide' : 'View' }}
-                            </button>
-                        </div>
+                        <button
+                            v-if="category.action && (countOf(category) ?? 0) > 0"
+                            :disabled="busy || actionBlocker(category) !== ''"
+                            :title="actionBlocker(category) || undefined"
+                            class="settings-button"
+                            @click="emit('action', category.action)"
+                        >
+                            {{ healthActionLabel(category.action) }}
+                        </button>
+                        <button
+                            v-if="countOf(category)"
+                            class="settings-button"
+                            @click="emit('view', category.key)"
+                        >
+                            {{ selected === category.key ? 'Hide' : 'View' }}
+                        </button>
                     </div>
                 </div>
-            </div>
+            </SettingsSection>
+            <!-- The scenes of the selected category, right under its group -->
+            <slot v-if="group.categories.some((c) => c.key === selected)" />
         </div>
     </div>
 </template>

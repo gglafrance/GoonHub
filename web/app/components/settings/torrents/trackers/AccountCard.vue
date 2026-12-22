@@ -10,54 +10,47 @@ const notes = computed(() => props.account.info.notes ?? []);
 </script>
 
 <template>
-    <div class="glass-panel space-y-4 p-5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0">
-                <h3 class="flex items-center gap-2 text-sm font-semibold text-white">
-                    {{ account.info.name }}
-                    <SettingsTorrentsTrackersStatusPill :account="account" />
-                </h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    <a
-                        :href="account.info.base_url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="hover:text-white"
-                    >
-                        {{ account.info.base_url }}
-                    </a>
-                    <template v-if="account.account_name">
-                        · signed in as
-                        <span class="text-white/80">{{ account.account_name }}</span>
-                    </template>
-                    <template v-if="account.last_check_at">
-                        · checked <NuxtTime :datetime="account.last_check_at" relative />
-                    </template>
-                </p>
-                <p
-                    v-if="account.status !== 'ok' && account.last_error"
-                    class="text-lava mt-1 text-[11px]"
-                >
-                    {{ account.last_error }}
-                </p>
+    <SettingsSection :title="account.info.name" plain>
+        <template #description>
+            <a
+                :href="account.info.base_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:text-white"
+                >{{ account.info.base_url }}</a
+            >
+            <template v-if="account.account_name">
+                · signed in as <span class="text-white/80">{{ account.account_name }}</span>
+            </template>
+            <template v-if="account.last_check_at">
+                · checked <NuxtTime :datetime="account.last_check_at" relative />
+            </template>
+        </template>
+        <template #actions><SettingsTorrentsTrackersStatusPill :account="account" /></template>
+        <div class="space-y-3">
+            <SettingsNotice
+                v-if="account.status !== 'ok' && account.last_error"
+                tone="error"
+                :message="account.last_error"
+            />
+            <SettingsNotice v-if="notes.length">
+                <ul class="list-disc space-y-1 pl-4">
+                    <li v-for="(n, i) in notes" :key="i">{{ n }}</li>
+                </ul>
+            </SettingsNotice>
+            <div class="settings-panel divide-border divide-y">
+                <SettingsTorrentsTrackersAccountForm
+                    :account="account"
+                    :proxies="proxies"
+                    @saved="emit('saved', $event)"
+                    @tested="emit('changed')"
+                />
+                <SettingsTorrentsTrackersCrawlStatus
+                    v-if="account.configured"
+                    :account="account"
+                    @changed="emit('changed')"
+                />
             </div>
         </div>
-        <ul
-            v-if="notes.length"
-            class="text-dim list-disc space-y-0.5 pl-4 text-[11px] leading-snug"
-        >
-            <li v-for="(n, i) in notes" :key="i">{{ n }}</li>
-        </ul>
-        <SettingsTorrentsTrackersAccountForm
-            :account="account"
-            :proxies="proxies"
-            @saved="emit('saved', $event)"
-            @tested="emit('changed')"
-        />
-        <SettingsTorrentsTrackersCrawlStatus
-            v-if="account.configured"
-            :account="account"
-            @changed="emit('changed')"
-        />
-    </div>
+    </SettingsSection>
 </template>

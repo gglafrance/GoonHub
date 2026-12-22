@@ -48,25 +48,19 @@ onBeforeUnmount(() => clearTimeout(timer));
                 v-model="text"
                 type="search"
                 placeholder="Search title or file path"
-                class="border-border bg-surface w-full rounded-md border py-1.5 pr-2 pl-8 text-xs
-                    text-white placeholder:text-white/30 focus:border-white/20 focus:outline-none"
+                class="settings-input w-full pr-2 pl-8"
             />
         </div>
         <button
-            class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium
-                transition-all"
-            :class="
-                filtersOpen || filterCount
-                    ? 'border-lava/40 text-lava bg-lava/5'
-                    : 'border-border text-dim hover:text-white'
-            "
+            class="settings-button"
+            :class="filtersOpen || filterCount ? 'border-lava/40 text-lava' : ''"
             @click="emit('toggleFilters')"
         >
-            <Icon name="heroicons:funnel" size="13" />
+            <Icon name="heroicons:funnel" size="15" />
             Filters
             <span
                 v-if="filterCount"
-                class="bg-lava/20 text-lava rounded-full px-1.5 text-[10px] font-semibold"
+                class="bg-lava/20 text-lava rounded-full px-1.5 text-xs font-semibold"
             >
                 {{ filterCount }}
             </span>
@@ -74,7 +68,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         <div class="flex items-center gap-1">
             <select
                 :value="sort"
-                class="border-border bg-panel rounded-md border px-2 py-1.5 text-[11px] text-white"
+                class="settings-select"
                 aria-label="Sort"
                 @change="
                     emit('update:sort', ($event.target as HTMLSelectElement).value as TrashSort)
@@ -85,8 +79,8 @@ onBeforeUnmount(() => clearTimeout(timer));
                 </option>
             </select>
             <button
-                class="border-border text-dim rounded-md border p-1.5 transition-colors
-                    hover:text-white"
+                class="settings-button w-9 px-0"
+                :aria-label="order === 'asc' ? 'Ascending' : 'Descending'"
                 :title="order === 'asc' ? 'Ascending' : 'Descending'"
                 @click="emit('toggleOrder')"
             >
@@ -94,13 +88,14 @@ onBeforeUnmount(() => clearTimeout(timer));
                     :name="
                         order === 'asc' ? 'heroicons:bars-arrow-up' : 'heroicons:bars-arrow-down'
                     "
-                    size="14"
+                    size="16"
                 />
             </button>
         </div>
         <button
-            class="text-dim hover:text-lava p-1 transition-colors"
+            class="settings-button w-9 px-0"
             title="Refresh"
+            aria-label="Refresh"
             @click="emit('refresh')"
         >
             <Icon name="heroicons:arrow-path" size="16" />

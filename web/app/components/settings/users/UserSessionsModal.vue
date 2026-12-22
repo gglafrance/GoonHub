@@ -95,16 +95,16 @@ onUnmounted(() => window.removeEventListener('keydown', handleEscape));
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
                 backdrop-blur-sm"
             @click.self="emit('close')"
         >
             <div
-                class="glass-panel border-border flex max-h-[85vh] w-full max-w-lg flex-col border
-                    p-5"
+                class="border-border bg-panel flex max-h-[85vh] w-full max-w-lg flex-col rounded-xl
+                    border p-5 shadow-2xl"
             >
                 <div class="mb-3 flex items-center justify-between gap-2">
-                    <h3 class="text-sm font-semibold text-white">
+                    <h3 class="text-base font-semibold text-white">
                         Sessions of <span class="text-lava">{{ user?.username }}</span>
                     </h3>
                     <button
@@ -116,24 +116,18 @@ onUnmounted(() => window.removeEventListener('keydown', handleEscape));
                     </button>
                 </div>
 
-                <div
-                    v-if="error"
-                    class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2
-                        text-xs"
-                >
-                    {{ error }}
-                </div>
+                <SettingsNotice v-if="error" tone="error" :message="error" class="mb-4" />
 
                 <div class="min-h-0 flex-1 overflow-y-auto">
                     <div
                         v-if="loading && sessions.length === 0"
-                        class="text-dim py-6 text-center text-xs"
+                        class="text-dim py-6 text-center text-[13px]"
                     >
-                        Loading...
+                        Loading…
                     </div>
                     <div
                         v-else-if="sessions.length === 0"
-                        class="text-dim py-6 text-center text-xs"
+                        class="text-dim py-6 text-center text-[13px]"
                     >
                         No active session.
                     </div>
@@ -153,11 +147,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleEscape));
                     v-if="canRevoke && sessions.some((s) => !s.current)"
                     class="border-border mt-3 flex justify-end border-t pt-3"
                 >
-                    <button
-                        class="bg-lava hover:bg-lava-glow rounded-lg px-3 py-1.5 text-[11px]
-                            font-semibold text-white transition-all"
-                        @click="confirmAll = true"
-                    >
+                    <button class="settings-button-danger" @click="confirmAll = true">
                         Sign out everywhere
                     </button>
                 </div>

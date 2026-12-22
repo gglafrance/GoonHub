@@ -6,7 +6,7 @@ defineProps<{ result: TrackerProxyTestResult }>();
 </script>
 
 <template>
-    <p class="text-[11px]" :class="result.ok ? 'text-emerald' : 'text-lava'">
+    <p class="text-[13px]" :class="result.ok ? 'text-emerald' : 'text-lava'">
         <template v-if="result.ok">
             Works<template v-if="result.exit_ip">
                 · exit address <code class="text-white/80">{{ result.exit_ip }}</code></template

@@ -215,6 +215,132 @@ input[type='password'] {
     }
 }
 
+/* Settings pages (docs/SETTINGS.md). Secondary text is brighter there: it is meant to be read,
+   not skimmed over. */
+.settings-page {
+    --color-dim: color-mix(in srgb, var(--color-fg) 62%, transparent);
+    --color-muted: color-mix(in srgb, var(--color-fg) 80%, transparent);
+}
+
+@utility settings-panel {
+    overflow: clip;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background-color: var(--color-panel);
+}
+
+@utility settings-input {
+    height: 2.25rem;
+    border: 1px solid var(--color-border-hover);
+    border-radius: 8px;
+    background-color: var(--color-void);
+    padding-inline: 0.75rem;
+    font-size: 14px;
+    color: #fff;
+    transition: border-color 0.15s ease;
+
+    &::placeholder {
+        color: rgba(255, 255, 255, 0.35);
+    }
+    &:hover {
+        border-color: rgba(255, 255, 255, 0.25);
+    }
+    &:focus {
+        border-color: var(--color-lava);
+        outline: 2px solid color-mix(in srgb, var(--color-lava) 25%, transparent);
+    }
+    &:disabled {
+        opacity: 0.5;
+    }
+    &:is(textarea) {
+        height: auto;
+        padding-block: 0.5rem;
+    }
+}
+
+@utility settings-select {
+    @apply settings-input;
+    appearance: none;
+    cursor: pointer;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2' stroke='%23aaa'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m19.5 8.25-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E");
+    background-position: right 0.7rem center;
+    background-repeat: no-repeat;
+    background-size: 0.9rem;
+
+    & option {
+        background-color: var(--color-panel);
+    }
+}
+
+/* Buttons: one primary action per panel, everything else is quiet. */
+@utility settings-button {
+    display: inline-flex;
+    height: 2.25rem;
+    flex-shrink: 0;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border: 1px solid var(--color-border-hover);
+    border-radius: 8px;
+    padding-inline: 0.875rem;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: #fff;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+
+    &:hover {
+        background-color: rgba(255, 255, 255, 0.06);
+    }
+    &:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+    }
+}
+
+@utility settings-button-primary {
+    @apply settings-button;
+    border-color: transparent;
+    background-color: var(--color-lava);
+    font-weight: 600;
+    color: var(--color-on-lava);
+
+    &:hover {
+        background-color: var(--color-lava-glow);
+    }
+}
+
+@utility settings-button-danger {
+    @apply settings-button;
+    border-color: color-mix(in srgb, var(--color-lava) 40%, transparent);
+    color: var(--color-lava);
+
+    &:hover {
+        background-color: color-mix(in srgb, var(--color-lava) 12%, transparent);
+    }
+}
+
+/* Setting the search just jumped to */
+@keyframes settings-found {
+    0%,
+    60% {
+        box-shadow: inset 3px 0 0 var(--color-lava);
+        background-color: color-mix(in srgb, var(--color-lava) 14%, transparent);
+    }
+    100% {
+        box-shadow: inset 3px 0 0 transparent;
+        background-color: transparent;
+    }
+}
+
+.settings-found {
+    animation: settings-found 2.4s ease-out;
+}
+
 /* Text on solid accent fills follows the theme: white, or near black when the accent is too light
    for white text (contrast safeguard, utils/themes.ts). Unlayered, so it wins over text-white. */
 .text-white:is(.bg-lava, .bg-lava-glow, .bg-ember, [class~='bg-lava/90'], [class~='bg-lava/80']),

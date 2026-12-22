@@ -6,6 +6,7 @@ import type { IntegrityMode } from '~/types/integrity';
 const { startScan, cancelScan, getScanStatus, getScanHistory, triggerBulkPhase } = useApi();
 const { fetchPoolConfig } = useApiJobs();
 const { message, error, clearMessages } = useSettingsMessage();
+const { phaseLabel, phaseIcon } = useJobFormatting();
 
 // Duplication feature flag
 const duplicationEnabled = ref(false);
@@ -126,7 +127,7 @@ const handleBulkJob = async (phase: BulkPhase, mode: 'missing' | 'all') => {
         const result = await triggerBulkPhase(phase, mode, forceTarget);
         bulkResults.value[phase] = result;
         const failing = result.skipped_failing
-            ? `, ${result.skipped_failing} failing skipped (see Failing)`
+            ? `, ${result.skipped_failing} failing skipped (see the Failing tab)`
             : '';
         message.value = `${phaseLabel(phase)} jobs queued: ${result.submitted} submitted, ${result.skipped} skipped${failing}`;
     } catch (e: unknown) {
@@ -207,456 +208,248 @@ const formatDuration = (start: string, end?: string): string => {
     return `${minutes}m ${remainingSeconds}s`;
 };
 
-const getStatusColor = (status: string): string => {
-    switch (status) {
-        case 'completed':
-            return 'bg-emerald/15 text-emerald border-emerald/30';
-        case 'failed':
-            return 'bg-lava/15 text-lava border-lava/30';
-        case 'cancelled':
-            return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
-        case 'running':
-            return 'bg-blue-500/15 text-blue-500 border-blue-500/30';
-        default:
-            return 'bg-gray-500/15 text-gray-500 border-gray-500/30';
-    }
+const SCAN_COLORS: Record<string, string> = {
+    completed: 'text-emerald',
+    failed: 'text-lava',
+    cancelled: 'text-amber-300',
+    running: 'text-blue-300',
 };
+
+const scanCounts = computed(() => {
+    const scan = scanStatus.value.current_scan;
+    if (!scan) return [];
+    return [
+        { label: 'Found', value: scan.files_found, color: 'text-white' },
+        { label: 'Added', value: scan.videos_added, color: 'text-emerald' },
+        { label: 'Moved', value: scan.videos_moved || 0, color: 'text-blue-300' },
+        { label: 'Missing', value: scan.videos_removed || 0, color: 'text-amber-300' },
+        { label: 'Skipped', value: scan.videos_skipped, color: 'text-white/80' },
+        {
+            label: 'Copies',
+            value: scan.copies_found || 0,
+            color: 'text-white/80',
+            title: 'Same content as a video already there: not added again',
+        },
+        { label: 'Errors', value: scan.errors, color: 'text-lava' },
+    ];
+});
 
 const truncatePath = (path: string, maxLength = 50): string => {
     if (path.length <= maxLength) return path;
     return '...' + path.slice(-maxLength + 3);
 };
-
-const phaseLabel = (phase: string): string => {
-    switch (phase) {
-        case 'metadata':
-            return 'Metadata';
-        case 'thumbnail':
-            return 'Thumbnails';
-        case 'sprites':
-            return 'Sprites';
-        case 'animated_thumbnails':
-            return 'Animated Thumbnails';
-        case 'fingerprint':
-            return 'Fingerprint';
-        case 'integrity':
-            return 'Integrity check';
-        default:
-            return phase;
-    }
-};
-
-const phaseIcon = (phase: string): string => {
-    switch (phase) {
-        case 'metadata':
-            return 'heroicons:document-text';
-        case 'thumbnail':
-            return 'heroicons:photo';
-        case 'sprites':
-            return 'heroicons:squares-2x2';
-        case 'animated_thumbnails':
-            return 'heroicons:film';
-        case 'fingerprint':
-            return 'heroicons:finger-print';
-        case 'integrity':
-            return 'heroicons:shield-check';
-        default:
-            return 'heroicons:cog-6-tooth';
-    }
-};
-
-const phaseDescription = (phase: string): string => {
-    switch (phase) {
-        case 'metadata':
-            return 'Extract video metadata (duration, resolution, codecs)';
-        case 'thumbnail':
-            return 'Generate scene preview images and static marker thumbnails';
-        case 'sprites':
-            return 'Generate sprite sheets and VTT files for video preview';
-        case 'animated_thumbnails':
-            return 'Generate hover preview videos and animated marker clips';
-        case 'fingerprint':
-            return 'Generate audio/visual fingerprints for duplicate detection';
-        case 'integrity':
-            return 'Find corrupt files by decoding them (read only). Missing = never checked or changed';
-        default:
-            return '';
-    }
-};
 </script>
 
 <template>
-    <div class="space-y-5">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-9">
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
-        <!-- Library Scan -->
-        <div class="glass-panel p-5">
-            <div class="mb-4 flex items-center justify-between">
-                <div>
-                    <div class="flex items-center gap-2">
-                        <Icon name="heroicons:folder-open" size="16" class="text-lava" />
-                        <h3 class="text-sm font-semibold text-white">Scan Library</h3>
-                    </div>
-                    <p class="text-dim mt-1 text-[11px]">
-                        Scan storage paths to discover and import new video files automatically.
-                    </p>
-                </div>
-                <div class="flex gap-2">
-                    <button
-                        v-if="!scanStatus.running"
-                        :disabled="scanLoading"
-                        class="bg-lava hover:bg-lava-glow disabled:bg-lava/50 rounded-lg px-3 py-1.5
-                            text-[11px] font-semibold text-white transition-all
-                            disabled:cursor-not-allowed"
-                        @click="handleStartScan"
-                    >
-                        {{ scanLoading ? 'Starting...' : 'Start Scan' }}
-                    </button>
-                    <button
-                        v-else
-                        :disabled="scanLoading"
-                        class="rounded-lg border border-amber-500/30 bg-amber-500/15 px-3 py-1.5
-                            text-[11px] font-semibold text-amber-500 transition-all
-                            hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-                        @click="handleCancelScan"
-                    >
-                        {{ scanLoading ? 'Cancelling...' : 'Cancel Scan' }}
-                    </button>
-                </div>
-            </div>
-
-            <!-- Scan Progress (when running) -->
-            <div
-                v-if="scanStatus.running && scanStatus.current_scan"
-                class="border-border mb-4 rounded-lg border bg-white/2 p-4"
+        <SettingsSection>
+            <SettingsRow
+                label="Scan the library"
+                hint="Looks for new, moved and missing videos in the storage folders."
             >
-                <div class="mb-3 flex items-center gap-2">
-                    <div class="h-2 w-2 animate-pulse rounded-full bg-blue-500"></div>
-                    <span class="text-xs font-medium text-white">Scanning in progress...</span>
-                </div>
-
-                <div class="mb-3 grid grid-cols-4 gap-4 sm:grid-cols-7">
-                    <div>
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Found</div>
-                        <div class="text-lg font-semibold text-white">
-                            {{ scanStatus.current_scan.files_found }}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Added</div>
-                        <div class="text-emerald text-lg font-semibold">
-                            {{ scanStatus.current_scan.videos_added }}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Moved</div>
-                        <div
-                            class="text-lg font-semibold"
-                            :class="
-                                scanStatus.current_scan.videos_moved > 0
-                                    ? 'text-blue-400'
-                                    : 'text-dim'
-                            "
-                        >
-                            {{ scanStatus.current_scan.videos_moved || 0 }}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Missing</div>
-                        <div
-                            class="text-lg font-semibold"
-                            :class="
-                                scanStatus.current_scan.videos_removed > 0
-                                    ? 'text-amber-500'
-                                    : 'text-dim'
-                            "
-                        >
-                            {{ scanStatus.current_scan.videos_removed || 0 }}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Skipped</div>
-                        <div class="text-dim text-lg font-semibold">
-                            {{ scanStatus.current_scan.videos_skipped }}
-                        </div>
-                    </div>
-                    <div title="Files with the same content as an existing scene, not added again">
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Copies</div>
-                        <div
-                            class="text-lg font-semibold"
-                            :class="
-                                scanStatus.current_scan.copies_found > 0
-                                    ? 'text-white/80'
-                                    : 'text-dim'
-                            "
-                        >
-                            {{ scanStatus.current_scan.copies_found || 0 }}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-dim text-[10px] tracking-wider uppercase">Errors</div>
-                        <div
-                            class="text-lg font-semibold"
-                            :class="scanStatus.current_scan.errors > 0 ? 'text-lava' : 'text-dim'"
-                        >
-                            {{ scanStatus.current_scan.errors }}
-                        </div>
-                    </div>
-                </div>
-
-                <div v-if="scanStatus.current_scan.current_file" class="text-dim text-[11px]">
-                    <span class="opacity-60">Current: </span>
-                    <code class="bg-void/50 rounded px-1 py-0.5">
-                        {{ truncatePath(scanStatus.current_scan.current_file, 60) }}
-                    </code>
-                </div>
-            </div>
-
-            <!-- Scan History -->
-            <div v-if="scanHistory.length > 0">
-                <h4 class="text-dim mb-2 text-[11px] font-medium tracking-wider uppercase">
-                    Recent Scans
-                </h4>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead>
-                            <tr class="text-dim border-border border-b text-[10px] uppercase">
-                                <th class="pr-3 pb-2 font-medium">Date</th>
-                                <th class="pr-3 pb-2 font-medium">Status</th>
-                                <th class="pr-3 pb-2 font-medium">Found</th>
-                                <th class="pr-3 pb-2 font-medium">Added</th>
-                                <th class="pr-3 pb-2 font-medium">Moved</th>
-                                <th class="pr-3 pb-2 font-medium">Missing</th>
-                                <th
-                                    class="pr-3 pb-2 font-medium"
-                                    title="Copies of existing scenes, not added again"
-                                >
-                                    Copies
-                                </th>
-                                <th class="pr-3 pb-2 font-medium">Duration</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="scan in scanHistory"
-                                :key="scan.id"
-                                class="border-border/50 border-b last:border-0"
-                            >
-                                <td class="text-dim py-2 pr-3">
-                                    {{ formatDateTime(scan.started_at) }}
-                                </td>
-                                <td class="py-2 pr-3">
-                                    <span
-                                        :class="getStatusColor(scan.status)"
-                                        class="inline-block rounded-full border px-2 py-0.5
-                                            text-[10px] font-medium capitalize"
-                                    >
-                                        {{ scan.status }}
-                                    </span>
-                                </td>
-                                <td class="text-dim py-2 pr-3">{{ scan.files_found }}</td>
-                                <td class="text-emerald py-2 pr-3">{{ scan.videos_added }}</td>
-                                <td
-                                    class="py-2 pr-3"
-                                    :class="scan.videos_moved > 0 ? 'text-blue-400' : 'text-dim'"
-                                >
-                                    {{ scan.videos_moved || 0 }}
-                                </td>
-                                <td
-                                    class="py-2 pr-3"
-                                    :class="scan.videos_removed > 0 ? 'text-amber-500' : 'text-dim'"
-                                >
-                                    {{ scan.videos_removed || 0 }}
-                                </td>
-                                <td
-                                    class="py-2 pr-3"
-                                    :class="scan.copies_found > 0 ? 'text-white/80' : 'text-dim'"
-                                >
-                                    {{ scan.copies_found || 0 }}
-                                </td>
-                                <td class="text-dim py-2 pr-3">
-                                    {{ formatDuration(scan.started_at, scan.completed_at) }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div v-else class="text-dim py-2 text-center text-xs">No scan history</div>
-        </div>
-
-        <!-- Bulk Processing Jobs -->
-        <div class="glass-panel p-5">
-            <div class="mb-4">
-                <h3 class="text-sm font-semibold text-white">Bulk Processing</h3>
-                <p class="text-dim mt-1 text-[11px]">
-                    Run processing jobs on multiple videos at once. Choose "Missing" to process only
-                    videos that haven't been processed yet, or "All" to reprocess all videos.
-                </p>
-            </div>
-
-            <div class="space-y-4">
-                <div
-                    v-for="phase in availablePhases"
-                    :key="phase"
-                    class="border-border rounded-lg border bg-white/2 p-4"
+                <button
+                    v-if="!scanStatus.running"
+                    type="button"
+                    :disabled="scanLoading"
+                    class="settings-button-primary"
+                    @click="handleStartScan"
                 >
-                    <div class="flex items-start justify-between">
-                        <div class="flex items-start gap-3">
-                            <div
-                                class="flex h-8 w-8 items-center justify-center rounded-lg
-                                    bg-white/5"
-                            >
-                                <Icon :name="phaseIcon(phase)" size="16" class="text-dim" />
-                            </div>
-                            <div>
-                                <h4 class="text-sm font-medium text-white">
-                                    {{ phaseLabel(phase) }}
-                                </h4>
-                                <p class="text-dim mt-0.5 text-[11px]">
-                                    {{ phaseDescription(phase) }}
-                                </p>
-                                <SettingsHealthIntegrityModeToggle
-                                    v-if="phase === 'integrity'"
-                                    v-model="integrityMode"
-                                    class="mt-2"
-                                />
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button
-                                :disabled="bulkLoading[phase]"
-                                class="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5
-                                    text-[11px] font-medium text-white transition-all
-                                    hover:bg-white/10 disabled:cursor-not-allowed
-                                    disabled:opacity-50"
-                                @click="handleBulkJob(phase, 'missing')"
-                            >
-                                {{ bulkLoading[phase] ? 'Queuing...' : 'Missing' }}
-                            </button>
-                            <button
-                                :disabled="bulkLoading[phase]"
-                                class="bg-lava/80 hover:bg-lava disabled:bg-lava/40 rounded-lg px-3
-                                    py-1.5 text-[11px] font-medium text-white transition-all
-                                    disabled:cursor-not-allowed"
-                                @click="confirmPhase = phase"
-                            >
-                                {{ bulkLoading[phase] ? 'Queuing...' : 'All' }}
-                            </button>
-                        </div>
-                    </div>
+                    {{ scanLoading ? 'Starting…' : 'Start scan' }}
+                </button>
+                <button
+                    v-else
+                    type="button"
+                    :disabled="scanLoading"
+                    class="settings-button-danger"
+                    @click="handleCancelScan"
+                >
+                    {{ scanLoading ? 'Cancelling…' : 'Cancel scan' }}
+                </button>
+            </SettingsRow>
 
-                    <!-- Result feedback -->
-                    <div
-                        v-if="bulkResults[phase]"
-                        class="mt-3 flex items-center gap-4 rounded-lg bg-white/5 px-3 py-2
-                            text-[11px]"
-                    >
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-dim">Submitted:</span>
-                            <span class="text-emerald font-medium">{{
-                                bulkResults[phase]?.submitted
-                            }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-dim">Skipped:</span>
-                            <span class="font-medium text-white">{{
-                                bulkResults[phase]?.skipped
-                            }}</span>
-                        </div>
-                        <div
-                            v-if="bulkResults[phase]?.skipped_failing"
-                            class="flex items-center gap-1.5"
-                            title="Scenes that failed this phase several times in a row on an unchanged file. Retry them from the Failing tab."
+            <div v-if="scanStatus.running && scanStatus.current_scan" class="px-4 py-4 sm:px-5">
+                <div class="mb-3 flex items-center gap-2 text-sm font-medium text-white">
+                    <span class="h-2 w-2 animate-pulse rounded-full bg-blue-400" />
+                    Scanning
+                </div>
+                <dl class="grid grid-cols-4 gap-x-4 gap-y-3 sm:grid-cols-7">
+                    <div v-for="c in scanCounts" :key="c.label" :title="c.title">
+                        <dt class="text-dim text-[13px]">{{ c.label }}</dt>
+                        <dd
+                            class="text-lg font-semibold tabular-nums"
+                            :class="c.value > 0 ? c.color : 'text-dim'"
                         >
-                            <span class="text-dim">Failing skipped:</span>
-                            <span class="font-medium text-amber-400">{{
-                                bulkResults[phase]?.skipped_failing
-                            }}</span>
-                        </div>
-                        <div v-if="bulkResults[phase]?.errors" class="flex items-center gap-1.5">
-                            <span class="text-dim">Errors:</span>
-                            <span class="text-lava font-medium">{{
-                                bulkResults[phase]?.errors
-                            }}</span>
-                        </div>
+                            {{ c.value.toLocaleString() }}
+                        </dd>
+                    </div>
+                </dl>
+                <p
+                    v-if="scanStatus.current_scan.current_file"
+                    class="text-dim mt-3 font-mono text-xs break-all"
+                >
+                    {{ truncatePath(scanStatus.current_scan.current_file, 60) }}
+                </p>
+            </div>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Process the videos again"
+            description="Missing only does the videos that do not have it yet. All replaces what every video already has. Follow the jobs in the History tab."
+        >
+            <div
+                v-for="phase in availablePhases"
+                :key="phase"
+                :data-setting="settingAnchor(phaseLabel(phase))"
+                class="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5"
+            >
+                <div class="flex min-w-0 flex-1 basis-60 items-start gap-3">
+                    <Icon :name="phaseIcon(phase)" size="18" class="text-dim mt-0.5 shrink-0" />
+                    <div class="min-w-0">
+                        <h4 class="text-sm font-medium text-white">{{ phaseLabel(phase) }}</h4>
+                        <p class="text-dim mt-0.5 text-[13px] leading-snug">
+                            {{ JOB_PHASE_HINTS[phase] }}
+                            <NuxtLink
+                                v-if="phase === 'integrity'"
+                                to="/settings?tab=health"
+                                class="text-white underline underline-offset-2"
+                                >See the results</NuxtLink
+                            >
+                        </p>
+                        <SettingsHealthIntegrityModeToggle
+                            v-if="phase === 'integrity'"
+                            v-model="integrityMode"
+                            class="mt-2 w-fit"
+                        />
                     </div>
                 </div>
-            </div>
-        </div>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        :disabled="bulkLoading[phase]"
+                        class="settings-button"
+                        @click="handleBulkJob(phase, 'missing')"
+                    >
+                        {{ bulkLoading[phase] ? 'Queuing…' : 'Missing' }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="bulkLoading[phase]"
+                        class="settings-button"
+                        @click="confirmPhase = phase"
+                    >
+                        {{ bulkLoading[phase] ? 'Queuing…' : 'All' }}
+                    </button>
+                </div>
 
-        <!-- Info Panel -->
-        <div class="glass-panel p-5">
-            <h3 class="mb-3 text-sm font-semibold text-white">About Manual Jobs</h3>
-            <div class="text-dim space-y-2 text-xs">
-                <p>
-                    <strong class="text-white/80">Scan Library:</strong> Discovers new video files
-                    in your configured storage paths and adds them to the library.
-                </p>
-                <p>
-                    <strong class="text-white/80">Metadata:</strong> Extracts video information like
-                    duration, resolution, and codec details using ffprobe.
-                </p>
-                <p>
-                    <strong class="text-white/80">Thumbnails:</strong> Generates scene preview
-                    images at multiple resolutions and static marker thumbnails.
-                </p>
-                <p>
-                    <strong class="text-white/80">Sprites:</strong> Creates sprite sheets and VTT
-                    files for timeline preview on hover.
-                </p>
-                <p>
-                    <strong class="text-white/80">Animated Thumbnails:</strong> Generates looping
-                    video clips for marker previews.
-                </p>
-                <p v-if="duplicationEnabled">
-                    <strong class="text-white/80">Fingerprint:</strong> Generates audio and visual
-                    fingerprints for duplicate detection.
-                </p>
-                <p>
-                    <strong class="text-white/80">Integrity check:</strong> Decodes the files to
-                    find corrupt ones (quick: a few windows and the end; full: the whole file). Only
-                    reads the files. Results in Settings > Health.
-                </p>
-                <p class="text-dim/70 mt-3 italic">
-                    Jobs are queued and processed by background workers. Check the History tab to
-                    monitor progress.
+                <p v-if="bulkResults[phase]" class="text-dim w-full text-[13px] sm:pl-7.5">
+                    <span class="text-emerald">{{ bulkResults[phase]?.submitted }} queued</span>,
+                    {{ bulkResults[phase]?.skipped }} skipped<template
+                        v-if="bulkResults[phase]?.skipped_failing"
+                        >,
+                        <NuxtLink
+                            to="/settings?tab=jobs&subtab=failing"
+                            class="text-amber-300 underline underline-offset-2"
+                            title="These videos failed several times in a row on an unchanged file"
+                            >{{ bulkResults[phase]?.skipped_failing }} failing skipped</NuxtLink
+                        ></template
+                    ><template v-if="bulkResults[phase]?.errors"
+                        >,
+                        <span class="text-lava"
+                            >{{ bulkResults[phase]?.errors }} errors</span
+                        ></template
+                    >
                 </p>
             </div>
-        </div>
+        </SettingsSection>
+
+        <SettingsSection title="Last scans">
+            <p v-if="!scanHistory.length" class="text-dim px-4 py-6 text-center text-[13px]">
+                The library was never scanned.
+            </p>
+            <div v-else class="overflow-x-auto">
+                <table class="w-full text-left text-[13px] whitespace-nowrap tabular-nums">
+                    <thead>
+                        <tr class="text-dim border-border border-b">
+                            <th class="py-2.5 pr-4 pl-4 font-medium sm:pl-5">Date</th>
+                            <th class="py-2.5 pr-4 font-medium">Status</th>
+                            <th class="py-2.5 pr-4 text-right font-medium">Found</th>
+                            <th class="py-2.5 pr-4 text-right font-medium">Added</th>
+                            <th class="py-2.5 pr-4 text-right font-medium">Moved</th>
+                            <th class="py-2.5 pr-4 text-right font-medium">Missing</th>
+                            <th
+                                class="py-2.5 pr-4 text-right font-medium"
+                                title="Same content as a video already there: not added again"
+                            >
+                                Copies
+                            </th>
+                            <th class="py-2.5 pr-4 text-right font-medium sm:pr-5">Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="scan in scanHistory"
+                            :key="scan.id"
+                            class="border-border border-b last:border-0"
+                        >
+                            <td class="py-2.5 pr-4 pl-4 text-white/85 sm:pl-5">
+                                {{ formatDateTime(scan.started_at) }}
+                            </td>
+                            <td
+                                class="py-2.5 pr-4 capitalize"
+                                :class="SCAN_COLORS[scan.status] ?? 'text-dim'"
+                            >
+                                {{ scan.status }}
+                            </td>
+                            <td class="text-dim py-2.5 pr-4 text-right">{{ scan.files_found }}</td>
+                            <td
+                                class="py-2.5 pr-4 text-right"
+                                :class="scan.videos_added > 0 ? 'text-emerald' : 'text-dim'"
+                            >
+                                {{ scan.videos_added }}
+                            </td>
+                            <td
+                                class="py-2.5 pr-4 text-right"
+                                :class="scan.videos_moved > 0 ? 'text-blue-300' : 'text-dim'"
+                            >
+                                {{ scan.videos_moved || 0 }}
+                            </td>
+                            <td
+                                class="py-2.5 pr-4 text-right"
+                                :class="scan.videos_removed > 0 ? 'text-amber-300' : 'text-dim'"
+                            >
+                                {{ scan.videos_removed || 0 }}
+                            </td>
+                            <td class="text-dim py-2.5 pr-4 text-right">
+                                {{ scan.copies_found || 0 }}
+                            </td>
+                            <td class="text-dim py-2.5 pr-4 text-right sm:pr-5">
+                                {{ formatDuration(scan.started_at, scan.completed_at) }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </SettingsSection>
 
         <UiConfirmModal
             :visible="confirmPhase !== null"
-            :title="`Regenerate All ${confirmPhase ? phaseLabel(confirmPhase) : ''}?`"
-            confirm-label="Regenerate All"
+            :title="`Run ${confirmPhase ? phaseLabel(confirmPhase).toLowerCase() : ''} on every video?`"
+            confirm-label="Run on all"
             icon="heroicons:arrow-path"
             @close="confirmPhase = null"
             @confirm="confirmBulkAll"
         >
             <p v-if="confirmPhase === 'integrity'">
-                This checks every scene of your library again ({{ integrityMode }} mode), not just
-                the ones never checked. The files are only read.
+                Every video is checked again ({{ integrityMode }} mode), not just the ones never
+                checked. The files are only read.
             </p>
-            <p v-else>
-                This re-runs
-                <span class="text-white">{{ confirmPhase ? phaseLabel(confirmPhase) : '' }}</span>
-                for every scene in your library and replaces what already exists, not just what is
-                missing.
-            </p>
+            <p v-else>What every video already has is replaced, not just what is missing.</p>
             <p>
-                With a large library this can take a long time, and the workers stay busy until it
-                finishes. Use Missing to only process scenes that do not have it yet.
+                With a large library this can take a long time and keeps the workers busy until it
+                finishes.
             </p>
         </UiConfirmModal>
     </div>

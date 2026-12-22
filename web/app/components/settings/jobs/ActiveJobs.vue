@@ -85,111 +85,81 @@ const handleCancel = async (job: JobHistory) => {
 </script>
 
 <template>
-    <div v-if="activeJobs.length > 0" class="glass-panel p-4">
-        <div class="mb-3 flex items-center gap-2">
-            <span class="relative flex h-2 w-2">
-                <span
-                    class="absolute inline-flex h-full w-full animate-ping rounded-full
-                        bg-emerald-400 opacity-75"
-                ></span>
-                <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
-            </span>
-            <h3 class="text-sm font-semibold text-white">
-                Active Jobs
-                <span class="text-dim text-[11px] font-normal">({{ activeJobs.length }})</span>
-            </h3>
-        </div>
-
-        <div class="space-y-2">
-            <div v-for="phase in sortedPhases" :key="phase">
-                <!-- Phase group header -->
-                <button
-                    class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left
-                        transition-colors hover:bg-white/5"
-                    @click="togglePhase(phase)"
-                >
-                    <Icon
-                        name="heroicons:chevron-right"
-                        size="10"
-                        class="text-dim transition-transform duration-150"
-                        :class="{ 'rotate-90': expandedPhases.has(phase) }"
-                    />
-                    <Icon :name="phaseIcon(phase)" size="11" class="text-dim" />
-                    <span class="text-[11px] font-medium text-white/80">{{
-                        phaseLabel(phase)
-                    }}</span>
-                    <span
-                        class="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium
-                            text-emerald-400"
-                    >
-                        {{ groupedJobs[phase]?.length ?? 0 }}
-                    </span>
-                    <span
+    <SettingsSection v-if="activeJobs.length > 0" :title="`Running now (${activeJobs.length})`">
+        <div v-for="phase in sortedPhases" :key="phase">
+            <button
+                type="button"
+                class="flex h-11 w-full items-center gap-2.5 px-4 text-left text-sm
+                    transition-colors hover:bg-white/3 sm:px-5"
+                :aria-expanded="expandedPhases.has(phase)"
+                @click="togglePhase(phase)"
+            >
+                <Icon :name="phaseIcon(phase)" size="16" class="text-dim" />
+                <span class="font-medium text-white">{{ phaseLabel(phase) }}</span>
+                <span class="text-dim text-[13px]">
+                    {{ groupedJobs[phase]?.length ?? 0 }} running<template
                         v-if="phaseQueuedCount(phase) > 0"
-                        class="text-dim rounded-full bg-white/5 px-1.5 py-0.5 text-[10px]
-                            font-medium"
+                        >, {{ phaseQueuedCount(phase).toLocaleString() }} waiting</template
                     >
-                        +{{ phaseQueuedCount(phase) }} queued
-                    </span>
-                </button>
+                </span>
+                <Icon
+                    name="heroicons:chevron-down"
+                    size="15"
+                    class="text-dim ml-auto transition-transform"
+                    :class="{ 'rotate-180': expandedPhases.has(phase) }"
+                />
+            </button>
 
-                <!-- Phase group jobs -->
-                <div v-if="expandedPhases.has(phase)" class="mt-1 space-y-1 pl-5">
-                    <div
-                        v-for="job in groupedJobs[phase]"
-                        :key="job.job_id"
-                        class="rounded-lg border border-emerald-500/10 bg-emerald-500/5 px-3 py-2"
-                    >
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-3">
-                                <span class="text-[11px] text-white">{{
-                                    job.scene_title || `Scene #${job.scene_id}`
-                                }}</span>
-                                <span v-if="job.retry_count > 0" class="text-dim text-[10px]">
-                                    (retry {{ job.retry_count }}/{{ job.max_retries }})
-                                </span>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <span v-if="job.progress > 0" class="text-[10px] text-emerald-400"
-                                    >{{ job.progress }}%</span
-                                >
-                                <span class="text-dim text-[10px]">{{
-                                    formatDuration(job.started_at)
-                                }}</span>
-                                <button
-                                    :disabled="cancellingJobId !== null"
-                                    class="text-dim hover:text-lava rounded p-0.5 transition-colors
-                                        disabled:opacity-30"
-                                    title="Cancel job"
-                                    @click.stop="handleCancel(job)"
-                                >
-                                    <Icon
-                                        :name="
-                                            cancellingJobId === job.job_id
-                                                ? 'heroicons:arrow-path'
-                                                : 'heroicons:x-mark'
-                                        "
-                                        size="12"
-                                        :class="{
-                                            'animate-spin': cancellingJobId === job.job_id,
-                                        }"
-                                    />
-                                </button>
-                            </div>
-                        </div>
-                        <div
-                            v-if="job.progress > 0"
-                            class="mt-2 h-1 overflow-hidden rounded-full bg-white/5"
+            <ul v-if="expandedPhases.has(phase)" class="pb-2">
+                <li
+                    v-for="job in groupedJobs[phase]"
+                    :key="job.job_id"
+                    class="px-4 py-1.5 text-[13px] sm:px-5 sm:pl-11.5"
+                >
+                    <div class="flex items-center gap-3">
+                        <span class="min-w-0 flex-1 truncate text-white/90">
+                            {{ job.scene_title || `Scene #${job.scene_id}` }}
+                            <span v-if="job.retry_count > 0" class="text-dim">
+                                (retry {{ job.retry_count }}/{{ job.max_retries }})
+                            </span>
+                        </span>
+                        <span v-if="job.progress > 0" class="text-emerald tabular-nums"
+                            >{{ job.progress }}%</span
                         >
-                            <div
-                                class="h-full rounded-full bg-emerald-500 transition-all
-                                    duration-300"
-                                :style="{ width: `${job.progress}%` }"
-                            ></div>
-                        </div>
+                        <span class="text-dim tabular-nums">{{
+                            formatDuration(job.started_at)
+                        }}</span>
+                        <button
+                            type="button"
+                            :disabled="cancellingJobId !== null"
+                            class="text-dim hover:text-lava flex h-7 w-7 items-center justify-center
+                                rounded-md hover:bg-white/5 disabled:opacity-30"
+                            title="Cancel the job"
+                            aria-label="Cancel the job"
+                            @click.stop="handleCancel(job)"
+                        >
+                            <Icon
+                                :name="
+                                    cancellingJobId === job.job_id
+                                        ? 'heroicons:arrow-path'
+                                        : 'heroicons:x-mark'
+                                "
+                                size="16"
+                                :class="{ 'animate-spin': cancellingJobId === job.job_id }"
+                            />
+                        </button>
                     </div>
-                </div>
-            </div>
+                    <div
+                        v-if="job.progress > 0"
+                        class="mt-1 h-1 overflow-hidden rounded-full bg-white/8"
+                    >
+                        <div
+                            class="bg-emerald h-full rounded-full transition-all duration-300"
+                            :style="{ width: `${job.progress}%` }"
+                        />
+                    </div>
+                </li>
+            </ul>
         </div>
-    </div>
+    </SettingsSection>
 </template>

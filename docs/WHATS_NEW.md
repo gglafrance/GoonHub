@@ -80,7 +80,7 @@ on the first deploy. Nothing to run: no migration inserts any read state.
   releases, announcements published before the account was created. A brand-new account sees
   nothing in the window; it starts with the next release.
 - The window opens once per app load when something is unread and the user's setting
-  `whats_new_auto_open` (Settings > App > General, also a toggle in the window and on the page)
+  `whats_new_auto_open` (Settings > Browsing > General, also a toggle in the window and on the page)
   is on; off, only the dot shows. It lists the unread announcements, then the unread entries
   grouped by release. Closing it (Got it, X, Esc, backdrop, a link, See all) marks what it showed
   as read.
@@ -91,7 +91,7 @@ on the first deploy. Nothing to run: no migration inserts any read state.
 
 ## Announcements
 
-Users holding `announcements:publish` publish announcements from **Settings > Announcements**:
+Users holding `announcements:publish` publish announcements from **Settings > Community > Announcements**:
 a title (1 to 120 characters, one line) and a text (at most 5000 characters) with the same
 markdown subset (`web/app/utils/miniMarkdown.ts`: HTML is escaped first, only relative app links
 and http(s) links are kept). The server refuses control characters and bidirectional overrides
@@ -106,8 +106,8 @@ their unread count and an open page or Settings tab reloads.
 
 | Permission | Gives | Default grant |
 |---|---|---|
-| `announcements:publish` | Publish announcements, edit and delete one's own (Settings > Announcements) | none (superusers) |
-| `announcements:manage` | Edit and delete every announcement (also opens Settings > Announcements, without the form) | none (superusers) |
+| `announcements:publish` | Publish announcements, edit and delete one's own (Settings > Community > Announcements) | none (superusers) |
+| `announcements:manage` | Edit and delete every announcement (also opens Settings > Community > Announcements, without the form) | none (superusers) |
 
 Reading What's new only needs a signed-in user. Changelog entries are filtered by their
 `permissions` on the server; the payload never contains the permission names.

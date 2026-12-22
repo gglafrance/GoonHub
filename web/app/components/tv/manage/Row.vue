@@ -32,22 +32,19 @@ const summary = computed(() => {
 });
 
 const icon =
-    'flex h-7 w-7 items-center justify-center rounded-md text-dim transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30';
+    'flex h-8 w-8 items-center justify-center rounded-md text-dim transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30';
 </script>
 
 <template>
-    <div
-        class="border-border bg-surface flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl
-            border p-3"
-    >
+    <div class="settings-panel flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
         <span class="text-dim w-8 text-right font-mono text-sm tabular-nums">
             {{ channel.number }}
         </span>
         <TvChannelLogo :channel="channel" :class="{ 'opacity-40': !channel.enabled }" />
         <button type="button" class="min-w-0 flex-1 basis-40 text-left" @click="emit('edit')">
-            <span class="block truncate text-xs font-semibold text-white">{{ channel.name }}</span>
-            <span class="text-dim block truncate text-[11px]" :title="summary">{{ summary }}</span>
-            <span v-if="channel.schedule_error" class="text-lava block text-[11px]">
+            <span class="block truncate text-sm font-semibold text-white">{{ channel.name }}</span>
+            <span class="text-dim block truncate text-[13px]" :title="summary">{{ summary }}</span>
+            <span v-if="channel.schedule_error" class="text-lava block text-[13px]">
                 {{ channel.schedule_error }}
             </span>
         </button>
@@ -55,8 +52,7 @@ const icon =
             <button
                 v-if="channel.outdated && channel.enabled"
                 type="button"
-                class="border-border hover:border-border-hover mr-1 rounded-lg border px-2 py-1
-                    text-[11px] text-white/80 hover:text-white"
+                class="settings-button mr-1"
                 title="The schedule was made before the last changes"
                 :disabled="busy"
                 @click="emit('regenerate')"
@@ -71,7 +67,7 @@ const icon =
                 :disabled="busy || first"
                 @click="emit('up')"
             >
-                <Icon name="heroicons:chevron-up" size="15" />
+                <Icon name="heroicons:chevron-up" size="16" />
             </button>
             <button
                 type="button"
@@ -81,7 +77,7 @@ const icon =
                 :disabled="busy || last"
                 @click="emit('down')"
             >
-                <Icon name="heroicons:chevron-down" size="15" />
+                <Icon name="heroicons:chevron-down" size="16" />
             </button>
             <button
                 type="button"
@@ -90,7 +86,7 @@ const icon =
                 aria-label="Edit"
                 @click="emit('edit')"
             >
-                <Icon name="heroicons:pencil-square" size="15" />
+                <Icon name="heroicons:pencil-square" size="16" />
             </button>
             <button
                 type="button"
@@ -100,7 +96,7 @@ const icon =
                 :disabled="busy || full"
                 @click="emit('duplicate')"
             >
-                <Icon name="heroicons:document-duplicate" size="15" />
+                <Icon name="heroicons:document-duplicate" size="16" />
             </button>
             <button
                 type="button"
@@ -110,7 +106,7 @@ const icon =
                 :disabled="busy"
                 @click="emit('delete')"
             >
-                <Icon name="heroicons:trash" size="15" />
+                <Icon name="heroicons:trash" size="16" />
             </button>
             <UiToggle
                 class="ml-2"

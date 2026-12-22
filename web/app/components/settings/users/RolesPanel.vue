@@ -46,29 +46,25 @@ const done = (text: string, closeModal = true) => {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4 flex items-center justify-between">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Roles & Permissions</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    A role inherits its parents' permissions (a deny from any parent wins); its own
-                    settings override them.
-                </p>
-            </div>
+    <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-dim text-[13px]">
+                A role has the permissions of its parents, unless it says otherwise. When parents
+                disagree, the refusal wins.
+            </p>
             <button
                 v-if="editable"
-                class="bg-lava hover:bg-lava-glow shrink-0 rounded-lg px-3 py-1.5 text-[11px]
-                    font-semibold text-white transition-all"
+                type="button"
+                class="settings-button-primary"
                 @click="open('form', null)"
             >
-                Create Role
+                <Icon name="heroicons:plus" size="16" />
+                Create a role
             </button>
         </div>
 
-        <div v-if="loading && roles.length === 0" class="text-dim py-8 text-center text-xs">
-            Loading...
-        </div>
-        <div v-else class="space-y-2">
+        <SettingsLoading v-if="loading && roles.length === 0" />
+        <div v-else class="settings-panel divide-border divide-y">
             <SettingsUsersRoleRow
                 v-for="role in roles"
                 :key="role.id"

@@ -56,15 +56,12 @@ async function submit() {
         busy.value = false;
     }
 }
-
-const cls =
-    'border-border bg-surface focus:border-lava/40 rounded-md border px-2 py-1.5 text-xs text-white outline-none';
 </script>
 
 <template>
     <form class="space-y-2" @submit.prevent="submit">
         <div class="flex flex-wrap items-end gap-2">
-            <select v-model="tracker" :class="cls" aria-label="Tracker">
+            <select v-model="tracker" class="settings-select max-sm:w-full" aria-label="Tracker">
                 <option value="" class="bg-panel">All trackers</option>
                 <option
                     v-for="a in accounts.filter((x) => x.configured)"
@@ -75,7 +72,7 @@ const cls =
                     {{ a.info.name }}
                 </option>
             </select>
-            <select v-model="field" :class="cls" aria-label="Field">
+            <select v-model="field" class="settings-select max-sm:w-full" aria-label="Field">
                 <option v-for="f in FIELDS" :key="f.value" :value="f.value" class="bg-panel">
                     {{ f.label }}
                 </option>
@@ -85,30 +82,21 @@ const cls =
                 maxlength="200"
                 placeholder="Value"
                 aria-label="Value"
-                :class="[cls, 'min-w-40 flex-1']"
+                class="settings-input min-w-40 flex-1"
             />
-            <select v-model="scope" :class="cls" aria-label="Scope">
+            <select v-model="scope" class="settings-select max-sm:w-full" aria-label="Scope">
                 <option value="search" class="bg-panel">Hide from search</option>
                 <option value="index" class="bg-panel">Don't index</option>
             </select>
-            <button
-                type="submit"
-                class="border-lava/40 text-lava hover:bg-lava/10 rounded-md border px-3 py-1.5
-                    text-xs disabled:opacity-40"
-                :disabled="busy || !value.trim()"
-            >
+            <button type="submit" class="settings-button" :disabled="busy || !value.trim()">
                 {{ scope === 'index' && preview !== null ? 'Confirm' : 'Add' }}
             </button>
         </div>
-        <p
-            v-if="preview !== null"
-            class="rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-[11px]
-                text-amber-400"
-        >
+        <SettingsNotice v-if="preview !== null" tone="warning">
             {{ preview.toLocaleString('en-US') }} indexed torrent{{ preview === 1 ? '' : 's' }}
             will be removed from the index (kept as excluded, no file is touched). Press Confirm to
             add the rule.
-        </p>
-        <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
+        </SettingsNotice>
+        <p v-if="error" class="text-lava text-[13px]">{{ error }}</p>
     </form>
 </template>

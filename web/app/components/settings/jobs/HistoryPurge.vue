@@ -33,57 +33,51 @@ onMounted(load);
 </script>
 
 <template>
-    <div class="glass-panel p-4">
-        <div class="mb-2 flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-white">History Retention</h3>
+    <SettingsSection title="How long finished jobs are kept">
+        <template #actions>
             <button
+                type="button"
                 :disabled="!settings"
-                class="text-dim hover:border-lava/30 hover:text-lava flex items-center gap-1 rounded
-                    border border-white/10 px-2 py-0.5 text-[10px] font-medium transition-colors
-                    disabled:opacity-40"
+                class="settings-button"
                 @click="showModal = true"
             >
-                <Icon name="heroicons:trash" size="11" />
                 Purge now
             </button>
-        </div>
-
-        <div v-if="error" class="text-lava text-[11px]">{{ error }}</div>
-        <template v-else-if="settings">
-            <p class="text-dim text-[11px] leading-relaxed">
-                Completed and cancelled jobs are purged after
-                <span class="text-white">{{
-                    settings.completed_enabled ? settings.completed_retention : 'never'
-                }}</span
-                >, failed and timed out jobs after
-                <span class="text-white">{{
-                    settings.failed_enabled ? settings.failed_retention : 'never'
-                }}</span
-                >. The purge runs every
-                <span class="text-white">{{ settings.interval }}</span>
-                ({{ settings.batch_size.toLocaleString() }} rows per batch). Pending and running
-                jobs and the dead letter queue are never purged.
-            </p>
-            <p class="mt-1 text-[10px] text-white/30">
-                Set in config.yaml: processing.job_history_retention,
-                processing.job_history_failed_retention, processing.job_history_purge_interval.
-            </p>
-            <p v-if="lastRun" class="text-dim mt-2 text-[11px]">
-                Last purge
-                <span v-if="lastRun.trigger === 'manual'">(manual)</span>:
-                <span :class="lastRun.error ? 'text-lava' : 'text-white'">
-                    {{ lastRun.total.toLocaleString() }} record{{ lastRun.total === 1 ? '' : 's' }}
-                </span>
-                deleted,
-                <NuxtTime :datetime="lastRun.started_at" relative />
-                <span v-if="lastRun.error" class="text-lava"> - {{ lastRun.error }}</span>
-            </p>
         </template>
+
+        <div class="text-dim space-y-1.5 px-4 py-3.5 text-[13px] sm:px-5">
+            <p v-if="error" class="text-lava">{{ error }}</p>
+            <template v-else-if="settings">
+                <p>
+                    Completed and cancelled jobs:
+                    <span class="text-white">{{
+                        settings.completed_enabled ? settings.completed_retention : 'forever'
+                    }}</span
+                    >. Failed and timed out jobs:
+                    <span class="text-white">{{
+                        settings.failed_enabled ? settings.failed_retention : 'forever'
+                    }}</span
+                    >. Checked every {{ settings.interval }}. Dead letters are never purged.
+                </p>
+                <p v-if="lastRun">
+                    Last purge{{ lastRun.trigger === 'manual' ? ' (by hand)' : '' }}
+                    <NuxtTime :datetime="lastRun.started_at" relative />:
+                    {{ lastRun.total.toLocaleString() }} deleted.
+                    <span v-if="lastRun.error" class="text-lava">{{ lastRun.error }}</span>
+                </p>
+                <p
+                    title="processing.job_history_retention, processing.job_history_failed_retention, processing.job_history_purge_interval"
+                >
+                    Set in config.yaml, under
+                    <code class="font-mono text-xs">processing.job_history_*</code>.
+                </p>
+            </template>
+        </div>
 
         <SettingsJobsHistoryPurgeModal
             :visible="showModal"
             @close="showModal = false"
             @purged="handlePurged"
         />
-    </div>
+    </SettingsSection>
 </template>

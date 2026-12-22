@@ -28,8 +28,8 @@ const onKey = (e: KeyboardEvent) => {
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
-const rowClass = 'grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-xs';
-const keyClass = 'text-dim text-[11px]';
+const rowClass = 'grid grid-cols-[7rem_1fr] gap-2 py-2 text-[13px]';
+const keyClass = 'text-dim';
 </script>
 
 <template>
@@ -42,8 +42,8 @@ const keyClass = 'text-dim text-[11px]';
         >
             <div
                 v-if="entry"
-                class="fixed inset-x-0 top-0 bottom-[var(--app-bottom-nav-h)] z-50 bg-black/50
-                    backdrop-blur-sm"
+                class="settings-page fixed inset-x-0 top-0 bottom-[var(--app-bottom-nav-h)] z-50
+                    bg-black/50 backdrop-blur-sm"
                 @click.self="emit('close')"
             >
                 <aside
@@ -62,13 +62,12 @@ const keyClass = 'text-dim text-[11px]';
                                     class="h-2 w-2 shrink-0 rounded-full"
                                     :class="auditSeverityClass(entry.severity)"
                                 />
-                                <h3 class="truncate text-sm font-semibold text-white">
+                                <h3 class="text-base font-semibold break-words text-white">
                                     {{ entry.summary || entry.action_label || entry.action }}
                                 </h3>
                             </div>
-                            <p class="text-dim mt-1 text-[11px]">
-                                <UiFormattedDate :datetime="entry.created_at" time />
-                                ·
+                            <p class="text-dim mt-1 text-[13px]">
+                                <UiFormattedDate :datetime="entry.created_at" time />,
                                 <NuxtTime :datetime="entry.created_at" relative />
                             </p>
                         </div>
@@ -103,7 +102,8 @@ const keyClass = 'text-dim text-[11px]';
                                     {{ auditActorLabel(entry) }}
                                     <button
                                         v-if="canFilterActor && entry.actor_user_id"
-                                        class="text-lava text-[11px] hover:underline"
+                                        class="text-dim text-[13px] underline underline-offset-2
+                                            hover:text-white"
                                         @click="emit('focusActor', entry)"
                                     >
                                         All their actions
@@ -114,9 +114,7 @@ const keyClass = 'text-dim text-[11px]';
                                 <span :class="keyClass">Action</span>
                                 <span class="text-white">
                                     {{ entry.action_label || entry.action }}
-                                    <code class="text-dim ml-1 text-[10px]">{{
-                                        entry.action
-                                    }}</code>
+                                    <code class="text-dim ml-1 text-xs">{{ entry.action }}</code>
                                 </span>
                             </div>
                             <div :class="rowClass">
@@ -129,7 +127,7 @@ const keyClass = 'text-dim text-[11px]';
                                     <NuxtLink
                                         v-if="link"
                                         :to="link"
-                                        class="hover:text-lava break-words transition-colors"
+                                        class="break-words underline underline-offset-2"
                                     >
                                         {{ auditResourceLabel(entry) }}
                                     </NuxtLink>
@@ -138,18 +136,19 @@ const keyClass = 'text-dim text-[11px]';
                                     </span>
                                     <span
                                         v-if="entry.resource_current_label"
-                                        class="text-dim block text-[11px]"
+                                        class="text-dim block"
                                     >
                                         Now: {{ entry.resource_current_label }}
                                     </span>
                                     <span
                                         v-if="entry.resource_exists === false"
-                                        class="text-dim block text-[11px]"
+                                        class="text-dim block"
                                     >
                                         No longer exists
                                     </span>
                                     <button
-                                        class="text-lava block text-[11px] hover:underline"
+                                        class="text-dim block text-[13px] underline
+                                            underline-offset-2 hover:text-white"
                                         @click="emit('focusResource', entry)"
                                     >
                                         History of this {{ entry.resource_type.replace(/_/g, ' ') }}
@@ -159,16 +158,11 @@ const keyClass = 'text-dim text-[11px]';
                         </section>
 
                         <section v-if="detailRows.length">
-                            <h4
-                                class="text-dim mb-1 text-[10px] font-semibold tracking-wider
-                                    uppercase"
-                            >
-                                Details
-                            </h4>
+                            <h4 class="mb-1 text-sm font-semibold text-white">Details</h4>
                             <div class="divide-y divide-white/5">
                                 <div v-for="row in detailRows" :key="row.key" :class="rowClass">
                                     <span :class="keyClass" class="break-all">{{ row.key }}</span>
-                                    <span class="font-mono text-[11px] break-all text-white/90">
+                                    <span class="font-mono text-xs break-all text-white/90">
                                         {{ row.text }}
                                     </span>
                                 </div>
@@ -176,41 +170,36 @@ const keyClass = 'text-dim text-[11px]';
                         </section>
 
                         <section>
-                            <h4
-                                class="text-dim mb-1 text-[10px] font-semibold tracking-wider
-                                    uppercase"
-                            >
-                                Request
-                            </h4>
+                            <h4 class="mb-1 text-sm font-semibold text-white">Request</h4>
                             <div class="divide-y divide-white/5">
                                 <div v-if="entry.http_route" :class="rowClass">
                                     <span :class="keyClass">Route</span>
-                                    <span class="font-mono text-[11px] break-all text-white/90">
+                                    <span class="font-mono text-xs break-all text-white/90">
                                         {{ entry.http_method }} {{ entry.http_route }}
                                     </span>
                                 </div>
                                 <div v-if="entry.ip" :class="rowClass">
                                     <span :class="keyClass">IP</span>
-                                    <span class="font-mono text-[11px] text-white/90">
+                                    <span class="font-mono text-xs text-white/90">
                                         {{ entry.ip }}
                                     </span>
                                 </div>
                                 <div v-if="entry.user_agent" :class="rowClass">
                                     <span :class="keyClass">User agent</span>
-                                    <span class="text-[11px] break-words text-white/90">
+                                    <span class="text-[13px] break-words text-white/90">
                                         {{ entry.user_agent }}
                                     </span>
                                 </div>
                                 <div v-if="entry.request_id" :class="rowClass">
                                     <span :class="keyClass">Request ID</span>
-                                    <span class="font-mono text-[11px] break-all text-white/90">
+                                    <span class="font-mono text-xs break-all text-white/90">
                                         {{ entry.request_id }}
                                     </span>
                                 </div>
                                 <div :class="rowClass">
                                     <span :class="keyClass">Entry</span>
-                                    <span class="font-mono text-[11px] text-white/90">
-                                        #{{ entry.id }} · {{ entry.category }}
+                                    <span class="font-mono text-xs text-white/90">
+                                        #{{ entry.id }}, {{ entry.category }}
                                     </span>
                                 </div>
                             </div>

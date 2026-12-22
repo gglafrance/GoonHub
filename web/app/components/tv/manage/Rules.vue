@@ -18,9 +18,8 @@ const criteria = computed(() =>
     describeTvRules({ filters: rules.value.filters, order: rules.value.order }).slice(0, -1),
 );
 
-const input =
-    'border-border bg-surface focus:border-lava/40 w-20 rounded-md border px-2 py-1 text-xs text-white outline-none';
-const label = 'text-dim flex flex-col gap-1 text-[11px]';
+const input = 'settings-input w-20';
+const label = 'text-dim flex flex-col gap-1 text-[13px]';
 </script>
 
 <template>
@@ -29,17 +28,12 @@ const label = 'text-dim flex flex-col gap-1 text-[11px]';
             <span
                 v-for="line in criteria"
                 :key="line"
-                class="border-border bg-surface rounded-md border px-2 py-1 text-[11px]
+                class="border-border bg-surface rounded-md border px-2 py-1 text-[13px]
                     text-white/80"
             >
                 {{ line }}
             </span>
-            <button
-                type="button"
-                class="border-border hover:border-border-hover rounded-md border px-2.5 py-1
-                    text-[11px] font-medium text-white"
-                @click="editing = true"
-            >
+            <button type="button" class="settings-button" @click="editing = true">
                 Choose the videos
             </button>
         </div>

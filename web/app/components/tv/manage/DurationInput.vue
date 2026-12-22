@@ -26,7 +26,7 @@ const onChange = (e: Event) => {
 </script>
 
 <template>
-    <label class="text-dim flex flex-col gap-1 text-[11px]">
+    <label class="text-dim flex flex-col gap-1 text-[13px]">
         {{ label }}
         <span class="flex items-center gap-1">
             <input
@@ -35,8 +35,7 @@ const onChange = (e: Event) => {
                 step="any"
                 :value="shown"
                 :placeholder="placeholder"
-                class="border-border bg-surface focus:border-lava/40 w-24 rounded-md border px-2
-                    py-1 text-xs text-white outline-none"
+                class="settings-input w-24"
                 @change="onChange"
             />
             min

@@ -8,85 +8,73 @@ const props = defineProps<{
     configuredWorkers: Record<string, number>;
 }>();
 
-const { phaseLabel, phaseIcon } = useJobFormatting();
+const { phaseLabel } = useJobFormatting();
 
 const shown = computed(() => phases.value.filter((p) => props.visiblePhases.includes(p.phase)));
-
-const clamp = (val: number, min: number, max: number) =>
-    Math.max(min, Math.min(max, Number.isFinite(val) ? Math.round(val) : min));
-
-const inputClass =
-    'border-border bg-surface rounded-lg border px-2 py-1.5 text-xs text-white [color-scheme:dark] focus:border-white/20 focus:outline-none disabled:opacity-40';
 </script>
 
 <template>
-    <div>
-        <h4 class="mb-1 text-xs font-semibold text-white">Phases</h4>
-        <p class="text-dim mb-3 text-[10px]">
-            Priority 0-100 (higher first). A time window crosses midnight when it ends before it
-            starts. Quiet hours workers: 0 keeps the Workers tab value.
-        </p>
+    <SettingsSection
+        title="Each kind of job"
+        description="Outside its hours a job waits, it does not fail; a running one always finishes. With 0 workers in quiet hours, the number of the worker pool applies all day."
+    >
+        <div
+            v-for="p in shown"
+            :key="p.phase"
+            :data-setting="settingAnchor(phaseLabel(p.phase))"
+            class="flex flex-wrap items-end gap-x-8 gap-y-3 px-4 py-3.5 sm:px-5"
+        >
+            <div class="w-full pb-1.5 lg:w-28">
+                <div class="text-sm font-medium text-white">{{ phaseLabel(p.phase) }}</div>
+            </div>
 
-        <div class="space-y-2">
-            <div
-                v-for="p in shown"
-                :key="p.phase"
-                class="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-white/5
-                    bg-white/2 px-4 py-3"
-            >
-                <div class="flex w-32 items-center gap-2">
-                    <Icon :name="phaseIcon(p.phase)" size="14" class="text-dim" />
-                    <span class="text-xs font-medium text-white">{{ phaseLabel(p.phase) }}</span>
-                </div>
+            <SettingsJobsField
+                v-model="p.priority"
+                label="Priority"
+                :of="phaseLabel(p.phase)"
+                :min="0"
+                :max="100"
+            />
 
-                <!-- Priority -->
-                <label class="flex items-center gap-2">
-                    <span class="text-dim text-[10px] font-medium">Priority</span>
-                    <input
-                        v-model.number="p.priority"
-                        type="number"
-                        min="0"
-                        max="100"
-                        :class="[inputClass, 'w-16 text-center']"
-                        @change="p.priority = clamp(p.priority, 0, 100)"
+            <SettingsJobsField
+                v-model="p.quiet_workers"
+                label="Workers in quiet hours"
+                :of="phaseLabel(p.phase)"
+                :min="0"
+                :max="32"
+                :unit="`${props.configuredWorkers[p.phase] ?? '-'} by day`"
+            />
+
+            <div>
+                <label class="text-dim mb-1 flex h-5 cursor-pointer items-center gap-2 text-[13px]">
+                    <UiToggle
+                        v-model="p.window_enabled"
+                        :aria-label="`${phaseLabel(p.phase)}: only at some hours`"
+                        class="scale-90"
                     />
+                    Only between
                 </label>
-
-                <!-- Time window -->
-                <div class="flex items-center gap-2">
-                    <UiToggle v-model="p.window_enabled" />
-                    <span class="text-dim text-[10px] font-medium">Only from</span>
+                <div
+                    class="flex items-center gap-2 transition-opacity"
+                    :class="{ 'opacity-45': !p.window_enabled }"
+                >
                     <input
                         v-model="p.window_start"
                         type="time"
                         :disabled="!p.window_enabled"
-                        :class="inputClass"
+                        :aria-label="`${phaseLabel(p.phase)}: from`"
+                        class="settings-input disabled:opacity-100"
                     />
-                    <span class="text-dim text-[10px]">to</span>
+                    <span class="text-dim text-[13px]">and</span>
                     <input
                         v-model="p.window_end"
                         type="time"
                         :disabled="!p.window_enabled"
-                        :class="inputClass"
+                        :aria-label="`${phaseLabel(p.phase)}: until`"
+                        class="settings-input disabled:opacity-100"
                     />
                 </div>
-
-                <!-- Quiet hours workers -->
-                <label class="flex items-center gap-2">
-                    <span class="text-dim text-[10px] font-medium">Quiet workers</span>
-                    <input
-                        v-model.number="p.quiet_workers"
-                        type="number"
-                        min="0"
-                        max="32"
-                        :class="[inputClass, 'w-16 text-center']"
-                        @change="p.quiet_workers = clamp(p.quiet_workers, 0, 32)"
-                    />
-                    <span class="text-dim text-[10px]">
-                        day: {{ props.configuredWorkers[p.phase] ?? '-' }}
-                    </span>
-                </label>
             </div>
         </div>
-    </div>
+    </SettingsSection>
 </template>

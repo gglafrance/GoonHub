@@ -520,7 +520,7 @@ Privacy choices and removing one's avatar or banner need no permission. The edit
 disables what the user may not do; the server checks every change (the editor save refuses the
 whole save with `403` if one change lacks its permission). Note: a role without `scenes:view`
 when the permissions were added (first start of this version) does not get them; grant them in
-Settings > Users > roles if such users should edit their profile.
+Settings > People > roles if such users should edit their profile.
 
 ### Components
 

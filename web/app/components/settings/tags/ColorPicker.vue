@@ -58,11 +58,12 @@ onBeforeUnmount(() => {
     <div ref="root" class="relative flex items-center">
         <button
             type="button"
-            class="h-3.5 w-3.5 rounded-full ring-1 ring-white/10 transition-all hover:scale-125
+            class="h-5 w-5 rounded-full ring-1 ring-white/10 transition-all hover:scale-125
                 hover:ring-white/40 disabled:cursor-not-allowed disabled:opacity-50"
             :style="{ backgroundColor: color }"
             :disabled="disabled"
             title="Change color"
+            aria-label="Change color"
             @click="toggle"
         />
         <div
@@ -97,17 +98,14 @@ onBeforeUnmount(() => {
                     maxlength="7"
                     placeholder="#RRGGBB"
                     spellcheck="false"
-                    class="border-border bg-void/80 focus:border-lava/40 min-w-0 flex-1 rounded-md
-                        border px-2 py-1 font-mono text-[11px] text-white uppercase
-                        focus:outline-none"
+                    class="settings-input min-w-0 flex-1 font-mono"
                     :class="hexInput && !parsedHex ? 'border-lava/60' : ''"
                     @keydown.enter.prevent="applyHex"
                 />
                 <button
                     type="button"
                     :disabled="!parsedHex"
-                    class="bg-lava hover:bg-lava-glow rounded-md px-2 py-1 text-[11px] font-semibold
-                        text-white transition-all disabled:cursor-not-allowed disabled:opacity-40"
+                    class="settings-button-primary h-9 px-3"
                     @click="applyHex"
                 >
                     Set

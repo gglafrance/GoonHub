@@ -35,18 +35,17 @@ onMounted(load);
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <h3 class="mb-2 text-sm font-semibold text-white">Hidden matches</h3>
-        <p class="text-dim mb-4 text-xs">
-            Matches hidden from the watch page. A new analysis does not bring them back.
-        </p>
-        <p v-if="error" class="text-lava mb-3 text-xs" role="alert">{{ error }}</p>
-        <p v-if="!rows.length" class="text-dim text-xs">Nothing is hidden</p>
-        <ul class="divide-border divide-y text-xs">
-            <li v-for="row in rows" :key="row.id" class="flex items-center gap-3 py-2">
+    <SettingsSection
+        title="Hidden matches"
+        description="Hidden from the watch page by someone. A new analysis does not bring them back."
+    >
+        <p v-if="error" class="text-lava px-5 py-3 text-[13px]" role="alert">{{ error }}</p>
+        <p v-if="!rows.length" class="text-dim px-5 py-4 text-[13px]">Nothing is hidden.</p>
+        <ul v-else class="divide-border divide-y text-[13px]">
+            <li v-for="row in rows" :key="row.id" class="flex items-center gap-3 px-4 py-3 sm:px-5">
                 <div class="min-w-0 flex-1 space-y-0.5">
                     <p v-for="side in [row.a, row.b]" :key="side.scene_id" class="flex gap-2">
-                        <span class="text-dim shrink-0 font-mono">
+                        <span class="text-dim shrink-0 tabular-nums">
                             {{ formatSegmentRange(side.start, side.end) }}
                         </span>
                         <NuxtLink
@@ -56,20 +55,16 @@ onMounted(load);
                             {{ side.title }}
                         </NuxtLink>
                     </p>
-                    <p class="text-dim text-[11px]">
+                    <p class="text-dim text-[13px]">
                         <NuxtTime :datetime="row.hidden_at" relative />
                         <template v-if="row.hidden_by"> by {{ row.hidden_by }}</template>
                     </p>
                 </div>
-                <button
-                    class="border-border text-dim hover:border-border-hover rounded-lg border px-2
-                        py-1 transition-colors hover:text-white"
-                    @click="restore(row.id)"
-                >
-                    Restore
-                </button>
+                <button class="settings-button h-8" @click="restore(row.id)">Restore</button>
             </li>
         </ul>
-        <Pagination v-model="page" :total="total" :limit="LIMIT" />
-    </div>
+        <div v-if="total > LIMIT" class="px-4 py-2">
+            <Pagination v-model="page" :total="total" :limit="LIMIT" />
+        </div>
+    </SettingsSection>
 </template>

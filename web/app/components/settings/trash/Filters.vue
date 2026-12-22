@@ -38,21 +38,18 @@ const storageOptions = computed(() =>
 
 const reset = () => emit('update:filters', { ...emptyTrashFilters(), q: props.filters.q });
 
-const inputClass = `border-border bg-surface w-full rounded-md border px-2 py-1.5 text-xs
-    text-white focus:border-white/20 focus:outline-none`;
-const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide uppercase';
+const inputClass = 'settings-input w-full px-2.5';
+const selectClass = 'settings-select w-full pl-2.5';
+const labelClass = 'mb-1.5 block text-[13px] font-medium text-white';
 </script>
 
 <template>
-    <div
-        class="border-border grid gap-3 rounded-lg border bg-white/2 p-3 sm:grid-cols-2
-            lg:grid-cols-4"
-    >
+    <div class="settings-panel grid grid-cols-1 gap-4 p-4 *:min-w-0 sm:grid-cols-2 lg:grid-cols-4">
         <label>
             <span :class="labelClass">Storage path</span>
             <select
                 :value="filters.storage"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('storage', textFrom($event))"
             >
                 <option value="">Any</option>
@@ -65,7 +62,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             <span :class="labelClass">Resolution</span>
             <select
                 :value="filters.resolution"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('resolution', textFrom($event))"
             >
                 <option value="">Any</option>
@@ -78,7 +75,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             <span :class="labelClass">Codec</span>
             <select
                 :value="filters.codec"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('codec', textFrom($event))"
             >
                 <option value="">Any</option>
@@ -96,7 +93,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             <span :class="labelClass">Origin</span>
             <select
                 :value="filters.source"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('source', textFrom($event) as TrashFilterState['source'])"
             >
                 <option value="">Any</option>
@@ -120,7 +117,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
                     aria-label="Minimum size"
                     @change="setSize('minSizeMb', $event)"
                 />
-                <span class="text-dim text-[10px]">-</span>
+                <span class="text-dim text-xs">-</span>
                 <input
                     :value="sizeInput(filters.maxSizeMb)"
                     type="number"
@@ -132,8 +129,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
                     @change="setSize('maxSizeMb', $event)"
                 />
                 <button
-                    class="border-border text-dim shrink-0 rounded-md border px-1.5 py-1 text-[10px]
-                        transition-colors hover:text-white"
+                    class="settings-button shrink-0"
                     title="Switch unit"
                     @click="sizeUnit = sizeUnit === 'GB' ? 'MB' : 'GB'"
                 >
@@ -154,7 +150,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
                     aria-label="Minimum duration"
                     @change="set('minDurationMin', numberFrom($event))"
                 />
-                <span class="text-dim text-[10px]">-</span>
+                <span class="text-dim text-xs">-</span>
                 <input
                     :value="filters.maxDurationMin || ''"
                     type="number"
@@ -169,24 +165,26 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
         </div>
         <div class="sm:col-span-2">
             <span :class="labelClass">Trashed between</span>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 max-sm:flex-wrap">
                 <input
                     :value="filters.from"
                     type="date"
                     :class="inputClass"
+                    class="min-w-0 flex-1 max-sm:basis-32"
                     aria-label="Trashed from"
                     @change="set('from', textFrom($event))"
                 />
-                <span class="text-dim text-[10px]">-</span>
+                <span class="text-dim text-xs">-</span>
                 <input
                     :value="filters.to"
                     type="date"
                     :class="inputClass"
+                    class="min-w-0 flex-1 max-sm:basis-32"
                     aria-label="Trashed to"
                     @change="set('to', textFrom($event))"
                 />
                 <button
-                    class="text-dim hover:text-lava shrink-0 px-1.5 text-[11px] transition-colors"
+                    class="text-dim hover:text-lava shrink-0 px-1.5 text-[13px] transition-colors"
                     @click="reset"
                 >
                     Reset

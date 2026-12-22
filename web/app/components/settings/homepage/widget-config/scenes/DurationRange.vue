@@ -30,8 +30,7 @@ const setMinutes = (key: string, raw: string) => {
                 step="0.5"
                 :value="toMinutes('min_duration')"
                 :placeholder="minPlaceholder ?? 'Any'"
-                class="border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3
-                    py-2 text-xs text-white focus:outline-none"
+                class="settings-input w-full"
                 @change="setMinutes('min_duration', ($event.target as HTMLInputElement).value)"
             />
         </SettingsHomepageWidgetConfigScenesField>
@@ -46,8 +45,7 @@ const setMinutes = (key: string, raw: string) => {
                 step="0.5"
                 :value="toMinutes('max_duration')"
                 placeholder="Any"
-                class="border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3
-                    py-2 text-xs text-white focus:outline-none"
+                class="settings-input w-full"
                 @change="setMinutes('max_duration', ($event.target as HTMLInputElement).value)"
             />
         </SettingsHomepageWidgetConfigScenesField>

@@ -27,7 +27,7 @@ const save = () => {
 </script>
 
 <template>
-    <div class="flex items-center gap-3 py-2">
+    <div class="flex items-center gap-3 px-4 py-2.5 sm:px-5">
         <div class="bg-void flex h-10 w-10 shrink-0 items-center justify-center rounded-md">
             <img :src="emote.url" :alt="emote.name" class="max-h-9 max-w-9 object-contain" />
         </div>
@@ -37,56 +37,54 @@ const save = () => {
                     v-model="draft"
                     type="text"
                     maxlength="32"
-                    class="border-border bg-surface w-44 rounded-md border px-2 py-1 font-mono
-                        text-xs text-white outline-none"
-                    :class="invalid ? 'border-lava/50' : 'focus:border-lava/40'"
+                    class="settings-input w-44 font-mono"
+                    :class="{ 'border-lava!': invalid }"
                     @keydown.enter="save"
                     @keydown.esc="editing = false"
                 />
                 <button
-                    class="text-emerald flex h-6 w-6 items-center justify-center rounded
+                    class="text-emerald flex h-9 w-9 items-center justify-center rounded
                         disabled:opacity-40"
                     :disabled="invalid"
                     title="Save"
                     @click="save"
                 >
-                    <Icon name="heroicons:check" size="13" />
+                    <Icon name="heroicons:check" size="16" />
                 </button>
                 <button
-                    class="text-dim flex h-6 w-6 items-center justify-center rounded
+                    class="text-dim flex h-9 w-9 items-center justify-center rounded
                         hover:text-white"
                     title="Cancel"
                     @click="editing = false"
                 >
-                    <Icon name="heroicons:x-mark" size="13" />
+                    <Icon name="heroicons:x-mark" size="16" />
                 </button>
             </div>
             <button
                 v-else
-                class="hover:text-lava font-mono text-xs text-white transition-colors"
+                class="hover:text-lava font-mono text-sm text-white transition-colors"
                 title="Rename"
                 @click="start"
             >
                 :{{ emote.name }}:
             </button>
-            <div class="text-dim mt-0.5 flex items-center gap-2 text-[10px]">
+            <div class="text-dim mt-0.5 flex items-center gap-2 text-xs">
                 <span class="font-mono">{{ emote.width }}x{{ emote.height }}</span>
                 <span
                     v-if="emote.animated"
-                    class="bg-lava/15 text-lava rounded px-1 py-px text-[9px] font-semibold
-                        tracking-wider uppercase"
+                    class="bg-lava/15 text-lava rounded px-1 py-px text-xs font-semibold"
                 >
                     Animated
                 </span>
             </div>
         </div>
         <button
-            class="text-dim flex h-7 w-7 items-center justify-center rounded-md transition-colors
-                hover:bg-red-500/10 hover:text-red-400"
+            class="text-dim hover:text-lava flex h-9 w-9 items-center justify-center rounded-md
+                transition-colors hover:bg-white/5"
             title="Delete"
             @click="emit('delete')"
         >
-            <Icon name="heroicons:trash" size="13" />
+            <Icon name="heroicons:trash" size="16" />
         </button>
     </div>
 </template>

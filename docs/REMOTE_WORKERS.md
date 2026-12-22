@@ -152,7 +152,7 @@ per enabled phase, within one heartbeat interval (the server then ignores the pe
 slots the worker registered with); `draining` makes its claims empty and its heartbeats
 answer `drain: true`.
 
-**Creating a worker token for testing**: Settings > Workers > Add worker (the token is
+**Creating a worker token for testing**: Settings > Processing > Remote workers > Add worker (the token is
 shown once), or with an admin session cookie:
 `curl -b cookies.txt -H 'Content-Type: application/json' -d '{"name":"test-pc"}' http://<server>:8080/api/v1/admin/workers`
 (the `token` field of the answer). Then enable the API on the server
@@ -391,7 +391,7 @@ Response `200 HeartbeatResponse`:
   heartbeat (or its claim) is older than 2 x `heartbeat_interval` is released at once
   without counting an attempt (a claim or assign answer lost on the way never waits for
   the lease expiry).
-- `progress` (0-100), `stage` and `input_mode` are stored on the job (Settings > Workers
+- `progress` (0-100), `stage` and `input_mode` are stored on the job (Settings > Processing > Remote workers
   and the active jobs show them).
 - `409 unknown_session`: register again (with `resume`).
 - A failed heartbeat is retried with backoff (1 s, 2 s, 4 s ... max 10 s, jitter) while the
@@ -890,7 +890,7 @@ The server keeps its own pools. Each remotable phase has a routing mode:
 | `both` | claims | claim (first claim wins on the same pending rows) |
 | `remote` | does not claim (as with 0 local workers); its queued jobs go back to pending | claim |
 
-The mode is the admin override (Settings > Workers, `PUT /api/v1/admin/worker-routing`,
+The mode is the admin override (Settings > Processing > Remote workers, `PUT /api/v1/admin/worker-routing`,
 stored in `worker_settings.phase_routing`) or else the config: `workers.local_phases`
 listed = `both`, not listed = `remote`. With the worker API disabled every phase is
 `local`. `metadata` and `thumbnail` are always local.

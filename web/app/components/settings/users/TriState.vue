@@ -36,7 +36,7 @@ const select = (value: PermissionChoice) => {
             role="radio"
             :aria-checked="modelValue === opt.value"
             :disabled="disabled"
-            class="rounded px-2 py-0.5 text-[10px] font-medium transition-colors
+            class="rounded px-2.5 py-1 text-xs font-medium transition-colors
                 disabled:cursor-not-allowed"
             :class="
                 modelValue === opt.value

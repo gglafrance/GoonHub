@@ -2,30 +2,29 @@
 // Live state of the integration in Settings > Torrents.
 import type { TorrentIntegrationStatus } from '~/types/torrents';
 
-defineProps<{ status: TorrentIntegrationStatus | null }>();
+const props = defineProps<{ status: TorrentIntegrationStatus }>();
+const look = computed(() => {
+    if (!props.status.enabled) return { label: 'Off', dot: 'bg-white/30' };
+    if (props.status.connected) return { label: 'Connected', dot: 'bg-emerald' };
+    return { label: 'Not connected', dot: 'bg-lava' };
+});
 </script>
 
 <template>
-    <div v-if="status" class="flex flex-wrap items-center gap-2 text-[11px]">
-        <span
-            class="rounded-full border px-2 py-0.5"
-            :class="
-                !status.enabled
-                    ? 'border-border text-dim'
-                    : status.connected
-                      ? 'border-emerald/30 bg-emerald/10 text-emerald'
-                      : 'border-lava/30 bg-lava/10 text-lava'
-            "
-        >
-            {{ !status.enabled ? 'Disabled' : status.connected ? 'Connected' : 'Not connected' }}
+    <SettingsRow label="Status">
+        <template #hint>
+            <template v-if="status.version">
+                qBittorrent {{ status.version }} (WebAPI {{ status.webapi_version }})
+            </template>
+            <template v-if="status.enabled"> · {{ status.torrent_count }} torrents</template>
+            <template v-if="status.last_sync_at">
+                · synced <NuxtTime :datetime="status.last_sync_at" relative />
+            </template>
+            <span v-if="status.error" class="text-lava block">{{ status.error }}</span>
+        </template>
+        <span class="flex items-center gap-2 text-sm text-white">
+            <span class="h-2 w-2 rounded-full" :class="look.dot" />
+            {{ look.label }}
         </span>
-        <span v-if="status.version" class="text-dim">
-            qBittorrent {{ status.version }} (WebAPI {{ status.webapi_version }})
-        </span>
-        <span v-if="status.enabled" class="text-dim">{{ status.torrent_count }} torrents</span>
-        <span v-if="status.last_sync_at" class="text-dim">
-            synced <NuxtTime :datetime="status.last_sync_at" relative />
-        </span>
-        <span v-if="status.error" class="text-lava">{{ status.error }}</span>
-    </div>
+    </SettingsRow>
 </template>

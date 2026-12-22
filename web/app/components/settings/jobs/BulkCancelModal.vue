@@ -42,7 +42,9 @@ const confirmLabel = computed(() => {
 });
 
 const title = computed(() =>
-    props.phase === 'all' ? 'Cancel All Jobs' : `Cancel ${phaseLabel(props.phase ?? '')} Jobs`,
+    props.phase === 'all'
+        ? 'Cancel all jobs?'
+        : `Cancel the ${phaseLabel(props.phase ?? '').toLowerCase()} jobs?`,
 );
 
 watch(
@@ -79,30 +81,24 @@ const handleClose = () => {
     <Teleport to="body">
         <div
             v-if="visible && phase"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
+                backdrop-blur-sm"
             @click.self="handleClose"
         >
-            <div class="glass-panel border-border w-full max-w-sm border p-6">
-                <h3 class="mb-2 text-sm font-semibold text-white">{{ title }}</h3>
-                <div
-                    v-if="error"
-                    class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2
-                        text-xs"
-                >
-                    {{ error }}
-                </div>
-                <p class="text-dim mb-3 text-xs">
+            <div class="border-border bg-panel w-full max-w-sm rounded-xl border p-5 shadow-2xl">
+                <h3 class="mb-2 text-base font-semibold text-white">{{ title }}</h3>
+                <SettingsNotice v-if="error" tone="error" :message="error" class="mb-4" />
+                <p class="text-dim mb-3 text-[13px]">
                     All
                     <span class="text-white">{{ waiting.toLocaleString() }}</span>
                     waiting job{{ waiting === 1 ? '' : 's' }}
-                    {{ phase === 'all' ? 'of every phase' : `of the ${phaseLabel(phase)} phase` }}
-                    will be cancelled and will not run. Cancelled jobs stay in the history and can
-                    be triggered again later.
+                    {{ phase === 'all' ? 'of every kind' : `(${phaseLabel(phase).toLowerCase()})` }}
+                    will not run. They stay in the history and can be started again later.
                 </p>
 
                 <div
                     class="mb-3 grid grid-cols-3 gap-2 rounded-lg border border-white/5 bg-white/2
-                        px-3 py-2 text-[11px]"
+                        px-3 py-2 text-[13px]"
                 >
                     <div>
                         <div class="text-dim">Pending</div>
@@ -128,39 +124,32 @@ const handleClose = () => {
                     <input
                         v-model="includeRunning"
                         type="checkbox"
-                        class="accent-lava mt-0.5 h-3.5 w-3.5 rounded"
+                        class="accent-lava mt-0.5 h-4 w-4"
                         :disabled="loading"
                     />
-                    <span class="text-xs text-white">
+                    <span class="text-[13px] text-white">
                         Also stop the running jobs
                         <span class="text-dim">({{ counts.running }})</span>
-                        <span class="text-dim block text-[11px]">
+                        <span class="text-dim block text-[13px]">
                             Otherwise they finish normally.
                         </span>
                     </span>
                 </label>
 
-                <p class="text-dim mb-4 text-[11px]">
-                    Counts are live and may change slightly before the cancel runs.
+                <p class="text-dim mb-4 text-[13px]">
+                    The counts are live and can still change a little.
                 </p>
 
                 <div class="flex justify-end gap-2">
-                    <button
-                        :disabled="loading"
-                        class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                            hover:text-white disabled:opacity-40"
-                        @click="handleClose"
-                    >
+                    <button :disabled="loading" class="settings-button" @click="handleClose">
                         Keep jobs
                     </button>
                     <button
                         :disabled="loading"
-                        class="rounded-lg bg-red-600 px-4 py-1.5 text-xs font-semibold text-white
-                            transition-all hover:bg-red-500 disabled:cursor-not-allowed
-                            disabled:opacity-40"
+                        class="settings-button-danger"
                         @click="handleConfirm"
                     >
-                        {{ loading ? 'Cancelling...' : confirmLabel }}
+                        {{ loading ? 'Cancelling…' : confirmLabel }}
                     </button>
                 </div>
             </div>

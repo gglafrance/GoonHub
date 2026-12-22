@@ -60,7 +60,7 @@ const submit = async () => {
 </script>
 
 <template>
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent="submit">
+    <form class="flex flex-wrap items-end gap-x-5 gap-y-4" @submit.prevent="submit">
         <div
             class="border-border bg-void flex h-14 w-14 shrink-0 items-center justify-center
                 rounded-lg border border-dashed"
@@ -69,44 +69,39 @@ const submit = async () => {
             <Icon v-else name="heroicons:photo" size="18" class="text-dim" />
         </div>
         <div>
-            <label class="text-dim mb-1 block text-[11px] font-medium">Image</label>
+            <label class="mb-1.5 block text-sm font-medium text-white">Image</label>
             <input
                 ref="fileInput"
                 type="file"
                 accept="image/png,image/gif,image/webp"
-                class="text-dim file:border-border file:bg-panel file:hover:border-lava/30 text-xs
-                    file:mr-2 file:rounded-md file:border file:px-2 file:py-1 file:text-xs
+                class="text-dim max-w-full text-[13px] file:mr-3 file:h-9 file:cursor-pointer
+                    file:rounded-lg file:border file:border-solid file:border-white/15
+                    file:bg-transparent file:px-3.5 file:text-[13px] file:font-medium
                     file:text-white"
                 @change="onFile"
             />
-            <p class="mt-1 text-[10px]" :class="fileProblem ? 'text-lava' : 'text-dim'">
+            <p class="mt-1 text-xs" :class="fileProblem ? 'text-lava' : 'text-dim'">
                 {{ fileProblem ?? 'PNG, GIF or WebP (animated allowed), small and square' }}
             </p>
         </div>
         <div>
-            <label class="text-dim mb-1 block text-[11px] font-medium">Name</label>
+            <label class="mb-1.5 block text-sm font-medium text-white">Name</label>
             <input
                 v-model="name"
                 type="text"
                 maxlength="32"
                 placeholder="pog"
-                class="border-border bg-surface w-40 rounded-lg border px-3 py-1.5 font-mono text-xs
-                    text-white outline-none"
-                :class="nameInvalid ? 'border-lava/50' : 'focus:border-lava/40'"
+                class="settings-input w-40 font-mono"
+                :class="{ 'border-lava!': nameInvalid }"
             />
-            <p class="mt-1 text-[10px]" :class="nameInvalid ? 'text-lava' : 'text-dim'">
+            <p class="mt-1 text-xs" :class="nameInvalid ? 'text-lava' : 'text-dim'">
                 2 to 32 letters, digits or _
             </p>
         </div>
-        <button
-            type="submit"
-            class="bg-lava hover:bg-lava/90 mb-4 flex items-center gap-1.5 rounded-lg px-3 py-1.5
-                text-xs font-medium text-white transition-colors disabled:opacity-50"
-            :disabled="!canSubmit"
-        >
+        <button type="submit" class="settings-button-primary sm:mb-5" :disabled="!canSubmit">
             <Icon
                 :name="uploading ? 'svg-spinners:90-ring-with-bg' : 'heroicons:arrow-up-tray'"
-                size="13"
+                size="15"
             />
             Upload
         </button>

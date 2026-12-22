@@ -146,13 +146,27 @@ export default defineNuxtConfig({
     icon: {
         clientBundle: {
             scan: true,
-            // Dynamic settings icons that the template scanner cannot discover.
+            // Icons of the settings sections (utils/settingsTabs.ts) and others the template
+            // scanner cannot discover.
             icons: [
                 'heroicons:swatch',
                 'heroicons:computer-desktop',
                 'heroicons:puzzle-piece',
                 'heroicons:wrench-screwdriver',
                 'heroicons:inbox-stack',
+                'heroicons:user-circle',
+                'heroicons:lock-closed',
+                'heroicons:squares-2x2',
+                'heroicons:home',
+                'heroicons:bars-3',
+                'heroicons:funnel',
+                'heroicons:adjustments-horizontal',
+                'heroicons:folder',
+                'heroicons:tag',
+                'heroicons:queue-list',
+                'heroicons:cpu-chip',
+                'heroicons:megaphone',
+                'heroicons:arrow-down-tray',
                 // Channels of the TV (utils/tv.ts TV_CHANNEL_ICONS)
                 'heroicons:tv',
                 'heroicons:film',

@@ -2,7 +2,11 @@
 import type { AnalysisRunAction, AnalysisRunScope, AnalysisStatus } from '~/types/analysis';
 
 // Library run of an analysis: started here only, never by the server
-const props = defineProps<{ status: AnalysisStatus }>();
+const props = defineProps<{
+    status: AnalysisStatus;
+    /** Short lines about what the analysis found */
+    facts?: string[];
+}>();
 const emit = defineEmits<{
     start: [scope: AnalysisRunScope];
     change: [action: AnalysisRunAction];
@@ -26,25 +30,26 @@ const LABELS = {
     cancelled: 'Cancelled',
     completed: 'Completed',
 } as const;
-const buttonClass =
-    'border-border text-dim hover:border-border-hover inline-flex items-center gap-1.5 rounded-lg ' +
-    'border px-3 py-1.5 text-xs transition-colors hover:text-white disabled:opacity-50';
+const buttonClass = 'settings-button';
 </script>
 
 <template>
-    <div class="space-y-3 text-xs">
+    <div class="space-y-3 text-[13px]">
         <p v-if="!status.available" class="text-amber-400">
             Nothing can be analyzed now: {{ status.reason }}.
         </p>
-        <p class="text-dim">
-            <span class="font-mono text-white/80">{{ status.counts.done.toLocaleString() }}</span>
-            of {{ status.counts.total.toLocaleString() }} videos analyzed
-            <template v-if="status.counts.pending">
-                , {{ status.counts.pending.toLocaleString() }} waiting
-            </template>
-            <template v-if="status.counts.failed">
-                , <span class="text-lava">{{ status.counts.failed.toLocaleString() }} failed</span>
-            </template>
+        <p class="text-dim text-sm">
+            <span class="text-white">{{ status.counts.done.toLocaleString() }}</span>
+            of {{ status.counts.total.toLocaleString() }} videos analyzed<template
+                v-if="status.counts.pending"
+                >, {{ status.counts.pending.toLocaleString() }} waiting</template
+            ><template v-if="status.counts.failed"
+                >,
+                <span class="text-lava"
+                    >{{ status.counts.failed.toLocaleString() }} failed</span
+                ></template
+            >
+            <span v-for="fact in facts" :key="fact" class="block">{{ fact }}</span>
         </p>
 
         <div
@@ -74,20 +79,18 @@ const buttonClass =
                 </div>
             </div>
             <button
-                class="bg-lava hover:bg-lava-glow inline-flex items-center gap-1.5 rounded-lg px-4
-                    py-2 text-xs font-semibold text-white transition-all disabled:cursor-not-allowed
-                    disabled:opacity-40"
+                class="settings-button-primary"
                 :disabled="!status.available"
                 @click="confirming = 'missing'"
             >
-                <Icon name="heroicons:play" size="13" /> Analyze the library
+                <Icon name="heroicons:play" size="15" /> Analyze the library
             </button>
         </div>
 
         <div v-if="run" class="border-border rounded-lg border bg-white/2 p-3">
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span class="font-medium text-white">{{ LABELS[run.status] }}</span>
-                <span class="text-dim font-mono">
+                <span class="text-dim tabular-nums">
                     {{ run.processed.toLocaleString() }} / {{ run.total.toLocaleString() }} ({{
                         runProgress(run)
                     }}%)
@@ -120,14 +123,14 @@ const buttonClass =
             </p>
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div v-if="active || !notAnalyzed" class="flex flex-wrap gap-2">
             <template v-if="active">
                 <button
                     v-if="run?.status === 'running'"
                     :class="buttonClass"
                     @click="emit('change', 'pause')"
                 >
-                    <Icon name="heroicons:pause" size="13" /> Pause
+                    <Icon name="heroicons:pause" size="15" /> Pause
                 </button>
                 <button
                     v-else
@@ -135,10 +138,10 @@ const buttonClass =
                     :disabled="!status.available"
                     @click="emit('change', 'resume')"
                 >
-                    <Icon name="heroicons:play" size="13" /> Resume
+                    <Icon name="heroicons:play" size="15" /> Resume
                 </button>
                 <button :class="buttonClass" @click="emit('change', 'cancel')">
-                    <Icon name="heroicons:x-mark" size="13" /> Cancel
+                    <Icon name="heroicons:x-mark" size="15" /> Cancel
                 </button>
             </template>
             <template v-else-if="!notAnalyzed">
@@ -147,7 +150,7 @@ const buttonClass =
                     :disabled="!status.available || missing === 0"
                     @click="confirming = 'missing'"
                 >
-                    <Icon name="heroicons:play" size="13" />
+                    <Icon name="heroicons:play" size="15" />
                     Analyze the {{ missing.toLocaleString() }} missing videos
                 </button>
                 <button
@@ -155,7 +158,7 @@ const buttonClass =
                     :disabled="!status.available"
                     @click="confirming = 'all'"
                 >
-                    <Icon name="heroicons:arrow-path" size="13" /> Analyze everything again
+                    <Icon name="heroicons:arrow-path" size="15" /> Analyze everything again
                 </button>
             </template>
         </div>

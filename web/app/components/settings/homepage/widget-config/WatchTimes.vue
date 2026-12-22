@@ -33,14 +33,12 @@ const tz = computed({
 <template>
     <div class="space-y-4">
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-                Period
-            </label>
+            <label class="mb-1.5 block text-[13px] font-medium text-white"> Period </label>
             <div class="flex flex-wrap gap-1.5">
                 <button
                     v-for="option in PERIODS"
                     :key="option.value"
-                    class="rounded-md border px-2 py-1 text-[11px] transition-all"
+                    class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                     :class="
                         days === option.value
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -53,14 +51,12 @@ const tz = computed({
             </div>
         </div>
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-                Shown first
-            </label>
+            <label class="mb-1.5 block text-[13px] font-medium text-white"> Shown first </label>
             <div class="flex flex-wrap gap-1.5">
                 <button
                     v-for="option in METRICS"
                     :key="option.value"
-                    class="rounded-md border px-2 py-1 text-[11px] transition-all"
+                    class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                     :class="
                         metric === option.value
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -72,7 +68,7 @@ const tz = computed({
                     {{ option.label }}
                 </button>
             </div>
-            <p class="text-dim mt-1 text-[10px]">The widget toggles between views and O.</p>
+            <p class="text-dim mt-1 text-xs">The widget toggles between views and O.</p>
         </div>
         <SettingsHomepageWidgetConfigStatsSharedTimezoneField v-model="tz" />
     </div>

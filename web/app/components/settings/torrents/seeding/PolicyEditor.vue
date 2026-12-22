@@ -60,9 +60,6 @@ async function save() {
         saving.value = false;
     }
 }
-
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2.5 py-1.5 text-xs text-white outline-none';
 </script>
 
 <template>
@@ -72,98 +69,102 @@ const input =
                 p-2 backdrop-blur-sm sm:p-6"
             @click.self="emit('close')"
         >
-            <div class="glass-panel border-border w-full max-w-2xl space-y-4 border p-5">
+            <div class="settings-page settings-panel w-full max-w-2xl space-y-5 p-4 sm:p-6">
                 <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-semibold text-white">
+                    <h3 class="text-[15px] font-semibold text-white">
                         {{ isDefault ? 'Default policy' : policyId ? 'Edit policy' : 'New policy' }}
                     </h3>
                     <button type="button" class="text-dim hover:text-white" @click="emit('close')">
                         <Icon name="heroicons:x-mark" size="18" />
                     </button>
                 </div>
-                <div class="grid gap-3 sm:grid-cols-2">
-                    <label v-if="!isDefault" class="text-dim text-[11px] sm:col-span-2">
+                <div class="grid items-end gap-4 sm:grid-cols-2">
+                    <label v-if="!isDefault" class="text-[13px] text-white sm:col-span-2">
                         Tracker host (or an announce URL)
-                        <input v-model="form.tracker_host" list="seed-trackers" :class="input" />
+                        <input
+                            v-model="form.tracker_host"
+                            list="seed-trackers"
+                            class="settings-input mt-1 w-full"
+                        />
                         <datalist id="seed-trackers">
                             <option v-for="h in trackers" :key="h" :value="h" />
                         </datalist>
                     </label>
                     <div class="flex items-center justify-between gap-3 sm:col-span-2">
-                        <span class="text-dim text-[11px]">
+                        <span class="text-[13px] text-white">
                             Rotation on for this tracker (off: its torrents are never started nor
                             stopped)
                         </span>
                         <UiToggle v-model="form.enabled" />
                     </div>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Minimum seeding time (hours, hit-and-run)
                         <input
                             v-model.number="minHours"
                             type="number"
                             min="0"
                             step="1"
-                            :class="input"
+                            class="settings-input mt-1 w-full"
                         />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Target ratio (0: none)
                         <input
                             v-model.number="form.target_ratio"
                             type="number"
                             min="0"
                             step="0.1"
-                            :class="input"
+                            class="settings-input mt-1 w-full"
                         />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Stop after (hours, once the targets are met; empty: never)
                         <input
                             v-model.number="maxHours"
                             type="number"
                             min="0"
                             step="1"
-                            :class="input"
+                            class="settings-input mt-1 w-full"
                         />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Seeding at most on this tracker (0: global cap only)
                         <input
                             v-model.number="form.max_active"
                             type="number"
                             min="0"
-                            :class="input"
+                            class="settings-input mt-1 w-full"
                         />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Rotate out after no upload for (hours, 0: never)
                         <input
                             v-model.number="idleHours"
                             type="number"
                             min="0"
                             step="1"
-                            :class="input"
+                            class="settings-input mt-1 w-full"
                         />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Cooldown before starting a rotated-out torrent again (hours)
                         <input
                             v-model.number="cooldownHours"
                             type="number"
                             min="0"
                             step="1"
-                            :class="input"
+                            class="settings-input mt-1 w-full"
                         />
                     </label>
                     <div class="flex items-center justify-between gap-3 sm:col-span-2">
-                        <span class="text-dim text-[11px]">
+                        <span class="text-[13px] text-white">
                             Keep seeding torrents that met their targets when slots are free
                         </span>
                         <UiToggle v-model="form.seed_satisfied" />
                     </div>
                 </div>
                 <div>
-                    <p class="text-dim mb-1 text-[11px]">
+                    <p class="mb-1.5 text-[13px] text-white">
                         Priority inside a group (below the minimum seeding time, then below the
                         target ratio, then the others)
                     </p>
@@ -172,7 +173,7 @@ const input =
                             v-for="(c, i) in form.priority_order"
                             :key="c"
                             class="border-border flex items-center gap-2 rounded-md border px-2 py-1
-                                text-xs text-white"
+                                text-[13px] text-white"
                         >
                             <span class="text-dim w-4 tabular-nums">{{ i + 1 }}</span>
                             <span class="flex-1">{{ labelOf(c) }}</span>
@@ -184,7 +185,7 @@ const input =
                                     form.priority_order = moveItem(form.priority_order, i, i - 1)
                                 "
                             >
-                                <Icon name="heroicons:chevron-up" size="12" />
+                                <Icon name="heroicons:chevron-up" size="15" />
                             </button>
                             <button
                                 type="button"
@@ -194,7 +195,7 @@ const input =
                                     form.priority_order = moveItem(form.priority_order, i, i + 1)
                                 "
                             >
-                                <Icon name="heroicons:chevron-down" size="12" />
+                                <Icon name="heroicons:chevron-down" size="15" />
                             </button>
                             <button
                                 type="button"
@@ -203,50 +204,40 @@ const input =
                                     form.priority_order = form.priority_order.filter((x) => x !== c)
                                 "
                             >
-                                <Icon name="heroicons:x-mark" size="12" />
+                                <Icon name="heroicons:x-mark" size="15" />
                             </button>
                         </li>
                     </ol>
                     <div v-if="unused.length" class="mt-1.5 flex gap-1.5">
-                        <select v-model="addCriterion" :class="input">
+                        <select v-model="addCriterion" class="settings-select min-w-0 flex-1">
                             <option value="">Add a criterion...</option>
                             <option v-for="c in unused" :key="c.id" :value="c.id">
                                 {{ c.label }}
                             </option>
                         </select>
-                        <button
-                            type="button"
-                            class="border-border text-muted rounded-md border px-3 text-xs
-                                hover:text-white"
-                            @click="pushCriterion"
-                        >
+                        <button type="button" class="settings-button" @click="pushCriterion">
                             Add
                         </button>
                     </div>
                 </div>
-                <div class="grid gap-3 sm:grid-cols-2">
-                    <label class="text-dim text-[11px]">
+                <div class="grid items-end gap-4 sm:grid-cols-2">
+                    <label class="text-[13px] text-white">
                         Excluded categories (comma separated)
-                        <input v-model="categories" :class="input" />
+                        <input v-model="categories" class="settings-input mt-1 w-full" />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-[13px] text-white">
                         Excluded tags (comma separated)
-                        <input v-model="tags" :class="input" />
+                        <input v-model="tags" class="settings-input mt-1 w-full" />
                     </label>
                 </div>
-                <p v-if="error" class="text-lava text-xs">{{ error }}</p>
+                <p v-if="error" class="text-lava text-[13px]">{{ error }}</p>
                 <div class="flex justify-end gap-2">
-                    <button
-                        type="button"
-                        class="border-border rounded-lg border px-3 py-1.5 text-xs text-white"
-                        @click="emit('close')"
-                    >
+                    <button type="button" class="settings-button" @click="emit('close')">
                         Cancel
                     </button>
                     <button
                         type="button"
-                        class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs
-                            font-semibold text-white disabled:opacity-40"
+                        class="settings-button-primary"
                         :disabled="saving"
                         @click="save"
                     >

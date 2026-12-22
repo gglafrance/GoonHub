@@ -12,48 +12,32 @@ defineProps<{
 const emit = defineEmits<{ emptyTrash: [] }>();
 
 const { formatSize } = useFormatter();
+
+const videos = (n: number) => `${n.toLocaleString()} video${n === 1 ? '' : 's'}`;
 </script>
 
 <template>
-    <div class="flex flex-wrap items-stretch gap-2">
-        <div class="border-border min-w-36 rounded-lg border bg-white/2 px-3 py-2">
-            <div class="text-dim text-[10px] tracking-wide uppercase">Whole trash</div>
-            <div class="mt-0.5 text-sm font-semibold text-white">
-                {{ formatSize(all.size) }}
-                <span class="text-dim text-[11px] font-normal">
-                    · {{ all.count.toLocaleString() }} video{{ all.count === 1 ? '' : 's' }}
-                </span>
-            </div>
+    <div class="settings-panel flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-4 sm:px-5">
+        <div>
+            <p class="text-dim text-[13px]">In the trash</p>
+            <p class="text-lg font-semibold text-white tabular-nums">{{ formatSize(all.size) }}</p>
+            <p class="text-dim text-[13px]">{{ videos(all.count) }}</p>
         </div>
-        <div
-            v-if="filterActive"
-            class="border-lava/30 bg-lava/5 min-w-36 rounded-lg border px-3 py-2"
-        >
-            <div class="text-lava/80 text-[10px] tracking-wide uppercase">Current filter</div>
-            <div class="mt-0.5 text-sm font-semibold text-white">
+        <div v-if="filterActive">
+            <p class="text-lava text-[13px]">Matching the filter</p>
+            <p class="text-lg font-semibold text-white tabular-nums">
                 {{ formatSize(filtered.size) }}
-                <span class="text-dim text-[11px] font-normal">
-                    · {{ filtered.count.toLocaleString() }} video{{
-                        filtered.count === 1 ? '' : 's'
-                    }}
-                </span>
-            </div>
+            </p>
+            <p class="text-dim text-[13px]">{{ videos(filtered.count) }}</p>
         </div>
-        <div class="border-border flex-1 rounded-lg border bg-white/2 px-3 py-2">
-            <div class="text-dim text-[10px] tracking-wide uppercase">Retention</div>
-            <div class="text-dim mt-0.5 text-[11px]">
-                Purged {{ retentionDays }} day{{ retentionDays === 1 ? '' : 's' }} after being
-                trashed (sooner for resolved duplicates with a scheduled deletion). Files on
-                read-only storage paths are never deleted.
-            </div>
-        </div>
-        <button
-            v-if="all.count > 0"
-            class="self-center rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-semibold
-                text-white transition-all hover:bg-red-500"
-            @click="emit('emptyTrash')"
-        >
-            Empty Trash
+        <p class="text-dim min-w-0 flex-1 basis-64 text-[13px]">
+            Deleted for good {{ retentionDays }} day{{ retentionDays === 1 ? '' : 's' }} after being
+            trashed, or sooner for resolved duplicates with a scheduled deletion. Files in read-only
+            folders are never deleted.
+        </p>
+        <button v-if="all.count > 0" class="settings-button-danger" @click="emit('emptyTrash')">
+            <Icon name="heroicons:trash" size="16" />
+            Empty the trash
         </button>
     </div>
 </template>

@@ -77,40 +77,46 @@ const signOutEveryone = async () => {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-white">Active Sessions</h3>
+    <div class="space-y-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <input
+                v-if="canView"
+                v-model="query"
+                type="search"
+                placeholder="User, device or IP"
+                aria-label="Filter the sessions"
+                class="settings-input w-full sm:w-64"
+            />
+            <p class="text-dim text-[13px]">
+                <template v-if="canView">
+                    {{ total }} device{{ total === 1 ? '' : 's' }}, {{ userCount }} account{{
+                        userCount === 1 ? '' : 's'
+                    }}
+                </template>
+                <template v-else>
+                    Signs every user out at once, for example after a leak. You stay signed in.
+                </template>
+            </p>
             <button
                 v-if="canRevokeEveryone"
+                type="button"
                 :disabled="revokingEveryone"
-                class="rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-semibold text-white
-                    transition-all hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                class="settings-button-danger sm:ml-auto"
                 @click="confirmEveryone = true"
             >
                 Sign out everyone
             </button>
         </div>
-        <p v-if="canView" class="text-dim mb-3 text-xs">
-            {{ total }} signed-in device{{ total === 1 ? '' : 's' }} across
-            {{ userCount }} account{{ userCount === 1 ? '' : 's' }}.
-        </p>
 
         <template v-if="canView">
-            <input
-                v-model="query"
-                type="search"
-                placeholder="Filter by user, device, IP..."
-                class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                    focus:ring-lava/20 mb-2 w-full rounded-lg border px-3 py-2 text-xs text-white
-                    transition-all focus:ring-1 focus:outline-none sm:max-w-xs"
-            />
-            <div v-if="loading && sessions.length === 0" class="text-dim py-6 text-center text-xs">
-                Loading...
-            </div>
-            <div v-else-if="shown.length === 0" class="text-dim py-6 text-center text-xs">
-                No session.
-            </div>
-            <ul v-else class="divide-border/50 max-h-120 divide-y overflow-y-auto pr-1">
+            <SettingsLoading v-if="loading && sessions.length === 0" />
+            <p
+                v-else-if="shown.length === 0"
+                class="settings-panel text-dim py-8 text-center text-[13px]"
+            >
+                No session matches.
+            </p>
+            <ul v-else class="settings-panel divide-border divide-y px-4 sm:px-5">
                 <SettingsSessionsSessionRow
                     v-for="s in shown"
                     :key="s.id"
@@ -122,9 +128,6 @@ const signOutEveryone = async () => {
                 />
             </ul>
         </template>
-        <p v-else class="text-dim text-xs">
-            Sign every user out at once, for example after a leak. Your own session is kept.
-        </p>
 
         <UiConfirmModal
             :visible="confirmEveryone"

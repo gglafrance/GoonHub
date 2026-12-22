@@ -55,42 +55,23 @@ const handleDelete = async () => {
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
+                backdrop-blur-sm"
             @click.self="emit('close')"
         >
-            <div class="glass-panel border-border w-full max-w-sm border p-6">
-                <h3 class="mb-2 text-sm font-semibold text-white">Delete Role</h3>
-                <p class="text-dim mb-3 text-xs">
+            <div class="border-border bg-panel w-full max-w-sm rounded-xl border p-5 shadow-2xl">
+                <h3 class="mb-2 text-base font-semibold text-white">Delete the role</h3>
+                <p class="text-dim mb-3 text-[13px]">
                     Delete the role <span class="text-white">{{ role?.name }}</span
                     >? Roles that inherit from it lose it as a parent.
                 </p>
-                <div
-                    v-if="blocker"
-                    class="mb-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2
-                        text-xs text-amber-400"
-                >
-                    {{ blocker }}
-                </div>
-                <div
-                    v-if="error"
-                    class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2
-                        text-xs"
-                >
-                    {{ error }}
-                </div>
+                <SettingsNotice v-if="blocker" tone="warning" :message="blocker" class="mb-4" />
+                <SettingsNotice v-if="error" tone="error" :message="error" class="mb-4" />
                 <div class="flex justify-end gap-2">
-                    <button
-                        class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                            hover:text-white"
-                        @click="emit('close')"
-                    >
-                        Cancel
-                    </button>
+                    <button class="settings-button" @click="emit('close')">Cancel</button>
                     <button
                         :disabled="loading || !!blocker"
-                        class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs
-                            font-semibold text-white transition-all disabled:cursor-not-allowed
-                            disabled:opacity-40"
+                        class="settings-button-danger"
                         @click="handleDelete"
                     >
                         Delete

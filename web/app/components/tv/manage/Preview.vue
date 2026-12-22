@@ -32,19 +32,18 @@ const day = (entry: TvEntry) =>
 </script>
 
 <template>
-    <section class="glass-panel space-y-3 p-4">
+    <section class="settings-panel space-y-4 p-4 sm:p-5">
         <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-                <h4 class="text-xs font-semibold text-white">Schedule</h4>
-                <p class="text-dim text-[11px]">
+                <h4 class="text-sm font-semibold text-white">Schedule</h4>
+                <p class="text-dim text-[13px]">
                     See what the channel would air before saving. Try again for another draw; what
                     is on air now stays until its end.
                 </p>
             </div>
             <button
                 type="button"
-                class="border-border hover:border-border-hover shrink-0 rounded-lg border px-2.5
-                    py-1 text-xs font-medium text-white disabled:opacity-40"
+                class="settings-button shrink-0"
                 :disabled="loading"
                 @click="emit('run')"
             >
@@ -53,11 +52,11 @@ const day = (entry: TvEntry) =>
         </div>
 
         <template v-if="preview">
-            <p v-if="stale" class="text-muted text-[11px]">
+            <p v-if="stale" class="text-muted text-[13px]">
                 The rules changed since this preview: saving makes another schedule.
             </p>
-            <p class="text-xs text-white/80">{{ facts }}</p>
-            <ul class="text-dim flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+            <p class="text-[13px] text-white/80">{{ facts }}</p>
+            <ul class="text-dim flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
                 <li v-for="r in preview.rules" :key="r.slot">
                     {{ ruleName(r.slot) }}: {{ r.usable.toLocaleString('en-US') }} of
                     {{ r.matching.toLocaleString('en-US') }} matching videos fit
@@ -71,7 +70,7 @@ const day = (entry: TvEntry) =>
                 <li
                     v-for="e in preview.entries.slice(0, SHOWN)"
                     :key="e.starts_at"
-                    class="flex gap-3 px-3 py-1.5 text-xs"
+                    class="flex gap-3 px-3 py-1.5 text-[13px]"
                 >
                     <span class="text-dim w-20 shrink-0 tabular-nums">
                         {{ day(e) }} {{ formatAirTime(e.starts_at) }}
@@ -81,7 +80,7 @@ const day = (entry: TvEntry) =>
                         {{ formatLength((Date.parse(e.ends_at) - Date.parse(e.starts_at)) / 1000) }}
                     </span>
                 </li>
-                <li v-if="preview.entries.length === 0" class="text-dim px-3 py-3 text-xs">
+                <li v-if="preview.entries.length === 0" class="text-dim px-3 py-3 text-[13px]">
                     No video matches: the channel would be off air.
                 </li>
             </ol>

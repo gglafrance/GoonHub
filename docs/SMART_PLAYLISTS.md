@@ -65,11 +65,11 @@ reordered (`400 PLAYLIST_KIND_MISMATCH`); the rules decide.
 
 Every smart playlist lists at most the server cap (`core.PlaylistService.SmartLimits`):
 
-1. the admin setting `app_settings.smart_playlist_max_items` (Settings > App > Advanced, "Smart
+1. the admin setting `app_settings.smart_playlist_max_items` (Settings > General > Playback & limits, "Smart
    Playlists"; migration 124), when set;
 2. else the config value `playlists.smart_max_items` (default 1000, was 500);
 3. bounded to 1..100000, and cut to the most hits the search returns (Meilisearch
-   `maxTotalHits`, `search_config.max_total_hits`, Settings > App > Search): the search never
+   `maxTotalHits`, `search_config.max_total_hits`, Settings > General > Search): the search never
    returns hits past it, whatever the paging, so a larger cap would only promise videos that
    cannot be listed.
 
@@ -123,7 +123,7 @@ resolved with their own data and permissions.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `playlists.smart_max_items` | `1000` | Default cap of the smart playlists (their own limit can only be lower); the admin setting of Settings > App > Advanced overrides it |
+| `playlists.smart_max_items` | `1000` | Default cap of the smart playlists (their own limit can only be lower); the admin setting of Settings > General > Playback & limits overrides it |
 
 ## UI
 

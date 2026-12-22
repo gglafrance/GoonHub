@@ -40,9 +40,7 @@ async function save() {
 
 <template>
     <div>
-        <label class="text-dim mb-1 block text-[10px] font-semibold tracking-wider uppercase">
-            Description
-        </label>
+        <label class="mb-1 block text-[13px] font-medium text-white"> Description </label>
         <div class="flex items-center gap-2">
             <input
                 v-model="value"
@@ -50,14 +48,12 @@ async function save() {
                 maxlength="500"
                 placeholder="What this label marks (optional)"
                 :disabled="saving"
-                class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-full
-                    rounded-md border px-2 py-1 text-xs text-white transition-all focus:ring-1
-                    focus:outline-none disabled:opacity-60"
+                class="settings-input w-full"
                 @keydown.enter.prevent="save"
                 @blur="save"
             />
             <LoadingSpinner v-if="saving" size="sm" />
         </div>
-        <p v-if="error" class="text-lava mt-1 text-[11px]">{{ error }}</p>
+        <p v-if="error" class="text-lava mt-1 text-[13px]">{{ error }}</p>
     </div>
 </template>

@@ -36,7 +36,7 @@ const periods = [
                 <button
                     v-for="p in periods"
                     :key="p.days"
-                    class="rounded-md border px-2 py-1 text-[11px] transition-all"
+                    class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                     :class="
                         days === p.days
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -51,10 +51,9 @@ const periods = [
                     type="number"
                     min="1"
                     max="3650"
-                    class="border-border bg-void/80 w-20 rounded-md border px-2 py-1 text-xs
-                        text-white"
+                    class="settings-input w-20"
                 />
-                <span class="text-dim text-[11px]">days</span>
+                <span class="text-dim text-xs">days</span>
             </div>
         </SettingsHomepageWidgetConfigScenesField>
         <SettingsHomepageWidgetConfigScenesField
@@ -67,7 +66,7 @@ const periods = [
                 min="0"
                 max="5"
                 step="0.5"
-                class="border-border bg-void/80 w-24 rounded-lg border px-3 py-2 text-xs text-white"
+                class="settings-input w-24"
             />
         </SettingsHomepageWidgetConfigScenesField>
         <SettingsHomepageWidgetConfigScenesToggleRow

@@ -121,8 +121,8 @@ grant (superuser roles never get a grant row).
 | `goon2gether:use` | Goon2gether | Join watch lobbies, chat, react, suggest (every `/together` route; see `docs/GOON2GETHER.md`) | from `scenes:view` |
 | `goon2gether:host` | Goon2gether | Create watch lobbies | from `scenes:view` |
 | `goon2gether:moderate` | Goon2gether | See and close any lobby (private ones too), kick and ban in any lobby, delete any chat message, see who is behind an anonymous member (Anonymous #N) | moderator |
-| `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Emotes) | moderator |
-| `announcements:publish` | What's new | Publish announcements shown to every user in the What's new window, edit and delete one's own (Settings > Announcements, `docs/WHATS_NEW.md`) | none |
+| `emotes:manage` | Goon2gether | Upload, rename and delete the custom emotes (Settings > Community > Emotes) | moderator |
+| `announcements:publish` | What's new | Publish announcements shown to every user in the What's new window, edit and delete one's own (Settings > Community > Announcements, `docs/WHATS_NEW.md`) | none |
 | `announcements:manage` | What's new | Edit and delete the announcements of every user | none |
 | `watch_later:use` | Watch later | Keep a personal Watch later queue: add, remove, reorder, clear and play scenes; the `/watch-later` page and nav entry, the card and watch page buttons, the bulk action, the homepage widget (`docs/WATCH_LATER.md`). Reading and adding also need `scenes:view` | `user`, from `scenes:view` |
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
@@ -132,18 +132,18 @@ grant (superuser roles never get a grant row).
 | `swipe:create` | Swipe Match | Create sessions with one's friends and add cards to them | `user`, `moderator`, from `scenes:view` |
 | `swipe:invite` | Swipe Match | Invite more people to one's running sessions | `user`, `moderator`, from `scenes:view` |
 | `swipe:invite_any_user` | Swipe Match | Invite people who are not friends (their privacy item `swipe_invites` still applies) | moderator |
-| `swipe:configure` | Swipe Match | Settings > Swipe Match: on or off, limits, lifetime (`/admin/swipe-settings`) | from `settings:manage` |
-| `pmv:use` | PMV | The PMV pages and nav entry, the "Make a PMV" buttons, one's own projects and the generator (`/pmv` routes, with `scenes:view`; `docs/PMV.md`). Off for everyone when the generator is turned off in Settings > PMV | `user`, from `scenes:view` |
+| `swipe:configure` | Swipe Match | Settings > Play > Swipe Match: on or off, limits, lifetime (`/admin/swipe-settings`) | from `settings:manage` |
+| `pmv:use` | PMV | The PMV pages and nav entry, the "Make a PMV" buttons, one's own projects and the generator (`/pmv` routes, with `scenes:view`; `docs/PMV.md`). Off for everyone when the generator is turned off in Settings > Play > PMV | `user`, from `scenes:view` |
 | `pmv:upload_music` | PMV | Upload music for one's PMVs, within the size, duration and storage limits of the instance | `user`, from `pmv:use` |
 | `pmv:view_shared` | PMV | Watch the PMVs other users share (with their music), under their audience | `user`, from `pmv:use` |
 | `pmv:share` | PMV | Share one's PMVs, music included, with friends, mutuals or followers | `user`, from `pmv:use` |
 | `pmv:publish` | PMV | Publish one's PMVs, music included, to every user | `moderator` |
 | `pmv:moderate` | PMV | Take another user's public PMV back to private | `moderator` |
-| `pmv:manage` | PMV | Settings > PMV: on or off, limits of the music, storage, projects and cuts | from `settings:manage` |
+| `pmv:manage` | PMV | Settings > Play > PMV: on or off, limits of the music, storage, projects and cuts | from `settings:manage` |
 | `library_map:use` | Library map | The library map (`/map`, its nav entry, the exploration homepage widget; `docs/LIBRARY_MAP.md`): the library as zones that light up as one watches them. Reading also needs `scenes:view`; the folder zones also need `files:view_paths` and `explorer:access` | `user`, from `scenes:view` |
 | `library_map:expedition` | Library map | Expeditions: draw scenes never watched from the map and play them in a row (with `library_map:use`) | `user`, from `library_map:use` |
 | `library_map:compare` | Library map | Compare one's map with the people who share their exploration (rough levels per zone), and explore together (which also needs `goon2gether:host`) | `user`, from `library_map:use` |
-| `library_map:manage` | Library map | Instance settings of the library map (Settings > Library map): on or off, when a scene counts as watched, limits | none, from `settings:manage` |
+| `library_map:manage` | Library map | Instance settings of the library map (Settings > Play > Library map): on or off, when a scene counts as watched, limits | none, from `settings:manage` |
 | `duels:use` | Duels & tier lists | Duels (`docs/DUELS.md`): the `/duels` pages and nav entry, one's own ranking, the rank on the scene, actor and studio pages, turning a ranking into ratings (with `scenes:view`). Everything is personal | `user`, from `scenes:view` |
 | `tier_lists:view` | Duels & tier lists | The tier lists pages (`docs/TIER_LISTS.md`); see, compare and duplicate the lists of others one is in the audience of (with `scenes:view`) | `user`, from `scenes:view` |
 | `tier_lists:create` | Duels & tier lists | Create, fill, edit, duplicate and delete one's own lists (with `tier_lists:view`); a playlist from tiers needs `playlists:create` | `user`, from `scenes:view` |
@@ -155,8 +155,8 @@ grant (superuser roles never get a grant row).
 | `tv:chat` | TV | Write in the live chat of the channels one may watch, while it is on (reading it comes with `tv:watch`) | `user`, from `tv:watch` |
 | `tv:react` | TV | Send live reactions over a channel, and react to the messages of its chat | `user`, from `tv:watch` |
 | `tv:moderate_chat` | TV | Delete anyone's messages in the chat of the channels one may watch (never a personal channel of somebody else) | `moderator`, from `tv:manage_channels` |
-| `tv:manage_channels` | TV | Create, edit, order, duplicate and delete the channels of the instance, choose who sees them, preview and rebuild their schedules (Settings > TV > Channels, with `scenes:view`) | from `settings:manage` |
-| `tv:manage_settings` | TV | Turn the TV on or off, change its settings and make every schedule again (Settings > TV > General) | from `settings:manage` |
+| `tv:manage_channels` | TV | Create, edit, order, duplicate and delete the channels of the instance, choose who sees them, preview and rebuild their schedules (Settings > Play > TV > Channels, with `scenes:view`) | from `settings:manage` |
+| `tv:manage_settings` | TV | Turn the TV on or off, change its settings and make every schedule again (Settings > Play > TV > General) | from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -164,10 +164,10 @@ grant (superuser roles never get a grant row).
 | `appearance:manage_default` | Appearance | Set the instance default theme and accent (`PUT /admin/appearance`): accounts without their own choice, login page | from `settings:manage` |
 | `sessions:view_own` | Sessions | Settings > Account > Sessions: one's own signed-in devices (`docs/SESSIONS.md`) | `user`, `moderator`, from `scenes:view` |
 | `sessions:revoke_own` | Sessions | Sign out one of one's devices, "Sign out all other sessions" | `user`, `moderator`, from `scenes:view` |
-| `sessions:view_all` | Sessions | Every user's sessions, with their IP addresses (Settings > Users) | none |
+| `sessions:view_all` | Sessions | Every user's sessions, with their IP addresses (Settings > People) | none |
 | `sessions:revoke_all` | Sessions | Sign out a session of any user, or all of a user's sessions (not a superuser account's, unless superuser) | none |
 | `sessions:revoke_everyone` | Sessions | "Sign out everyone" (confirmed; keeps one's own session and, for a non-superuser, the superuser accounts) | none |
-| `invites:create` | Invites | Create invitation links and see, revoke and delete one's own (Settings > Users > Invites, `docs/INVITES.md`). The invite gives the default role (`invites.default_role`) unless `invites:grant_roles`; the delegation rules apply to what it gives | moderator |
+| `invites:create` | Invites | Create invitation links and see, revoke and delete one's own (Settings > People > Invitations, `docs/INVITES.md`). The invite gives the default role (`invites.default_role`) unless `invites:grant_roles`; the delegation rules apply to what it gives | moderator |
 | `invites:manage_all` | Invites | See, revoke and delete every user's invites and the accounts created through them; receive the `invite:redeemed` live event | none |
 | `invites:grant_roles` | Invites | Choose the role an invite gives, among the roles one may assign (delegation) | none |
 | `invites:grant_permissions` | Invites | Add permission overrides to an invite: `allow` only for permissions one holds, `deny` any | none |
@@ -180,7 +180,7 @@ grant (superuser roles never get a grant row).
 | `explorer:access` | File info | Folder explorer (pages and API); bulk tags/actors/studio also need `scenes:edit`, bulk delete `scenes:delete` | moderator |
 | `jobs:view_status` | Processing | Job status in the header and its live events | moderator |
 | `analysis:manage` | Processing | Fingerprint analyses, tracklists (`docs/TRACKLISTS.md`): settings and state (`/admin/tracklists/settings`, `/status`), start, pause, resume and cancel a library run, analyze one scene. Only stored fingerprints are read | from `settings:manage` |
-| `integrity:view` | Processing | Integrity check results (`docs/INTEGRITY_CHECK.md`): the Corrupt files section of Settings > Health, `GET /admin/integrity`, `/admin/integrity/scenes`, the integrity line of the watch page (`GET /scenes/:id/integrity`, also needs `scenes:view`), the `scene:integrity_complete` event. The summary, error lines, durations and suspect errors also need `files:view_technical`, the file size `files:view_size` | moderator |
+| `integrity:view` | Processing | Integrity check results (`docs/INTEGRITY_CHECK.md`): the Corrupt files section of Settings > Library > Health, `GET /admin/integrity`, `/admin/integrity/scenes`, the integrity line of the watch page (`GET /scenes/:id/integrity`, also needs `scenes:view`), the `scene:integrity_complete` event. The summary, error lines, durations and suspect errors also need `files:view_technical`, the file size `files:view_size` | moderator |
 | `integrity:run` | Processing | Launch integrity checks, read only (`POST /admin/integrity/check` on the library or a selection, scope missing/all/non_ok/suspect, quick or full; `POST /admin/integrity/scenes/:id/check`). The integrity phase in Settings > Jobs (workers, triggers, manual runs, history, cancel) stays under `jobs:manage` | none |
 | `jobs:manage` | Admin | Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases | none |
 | `users:manage` | Admin | Users, their role, overrides, password, marker sharing | existing |
@@ -212,7 +212,7 @@ grant (superuser roles never get a grant row).
 | `audit:view` | Audit | Audit log: every user's actions, sign-ins and system entries (`docs/AUDIT_LOG.md`) | none |
 | `audit:view_own` | Audit | Audit log: one's own actions and sign-ins only | `user`, `moderator` |
 | `audit:export` | Audit | CSV export of the audit entries one can see | none |
-| `webhooks:view` | Webhooks | Settings > Webhooks: the Discord webhooks (URLs masked), delivery logs, message preview (`docs/WEBHOOKS.md`) | none |
+| `webhooks:view` | Webhooks | Settings > Community > Webhooks: the Discord webhooks (URLs masked), delivery logs, message preview (`docs/WEBHOOKS.md`) | none |
 | `webhooks:manage` | Webhooks | Create, edit, enable, delete and test the Discord webhooks | none |
 | `users:create`, `users:delete` | (deprecated) | folded into `users:manage`, kept in the table, not shown | |
 

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { AppearanceChoice } from '~/stores/appearance';
 
-// Settings > Appearance (docs/THEMES.md): the account's theme and accent color, saved with the
-// other settings (draft + Save bar), and the instance default for admins. The whole app previews
-// the choice while picking; leaving the tab without saving goes back to the saved appearance.
+// Theme and accent color (docs/THEMES.md): of the account, or the default of the server with
+// `instance`. The whole app previews the choice while picking; leaving the page without saving
+// goes back to the saved appearance.
 const settingsStore = useSettingsStore();
 const appearance = useAppearanceStore();
-const props = defineProps<{ instance: boolean }>();
+const props = defineProps<{ instance?: boolean }>();
 const perms = useMyPermissions();
 
 const canCustomize = computed(() => !props.instance && perms.has('appearance:customize'));
@@ -58,58 +58,47 @@ function resetToDefault() {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <div v-if="canCustomize" class="glass-panel p-5">
-            <div class="mb-1 flex items-center justify-between gap-3">
-                <h3 class="text-sm font-semibold text-white">Theme</h3>
-                <button
-                    type="button"
-                    class="text-dim flex items-center gap-1 text-[11px] transition-colors
-                        hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                    :disabled="isDefault"
-                    @click="resetToDefault"
-                >
-                    <Icon name="heroicons:arrow-uturn-left" class="h-3.5 w-3.5" />
-                    Reset to default
+    <SettingsAppearanceInstanceDefault v-if="canManageDefault" @preview="defaultPreview = $event" />
+    <div v-else-if="canCustomize" class="space-y-9">
+        <SettingsSection
+            title="Theme"
+            :description="
+                theme
+                    ? 'The app previews your choice right away.'
+                    : `You follow the default of the server: ${themeById(effectiveTheme).name}.`
+            "
+            plain
+        >
+            <template v-if="!isDefault" #actions>
+                <button type="button" class="settings-button" @click="resetToDefault">
+                    <Icon name="heroicons:arrow-uturn-left" size="15" />
+                    Use the server default
                 </button>
-            </div>
-            <p class="text-dim mb-4 text-xs">
-                {{ theme ? 'Personal choice' : 'Inherited from instance' }} �
-                {{ themeById(effectiveTheme).name }}
-            </p>
+            </template>
             <SettingsAppearanceThemePicker
                 v-model="theme"
+                data-setting="theme"
                 :default-theme="defaults.theme"
                 :accent="effectiveAccent"
             />
-        </div>
+        </SettingsSection>
 
-        <div v-if="canCustomize" class="glass-panel p-5">
-            <h3 class="mb-1 text-sm font-semibold text-white">Accent Color</h3>
-            <p class="text-dim mb-4 text-xs">
-                Highlights, active tabs, buttons, progress bars and glows. Hover and glow shades are
-                derived from it.
-            </p>
+        <SettingsSection
+            title="Accent color"
+            description="Buttons, active tabs, progress bars and glows."
+        >
             <SettingsAppearanceAccentPicker
                 v-model="accent"
+                data-setting="accent-color"
+                class="p-4 sm:p-5"
                 :default-accent="defaults.accent"
                 :background="background"
                 :allow-custom="canCustomAccent"
             />
-        </div>
+        </SettingsSection>
 
-        <div v-if="canCustomize" class="glass-panel p-5">
-            <h3 class="mb-4 text-sm font-semibold text-white">Preview</h3>
+        <SettingsSection title="Preview" plain>
             <SettingsAppearanceSample />
-            <p class="text-dim mt-4 text-[11px]">
-                The app shows your choice right away; save to keep it on every device. The theme
-                fades in over a moment unless your system asks for reduced motion.
-            </p>
-        </div>
-
-        <SettingsAppearanceInstanceDefault
-            v-if="canManageDefault"
-            @preview="defaultPreview = $event"
-        />
+        </SettingsSection>
     </div>
 </template>

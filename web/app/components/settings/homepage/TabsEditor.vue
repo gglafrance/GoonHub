@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HomepageConfig, HomepageOpenOn } from '~/types/homepage';
+import type { HomepageConfig } from '~/types/homepage';
 
 // Manages the homepage tabs: add (blank or template), rename, icon, reorder, delete, default.
 const props = defineProps<{
@@ -14,9 +14,11 @@ const confirmDeleteId = ref<string | null>(null);
 
 const tabs = computed(() => props.config.tabs);
 
+const MAX_TABS = 12;
+
 const addTab = (templateId: string) => {
     const template = HOMEPAGE_TAB_TEMPLATES.find((t) => t.id === templateId);
-    if (!template || tabs.value.length >= 12) return;
+    if (!template || tabs.value.length >= MAX_TABS) return;
     const tab = createTabFromTemplate(template);
 
     props.config.tabs.push(tab);
@@ -62,183 +64,174 @@ const setIcon = (id: string, icon: string) => {
     if (tab) tab.icon = icon;
     iconPickerFor.value = null;
 };
-
-const openOn = computed({
-    get: () => props.config.open_on ?? 'last',
-    set: (v: HomepageOpenOn) => {
-        props.config.open_on = v;
-    },
-});
 </script>
 
 <template>
-    <div class="glass-panel overflow-hidden">
-        <div class="border-border flex items-center justify-between border-b px-5 py-4">
-            <div class="flex items-center gap-3">
-                <div class="bg-lava/10 flex h-8 w-8 items-center justify-center rounded-lg">
-                    <Icon name="heroicons:rectangle-group" size="16" class="text-lava" />
-                </div>
-                <div>
-                    <h3 class="text-sm font-semibold text-white">Tabs</h3>
-                    <p class="text-dim text-[11px]">
-                        {{ tabs.length }} tab{{ tabs.length > 1 ? 's' : '' }} · select one to edit
-                        its sections
-                    </p>
-                </div>
-            </div>
+    <SettingsSection title="Tabs" description="Pick one to edit its sections." plain>
+        <template #actions>
             <div class="relative">
                 <button
-                    class="border-border hover:border-lava/30 flex items-center gap-1.5 rounded-lg
-                        border px-3 py-2 text-xs font-medium text-white transition-all
-                        disabled:opacity-40"
-                    :disabled="tabs.length >= 12"
+                    type="button"
+                    class="settings-button"
+                    :disabled="tabs.length >= MAX_TABS"
+                    :aria-expanded="showTemplates"
                     @click="showTemplates = !showTemplates"
                 >
-                    <Icon name="heroicons:plus" size="14" class="text-lava" />
-                    Add Tab
+                    <Icon name="heroicons:plus" size="15" />
+                    Add a tab
                 </button>
-                <div
-                    v-if="showTemplates"
-                    class="border-border bg-panel absolute top-full right-0 z-20 mt-1 w-72
-                        rounded-lg border p-1.5 shadow-xl"
-                >
-                    <button
-                        v-for="template in HOMEPAGE_TAB_TEMPLATES"
-                        :key="template.id"
-                        class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left
-                            transition-colors hover:bg-white/5"
-                        @click="addTab(template.id)"
+                <template v-if="showTemplates">
+                    <div class="fixed inset-0 z-20" @click="showTemplates = false" />
+                    <div
+                        class="border-border-hover bg-elevated absolute top-full z-30 mt-1
+                            max-h-[60vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl
+                            border p-1.5 shadow-2xl max-sm:left-0 sm:right-0"
                     >
-                        <Icon :name="template.icon" size="14" class="text-lava mt-0.5 shrink-0" />
-                        <div>
-                            <div class="text-xs text-white">{{ template.name }}</div>
-                            <div class="text-dim text-[10px]">{{ template.description }}</div>
-                        </div>
-                    </button>
-                </div>
+                        <button
+                            v-for="template in HOMEPAGE_TAB_TEMPLATES"
+                            :key="template.id"
+                            type="button"
+                            class="flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left
+                                transition-colors hover:bg-white/5"
+                            @click="addTab(template.id)"
+                        >
+                            <Icon
+                                :name="template.icon"
+                                size="17"
+                                class="text-lava mt-0.5 shrink-0"
+                            />
+                            <span>
+                                <span class="block text-sm text-white">{{ template.name }}</span>
+                                <span class="text-dim block text-[13px] leading-snug">
+                                    {{ template.description }}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+                </template>
             </div>
-        </div>
+        </template>
 
-        <div class="space-y-1.5 p-4">
+        <div class="settings-panel divide-border divide-y overflow-visible">
             <div
                 v-for="(tab, index) in tabs"
                 :key="tab.id"
-                class="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 transition-all"
-                :class="
-                    tab.id === selected
-                        ? 'border-lava/40 bg-lava/5'
-                        : 'border-border cursor-pointer hover:border-white/20'
-                "
+                class="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2
+                    transition-colors first:rounded-t-xl last:rounded-b-xl"
+                :class="tab.id === selected ? 'bg-white/6' : 'hover:bg-white/[0.02]'"
                 @click="selected = tab.id"
             >
                 <div class="relative">
                     <button
-                        class="text-dim flex h-7 w-7 items-center justify-center rounded-md
-                            transition-colors hover:bg-white/5 hover:text-white"
-                        title="Change icon"
+                        type="button"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg transition-colors
+                            hover:bg-white/8"
+                        :class="tab.id === selected ? 'text-lava' : 'text-dim'"
+                        title="Change the icon"
                         @click.stop="iconPickerFor = iconPickerFor === tab.id ? null : tab.id"
                     >
-                        <Icon :name="tab.icon || 'heroicons:squares-2x2'" size="15" />
+                        <Icon :name="tab.icon || 'heroicons:squares-2x2'" size="17" />
                     </button>
-                    <div
-                        v-if="iconPickerFor === tab.id"
-                        class="border-border bg-panel absolute top-full left-0 z-20 mt-1 grid w-44
-                            grid-cols-6 gap-1 rounded-lg border p-1.5 shadow-xl"
-                    >
-                        <button
-                            v-for="icon in HOMEPAGE_TAB_ICONS"
-                            :key="icon"
-                            class="text-dim flex h-6 w-6 items-center justify-center rounded
-                                hover:bg-white/10 hover:text-white"
-                            @click.stop="setIcon(tab.id, icon)"
+                    <template v-if="iconPickerFor === tab.id">
+                        <div class="fixed inset-0 z-20" @click.stop="iconPickerFor = null" />
+                        <div
+                            class="border-border-hover bg-elevated absolute top-full left-0 z-30
+                                mt-1 grid w-60 grid-cols-6 gap-1 rounded-xl border p-2 shadow-2xl"
                         >
-                            <Icon :name="icon" size="13" />
-                        </button>
-                    </div>
+                            <button
+                                v-for="icon in HOMEPAGE_TAB_ICONS"
+                                :key="icon"
+                                type="button"
+                                class="text-dim flex h-8 w-8 items-center justify-center rounded-lg
+                                    hover:bg-white/10 hover:text-white"
+                                @click.stop="setIcon(tab.id, icon)"
+                            >
+                                <Icon :name="icon" size="16" />
+                            </button>
+                        </div>
+                    </template>
                 </div>
                 <input
                     v-model="tab.name"
                     maxlength="40"
-                    class="min-w-0 flex-1 bg-transparent text-xs text-white focus:outline-none"
-                    @click.stop
+                    aria-label="Name of the tab"
+                    class="h-8 min-w-0 flex-1 basis-32 rounded-md border border-transparent
+                        bg-transparent px-2 text-sm font-medium text-white transition-colors
+                        hover:border-white/15 focus:border-white/30 focus:outline-none"
+                    @click.stop="selected = tab.id"
                 />
-                <span class="text-dim font-mono text-[10px]">
-                    {{ tab.sections.length }} section{{ tab.sections.length === 1 ? '' : 's' }}
+                <span class="text-dim text-[13px] max-sm:hidden">
+                    {{ plural(tab.sections.length, 'section') }}
                 </span>
-                <button
-                    class="p-1 transition-colors"
-                    :class="
-                        config.default_tab_id === tab.id
-                            ? 'text-amber-400'
-                            : 'text-dim hover:text-amber-400'
-                    "
-                    :title="config.default_tab_id === tab.id ? 'Default tab' : 'Make default tab'"
-                    @click.stop="setDefault(tab.id)"
-                >
-                    <Icon
-                        :name="
-                            config.default_tab_id === tab.id
-                                ? 'heroicons:star-solid'
-                                : 'heroicons:star'
-                        "
-                        size="13"
-                    />
-                </button>
-                <button
-                    class="text-dim p-1 hover:text-white disabled:opacity-20"
-                    :disabled="index === 0"
-                    title="Move left"
-                    @click.stop="move(index, -1)"
-                >
-                    <Icon name="heroicons:chevron-up" size="13" />
-                </button>
-                <button
-                    class="text-dim p-1 hover:text-white disabled:opacity-20"
-                    :disabled="index === tabs.length - 1"
-                    title="Move right"
-                    @click.stop="move(index, 1)"
-                >
-                    <Icon name="heroicons:chevron-down" size="13" />
-                </button>
-                <button
-                    class="p-1 transition-colors disabled:opacity-20"
-                    :class="confirmDeleteId === tab.id ? 'text-lava' : 'text-dim hover:text-lava'"
-                    :disabled="tabs.length <= 1"
-                    :title="
-                        confirmDeleteId === tab.id
-                            ? 'Click again to delete the tab and its sections'
-                            : 'Delete tab'
-                    "
-                    @click.stop="requestRemove(tab.id)"
-                >
-                    <Icon name="heroicons:trash" size="13" />
-                </button>
-            </div>
-
-            <div class="border-border mt-3 flex items-center justify-between border-t pt-3">
-                <div>
-                    <div class="text-xs text-white">Open on</div>
-                    <div class="text-dim text-[11px]">Tab shown when you open the homepage</div>
-                </div>
-                <div class="flex gap-1">
+                <div class="flex items-center max-sm:ml-auto">
                     <button
-                        v-for="option in [
-                            { value: 'last', label: 'Last visited' },
-                            { value: 'default', label: 'Default tab' },
-                        ] as const"
-                        :key="option.value"
-                        class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-all"
+                        type="button"
+                        class="flex h-8 w-8 items-center justify-center rounded-lg transition-colors
+                            hover:bg-white/8"
                         :class="
-                            openOn === option.value
-                                ? 'border-lava/40 bg-lava/10 text-lava'
-                                : 'border-border text-dim hover:text-white'
+                            config.default_tab_id === tab.id
+                                ? 'text-amber-400'
+                                : 'text-dim hover:text-amber-400'
                         "
-                        @click="openOn = option.value"
+                        :title="
+                            config.default_tab_id === tab.id ? 'Default tab' : 'Make it the default'
+                        "
+                        @click.stop="setDefault(tab.id)"
                     >
-                        {{ option.label }}
+                        <Icon
+                            :name="
+                                config.default_tab_id === tab.id
+                                    ? 'heroicons:star-solid'
+                                    : 'heroicons:star'
+                            "
+                            size="16"
+                        />
+                    </button>
+                    <button
+                        type="button"
+                        class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/8 hover:text-white
+                            disabled:pointer-events-none disabled:opacity-25"
+                        :disabled="index === 0"
+                        title="Move up"
+                        @click.stop="move(index, -1)"
+                    >
+                        <Icon name="heroicons:chevron-up" size="16" />
+                    </button>
+                    <button
+                        type="button"
+                        class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/8 hover:text-white
+                            disabled:pointer-events-none disabled:opacity-25"
+                        :disabled="index === tabs.length - 1"
+                        title="Move down"
+                        @click.stop="move(index, 1)"
+                    >
+                        <Icon name="heroicons:chevron-down" size="16" />
+                    </button>
+                    <button
+                        v-if="confirmDeleteId === tab.id"
+                        type="button"
+                        class="settings-button-danger h-8 px-2.5"
+                        @click.stop="requestRemove(tab.id)"
+                        @blur="confirmDeleteId = null"
+                    >
+                        Delete with its sections
+                    </button>
+                    <button
+                        v-else
+                        type="button"
+                        class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/8 hover:text-white
+                            disabled:pointer-events-none disabled:opacity-25"
+                        :disabled="tabs.length <= 1"
+                        title="Delete the tab"
+                        @click.stop="requestRemove(tab.id)"
+                    >
+                        <Icon name="heroicons:trash" size="16" />
                     </button>
                 </div>
             </div>
         </div>
-    </div>
+    </SettingsSection>
 </template>

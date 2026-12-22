@@ -110,64 +110,47 @@ const confirmDelete = async () => {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Invites</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    Links that let someone create an account.
-                    <template
-                        v-if="options && options.max_active_per_user > 0 && !options.bypass_limits"
-                    >
-                        {{ options.active_count }} / {{ options.max_active_per_user }} usable.
-                    </template>
-                </p>
-            </div>
-            <div class="flex items-center gap-2">
-                <div
-                    v-if="options?.can_manage_all && options?.can_create"
-                    class="border-border flex rounded-lg border p-0.5 text-[11px]"
-                >
-                    <button
-                        v-for="s in ['mine', 'all'] as const"
-                        :key="s"
-                        class="rounded-md px-2.5 py-1 transition-colors"
-                        :class="
-                            scope === s ? 'bg-white/10 text-white' : 'text-dim hover:text-white'
-                        "
-                        @click="scope = s"
-                    >
-                        {{ s === 'mine' ? 'Mine' : 'Everyone' }}
-                    </button>
-                </div>
-                <button
-                    v-if="canCreate"
-                    class="bg-lava hover:bg-lava-glow rounded-lg px-3 py-1.5 text-xs font-semibold
-                        text-white transition-all"
-                    @click="showCreate = true"
-                >
-                    <Icon name="heroicons:plus" size="12" class="mr-1 inline" />
-                    New invite
-                </button>
-            </div>
-        </div>
-
-        <p
-            v-if="options && !options.enabled"
-            class="mb-3 rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-[11px]
-                text-amber-300"
-        >
-            Invites are disabled on this server (<code class="font-mono">invites.enabled</code>):
+    <div class="space-y-3">
+        <SettingsNotice v-if="options && !options.enabled" tone="warning">
+            Invites are off on this server (<code class="font-mono text-xs">invites.enabled</code>):
             none can be created nor used.
-        </p>
+        </SettingsNotice>
 
-        <div v-if="loading && invites.length === 0" class="flex justify-center py-6">
-            <UiLoadingSpinner />
+        <div class="flex flex-wrap items-center gap-3">
+            <UiSegmented
+                v-if="options?.can_manage_all && options?.can_create"
+                v-model="scope"
+                :options="[
+                    { value: 'mine', label: 'Mine' },
+                    { value: 'all', label: 'Everyone' },
+                ]"
+                label="Whose invites"
+            />
+            <p
+                v-if="options && options.max_active_per_user > 0 && !options.bypass_limits"
+                class="text-dim text-[13px]"
+            >
+                {{ options.active_count }} of {{ options.max_active_per_user }} usable invites
+            </p>
+            <button
+                v-if="canCreate"
+                type="button"
+                class="settings-button-primary ml-auto"
+                @click="showCreate = true"
+            >
+                <Icon name="heroicons:plus" size="16" />
+                New invite
+            </button>
         </div>
-        <p v-else-if="invites.length === 0" class="text-dim py-6 text-center text-xs">
-            No invites yet.
+
+        <SettingsLoading v-if="loading && invites.length === 0" />
+        <p
+            v-else-if="invites.length === 0"
+            class="settings-panel text-dim py-8 text-center text-[13px]"
+        >
+            No invite yet.
         </p>
-        <div v-else class="space-y-2">
+        <div v-else class="settings-panel divide-border divide-y">
             <SettingsUsersInviteRow
                 v-for="invite in invites"
                 :key="invite.id"
@@ -179,23 +162,14 @@ const confirmDelete = async () => {
             />
         </div>
 
-        <div v-if="totalPages > 1" class="mt-3 flex items-center justify-end gap-2 text-[11px]">
-            <button
-                class="text-dim transition-colors hover:text-white disabled:opacity-30"
-                :disabled="page <= 1"
-                @click="page--"
-            >
-                Previous
-            </button>
-            <span class="text-dim">{{ page }} / {{ totalPages }}</span>
-            <button
-                class="text-dim transition-colors hover:text-white disabled:opacity-30"
-                :disabled="page >= totalPages"
-                @click="page++"
-            >
-                Next
-            </button>
-        </div>
+        <SettingsJobsPager
+            v-if="totalPages > 1"
+            :page="page"
+            :total-pages="totalPages"
+            :total="total"
+            @prev="page--"
+            @next="page++"
+        />
 
         <SettingsUsersInviteCreateModal
             v-if="options"

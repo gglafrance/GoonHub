@@ -53,9 +53,7 @@ const tagOptions = computed(() =>
 
 <template>
     <div>
-        <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-            Tag
-        </label>
+        <label class="mb-1.5 block text-[13px] font-medium text-white"> Tag </label>
         <div v-if="loading" class="text-dim text-xs">Loading tags...</div>
         <div v-else-if="tags.length === 0" class="text-dim text-xs">No tags found</div>
         <UiSelectMenu v-else v-model="selectedTagId" :options="tagOptions" searchable />

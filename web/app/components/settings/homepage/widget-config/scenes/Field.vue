@@ -8,10 +8,10 @@ defineProps<{
 
 <template>
     <div>
-        <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
+        <label class="mb-1.5 block text-[13px] font-medium text-white">
             {{ label }}
         </label>
         <slot />
-        <p v-if="hint" class="text-dim/80 mt-1 text-[10px]">{{ hint }}</p>
+        <p v-if="hint" class="text-dim/80 mt-1 text-xs">{{ hint }}</p>
     </div>
 </template>

@@ -51,73 +51,69 @@ defineExpose({ clearSelection });
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4 flex flex-wrap items-center gap-3">
-            <h3 class="text-sm font-semibold text-white">Manage Tags</h3>
-            <span v-if="tags.length > 0" class="text-dim text-[11px]">{{
-                plural(tags.length, 'tag')
-            }}</span>
+    <SettingsSection
+        title="All tags"
+        :description="tags.length ? plural(tags.length, 'tag') : undefined"
+        plain
+    >
+        <template v-if="tags.length > 0" #actions>
             <input
-                v-if="tags.length > 0"
                 v-model="query"
-                type="text"
-                placeholder="Filter tags..."
-                class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 ml-auto w-48
-                    rounded-lg border px-3 py-1.5 text-xs text-white transition-all focus:ring-1
-                    focus:outline-none"
+                type="search"
+                placeholder="Filter tags"
+                aria-label="Filter tags"
+                class="settings-input w-56"
             />
-        </div>
+        </template>
 
         <div
             v-if="selected.length > 0"
-            class="border-lava/20 bg-lava/5 mb-3 flex items-center gap-3 rounded-lg border px-3
-                py-2"
+            class="border-lava/20 bg-lava/5 mb-3 flex flex-wrap items-center gap-3 rounded-lg border
+                px-4 py-2.5"
         >
-            <span class="text-xs text-white">{{ selected.length }} selected</span>
+            <span class="text-[13px] text-white">{{ selected.length }} selected</span>
             <button
-                class="text-dim text-[11px] transition-colors hover:text-white"
+                class="text-dim text-[13px] transition-colors hover:text-white"
                 @click="clearSelection"
             >
                 Clear
             </button>
             <button
-                class="border-border text-dim ml-auto flex items-center gap-1.5 rounded-lg border
-                    px-3 py-1 text-[11px] font-semibold transition-all hover:border-red-500/40
-                    hover:text-red-400"
+                class="settings-button-danger ml-auto"
                 title="Remove the selected tags from their videos (the videos are kept)"
                 @click="emit('deleteMany', [...selected])"
             >
-                <Icon name="heroicons:trash" size="13" />
+                <Icon name="heroicons:trash" size="15" />
                 Delete
             </button>
-            <button
-                class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-3 py-1
-                    text-[11px] font-semibold text-white transition-all"
-                @click="emit('merge', [...selected])"
-            >
-                <Icon name="heroicons:arrows-pointing-in" size="13" />
-                Merge into...
+            <button class="settings-button-primary" @click="emit('merge', [...selected])">
+                <Icon name="heroicons:arrows-pointing-in" size="15" />
+                Merge into
             </button>
         </div>
 
-        <div v-if="loading" class="flex items-center gap-2 py-4">
-            <LoadingSpinner />
+        <div v-if="loading" class="settings-panel"><SettingsLoading :rows="5" /></div>
+
+        <div v-else-if="tags.length === 0" class="settings-panel text-dim py-8 text-center text-sm">
+            No tags yet
         </div>
 
-        <div v-else-if="tags.length === 0" class="text-dim py-4 text-center text-xs">
-            No tags created yet.
-        </div>
-
-        <div v-else-if="visibleTags.length === 0" class="text-dim py-4 text-center text-xs">
+        <div
+            v-else-if="visibleTags.length === 0"
+            class="settings-panel text-dim py-8 text-center text-sm"
+        >
             No tag matches "{{ query }}".
         </div>
 
-        <div v-else class="space-y-1">
-            <label class="text-dim flex cursor-pointer items-center gap-3 px-3 py-1 text-[11px]">
+        <div v-else class="settings-panel divide-border divide-y overflow-visible">
+            <label
+                class="text-dim flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[13px]
+                    sm:px-5"
+            >
                 <input
                     type="checkbox"
                     :checked="allVisibleSelected"
-                    class="accent-lava h-3.5 w-3.5 rounded"
+                    class="accent-lava h-4 w-4 rounded"
                     @change="toggleAllVisible"
                 />
                 Select {{ query ? 'matching' : 'all' }}
@@ -125,15 +121,15 @@ defineExpose({ clearSelection });
             <div
                 v-for="tag in visibleTags"
                 :key="tag.id"
-                class="border-border group flex items-center gap-3 rounded-lg border px-3 py-2
-                    transition-colors hover:bg-white/2"
-                :class="selected.includes(tag.id) ? 'border-lava/30 bg-lava/3' : ''"
+                class="group flex items-center gap-3 px-4 py-2 transition-colors hover:bg-white/2
+                    sm:px-5"
+                :class="selected.includes(tag.id) ? 'bg-lava/5' : ''"
             >
                 <input
                     v-model="selected"
                     type="checkbox"
                     :value="tag.id"
-                    class="accent-lava h-3.5 w-3.5 rounded"
+                    class="accent-lava h-4 w-4 rounded"
                     :aria-label="`Select ${tag.name}`"
                 />
                 <SettingsTagsColorPicker
@@ -145,16 +141,19 @@ defineExpose({ clearSelection });
                     @renamed="(t) => emit('renamed', t)"
                     @merge-into="(target) => emit('mergeInto', tag, target)"
                 />
-                <span class="text-dim text-[11px]">{{ plural(tag.scene_count, 'scene') }}</span>
+                <span class="text-dim shrink-0 text-[13px] tabular-nums">{{
+                    plural(tag.scene_count, 'scene')
+                }}</span>
                 <button
-                    class="text-dim flex items-center justify-center opacity-0 transition-all
-                        group-hover:opacity-100 hover:text-red-400"
+                    class="text-dim -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center
+                        rounded-md transition-colors hover:bg-white/5 hover:text-red-400"
                     title="Delete tag"
+                    :aria-label="`Delete ${tag.name}`"
                     @click="emit('delete', tag)"
                 >
-                    <Icon name="heroicons:trash" size="14" />
+                    <Icon name="heroicons:trash" size="16" />
                 </button>
             </div>
         </div>
-    </div>
+    </SettingsSection>
 </template>

@@ -10,6 +10,7 @@ export type PaletteGroupId =
     | 'playlists'
     | 'saved'
     | 'pages'
+    | 'settings'
     | 'actions';
 
 export type PaletteImageShape = 'wide' | 'portrait' | 'square';

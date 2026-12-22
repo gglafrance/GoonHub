@@ -90,19 +90,9 @@ async function onMerged(res: MarkerLabelMergeResult) {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-9">
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
         <SettingsMarkerLabelsCreateForm @created="onCreated" @error="onError" />
 

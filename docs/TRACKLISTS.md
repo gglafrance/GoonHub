@@ -23,7 +23,7 @@ are neither read nor changed: they keep one match per scene, a tracklist needs a
   of parts is a lower bound.
 - With `tracklist:edit`, a wrong match is hidden for everyone, for good: a new analysis finding
   nearly the same passage of the same two scenes does not add it again. Another match of the same
-  part then takes its place. Settings > Tracklists lists the hidden matches and restores them.
+  part then takes its place. Settings > Library > Tracklists lists the hidden matches and restores them.
 - With `tracklist:edit`, "This video is" (Automatic, Compilation, Not a compilation) settles what
   the matches can't.
 
@@ -120,7 +120,7 @@ One new scene alone costs 2 to 4 seconds of ClickHouse; scenes queued together s
 
 ## Settings
 
-Settings > Tracklists (`analysis:manage`), table `segment_settings`, applied from the next batch:
+Settings > Library > Tracklists (`analysis:manage`), table `segment_settings`, applied from the next batch:
 
 | Setting | Default | |
 |---------|---------|---|

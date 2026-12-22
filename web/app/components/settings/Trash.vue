@@ -179,22 +179,11 @@ const handleEmptyTrash = async () => {
 </script>
 
 <template>
-    <div class="space-y-3">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-4">
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
-        <div class="glass-panel space-y-3 p-5">
-            <h3 class="text-sm font-semibold text-white">Trash</h3>
+        <div class="space-y-4">
             <SettingsTrashTotals
                 :all="totals.all"
                 :filtered="totals.filtered"
@@ -235,6 +224,7 @@ const handleEmptyTrash = async () => {
             />
 
             <Pagination
+                v-if="totals.filtered.count > limit"
                 v-model="page"
                 position="top"
                 :total="totals.filtered.count"
@@ -244,16 +234,23 @@ const handleEmptyTrash = async () => {
                 @update:limit="setLimit"
             />
 
-            <div v-if="loading && scenes.length === 0" class="text-dim py-8 text-center text-xs">
+            <div
+                v-if="loading && scenes.length === 0"
+                class="text-dim py-8 text-center text-[13px]"
+            >
                 Loading...
             </div>
             <div v-else-if="scenes.length === 0" class="py-8 text-center">
                 <Icon name="heroicons:trash" size="32" class="text-dim/50 mx-auto mb-2" />
-                <p class="text-dim text-xs">
+                <p class="text-dim text-sm">
                     {{ totals.all.count ? 'No video matches the filter' : 'Trash is empty' }}
                 </p>
             </div>
-            <div v-else class="space-y-1.5" :class="{ 'opacity-60': loading }">
+            <div
+                v-else
+                class="settings-panel divide-border divide-y"
+                :class="{ 'opacity-60': loading }"
+            >
                 <SettingsTrashRow
                     v-for="scene in scenes"
                     :key="scene.id"
@@ -268,6 +265,7 @@ const handleEmptyTrash = async () => {
             </div>
 
             <Pagination
+                v-if="totals.filtered.count > 0"
                 v-model="page"
                 :total="totals.filtered.count"
                 :limit="limit"
@@ -276,22 +274,22 @@ const handleEmptyTrash = async () => {
                 @update:limit="setLimit"
             />
         </div>
-    </div>
 
-    <SettingsTrashDeleteModal
-        :visible="showDelete"
-        :summary="deleteSummary"
-        :title="deleteTitle"
-        :loading="busy"
-        @close="showDelete = false"
-        @confirm="confirmDelete"
-    />
-    <SettingsTrashEmptyModal
-        :visible="showEmptyModal"
-        :count="totals.all.count"
-        :size="totals.all.size"
-        :loading="emptyingTrash"
-        @close="showEmptyModal = false"
-        @confirm="handleEmptyTrash"
-    />
+        <SettingsTrashDeleteModal
+            :visible="showDelete"
+            :summary="deleteSummary"
+            :title="deleteTitle"
+            :loading="busy"
+            @close="showDelete = false"
+            @confirm="confirmDelete"
+        />
+        <SettingsTrashEmptyModal
+            :visible="showEmptyModal"
+            :count="totals.all.count"
+            :size="totals.all.size"
+            :loading="emptyingTrash"
+            @close="showEmptyModal = false"
+            @confirm="handleEmptyTrash"
+        />
+    </div>
 </template>

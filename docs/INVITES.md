@@ -40,7 +40,7 @@ Tables: `docs/DATABASE.md`, "Invites" (migration 118).
 
 Admins (superuser role) have all of them. Moderators can invite people with the default role
 (`user`), within the limits. Regular users cannot invite: to let a user invite friends, allow
-`invites:create` on their account (Settings > Users > Permissions) or on a role.
+`invites:create` on their account (Settings > People > Permissions) or on a role.
 
 **Delegation** (`docs/RBAC.md`): an inviter only gives what they could assign themselves. The
 role must be within the inviter's permissions (`RBACService.CheckAssignableRole`, the superuser
@@ -148,7 +148,7 @@ The Invites panel reloads its list on it.
   `components/invite/SignupForm.vue` (live password checklist, preset username fixed). A signed-in
   visitor is warned that the new account replaces their session. Error states: expired, used
   up, revoked, invalid, disabled, too many attempts.
-- Settings > Users > **Invites** (`components/settings/users/InvitesPanel.vue`): shown with
+- Settings > People > **Invites** (`components/settings/users/InvitesPanel.vue`): shown with
   `invites:create` or `invites:manage_all` (the Users tab opens for them; the users and roles
   panels keep their own permissions). Mine / Everyone switch for managers, status, uses,
   expiry, role, overrides, note, creator, the accounts created, revoke and delete. The create

@@ -16,7 +16,7 @@ const clipSeconds = computed({
     <div class="space-y-3">
         <SettingsHomepageWidgetConfigMarkersMarkerFilters v-model="config" with-order />
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
+            <label class="mb-1.5 block text-[13px] font-medium text-white">
                 Clip length without end
             </label>
             <div class="flex items-center gap-2">
@@ -25,10 +25,9 @@ const clipSeconds = computed({
                     type="number"
                     min="3"
                     max="120"
-                    class="border-border bg-void/80 focus:border-lava/40 w-20 rounded-lg border px-3
-                        py-2 text-xs text-white focus:outline-none"
+                    class="settings-input w-20"
                 />
-                <span class="text-dim text-[11px]">
+                <span class="text-dim text-xs">
                     seconds played for markers without an end time
                 </span>
             </div>

@@ -31,7 +31,7 @@ const durations = [
         <div class="flex items-center justify-between">
             <div>
                 <span class="block text-xs font-medium text-white">Unwatched only</span>
-                <span class="text-dim text-[11px]">Only clips you have never watched</span>
+                <span class="text-dim text-xs">Only clips you have never watched</span>
             </div>
             <UiToggle v-model="unwatchedOnly" />
         </div>

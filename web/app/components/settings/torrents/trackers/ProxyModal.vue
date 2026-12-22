@@ -94,9 +94,6 @@ const onKey = (e: KeyboardEvent) => {
 };
 onMounted(() => window.addEventListener('keydown', onKey));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
-
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2.5 py-1.5 text-xs text-white outline-none';
 </script>
 
 <template>
@@ -107,20 +104,25 @@ const input =
             @click.self="emit('close')"
         >
             <form
-                class="border-border bg-panel mx-4 w-full max-w-md space-y-3 rounded-xl border p-5
-                    shadow-2xl"
+                class="settings-page border-border bg-panel mx-4 w-full max-w-md space-y-3
+                    rounded-xl border p-5 shadow-2xl"
                 @submit.prevent="save"
             >
-                <h3 class="text-sm font-semibold text-white">
+                <h3 class="text-[15px] font-semibold text-white">
                     {{ proxy ? `Edit ${proxy.name}` : 'Add a proxy' }}
                 </h3>
-                <label class="text-dim block text-[11px]">
+                <label class="block text-sm font-medium text-white">
                     Name
-                    <input v-model="form.name" required maxlength="100" :class="input" />
+                    <input
+                        v-model="form.name"
+                        required
+                        maxlength="100"
+                        class="settings-input mt-1.5 w-full"
+                    />
                 </label>
-                <label class="text-dim block text-[11px]">
+                <label class="block text-sm font-medium text-white">
                     Type
-                    <select v-model="form.scheme" :class="input">
+                    <select v-model="form.scheme" class="settings-select mt-1.5 w-full">
                         <option
                             v-for="s in SCHEMES"
                             :key="s.value"
@@ -132,24 +134,33 @@ const input =
                     </select>
                 </label>
                 <div class="grid grid-cols-[1fr_6rem] gap-2">
-                    <label class="text-dim text-[11px]">
+                    <label class="text-sm font-medium text-white">
                         Host
-                        <input v-model="form.host" required spellcheck="false" :class="input" />
+                        <input
+                            v-model="form.host"
+                            required
+                            spellcheck="false"
+                            class="settings-input mt-1.5 w-full"
+                        />
                     </label>
-                    <label class="text-dim text-[11px]">
+                    <label class="text-sm font-medium text-white">
                         Port
                         <input
                             v-model.number="form.port"
                             type="number"
                             min="1"
                             max="65535"
-                            :class="input"
+                            class="settings-input mt-1.5 w-full"
                         />
                     </label>
                 </div>
-                <label class="text-dim block text-[11px]">
+                <label class="block text-sm font-medium text-white">
                     User name (optional)
-                    <input v-model="form.username" autocomplete="off" :class="input" />
+                    <input
+                        v-model="form.username"
+                        autocomplete="off"
+                        class="settings-input mt-1.5 w-full"
+                    />
                 </label>
                 <SettingsTorrentsTrackersSecretField
                     v-model="password"
@@ -157,31 +168,20 @@ const input =
                     :saved="!!proxy?.has_password"
                 />
                 <SettingsTorrentsTrackersProxyTestResult v-if="result" :result="result" />
-                <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
+                <p v-if="error" class="text-lava text-[13px]">{{ error }}</p>
                 <div class="flex justify-end gap-2 pt-1">
                     <button
                         type="button"
-                        class="border-border text-muted rounded-lg border px-3 py-1.5 text-xs
-                            hover:text-white disabled:opacity-40"
+                        class="settings-button"
                         :disabled="testing || !form.host"
                         @click="test"
                     >
                         {{ testing ? 'Testing...' : 'Test' }}
                     </button>
-                    <button
-                        type="button"
-                        class="border-border rounded-lg border px-3 py-1.5 text-xs text-white
-                            hover:bg-white/5"
-                        @click="emit('close')"
-                    >
+                    <button type="button" class="settings-button" @click="emit('close')">
                         Cancel
                     </button>
-                    <button
-                        type="submit"
-                        class="bg-lava hover:bg-lava-glow rounded-lg px-3 py-1.5 text-xs
-                            font-semibold text-white disabled:opacity-40"
-                        :disabled="saving"
-                    >
+                    <button type="submit" class="settings-button-primary" :disabled="saving">
                         {{ saving ? 'Saving...' : 'Save' }}
                     </button>
                 </div>

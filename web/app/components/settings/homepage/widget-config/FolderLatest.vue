@@ -27,10 +27,9 @@ const valid = computed(() => !!config.value.storage_path_id || !!folder.value);
                 type="text"
                 maxlength="500"
                 placeholder="e.g. onlyfans or /media/stash/data2"
-                class="border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3
-                    py-2 font-mono text-xs text-white focus:outline-none"
+                class="settings-input w-full font-mono"
             />
         </SettingsHomepageWidgetConfigScenesField>
-        <p v-if="!valid" class="text-lava text-[11px]">Choose a storage path or a folder.</p>
+        <p v-if="!valid" class="text-lava text-xs">Choose a storage path or a folder.</p>
     </div>
 </template>

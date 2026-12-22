@@ -10,7 +10,7 @@ const facts = computed(() => Object.entries(props.result.account?.facts ?? {}));
 
 <template>
     <div
-        class="rounded-lg border px-3 py-2 text-[11px]"
+        class="rounded-lg border px-3 py-2 text-[13px]"
         :class="result.ok ? 'border-emerald/30 bg-emerald/5' : 'border-lava/20 bg-lava/5 text-lava'"
     >
         <template v-if="result.ok">

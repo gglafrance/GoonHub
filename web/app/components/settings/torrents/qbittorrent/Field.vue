@@ -1,16 +1,23 @@
 <script setup lang="ts">
-// One qBittorrent preference: typed by its current value (toggle, number, text), a select for
-// the known enums, read-only with a lock when GoonHub may not change it.
+// One qBittorrent preference: typed by its first value (switch, number, text), a list for the
+// known enums, read-only when GoonHub may not change it.
 import type { PreferenceDef } from '~/utils/qbittorrentPreferences';
 
 const props = defineProps<{
     def: PreferenceDef;
     value: unknown;
     locked: boolean;
+    /** Lists and objects can be edited as JSON (raw editor). */
+    json?: boolean;
 }>();
 const emit = defineEmits<{ update: [value: unknown] }>();
 
-const kind = computed(() => preferenceKind(props.value));
+// Kept while the field is edited: an emptied number is not another kind of field
+const kind = preferenceKind(props.value);
+const multiline =
+    kind === 'string' &&
+    (props.def.key === 'excluded_file_names' || String(props.value).includes('\n'));
+
 const options = computed(() => {
     const opts = props.def.options ?? [];
     // an unknown current value stays selectable (newer qBittorrent, or set elsewhere)
@@ -19,65 +26,85 @@ const options = computed(() => {
     }
     return opts;
 });
+const hint = computed(() =>
+    [props.def.hint, props.locked ? 'Cannot be changed from GoonHub.' : '']
+        .filter(Boolean)
+        .join('. '),
+);
 
-function onSelect(raw: string) {
-    const opt = options.value.find((o) => String(o.value) === raw);
-    if (opt) emit('update', opt.value);
+const model = <T,>() => computed<T>({ get: () => props.value as T, set: (v) => emit('update', v) });
+const flag = model<boolean>();
+const number = model<number>();
+const text = model<string>();
+const choice = model<number | string>();
+
+const badJson = ref(false);
+/** Applied when it is valid JSON. */
+function onJson(raw: string) {
+    try {
+        emit('update', JSON.parse(raw));
+        badJson.value = false;
+    } catch {
+        badJson.value = true;
+    }
 }
-
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2 py-1 text-xs text-white outline-none disabled:opacity-50';
 </script>
 
 <template>
-    <div class="flex items-center justify-between gap-3 text-xs">
-        <span class="min-w-0">
-            <span class="flex items-center gap-1 text-white">
-                {{ def.label }}
-                <Icon
-                    v-if="locked"
-                    name="heroicons:lock-closed"
-                    size="11"
-                    class="text-dim"
-                    title="Cannot be changed from GoonHub"
-                />
-            </span>
-            <span v-if="def.hint" class="text-dim block text-[10px]">{{ def.hint }}</span>
-        </span>
-        <span class="w-48 shrink-0">
-            <select
-                v-if="def.options"
-                :value="String(value)"
-                :disabled="locked"
-                :class="input"
-                @change="onSelect(($event.target as HTMLSelectElement).value)"
-            >
-                <option v-for="o in options" :key="String(o.value)" :value="String(o.value)">
-                    {{ o.label }}
-                </option>
-            </select>
-            <span v-else-if="kind === 'boolean'" class="flex justify-end">
-                <UiToggle
-                    :model-value="value === true"
-                    :disabled="locked"
-                    @update:model-value="emit('update', $event)"
-                />
-            </span>
-            <input
-                v-else-if="kind === 'number'"
-                type="number"
-                :value="value as number"
-                :disabled="locked"
-                :class="input"
-                @change="emit('update', Number(($event.target as HTMLInputElement).value))"
-            />
-            <input
-                v-else
-                :value="kind === 'string' ? (value as string) : JSON.stringify(value)"
-                :disabled="locked || kind === 'json'"
-                :class="input"
-                @change="emit('update', ($event.target as HTMLInputElement).value)"
-            />
-        </span>
-    </div>
+    <SettingsSelect
+        v-if="def.options"
+        v-model="choice"
+        :label="def.label"
+        :hint="hint"
+        :options="options"
+        :disabled="locked"
+    />
+    <SettingsSwitch
+        v-else-if="kind === 'boolean'"
+        v-model="flag"
+        :label="def.label"
+        :hint="hint"
+        :disabled="locked"
+    />
+    <SettingsNumber
+        v-else-if="kind === 'number'"
+        v-model="number"
+        :label="def.label"
+        :hint="hint"
+        step="any"
+        :disabled="locked"
+    />
+    <SettingsRow
+        v-else-if="multiline"
+        :label="def.label"
+        :hint="hint || 'One per line.'"
+        :for="`qbt-${def.key}`"
+        stack
+        :disabled="locked"
+    >
+        <textarea
+            :id="`qbt-${def.key}`"
+            v-model="text"
+            rows="4"
+            class="settings-input h-auto w-full py-2 font-mono"
+        />
+    </SettingsRow>
+    <SettingsText
+        v-else-if="kind === 'string'"
+        v-model="text"
+        :label="def.label"
+        :hint="hint"
+        :disabled="locked"
+    />
+    <SettingsRow v-else :label="def.label" :hint="hint" :disabled="locked || !json">
+        <template v-if="badJson" #hint>
+            <span class="text-lava">Not valid JSON: not applied.</span>
+        </template>
+        <input
+            :value="JSON.stringify(value)"
+            class="settings-input w-64 max-w-full font-mono"
+            :aria-label="`${def.label} (JSON)`"
+            @change="onJson(($event.target as HTMLInputElement).value)"
+        />
+    </SettingsRow>
 </template>

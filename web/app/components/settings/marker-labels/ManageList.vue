@@ -56,74 +56,76 @@ defineExpose({ clearSelection });
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4 flex flex-wrap items-center gap-3">
-            <h3 class="text-sm font-semibold text-white">Manage Labels</h3>
-            <span v-if="labels.length > 0" class="text-dim text-[11px]">{{
-                plural(labels.length, 'label')
-            }}</span>
+    <SettingsSection
+        title="All labels"
+        :description="labels.length ? plural(labels.length, 'label') : undefined"
+        plain
+    >
+        <template v-if="labels.length > 0" #actions>
             <input
-                v-if="labels.length > 0"
                 v-model="query"
-                type="text"
-                placeholder="Filter labels..."
-                class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 ml-auto w-48
-                    rounded-lg border px-3 py-1.5 text-xs text-white transition-all focus:ring-1
-                    focus:outline-none"
+                type="search"
+                placeholder="Filter labels"
+                aria-label="Filter labels"
+                class="settings-input w-56"
             />
-        </div>
+        </template>
 
         <div
             v-if="selected.length > 0"
-            class="border-lava/20 bg-lava/5 mb-3 flex items-center gap-3 rounded-lg border px-3
-                py-2"
+            class="border-lava/20 bg-lava/5 mb-3 flex flex-wrap items-center gap-3 rounded-lg border
+                px-4 py-2.5"
         >
-            <span class="text-xs text-white">{{ selected.length }} selected</span>
+            <span class="text-[13px] text-white">{{ selected.length }} selected</span>
             <button
-                class="text-dim text-[11px] transition-colors hover:text-white"
+                class="text-dim text-[13px] transition-colors hover:text-white"
                 @click="clearSelection"
             >
                 Clear
             </button>
             <button
-                class="border-border text-dim ml-auto flex items-center gap-1.5 rounded-lg border
-                    px-3 py-1 text-[11px] font-semibold transition-all hover:border-red-500/40
-                    hover:text-red-400"
+                class="settings-button-danger ml-auto"
                 title="Delete the selected labels (their markers are kept, without label)"
                 @click="emit('delete', [...selected])"
             >
-                <Icon name="heroicons:trash" size="13" />
+                <Icon name="heroicons:trash" size="15" />
                 Delete
             </button>
             <button
                 v-if="selected.length > 1"
-                class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-3 py-1
-                    text-[11px] font-semibold text-white transition-all"
+                class="settings-button-primary"
                 @click="emit('merge', [...selected])"
             >
-                <Icon name="heroicons:arrows-pointing-in" size="13" />
-                Merge...
+                <Icon name="heroicons:arrows-pointing-in" size="15" />
+                Merge
             </button>
         </div>
 
-        <div v-if="loading" class="flex items-center gap-2 py-4">
-            <LoadingSpinner />
-        </div>
+        <div v-if="loading" class="settings-panel"><SettingsLoading :rows="5" /></div>
 
-        <div v-else-if="labels.length === 0" class="text-dim py-4 text-center text-xs">
+        <div
+            v-else-if="labels.length === 0"
+            class="settings-panel text-dim py-8 text-center text-sm"
+        >
             No marker labels yet.
         </div>
 
-        <div v-else-if="visible.length === 0" class="text-dim py-4 text-center text-xs">
+        <div
+            v-else-if="visible.length === 0"
+            class="settings-panel text-dim py-8 text-center text-sm"
+        >
             No label matches "{{ query }}".
         </div>
 
-        <div v-else class="space-y-1">
-            <label class="text-dim flex cursor-pointer items-center gap-3 px-3 py-1 text-[11px]">
+        <div v-else class="settings-panel divide-border divide-y overflow-visible">
+            <label
+                class="text-dim flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[13px]
+                    sm:px-5"
+            >
                 <input
                     type="checkbox"
                     :checked="allVisibleSelected"
-                    class="accent-lava h-3.5 w-3.5 rounded"
+                    class="accent-lava h-4 w-4 rounded"
                     @change="toggleAllVisible"
                 />
                 Select {{ query ? 'matching' : 'all' }}
@@ -141,5 +143,5 @@ defineExpose({ clearSelection });
                 @delete="emit('delete', [label.id])"
             />
         </div>
-    </div>
+    </SettingsSection>
 </template>

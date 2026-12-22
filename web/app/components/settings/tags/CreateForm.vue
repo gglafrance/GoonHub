@@ -29,55 +29,44 @@ async function handleCreate() {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <h3 class="mb-5 text-sm font-semibold text-white">Create Tag</h3>
-        <div class="space-y-4">
-            <div>
-                <label
-                    class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase"
-                >
-                    Name
-                </label>
-                <input
-                    v-model="name"
-                    type="text"
-                    placeholder="Tag name"
-                    maxlength="100"
-                    class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-full
-                        max-w-64 rounded-lg border px-3.5 py-2.5 text-sm text-white transition-all
-                        focus:ring-1 focus:outline-none"
-                    @keydown.enter="handleCreate"
+    <SettingsSection title="New tag">
+        <form
+            class="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 sm:px-5"
+            @submit.prevent="handleCreate"
+        >
+            <input
+                v-model="name"
+                type="text"
+                placeholder="Tag name"
+                aria-label="Tag name"
+                maxlength="100"
+                class="settings-input min-w-0 flex-1 basis-52"
+            />
+            <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Color">
+                <button
+                    v-for="preset in TAG_COLOR_PRESETS"
+                    :key="preset"
+                    type="button"
+                    role="radio"
+                    :aria-checked="color === preset"
+                    :aria-label="`Color ${preset}`"
+                    class="h-6 w-6 rounded-full border-2 transition-all"
+                    :class="
+                        color === preset
+                            ? 'scale-110 border-white'
+                            : 'border-transparent hover:scale-110'
+                    "
+                    :style="{ backgroundColor: preset }"
+                    @click="color = preset"
                 />
             </div>
-            <div>
-                <label
-                    class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase"
-                >
-                    Color
-                </label>
-                <div class="flex items-center gap-2">
-                    <button
-                        v-for="preset in TAG_COLOR_PRESETS"
-                        :key="preset"
-                        class="h-6 w-6 rounded-full border-2 transition-all"
-                        :class="
-                            color === preset
-                                ? 'scale-110 border-white'
-                                : 'border-transparent hover:scale-110'
-                        "
-                        :style="{ backgroundColor: preset }"
-                        @click="color = preset"
-                    />
-                </div>
-            </div>
             <button
+                type="submit"
                 :disabled="!name.trim() || creating"
-                class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-2 text-xs font-semibold
-                    text-white transition-all disabled:cursor-not-allowed disabled:opacity-40"
-                @click="handleCreate"
+                class="settings-button-primary"
             >
-                Create Tag
+                Create tag
             </button>
-        </div>
-    </div>
+        </form>
+    </SettingsSection>
 </template>

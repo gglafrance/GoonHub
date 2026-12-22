@@ -65,10 +65,8 @@ const remove = (id: number) => save(tags.value.filter((t) => t.id !== id).map((t
 
 <template>
     <div>
-        <label class="text-dim mb-1 block text-[10px] font-semibold tracking-wider uppercase">
-            Default tags
-        </label>
-        <p class="text-dim mb-2 text-[11px]">
+        <label class="mb-1 block text-[13px] font-medium text-white"> Default tags </label>
+        <p class="text-dim mb-2 text-[13px]">
             Added to every marker with this label, for every user.
         </p>
         <div class="flex flex-wrap items-center gap-1.5">
@@ -76,7 +74,7 @@ const remove = (id: number) => save(tags.value.filter((t) => t.id !== id).map((t
                 v-for="tag in tags"
                 :key="tag.id"
                 class="group/tag flex items-center gap-1.5 rounded-full border px-2.5 py-0.5
-                    text-[11px] font-medium text-white"
+                    text-[13px] font-medium text-white"
                 :style="{ borderColor: tag.color + '60', backgroundColor: tag.color + '15' }"
             >
                 <span
@@ -90,15 +88,13 @@ const remove = (id: number) => save(tags.value.filter((t) => t.id !== id).map((t
                     :aria-label="`Remove ${tag.name}`"
                     @click="remove(tag.id)"
                 >
-                    <Icon name="heroicons:x-mark" size="10" />
+                    <Icon name="heroicons:x-mark" size="14" />
                 </button>
             </span>
-            <span v-if="tags.length === 0" class="text-dim text-[11px] italic">
-                No default tags
-            </span>
+            <span v-if="tags.length === 0" class="text-dim text-[13px]"> No default tags </span>
             <button
                 ref="anchorRef"
-                class="border-border hover:border-border-hover flex h-5 w-5 items-center
+                class="border-border hover:border-border-hover flex h-7 w-7 items-center
                     justify-center rounded-full border transition-colors"
                 :disabled="loadingAll || saving"
                 title="Add a default tag"
@@ -107,10 +103,10 @@ const remove = (id: number) => save(tags.value.filter((t) => t.id !== id).map((t
                 <Icon
                     v-if="loadingAll || saving"
                     name="svg-spinners:ring-resize"
-                    size="12"
+                    size="14"
                     class="text-dim"
                 />
-                <Icon v-else name="heroicons:plus" size="12" class="text-dim" />
+                <Icon v-else name="heroicons:plus" size="14" class="text-dim" />
             </button>
             <WatchTagPicker
                 :visible="showPicker"
@@ -120,6 +116,6 @@ const remove = (id: number) => save(tags.value.filter((t) => t.id !== id).map((t
                 @close="showPicker = false"
             />
         </div>
-        <p v-if="error" class="text-lava mt-1 text-[11px]">{{ error }}</p>
+        <p v-if="error" class="text-lava mt-1 text-[13px]">{{ error }}</p>
     </div>
 </template>

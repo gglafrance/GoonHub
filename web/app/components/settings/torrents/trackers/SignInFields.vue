@@ -25,72 +25,78 @@ const usesCredentials = computed(() => props.form.auth_kind === 'credentials');
 function fillBrowserUserAgent() {
     props.form.user_agent = navigator.userAgent;
 }
-
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2.5 py-1.5 text-xs text-white outline-none';
 </script>
 
 <template>
-    <div class="space-y-3">
-        <div class="grid gap-3 md:grid-cols-2">
-            <label class="text-dim text-[11px]">
-                Sign in with
-                <select
-                    v-model="props.form.auth_kind"
-                    :class="input"
-                    :disabled="account.info.auth.length < 2"
-                >
-                    <option v-for="k in account.info.auth" :key="k" :value="k" class="bg-panel">
-                        {{ AUTH_LABELS[k] ?? k }}
-                    </option>
-                </select>
-            </label>
-            <label class="text-dim text-[11px]">
-                Connection
-                <select v-model="props.form.proxy_id" :class="input">
-                    <option :value="null" class="bg-panel">Direct</option>
-                    <option v-for="p in proxies" :key="p.id" :value="p.id" class="bg-panel">
-                        {{ p.name }} ({{ p.scheme }}://{{ p.host }}:{{ p.port }})
-                    </option>
-                </select>
-            </label>
+    <div class="divide-border divide-y">
+        <SettingsRow label="Sign in with" :for="`${account.tracker}-auth`">
+            <select
+                :id="`${account.tracker}-auth`"
+                v-model="props.form.auth_kind"
+                class="settings-select w-64 max-w-full"
+                :disabled="account.info.auth.length < 2"
+            >
+                <option v-for="k in account.info.auth" :key="k" :value="k">
+                    {{ AUTH_LABELS[k] ?? k }}
+                </option>
+            </select>
+        </SettingsRow>
+        <div v-if="usesCredentials" class="grid gap-4 px-4 py-3.5 sm:grid-cols-2 sm:px-5">
             <SettingsTorrentsTrackersSecretField
-                v-if="usesCredentials"
                 v-model="props.form.username"
                 label="User name"
                 :saved="account.has_username"
                 plain
             />
             <SettingsTorrentsTrackersSecretField
-                v-if="usesCredentials"
                 v-model="props.form.password"
                 label="Password"
                 :saved="account.has_password"
             />
         </div>
-
-        <template v-if="usesCookies">
+        <div v-if="usesCookies" class="space-y-2 px-4 py-3.5 sm:px-5">
             <SettingsTorrentsTrackersSecretField
                 v-model="props.form.cookies"
-                label="Cookies (the Cookie request header of a signed-in browser)"
+                label="Cookies"
+                hint="The Cookie request header of a signed-in browser."
                 :saved="account.has_cookies"
                 multiline
             />
             <SettingsTorrentsTrackersCookieHelp :name="account.info.name" />
-        </template>
-
-        <div class="text-dim space-y-1 text-[11px]">
-            <div class="flex items-center justify-between gap-2">
-                <span>User-Agent{{ usesCookies ? ' (the same browser as the cookies)' : '' }}</span>
-                <button type="button" class="hover:text-white" @click="fillBrowserUserAgent">
-                    Use this browser's User-Agent
+        </div>
+        <SettingsRow
+            label="Connection"
+            hint="Through a proxy, never directly when the proxy fails."
+            :for="`${account.tracker}-proxy`"
+        >
+            <select
+                :id="`${account.tracker}-proxy`"
+                v-model="props.form.proxy_id"
+                class="settings-select w-64 max-w-full"
+            >
+                <option :value="null">Direct</option>
+                <option v-for="p in proxies" :key="p.id" :value="p.id">
+                    {{ p.name }} ({{ p.scheme }}://{{ p.host }}:{{ p.port }})
+                </option>
+            </select>
+        </SettingsRow>
+        <SettingsRow
+            label="User-Agent"
+            :hint="usesCookies ? 'Of the browser the cookies come from.' : ''"
+            :for="`${account.tracker}-ua`"
+            stack
+        >
+            <div class="flex flex-wrap gap-2">
+                <input
+                    :id="`${account.tracker}-ua`"
+                    v-model="props.form.user_agent"
+                    spellcheck="false"
+                    class="settings-input min-w-0 flex-1 basis-60 font-mono"
+                />
+                <button type="button" class="settings-button" @click="fillBrowserUserAgent">
+                    Use this browser's
                 </button>
             </div>
-            <input
-                v-model="props.form.user_agent"
-                spellcheck="false"
-                :class="[input, 'font-mono']"
-            />
-        </div>
+        </SettingsRow>
     </div>
 </template>

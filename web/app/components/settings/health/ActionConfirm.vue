@@ -89,8 +89,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleEscape));
         >
             <div
                 v-if="action"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-black/60
-                    backdrop-blur-sm"
+                class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/60
+                    p-4"
                 @click.self="emit('close')"
             >
                 <div
@@ -108,8 +108,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleEscape));
                             />
                         </div>
                         <div class="min-w-0">
-                            <h3 class="text-sm font-medium text-white">{{ title }}</h3>
-                            <div class="text-dim mt-1 space-y-2 text-xs">
+                            <h3 class="text-[15px] font-medium text-white">{{ title }}</h3>
+                            <div class="text-dim mt-1 space-y-2 text-[13px]">
                                 <p v-if="loading">Counting...</p>
                                 <p v-else-if="error" class="text-lava">{{ error }}</p>
                                 <template v-else-if="preview">
@@ -167,18 +167,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleEscape));
                         </div>
                     </div>
                     <div class="flex justify-end gap-2">
-                        <button
-                            class="border-border hover:bg-surface-hover rounded-lg border px-3
-                                py-1.5 text-xs text-white transition-colors"
-                            @click="emit('close')"
-                        >
-                            Cancel
-                        </button>
+                        <button class="settings-button" @click="emit('close')">Cancel</button>
                         <button
                             :disabled="!canConfirm"
-                            class="bg-lava hover:bg-lava-glow rounded-lg px-3 py-1.5 text-xs
-                                font-semibold text-white transition-colors
-                                disabled:cursor-not-allowed disabled:opacity-40"
+                            class="settings-button-primary"
                             @click="action && emit('confirm', action)"
                         >
                             {{ confirmLabel }}

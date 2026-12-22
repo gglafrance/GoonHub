@@ -84,32 +84,36 @@ defineExpose({ reload: load });
 </script>
 
 <template>
-    <div ref="panelRef" class="glass-panel p-5">
+    <div ref="panelRef" class="settings-panel p-5">
         <div class="mb-3 flex items-start justify-between gap-4">
             <div>
-                <h3 class="text-sm font-semibold text-white">{{ info?.label }}</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
+                <h3 class="text-[15px] font-semibold text-white">{{ info?.label }}</h3>
+                <p class="text-dim mt-0.5 text-[13px]">
                     {{ total.toLocaleString() }} scenes &middot; {{ info?.description }}
                 </p>
             </div>
             <button
-                class="text-dim rounded p-1 transition-colors hover:bg-white/10 hover:text-white"
+                class="text-dim flex h-8 w-8 items-center justify-center rounded-md
+                    transition-colors hover:bg-white/10 hover:text-white"
                 title="Close"
+                aria-label="Close"
                 @click="emit('close')"
             >
                 <Icon name="heroicons:x-mark" size="16" />
             </button>
         </div>
 
-        <div v-if="error" class="text-lava py-4 text-center text-xs">{{ error }}</div>
-        <div v-else-if="loading && rows.length === 0" class="text-dim py-6 text-center text-xs">
+        <div v-if="error" class="text-lava py-4 text-center text-[13px]">{{ error }}</div>
+        <div v-else-if="loading && rows.length === 0" class="text-dim py-6 text-center text-[13px]">
             Loading...
         </div>
-        <div v-else-if="rows.length === 0" class="text-dim py-6 text-center text-xs">No scenes</div>
+        <div v-else-if="rows.length === 0" class="text-dim py-6 text-center text-[13px]">
+            No scenes
+        </div>
         <div v-else class="overflow-x-auto" :class="{ 'opacity-60': loading }">
-            <table class="w-full table-fixed text-left text-xs">
+            <table class="w-full table-fixed text-left text-[13px]">
                 <thead>
-                    <tr class="text-dim border-border border-b text-[10px] uppercase">
+                    <tr class="text-dim border-border border-b text-xs">
                         <th class="w-[35%] pr-3 pb-2 font-medium">Scene</th>
                         <th class="w-[40%] pr-3 pb-2 font-medium">Path</th>
                         <th class="pb-2 font-medium">Info</th>
@@ -133,13 +137,13 @@ defineExpose({ reload: load });
                         <td class="py-2 pr-3">
                             <code
                                 class="text-dim bg-void/50 block truncate rounded px-1.5 py-0.5
-                                    text-[11px]"
+                                    text-[13px]"
                                 :title="row.stored_path"
                             >
                                 {{ tailOf(row.stored_path) }}
                             </code>
                         </td>
-                        <td class="text-dim truncate py-2 text-[11px]" :title="rowInfo(row)">
+                        <td class="text-dim truncate py-2 text-[13px]" :title="rowInfo(row)">
                             {{ rowInfo(row) }}
                         </td>
                     </tr>
@@ -153,16 +157,16 @@ defineExpose({ reload: load });
         >
             <button
                 :disabled="page <= 1 || loading"
-                class="text-dim disabled:hover:text-dim text-[11px] transition-colors
+                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
                     hover:text-white disabled:opacity-30"
                 @click="goTo(page - 1)"
             >
                 Previous
             </button>
-            <span class="text-dim text-[11px]">{{ page }} / {{ totalPages }}</span>
+            <span class="text-dim text-[13px]">{{ page }} / {{ totalPages }}</span>
             <button
                 :disabled="page >= totalPages || loading"
-                class="text-dim disabled:hover:text-dim text-[11px] transition-colors
+                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
                     hover:text-white disabled:opacity-30"
                 @click="goTo(page + 1)"
             >

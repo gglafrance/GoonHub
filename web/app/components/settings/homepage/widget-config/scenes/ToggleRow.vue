@@ -11,8 +11,8 @@ const value = defineModel<boolean>({ required: true });
 <template>
     <div class="flex items-center justify-between gap-3">
         <div>
-            <span class="block text-xs font-medium text-white">{{ label }}</span>
-            <span v-if="description" class="text-dim text-[11px]">{{ description }}</span>
+            <span class="block text-sm font-medium text-white">{{ label }}</span>
+            <span v-if="description" class="text-dim text-[13px]">{{ description }}</span>
         </div>
         <UiToggle v-model="value" />
     </div>

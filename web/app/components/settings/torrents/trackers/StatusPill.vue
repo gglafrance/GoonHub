@@ -21,7 +21,7 @@ const pill = computed(() => {
 </script>
 
 <template>
-    <span class="rounded-full border px-2 py-px text-[10px] font-medium" :class="pill.cls">
+    <span class="rounded-full border px-2.5 py-0.5 text-[13px] font-medium" :class="pill.cls">
         {{ pill.label }}
     </span>
 </template>

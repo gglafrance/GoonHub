@@ -13,12 +13,12 @@ several **saved mosaics** on their account and can open them in parallel, each i
 | `/mosaic/<uuid>` | A saved mosaic: every change is saved on the account (below) |
 
 The **Mosaic** nav entry (permission `mosaic:use`, default place: the nav row after Together;
-it can be moved or hidden in Settings > Navigation) and the command palette open the hub.
+it can be moved or hidden in Settings > Menu) and the command palette open the hub.
 Without `mosaic:save`, the hub only offers an unsaved mosaic.
 
 ## Saved mosaics
 
-- Each account keeps up to `app_settings.mosaic_max_per_user` mosaics (Settings > App >
+- Each account keeps up to `app_settings.mosaic_max_per_user` mosaics (Settings > Browsing >
   Advanced, applied at once), or `mosaic.max_per_user` when it is empty (20 by default; 0 = no
   limit; the hub
   shows the count and disables New mosaic at the limit, the API answers `400 MOSAIC_LIMIT`). A
