@@ -33,6 +33,9 @@ type TierListRepository interface {
 	// Previews returns what the viewer sees of the items of some lists (without the tray, for the
 	// lists of others), perList at most each.
 	Previews(viewerID uint, lists []TierList, perList int) (map[uint]TierListPreview, error)
+	// ItemDetails returns what the page of a list shows of items besides their cards, for a
+	// reader who may see them (tier_list_details.go).
+	ItemDetails(userID uint, itemType string, ids []uint) (map[uint]TierItemDetails, error)
 	// Mutate changes a list of the user under its lock. The version goes up when something
 	// changed. gorm.ErrRecordNotFound for another user's.
 	Mutate(userID uint, id uuid.UUID, fn TierListMutation) (*TierList, []TierListItem, error)
@@ -201,20 +204,30 @@ func (r *TierListRepositoryImpl) Previews(viewerID uint, lists []TierList, perLi
 		args = append([]any{uintsToInt64Array(ids), viewerID}, args...)
 		var rows []struct {
 			TierListItem
-			Total int64
+			Total  int64
+			InTier int64
 		}
+		// The first items of each list, and the first of each tier for its count
 		if err := r.DB.Raw(`SELECT * FROM (
 				SELECT i.*, COUNT(*) OVER (PARTITION BY i.tier_list_id) AS total,
+					COUNT(*) OVER (PARTITION BY i.tier_list_id, i.tier_key) AS in_tier,
+					ROW_NUMBER() OVER (PARTITION BY i.tier_list_id, i.tier_key ORDER BY i.position, i.item_id) AS tier_rn,
 					ROW_NUMBER() OVER (PARTITION BY i.tier_list_id ORDER BY `+tierOrderSQL+` NULLS LAST, i.position, i.item_id) AS rn
 				FROM tier_list_items i JOIN tier_lists l ON l.id = i.tier_list_id JOIN `+rankedTables[itemType]+` x ON x.id = i.item_id
 				WHERE i.tier_list_id = ANY(?) AND (l.user_id = ? OR i.tier_key IS NOT NULL) AND `+live+`
-			) p WHERE rn <= ? ORDER BY tier_list_id, rn`, append(args, perList)...).Scan(&rows).Error; err != nil {
+			) p WHERE rn <= ? OR tier_rn = 1 ORDER BY tier_list_id, rn`, append(args, perList)...).Scan(&rows).Error; err != nil {
 			return nil, fmt.Errorf("failed to read the items of the tier lists: %w", err)
 		}
 		for _, row := range rows {
 			p := out[row.TierListID]
 			p.Count = row.Total
-			p.Items = append(p.Items, row.TierListItem)
+			if p.TierCounts == nil {
+				p.TierCounts = map[string]int64{}
+			}
+			p.TierCounts[row.Tier()] = row.InTier
+			if len(p.Items) < perList {
+				p.Items = append(p.Items, row.TierListItem)
+			}
 			out[row.TierListID] = p
 		}
 	}

@@ -113,11 +113,12 @@ type TierListRow struct {
 	VisibleToViewer bool
 }
 
-// TierListPreview is what a card shows of the items the viewer sees: how many there are, and
-// the first ones, best tier first.
+// TierListPreview is what a card shows of the items the viewer sees: how many there are, in all
+// and by tier ("" = tray), and the first ones, best tier first.
 type TierListPreview struct {
-	Count int64
-	Items []TierListItem
+	Count      int64
+	TierCounts map[string]int64
+	Items      []TierListItem
 }
 
 // TierListQuery filters the lists a viewer can see.

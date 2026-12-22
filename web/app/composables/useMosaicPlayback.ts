@@ -18,6 +18,11 @@ interface MosaicPlaybackOptions {
      * up to the caller
      */
     onEnded?: () => void;
+    /**
+     * Called when the range was played to its end, which then does not loop by itself (viewer of
+     * a tier list)
+     */
+    onRangeEnd?: () => void;
     /** The browser refused to start the playback with sound (autoplay policy) */
     onBlocked?: () => void;
 }
@@ -309,7 +314,9 @@ export const useMosaicPlayback = (
         time.value = t;
         const range = options.range();
         // A marker loops over its range
-        if (range && t >= range.end) seek(range.start);
+        if (!range || t < range.end) return;
+        if (options.onRangeEnd) options.onRangeEnd();
+        else seek(range.start);
     };
 
     const onEnded = () => {

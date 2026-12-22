@@ -12,7 +12,8 @@ to `max_items_per_list` items (500), one type each.
 | `/tier-lists/<uuid>` | The list: the editor for its owner, a read-only board for the others |
 
 The **Tier lists** nav entry (permission `tier_lists:view`, by default in the nav row) and the
-command palette open the first one.
+command palette open the first one. Its cards show the covers of the best placed items, the best
+tier filled and how the items spread over the tiers.
 
 ## Tiers
 
@@ -45,18 +46,67 @@ The preview has a hash of its result. Applying sends it back: when the ranking, 
 list changed meanwhile, the answer is `409 TIER_LIST_PLAN_CHANGED` and the new preview is shown.
 A list never refreshes by itself.
 
+## Cards
+
+Three sizes (**Small**, **Medium**, **Large**), remembered in the browser with the settings of the
+viewer (`goonhub:tier-lists`). Every item of a row has the same height; its width follows the
+format of the video (a portrait one is not cropped). Under it: title, duration, actors, studio,
+the stars and the like of the reader, the views; for an actor or a studio the number of videos.
+Small cards keep the title and the stars.
+
+Hovering one with a mouse plays its preview: the animated thumbnail of a marker, the preview or the
+frames of a scene, with the sound when the preview sound is on. Only the card under the pointer
+has a video.
+
+## Viewer
+
+A click on a card (Enter, or its play button) opens it over the list, for the owner as for the readers:
+
+- a **scene** plays from its start, a **marker** plays its exact range (without an end: the
+  default duration of a marker), an **actor** or a **studio** shows its page summary and plays its best videos
+  (up to 12: those the reader rated, then the most viewed);
+- one `<video>` for the whole list, with the source choice and the fallbacks of the mosaic (direct, remux,
+  transcode; `useMosaicPlayback`);
+- its tier, its place in it and in the list; the owner moves it to another tier there; stars, like,
+  Watch later, mosaic, link to its page;
+- **previous and next** in the order of the tiers, as they were when it opened: moving an item does
+  not change what comes next. **Auto-next** goes on by itself; without it a marker loops.
+
+**Play** plays the whole list, the play button of a tier that tier, the one of the selection bar
+the selection, one after the other. **Mosaic** plays the first 9 at once (`docs/MOSAIC.md`).
+
+The URL holds it (`?item=<id>`, `&play=all` or `tier-<key>`): the Back button closes it.
+
+It counts in the history and the views as on the watch page (after 5 seconds really played, a
+shorter video when played whole), **without moving the resume position**. The friends do not see it
+as "watching". The mini-player does not open on this page.
+
+| Keys | |
+|---|---|
+| ↑ ↓, Page up, Page down | Previous, next |
+| ← → | 10 seconds back, forward |
+| Space, K | Pause, play |
+| M, + and - | Sound |
+| F | Fullscreen |
+| L | Like |
+| S A B C D..., 1 to 9, 0 | Move to that tier (its first letter, or its number), 0 for the tray; owner only. A tier wins over the shortcut with the same letter |
+| Escape | Close |
+
 ## Editor
 
 Pointer drag and drop (mouse, touch, pen: `usePointerDrag`, shared with the profile editor), of
-one item or of the selection. Touch: a tap selects, then drag, or choose the tier in the bar at the
-bottom.
+one item or of the selection. A click opens the viewer; to select: the checkbox of a card,
+Ctrl + click, Shift + click (up to there), a long press on touch, or the **Select** button. While
+something is selected a click selects too. The bar at the bottom moves, plays or removes the
+selection.
 
 | Keys | |
 |---|---|
 | Arrows | Move the focus between the items and tiers |
 | Shift + arrows | Move the item in its tier, or to the tier above or below |
-| 1 to 9, 0 | Put the item (or the selection) in that tier, 0 for the tray |
-| Space, Enter | Select |
+| S A B C D..., 1 to 9, 0 | Put the item (or the selection) in that tier, 0 for the tray |
+| Enter | Open in the viewer |
+| Space | Select |
 | Delete | Remove from the list |
 | Escape | Clear the selection |
 
@@ -117,6 +167,10 @@ Base `/api/v1`, `scenes:view` and `tier_lists:view`; the changes also need `tier
 | `POST /tier-lists/:uuid/playlist` | `{name, tiers}` (`playlists:create`) |
 | `POST /tier-lists/:uuid/unpublish` | `tier_lists:moderate` |
 
+The items carry what the cards show, read in one query for the whole list and for its reader:
+`stars`, `liked`, `views`, `studio`, `actors` (6 at most), `scene_count` (actors and studios). The
+lists of `GET /tier-lists` have `tier_counts`, the number of items by tier key.
+
 Errors: `TIER_LISTS_DISABLED`, `TIER_LIST_NOT_FOUND` (also for a list one may not see),
 `TIER_LIST_VERSION_CONFLICT`, `TIER_LIST_PLAN_CHANGED`, `TIER_LIST_LIMIT`, `TIER_LIST_FULL`,
 `TIER_LIST_EMPTY_TIERS`, `TIER_LIST_SHARE_FORBIDDEN`, `TIER_LIST_PUBLISH_FORBIDDEN`.
@@ -126,5 +180,8 @@ Settings: `docs/DUELS.md`, "Settings".
 ## Code
 
 `internal/core/tier_list_plan.go` (moves and refresh, pure), `tier_list_service.go`,
-`tier_list_items.go`; `internal/data/tier_list_*.go`; `handler/tier_list.go`;
+`tier_list_items.go`; `internal/data/tier_list_*.go` (`tier_list_details.go`: the figures of the
+cards); `handler/tier_list.go`;
 `web/app/pages/tier-lists/`, `components/tier-lists/`, `composables/useTierListEditor.ts`.
+Viewer: `components/tier-lists/Viewer.vue` and `viewer/`, `composables/useTierViewer.ts` (order, URL),
+`useTierViewerPlayer.ts` (video, history), `utils/tierViewer.ts` (pure, tests in `web/tests/tierViewer.test.ts`).

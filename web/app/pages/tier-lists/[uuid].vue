@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// A tier list (docs/TIER_LISTS.md): the editor for its owner, read-only for the others.
+// A tier list (docs/TIER_LISTS.md): the editor for its owner, read-only for the others, and the
+// viewer over it (?item=).
 definePageMeta({ middleware: ['auth'], permissions: ['tier_lists:view'] });
 
 const route = useRoute();
@@ -10,7 +11,11 @@ const api = useApiTierLists();
 const duelsApi = useApiDuels();
 const editor = useTierListEditor(String(route.params.uuid));
 provideTierListEditor(editor);
-const { list, items, loading, missing, error, saving, canEdit } = editor;
+const { list, items, loading, missing, error, saving, canEdit, selecting } = editor;
+const viewer = useTierViewer(editor);
+provideTierViewer(viewer);
+const prefs = useTierListPrefs();
+const { containerClass } = useContentWidth();
 useHead({ title: () => list.value?.name ?? 'Tier list' });
 
 type Dialog = 'settings' | 'refresh' | 'add' | 'playlist' | 'compare' | 'export' | 'delete';
@@ -18,7 +23,25 @@ const dialog = ref<Dialog | null>(null);
 const busy = ref(false);
 
 const audience = computed(() => playlistVisibilityOption(list.value?.visibility ?? 'private'));
-const placed = computed(() => items.value.filter((i) => i.tier !== '').length);
+const placedItems = computed(() => tierOrder(editor.tiers.value, items.value, false));
+const placed = computed(() => placedItems.value.length);
+const sources = computed(() => tierItemSources(placedItems.value));
+
+// The item left in the viewer is the one focused in the list
+const board = ref<{ focusItem: (id: number) => void } | null>(null);
+let shown = 0;
+watch(
+    () => viewer.item.value?.id ?? 0,
+    (id, before) => {
+        if (id) shown = id;
+        // After the scroll of the page came back (Back button)
+        else if (before) setTimeout(() => board.value?.focusItem(shown), 80);
+    },
+);
+function toggleSelect() {
+    if (selecting.value) editor.clearSelection();
+    else editor.selectMode.value = true;
+}
 const canPlaylist = computed(
     () =>
         (list.value?.item_type === 'scene' || list.value?.item_type === 'marker') &&
@@ -70,7 +93,7 @@ const button = `border-border bg-panel text-dim hover:border-border-hover inline
 </script>
 
 <template>
-    <div class="mx-auto max-w-7xl px-3 py-5 pb-28 sm:px-5">
+    <div class="px-3 py-5 pb-28 sm:px-5" :class="containerClass">
         <div v-if="loading" class="flex h-[50vh] items-center justify-center">
             <LoadingSpinner label="Loading..." />
         </div>
@@ -114,6 +137,17 @@ const button = `border-border bg-panel text-dim hover:border-border-hover inline
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
+                        <button
+                            type="button"
+                            class="bg-lava hover:bg-lava-glow text-on-lava inline-flex items-center
+                                gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold
+                                transition-colors disabled:opacity-40"
+                            :disabled="!placed"
+                            title="Play the whole list, best tier first"
+                            @click="viewer.play({ kind: 'all' })"
+                        >
+                            <Icon name="heroicons:play-solid" size="14" /> Play
+                        </button>
                         <template v-if="canEdit">
                             <button type="button" :class="button" @click="dialog = 'add'">
                                 <Icon name="heroicons:plus" size="14" /> Add
@@ -144,6 +178,7 @@ const button = `border-border bg-panel text-dim hover:border-border-hover inline
                         >
                             <Icon name="heroicons:photo" size="14" /> Image
                         </button>
+                        <MosaicOpenButton :sources="sources" :button-class="button" />
                         <ShareButton :subject="subject" />
                         <button
                             v-if="store.canCreateTierLists"
@@ -171,7 +206,42 @@ const button = `border-border bg-panel text-dim hover:border-border-hover inline
 
             <UiErrorAlert v-if="error" :message="error" class="mb-4" />
 
-            <TierListsBoard>
+            <div class="mb-2 flex items-center justify-end gap-2">
+                <button
+                    v-if="canEdit && items.length"
+                    type="button"
+                    :class="[button, selecting ? 'border-lava/50! text-lava!' : '']"
+                    :aria-pressed="selecting"
+                    @click="toggleSelect"
+                >
+                    <Icon name="heroicons:check-circle" size="14" />
+                    {{ selecting ? 'Done' : 'Select' }}
+                </button>
+                <div
+                    class="border-border bg-panel flex rounded-lg border p-0.5"
+                    role="group"
+                    aria-label="Size of the cards"
+                >
+                    <button
+                        v-for="s in TIER_CARD_SIZES"
+                        :key="s.value"
+                        type="button"
+                        class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+                        :class="
+                            prefs.size === s.value
+                                ? 'bg-lava/15 text-lava'
+                                : 'text-dim hover:text-white'
+                        "
+                        :aria-pressed="prefs.size === s.value"
+                        :title="`${s.label} cards`"
+                        @click="prefs.size = s.value"
+                    >
+                        <span class="sm:hidden">{{ s.label[0] }}</span>
+                        <span class="hidden sm:inline">{{ s.label }}</span>
+                    </button>
+                </div>
+            </div>
+            <TierListsBoard ref="board">
                 <template #tray-actions="{ count }">
                     <button
                         v-if="store.canDuel && count > 1"
@@ -187,6 +257,7 @@ const button = `border-border bg-panel text-dim hover:border-border-hover inline
                 </template>
             </TierListsBoard>
             <TierListsSelectionBar v-if="canEdit" />
+            <TierListsViewer v-if="viewer.item.value" :item="viewer.item.value" />
 
             <TierListsSettingsModal
                 v-if="dialog === 'settings'"

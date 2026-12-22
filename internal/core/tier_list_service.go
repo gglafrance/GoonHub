@@ -87,6 +87,8 @@ type TierListEntry struct {
 	Rating *data.DuelRating
 	// Reliable: the rating has enough duels behind it
 	Reliable bool
+	// Details: the viewer's stars and like, the actors, the views...
+	Details data.TierItemDetails
 }
 
 // TierListView is a list with its items.
@@ -107,7 +109,9 @@ type TierListCard struct {
 	data.TierListRow
 	Mine  bool
 	Count int64
-	Items []data.ItemCard
+	// TierCounts are the items the viewer sees by tier ("" = tray)
+	TierCounts map[string]int64
+	Items      []data.ItemCard
 	// ItemTiers are the tiers of Items
 	ItemTiers []string
 }
@@ -320,11 +324,14 @@ func (s *TierListService) cards(viewerID uint, rows []data.TierListRow) ([]TierL
 	out := make([]TierListCard, len(rows))
 	for i, row := range rows {
 		p := previews[row.ID]
-		card := TierListCard{TierListRow: row, Mine: row.UserID == viewerID, Count: p.Count, Items: []data.ItemCard{}, ItemTiers: []string{}}
+		card := TierListCard{TierListRow: row, Mine: row.UserID == viewerID, Count: p.Count, TierCounts: p.TierCounts, Items: []data.ItemCard{}, ItemTiers: []string{}}
 		for _, it := range p.Items {
 			if c, ok := items[row.ItemType][it.ItemID]; ok {
 				card.Items, card.ItemTiers = append(card.Items, c), append(card.ItemTiers, it.Tier())
 			}
+		}
+		if card.TierCounts == nil {
+			card.TierCounts = map[string]int64{}
 		}
 		if !card.Mine {
 			card.Pool = nil
@@ -360,13 +367,21 @@ func (s *TierListService) view(viewer *UserAccess, row *data.TierListRow, settin
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to read the items", err)
 	}
+	seen := make([]uint, 0, len(cards))
+	for id := range cards {
+		seen = append(seen, id)
+	}
+	details, err := s.repo.ItemDetails(viewer.UserID, row.ItemType, seen)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to read the items", err)
+	}
 	v := &TierListView{TierListRow: *row, Mine: row.UserID == viewer.UserID, Items: make([]TierListEntry, 0, len(items)), MaxItems: settings.MaxItemsPerList}
 	if !v.Mine {
 		v.Pool = nil
 		v.RefreshedAt = nil
 		for _, it := range items {
 			if card, ok := cards[it.ItemID]; ok && it.TierKey != nil {
-				v.Items = append(v.Items, TierListEntry{TierListItem: data.TierListItem{ItemID: it.ItemID, TierKey: it.TierKey, Position: it.Position}, Card: card})
+				v.Items = append(v.Items, TierListEntry{TierListItem: data.TierListItem{ItemID: it.ItemID, TierKey: it.TierKey, Position: it.Position}, Card: card, Details: details[it.ItemID]})
 			}
 		}
 		return v, nil
@@ -382,7 +397,7 @@ func (s *TierListService) view(viewer *UserAccess, row *data.TierListRow, settin
 			v.Unavailable++
 			continue
 		}
-		entry := TierListEntry{TierListItem: it, Card: card}
+		entry := TierListEntry{TierListItem: it, Card: card, Details: details[it.ItemID]}
 		if r, ok := ratings[it.ItemID]; ok {
 			entry.Rating, entry.Reliable = &r, rel.Reached(r.Duels, r.Deviation)
 		}

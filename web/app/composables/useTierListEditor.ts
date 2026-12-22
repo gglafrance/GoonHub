@@ -20,6 +20,12 @@ export function useTierListEditor(uuid: string) {
     const error = ref('');
     const saving = ref(0);
     const selected = ref<Set<number>>(new Set());
+    /** Select mode: a click on an item selects it instead of opening it (on with a selection) */
+    const selectMode = ref(false);
+    const selecting = computed(
+        () => canEdit.value && (selectMode.value || selected.value.size > 0),
+    );
+    let anchor = 0;
     /** What just happened, for screen readers */
     const announcement = ref('');
 
@@ -142,12 +148,25 @@ export function useTierListEditor(uuid: string) {
         adopt(await api.updateTierList(uuid, { ...fields, expected_version: version }));
     }
 
-    function toggle(id: number) {
+    /** Selects or deselects an item; range: also what is between it and the last one. */
+    function toggle(id: number, range = false) {
         const next = new Set(selected.value);
-        if (!next.delete(id)) next.add(id);
+        const order = range ? tierOrder(tiers.value, items.value, true).map((i) => i.id) : [];
+        const [from, to] = [order.indexOf(anchor), order.indexOf(id)];
+        if (from >= 0 && to >= 0 && next.has(anchor)) {
+            for (const i of order.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(i);
+        } else if (!next.delete(id)) next.add(id);
+        anchor = id;
         selected.value = next;
     }
-    const clearSelection = () => (selected.value = new Set());
+    const clearSelection = () => {
+        selected.value = new Set();
+        selectMode.value = false;
+    };
+    /** Changes what is shown of some items (their stars, their like), not the list. */
+    function patchItems(match: (i: TierListItem) => boolean, fields: Partial<TierListItem>) {
+        items.value = items.value.map((i) => (match(i) ? { ...i, ...fields } : i));
+    }
     /** The items a drag or a key on `id` moves: the selection when it is part of it. */
     const movedWith = (id: number): number[] =>
         selected.value.has(id)
@@ -190,6 +209,8 @@ export function useTierListEditor(uuid: string) {
         error,
         saving,
         selected,
+        selectMode,
+        selecting,
         announcement,
         canEdit,
         drag,
@@ -202,6 +223,7 @@ export function useTierListEditor(uuid: string) {
         update,
         toggle,
         clearSelection,
+        patchItems,
         movedWith,
     };
 }

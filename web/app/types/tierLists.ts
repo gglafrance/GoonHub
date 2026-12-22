@@ -38,9 +38,19 @@ export interface TierListItem extends RankedItem {
     tier: string;
     /** Placed by hand: a refresh leaves it there (owner only) */
     manual: boolean;
+    /** Duel rating (owner only) */
     rating?: number;
     duels: number;
     reliable: boolean;
+    /** The reader's own stars and like (those of its scene for a marker); absent: none */
+    stars?: number;
+    liked?: boolean;
+    /** Of the scene, or of the scene of a marker */
+    views?: number;
+    studio?: string;
+    actors?: string[];
+    /** Of an actor or studio */
+    scene_count?: number;
 }
 
 export interface TierList extends TierListInfo {
@@ -52,6 +62,8 @@ export interface TierList extends TierListInfo {
 
 export interface TierListCard extends TierListInfo {
     item_count: number;
+    /** Items by tier key ('' = tray, own lists only) */
+    tier_counts: Record<string, number>;
     preview: TierListItem[];
 }
 

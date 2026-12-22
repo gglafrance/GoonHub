@@ -95,6 +95,10 @@ func TestTierListRepository(t *testing.T) {
 	if p[l.ID].Count != 2 || len(p[l.ID].Items) != 1 || p[l.ID].Items[0].ItemID != ids[0] {
 		t.Fatalf("preview = %+v", p[l.ID])
 	}
+	// The items by tier are counted beyond the ones shown
+	if c := p[l.ID].TierCounts; len(c) != 2 || c["a"] != 1 || c[""] != 1 {
+		t.Fatalf("counts by tier = %v", c)
+	}
 	f.must(f.db.Exec(`UPDATE scenes SET trashed_at = NULL WHERE id = ?`, ids[3]).Error)
 	if p, _ = repo.Previews(f.userID, []TierList{*l}, 1); p[l.ID].Count != 3 {
 		t.Fatalf("preview after the restore = %+v", p[l.ID])
