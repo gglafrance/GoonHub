@@ -244,6 +244,8 @@ type FingerprintCommitter struct {
 	mu      sync.Mutex
 	matchMu sync.RWMutex
 	matcher FingerprintMatcher
+	// onIndexed is called with each scene whose fingerprint was saved and indexed
+	onIndexed []func(sceneID uint)
 }
 
 // NewFingerprintCommitter creates a FingerprintCommitter.
@@ -256,6 +258,23 @@ func (c *FingerprintCommitter) SetMatcher(m FingerprintMatcher) {
 	c.matchMu.Lock()
 	defer c.matchMu.Unlock()
 	c.matcher = m
+}
+
+// OnIndexed adds a function called with each scene whose fingerprint was just saved and sent to
+// the index. It must return quickly: commits wait for it.
+func (c *FingerprintCommitter) OnIndexed(fn func(sceneID uint)) {
+	c.matchMu.Lock()
+	defer c.matchMu.Unlock()
+	c.onIndexed = append(c.onIndexed, fn)
+}
+
+func (c *FingerprintCommitter) notifyIndexed(sceneID uint) {
+	c.matchMu.RLock()
+	listeners := c.onIndexed
+	c.matchMu.RUnlock()
+	for _, fn := range listeners {
+		fn(sceneID)
+	}
 }
 
 func (c *FingerprintCommitter) getMatcher() FingerprintMatcher {
@@ -332,6 +351,9 @@ func (c *FingerprintCommitter) Commit(sceneID uint, res *workerproto.Fingerprint
 				zap.Int("match_count", len(allMatches)),
 			)
 		}
+	}
+	if saveErr == nil {
+		c.notifyIndexed(sceneID)
 	}
 	return saveErr
 }

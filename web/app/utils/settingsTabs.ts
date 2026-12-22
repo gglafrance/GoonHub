@@ -20,6 +20,7 @@ export type SettingsTabId =
     | 'storage'
     | 'workers'
     | 'duplicates'
+    | 'tracklists'
     | 'health'
     | 'trash'
     | 'emotes'
@@ -178,6 +179,14 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:document-duplicate',
         admin: true,
         permissions: ['duplicates:manage'],
+    },
+    {
+        // Features computed from the stored fingerprints (docs/TRACKLISTS.md)
+        id: 'tracklists',
+        label: 'Tracklists',
+        icon: 'heroicons:queue-list',
+        admin: true,
+        permissions: ['analysis:manage', 'tracklist:edit'],
     },
     {
         id: 'health',
@@ -508,6 +517,9 @@ export function settingsDestinations(has: PermissionCheck) {
                 break;
             case 'webhooks':
                 add('instance', 'Integrations');
+                break;
+            case 'tracklists':
+                add('instance', 'Media', tab.label, '', 'fingerprint analysis compilation');
                 break;
             case 'torrents':
                 for (const st of subs) add('instance', 'Torrents', st.label, st.id);

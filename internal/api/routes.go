@@ -546,6 +546,28 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)
 				}
 
+				// Tracklists of the compilations (docs/TRACKLISTS.md), from the stored fingerprints
+				if tl := extras.TracklistHandler; tl != nil {
+					tracks := protected.Group("/scenes/:id/tracklist", perm(core.PermScenesView), perm(core.PermTracklistView))
+					tracks.GET("", tl.Get)
+					tracks.POST("/markers", perm(core.PermMarkersCreate), tl.CreateMarkers)
+					tracks.POST("/playlist", perm(core.PermPlaylistsCreate), tl.CreatePlaylist)
+					tracks.PUT("/compilation", perm(core.PermTracklistEdit), tl.SetCompilation)
+					hidden := protected.Group("/admin/tracklists/hidden", perm(core.PermTracklistEdit))
+					hidden.GET("", tl.ListHidden)
+					hidden.POST("", tl.Hide)
+					hidden.POST("/restore", tl.Restore)
+					manage := protected.Group("/admin/tracklists", perm(core.PermAnalysisManage))
+					manage.GET("/settings", tl.GetSettings)
+					manage.PUT("/settings", tl.UpdateSettings)
+					manage.GET("/status", tl.GetStatus)
+					manage.POST("/run", tl.StartRun)
+					manage.POST("/run/pause", tl.PauseRun)
+					manage.POST("/run/resume", tl.ResumeRun)
+					manage.POST("/run/cancel", tl.CancelRun)
+					manage.POST("/scenes/:id/analyze", tl.AnalyzeScene)
+				}
+
 				// Integrity check of the media files (docs/INTEGRITY_CHECK.md): the checks only
 				// read the files; results need integrity:view, launching integrity:run
 				if ih := extras.IntegrityHandler; ih != nil {

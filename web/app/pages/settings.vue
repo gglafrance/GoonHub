@@ -310,6 +310,7 @@ definePageMeta({ middleware: ['auth'] });
                     <SettingsStorage v-if="activeTab === 'storage'" />
                     <SettingsWorkers v-if="activeTab === 'workers'" />
                     <SettingsDuplicates v-if="activeTab === 'duplicates'" />
+                    <SettingsTracklists v-if="activeTab === 'tracklists'" />
                     <SettingsHealth v-if="activeTab === 'health'" />
                     <SettingsTrash v-if="activeTab === 'trash'" />
                     <SettingsEmotes v-if="activeTab === 'emotes'" />

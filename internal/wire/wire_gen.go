@@ -293,12 +293,16 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	libraryMapHandler := provideLibraryMapHandler(libraryMapService, rbacService, hub, configConfig)
 	tierListHandler := provideTierListHandler(tierListService)
 	tvHandler := provideTVHandler(tvService)
-	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, swipeHandler, duelHandler, pmvHandler, libraryMapHandler, tierListHandler, tvHandler, userRepository, configConfig)
+	segmentRepository := data.NewSegmentRepository(db)
+	fingerprintAnalysisRepository := data.NewFingerprintAnalysisRepository(db)
+	segmentService := provideSegmentService(segmentRepository, fingerprintAnalysisRepository, client, markerService, playlistService, logger)
+	tracklistHandler := handler.NewTracklistHandler(segmentService)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, swipeHandler, duelHandler, pmvHandler, libraryMapHandler, tierListHandler, tvHandler, tracklistHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService, swipeService, tvService)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService, swipeService, tvService, segmentService)
 	return serverServer, nil
 }
 
@@ -573,8 +577,8 @@ func provideAdminService(userRepo data.UserRepository, roleRepo data.RoleReposit
 	return svc
 }
 
-func provideSceneService(repo data.SceneRepository, cfg *config.Config, processingService *core.SceneProcessingService, eventBus *core.EventBus, logger *logging.Logger, jobHistoryRepo data.JobHistoryRepository, dlqRepo data.DLQRepository, appSettingsRepo data.AppSettingsRepository, fingerprintIndex core.SceneFingerprintIndex, mediaGuard *core.MediaFileGuard) *core.SceneService {
-	return core.NewSceneService(repo, cfg.Processing.VideoDir, cfg.Processing.MetadataDir, processingService, eventBus, logger.Logger, jobHistoryRepo, dlqRepo, appSettingsRepo, fingerprintIndex, mediaGuard)
+func provideSceneService(repo data.SceneRepository, cfg *config.Config, processingService *core.SceneProcessingService, eventBus *core.EventBus, logger *logging.Logger, jobHistoryRepo data.JobHistoryRepository, dlqRepo data.DLQRepository, appSettingsRepo data.AppSettingsRepository, fingerprintIndex2 core.SceneFingerprintIndex, mediaGuard *core.MediaFileGuard) *core.SceneService {
+	return core.NewSceneService(repo, cfg.Processing.VideoDir, cfg.Processing.MetadataDir, processingService, eventBus, logger.Logger, jobHistoryRepo, dlqRepo, appSettingsRepo, fingerprintIndex2, mediaGuard)
 }
 
 func provideTagService(tagRepo data.TagRepository, sceneRepo data.SceneRepository, logger *logging.Logger) *core.TagService {
@@ -705,8 +709,8 @@ func provideScanService(storagePathService *core.StoragePathService, sceneRepo d
 	return svc
 }
 
-func provideExplorerService(explorerRepo data.ExplorerRepository, storagePathRepo data.StoragePathRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, jobHistoryRepo data.JobHistoryRepository, eventBus *core.EventBus, logger *logging.Logger, cfg *config.Config, fingerprintIndex core.SceneFingerprintIndex, mediaGuard *core.MediaFileGuard) *core.ExplorerService {
-	return core.NewExplorerService(explorerRepo, storagePathRepo, sceneRepo, tagRepo, actorRepo, jobHistoryRepo, eventBus, logger.Logger, cfg.Processing.MetadataDir, fingerprintIndex, mediaGuard)
+func provideExplorerService(explorerRepo data.ExplorerRepository, storagePathRepo data.StoragePathRepository, sceneRepo data.SceneRepository, tagRepo data.TagRepository, actorRepo data.ActorRepository, jobHistoryRepo data.JobHistoryRepository, eventBus *core.EventBus, logger *logging.Logger, cfg *config.Config, fingerprintIndex2 core.SceneFingerprintIndex, mediaGuard *core.MediaFileGuard) *core.ExplorerService {
+	return core.NewExplorerService(explorerRepo, storagePathRepo, sceneRepo, tagRepo, actorRepo, jobHistoryRepo, eventBus, logger.Logger, cfg.Processing.MetadataDir, fingerprintIndex2, mediaGuard)
 }
 
 func providePornDBService(cfg *config.Config, logger *logging.Logger) *core.PornDBService {
@@ -1285,6 +1289,19 @@ func provideLibraryHealthService(repo data.LibraryHealthRepository, sceneRepo da
 	return svc
 }
 
+// provideSegmentService creates the tracklists; without ClickHouse the stored results are still
+// served.
+func provideSegmentService(repo data.SegmentRepository, analysis data.FingerprintAnalysisRepository, clickhouse2 *clickhouse.Client, markers *core.MarkerService, playlists *core.PlaylistService, logger *logging.Logger) *core.SegmentService {
+	return core.NewSegmentService(repo, analysis, fingerprintIndex(clickhouse2), markers, playlists, logger.Logger)
+}
+
+func fingerprintIndex(clickhouse2 *clickhouse.Client) core.FingerprintIndex {
+	if clickhouse2 == nil {
+		return nil
+	}
+	return clickhouse2
+}
+
 func provideIntegrityRepository(db *gorm.DB) data.IntegrityRepository {
 	return data.NewIntegrityRepository(db)
 }
@@ -1415,6 +1432,7 @@ func provideServer(
 	activity *core.ActivityService,
 	swipeService *swipe.Service,
 	tvService *core.TVService,
+	segments *core.SegmentService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1433,6 +1451,7 @@ func provideServer(
 	srv.SetActivity(activity)
 	srv.SetSwipe(swipeService)
 	srv.SetTV(tvService)
+	srv.SetFingerprintAnalyses(segments.Runner())
 	return srv
 }
 
@@ -1532,7 +1551,7 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, tvHandler *handler.TVHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, tvHandler *handler.TVHandler, tracklistHandler *handler.TracklistHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:    torrentHandler,
 		FeedHandler:       feedHandler,
@@ -1548,6 +1567,7 @@ func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHa
 		DuelHandler:       duelHandler,
 		TierListHandler:   tierListHandler,
 		TVHandler:         tvHandler,
+		TracklistHandler:  tracklistHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

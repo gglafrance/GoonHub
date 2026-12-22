@@ -44,6 +44,9 @@ type RouterExtras struct {
 	TierListHandler *handler.TierListHandler
 	// TVHandler serves /tv and /admin/tv, the TV channels (docs/TV_CHANNELS.md); nil: no routes
 	TVHandler *handler.TVHandler
+	// TracklistHandler serves /scenes/:id/tracklist and /admin/tracklists (docs/TRACKLISTS.md);
+	// nil: no routes
+	TracklistHandler *handler.TracklistHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

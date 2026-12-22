@@ -169,11 +169,14 @@ grant (superuser roles never get a grant row).
 | `invites:grant_roles` | Invites | Choose the role an invite gives, among the roles one may assign (delegation) | none |
 | `invites:grant_permissions` | Invites | Add permission overrides to an invite: `allow` only for permissions one holds, `deny` any | none |
 | `invites:bypass_limits` | Invites | Create invites beyond `invites.max_uses`, `invites.max_expiry` (unlimited uses, no expiry) and `invites.max_active_per_user` | none |
+| `tracklist:view` | Scenes | The Tracklist tab of the watch page (`GET /scenes/:id/tracklist`, with `scenes:view`): the scenes a compilation is made of and the compilations a scene appears in. Creating markers or a playlist from it also needs `markers:create` or `playlists:create` | `user`, from `scenes:view` |
+| `tracklist:edit` | Scenes | Correct the tracklists for everyone: hide and restore matches (`/admin/tracklists/hidden`), tell whether a scene is a compilation | moderator |
 | `files:view_size` | File info | File sizes, size filters and sorts, selection and library totals, biggest file | moderator |
 | `files:view_paths` | File info | Stored paths, original file names, storage paths, copies of a scene | moderator |
 | `files:view_technical` | File info | Codecs, bit rate, frame rate, file hash, fingerprint, processing errors | moderator |
 | `explorer:access` | File info | Folder explorer (pages and API); bulk tags/actors/studio also need `scenes:edit`, bulk delete `scenes:delete` | moderator |
 | `jobs:view_status` | Processing | Job status in the header and its live events | moderator |
+| `analysis:manage` | Processing | Fingerprint analyses, tracklists (`docs/TRACKLISTS.md`): settings and state (`/admin/tracklists/settings`, `/status`), start, pause, resume and cancel a library run, analyze one scene. Only stored fingerprints are read | from `settings:manage` |
 | `integrity:view` | Processing | Integrity check results (`docs/INTEGRITY_CHECK.md`): the Corrupt files section of Settings > Health, `GET /admin/integrity`, `/admin/integrity/scenes`, the integrity line of the watch page (`GET /scenes/:id/integrity`, also needs `scenes:view`), the `scene:integrity_complete` event. The summary, error lines, durations and suspect errors also need `files:view_technical`, the file size `files:view_size` | moderator |
 | `integrity:run` | Processing | Launch integrity checks, read only (`POST /admin/integrity/check` on the library or a selection, scope missing/all/non_ok/suspect, quick or full; `POST /admin/integrity/scenes/:id/check`). The integrity phase in Settings > Jobs (workers, triggers, manual runs, history, cancel) stays under `jobs:manage` | none |
 | `jobs:manage` | Admin | Jobs, pools, processing, triggers, retry, DLQ, workers, transcode cache, scene phases | none |
