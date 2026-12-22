@@ -128,6 +128,12 @@ grant (superuser roles never get a grant row).
 | `watch_later:markers` | Watch later | Queue markers in Watch later (each plays from its start); without it, marker items are neither added nor listed | `user`, from `scenes:view` |
 | `mosaic:use` | Mosaic | The mosaic pages (`/mosaic`, `/mosaic/new`) and the nav entry, the "Mosaic" buttons (selection bar, playlist, marker label page) and "Open without saving" in the "Add to mosaic" menus: several scenes and markers playing at once, each with its own sound (`docs/MOSAIC.md`). The tiles use the scene, marker and streaming routes, with their own permissions and hiding | `user`, from `scenes:view` |
 | `mosaic:save` | Mosaic | Saved mosaics: several mosaics per account kept on the server (`/mosaics` routes, with `mosaic:use`; `scenes:view` too except the deletion), the hub list, Save as mosaic, the saved mosaic pages and the "Add to mosaic" menus on videos, A-B loops, markers and selections. A user only ever reads and changes their own mosaics | `user`, from `mosaic:use` |
+| `duels:use` | Duels & tier lists | Duels (`docs/DUELS.md`): the `/duels` pages and nav entry, one's own ranking, the rank on the scene, actor and studio pages, turning a ranking into ratings (with `scenes:view`). Everything is personal | `user`, from `scenes:view` |
+| `tier_lists:view` | Duels & tier lists | The tier lists pages (`docs/TIER_LISTS.md`); see, compare and duplicate the lists of others one is in the audience of (with `scenes:view`) | `user`, from `scenes:view` |
+| `tier_lists:create` | Duels & tier lists | Create, fill, edit, duplicate and delete one's own lists (with `tier_lists:view`); a playlist from tiers needs `playlists:create` | `user`, from `scenes:view` |
+| `tier_lists:share` | Duels & tier lists | Open one's own lists to friends, mutuals or followers | `user`, from `scenes:view` |
+| `tier_lists:publish` | Duels & tier lists | Make one's own lists public | moderator |
+| `tier_lists:moderate` | Duels & tier lists | Make other users' **public** lists private; gives no access to the others | moderator |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -255,6 +261,10 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   their owner; a new tile must be playable for them (live scene, a marker they see, a range
   inside its scene), the payloads carry ids, ranges and volumes only (no file information), and
   their live event `mosaic:changed` is personal (`PublishToUser`).
+- Duels and tier lists (`docs/DUELS.md`, `docs/TIER_LISTS.md`): the sessions, duels and ranking are
+  only ever read by their owner. The items are those the reader sees (live scenes, markers visible
+  to them), as cards without file information. A tier list of somebody else shows its placed items
+  only, and answers `404` out of its audience; the live event `tier_list:changed` is personal.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -347,7 +357,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `duels:use` for Duels, `tier_lists:view` for Tier lists, `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.

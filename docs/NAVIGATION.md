@@ -56,6 +56,8 @@ the user on every device. Editor: Settings > Navigation.
 | `together` | both | yes | | `goon2gether:use` |
 | `watch_later` (live badge: items in the queue, `docs/WATCH_LATER.md`) | both | yes | | `watch_later:use` |
 | `mosaic` (several videos at once: the hub of the saved mosaics, `docs/MOSAIC.md`) | both | yes | | `mosaic:use` |
+| `duels` (`docs/DUELS.md`) | both | yes | | `duels:use`, and hidden while the duels are turned off |
+| `tier_lists` (`docs/TIER_LISTS.md`) | both | yes | | `tier_lists:view`, and hidden while the tier lists are turned off |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
 | `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |

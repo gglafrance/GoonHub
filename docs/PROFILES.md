@@ -82,6 +82,7 @@ share their markers (`users.share_markers`). Marker thumbnails use the versioned
 | `jizz` | `jizz` | `scenes:view` | `count` (6) | shown |
 | `activity_calendar` | `activity` | | `weeks` 4-104 (26), `metric` views/jizz/both (views) | shown |
 | `playlists` | `playlists` | `playlists:view_public` | `count` (6) | shown; the owner's playlists the viewer sees, each by its own audience (`docs/PLAYLISTS.md`); "See all" opens `/playlists?owner=user&user_id=` |
+| `tier_lists` | `tier_lists` | `tier_lists:view` | `count` (4) | shown; the owner's tier lists the viewer sees, each by its own audience (`docs/TIER_LISTS.md`), empty while the tier lists are turned off; "See all" opens `/tier-lists?scope=others&user_id=` |
 | `friends` | `friends_list` | | `count` (8) | shown |
 | `custom_list` | the list's (below) | `scenes:view` | `list_id`, `count` 2-24 (6), `display` grid/row (grid), `figures` list/auto/jizz/rating/liked/views/none (list) | never (placed by the owner, several times) |
 
