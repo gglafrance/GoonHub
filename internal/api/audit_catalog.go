@@ -237,10 +237,23 @@ var auditRoutes = map[string]auditRoute{
 	// Other admin areas
 	"POST " + v1 + "/admin/library-health/tasks":        {Action: "library_health.task_start", Fields: []string{"kind"}},
 	"POST " + v1 + "/admin/library-health/tasks/cancel": {Action: "library_health.task_cancel"},
-	"POST " + v1 + "/admin/integrity/check":             {Action: "integrity.run", Resource: "scene", IDsField: "scene_ids", Fields: []string{"mode", "scope"}},
-	"POST " + v1 + "/admin/integrity/scenes/:id/check":  {Action: "integrity.check_scene", Resource: "scene", IDParam: "id", Fields: []string{"mode"}},
-	"POST " + v1 + "/admin/import/scenes":               {Action: "import.scene"},
-	"POST " + v1 + "/admin/import/markers":              {Action: "import.marker"},
+	// Tracklists (docs/TRACKLISTS.md)
+	"PUT " + v1 + "/admin/tracklists/settings":            {Action: "tracklist.settings_update", Fields: []string{"enabled", "analyze_new", "audio_enabled", "visual_enabled", "min_audio_seconds", "min_visual_seconds", "audio_max_bit_error", "visual_max_distance", "max_hash_scenes", "copy_coverage", "marker_label", "batch_hashes", "clickhouse_threads", "pause_ms"}},
+	"POST " + v1 + "/admin/tracklists/run":                {Action: "tracklist.run_start", Fields: []string{"scope"}},
+	"POST " + v1 + "/admin/tracklists/run/pause":          {Action: "tracklist.run_pause"},
+	"POST " + v1 + "/admin/tracklists/run/resume":         {Action: "tracklist.run_resume"},
+	"POST " + v1 + "/admin/tracklists/run/cancel":         {Action: "tracklist.run_cancel"},
+	"POST " + v1 + "/admin/tracklists/scenes/:id/analyze": {Action: "tracklist.analyze_scene", Resource: "scene", IDParam: "id"},
+	"POST " + v1 + "/admin/tracklists/hidden":             {Action: "tracklist.hide", Resource: "scene_segment", IDsField: "segment_ids"},
+	"POST " + v1 + "/admin/tracklists/hidden/restore":     {Action: "tracklist.restore", Resource: "scene_segment", IDsField: "segment_ids"},
+	"PUT " + v1 + "/scenes/:id/tracklist/compilation":     {Action: "tracklist.compilation", Resource: "scene", IDParam: "id", Fields: []string{"is_compilation"}},
+	"POST " + v1 + "/scenes/:id/tracklist/markers":        {Action: "tracklist.markers", Resource: "scene", IDParam: "id"},
+	"POST " + v1 + "/scenes/:id/tracklist/playlist":       {Action: "tracklist.playlist", Resource: "scene", IDParam: "id", Fields: []string{"name"}},
+
+	"POST " + v1 + "/admin/integrity/check":            {Action: "integrity.run", Resource: "scene", IDsField: "scene_ids", Fields: []string{"mode", "scope"}},
+	"POST " + v1 + "/admin/integrity/scenes/:id/check": {Action: "integrity.check_scene", Resource: "scene", IDParam: "id", Fields: []string{"mode"}},
+	"POST " + v1 + "/admin/import/scenes":              {Action: "import.scene"},
+	"POST " + v1 + "/admin/import/markers":             {Action: "import.marker"},
 
 	// Goon2gether
 	"POST " + v1 + "/together/lobbies":       {Action: "together.lobby_create", Fields: []string{"name", "visibility"}},

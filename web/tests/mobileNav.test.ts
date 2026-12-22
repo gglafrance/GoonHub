@@ -25,24 +25,31 @@ describe('buildMobileNav', () => {
         const nav = build(null);
         expect(ids(nav.quick)).toEqual(['command_palette', 'job_status', 'messages']);
         expect(ids(nav.tabs)).toEqual(['search', 'markers', 'playlists']);
-        expect(nav.sections.map((s) => s.key)).toEqual(['pages', 'folder:manage']);
+        expect(nav.sections.map((s) => s.key)).toEqual([
+            'pages',
+            'folder:play',
+            'folder:manage',
+        ]);
         expect(ids(nav.sections[0]!.items)).toEqual([
             'watch_later',
             'together',
-            'swipe_match',
             'mosaic',
-            'pmv',
-            'library_map',
-            'duels',
-            'tier_lists',
             'tv',
             'feed',
             'history',
             'actors',
             'studios',
         ]);
-        expect(nav.sections[1]!.title).toBe('Manage');
+        expect(nav.sections[1]!.title).toBe('Play');
         expect(ids(nav.sections[1]!.items)).toEqual([
+            'swipe_match',
+            'pmv',
+            'library_map',
+            'duels',
+            'tier_lists',
+        ]);
+        expect(nav.sections[2]!.title).toBe('Manage');
+        expect(ids(nav.sections[2]!.items)).toEqual([
             'triage',
             'explorer',
             'duplicates',

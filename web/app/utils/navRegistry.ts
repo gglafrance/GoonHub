@@ -9,6 +9,8 @@ export const NAV_LAYOUT_VERSION = 1;
 export const NAV_LAYOUT_SSE_EVENT = 'settings:nav_layout';
 export const NAV_FOLDER_REF_PREFIX = 'folder:';
 export const DEFAULT_NAV_FOLDER_ID = 'manage';
+/** The playful pages (Swipe Match, PMV, Map, Duels, Tier lists), so that the row fits on a laptop. */
+export const PLAY_NAV_FOLDER_ID = 'play';
 export const MAX_NAV_FOLDERS = 12;
 export const MAX_NAV_FOLDER_NAME_LENGTH = 32;
 export const NAV_FOLDER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -48,6 +50,7 @@ const TOP_ONLY: readonly NavBarId[] = ['top'];
 
 const topRight = { bars: BOTH, defaultBar: 'top', defaultZone: 'right' } as const;
 const navLeft = { bars: BOTH, defaultBar: 'nav', defaultZone: 'left', folderable: true } as const;
+const play = { ...navLeft, defaultFolder: PLAY_NAV_FOLDER_ID } as const;
 const manage = { ...navLeft, defaultFolder: DEFAULT_NAV_FOLDER_ID } as const;
 
 export const NAV_REGISTRY: readonly NavItemDef[] = [
@@ -177,7 +180,7 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         icon: 'heroicons:heart',
         to: '/match',
         permission: 'swipe:use',
-        ...navLeft,
+        ...play,
     },
     {
         id: 'mosaic',
@@ -193,7 +196,7 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         icon: 'heroicons:musical-note',
         to: '/pmv',
         permission: 'pmv:use',
-        ...navLeft,
+        ...play,
     },
     {
         id: 'library_map',
@@ -201,7 +204,7 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         icon: 'heroicons:map',
         to: '/map',
         permission: 'library_map:use',
-        ...navLeft,
+        ...play,
     },
     {
         id: 'duels',
@@ -209,7 +212,7 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         icon: 'heroicons:scale',
         to: '/duels',
         permission: 'duels:use',
-        ...navLeft,
+        ...play,
     },
     {
         id: 'tier_lists',
@@ -217,7 +220,7 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         icon: 'heroicons:bars-3-bottom-left',
         to: '/tier-lists',
         permission: 'tier_lists:view',
-        ...navLeft,
+        ...play,
     },
     {
         id: 'tv',
@@ -271,9 +274,10 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
     },
 ];
 
-/** Folders of the default layout: the former "Manage" menu. */
+/** Folders of the default layout: "Play" and the former "Manage" menu. */
 export const DEFAULT_NAV_FOLDERS = [
     { id: DEFAULT_NAV_FOLDER_ID, name: 'Manage', icon: 'heroicons:wrench-screwdriver' },
+    { id: PLAY_NAV_FOLDER_ID, name: 'Play', icon: 'heroicons:puzzle-piece' },
 ] as const;
 
 /** Icons offered for the folders in the editor (the server accepts any heroicons name). */

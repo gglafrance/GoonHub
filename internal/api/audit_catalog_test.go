@@ -26,6 +26,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		AuditConfig:    config.AuditConfig{Enabled: true},
 		AuditHandler:   &handler.AuditHandler{},
 		WebhookHandler: &handler.WebhookHandler{},
+		// Tracklists (docs/TRACKLISTS.md)
+		TracklistHandler: &handler.TracklistHandler{},
 		// Integrity check (docs/INTEGRITY_CHECK.md)
 		IntegrityHandler: &handler.IntegrityHandler{},
 		// qBittorrent integration with every route module (docs/TORRENTS.md)

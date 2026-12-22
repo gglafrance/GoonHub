@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"goonhub/internal/config"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -16,6 +17,11 @@ import (
 type Client struct {
 	conn   driver.Conn
 	logger *zap.Logger
+
+	// Visual chunk values too common to be looked up (shared_lookup.go)
+	commonMu sync.Mutex
+	common   map[uint32]struct{}
+	commonAt time.Time
 }
 
 // NewClient creates a new ClickHouse client. Returns nil if host is empty (feature disabled).

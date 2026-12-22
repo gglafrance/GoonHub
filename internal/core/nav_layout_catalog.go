@@ -17,6 +17,8 @@ const (
 	NavLayoutVersion = 1
 	// DefaultNavFolderID is the folder of the default layout (the former "Manage" menu)
 	DefaultNavFolderID = "manage"
+	// PlayNavFolderID gathers the playful pages, so that the row fits on a laptop
+	PlayNavFolderID = "play"
 
 	MaxNavFolders          = 12
 	MaxNavFolderNameLength = 32
@@ -69,12 +71,12 @@ var navItemCatalog = []NavItemSpec{
 	{ID: "playlists", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "watch_later", Permission: PermWatchLaterUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "together", Permission: PermTogetherUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
-	{ID: "swipe_match", Permission: PermSwipeUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
+	{ID: "swipe_match", Permission: PermSwipeUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: PlayNavFolderID},
 	{ID: "mosaic", Permission: PermMosaicUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
-	{ID: "pmv", Permission: PermPMVUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
-	{ID: "library_map", Permission: PermLibraryMapUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
-	{ID: "duels", Permission: PermDuelsUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
-	{ID: "tier_lists", Permission: PermTierListsView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
+	{ID: "pmv", Permission: PermPMVUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: PlayNavFolderID},
+	{ID: "library_map", Permission: PermLibraryMapUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: PlayNavFolderID},
+	{ID: "duels", Permission: PermDuelsUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: PlayNavFolderID},
+	{ID: "tier_lists", Permission: PermTierListsView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft, DefaultFolder: PlayNavFolderID},
 	{ID: "tv", Permission: PermTVWatch, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "feed", Permission: PermFeedView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "history", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
@@ -90,6 +92,7 @@ var navItemCatalog = []NavItemSpec{
 // item, right after the items before it.
 var defaultNavFolders = []data.NavFolder{
 	{ID: DefaultNavFolderID, Name: "Manage", Icon: "heroicons:wrench-screwdriver"},
+	{ID: PlayNavFolderID, Name: "Play", Icon: "heroicons:puzzle-piece"},
 }
 
 var navItemsByID = func() map[string]NavItemSpec {

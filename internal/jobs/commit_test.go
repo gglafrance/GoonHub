@@ -363,3 +363,26 @@ func TestFingerprintCommitter_Serialized(t *testing.T) {
 		t.Fatal("fingerprint commits must not run concurrently")
 	}
 }
+
+func TestFingerprintCommitter_OnIndexed(t *testing.T) {
+	res := &workerproto.FingerprintResult{AudioFingerprint: []int32{1, 2, 3}}
+	run := func(repo *fakeFingerprintRepo, withMatcher bool) []uint {
+		var seen []uint
+		c := NewFingerprintCommitter(repo, zap.NewNop())
+		if withMatcher {
+			c.SetMatcher(&fakeMatcher{})
+		}
+		c.OnIndexed(func(id uint) { seen = append(seen, id) })
+		_ = c.Commit(7, res)
+		return seen
+	}
+	if got := run(&fakeFingerprintRepo{}, true); len(got) != 1 || got[0] != 7 {
+		t.Errorf("listeners got %v", got)
+	}
+	if got := run(&fakeFingerprintRepo{}, false); len(got) != 0 {
+		t.Errorf("nothing is indexed without a matcher, listeners got %v", got)
+	}
+	if got := run(&fakeFingerprintRepo{err: errors.New("no database")}, true); len(got) != 0 {
+		t.Errorf("the fingerprint was not saved, listeners got %v", got)
+	}
+}

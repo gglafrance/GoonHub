@@ -1,0 +1,82 @@
+# Swipe Match, PMV, library map, duels and tier lists, TV channels, tracklists.
+# How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-play-and-tv
+date: 2026-12-22
+title: Swipe, duel, tune in
+entries:
+  - id: swipe-match
+    category: new
+    icon: heroicons:heart
+    title: Swipe Match
+    description: >-
+      Choose tonight's video together: everybody swipes the same deck, each on their own screen,
+      and only the videos you **all** like come out as matches. Nobody is told what you refused.
+      Then open the matches in a Goon2gether room or save them as a playlist.
+    link: /match
+    link_label: Start a session
+    permissions: [swipe:use]
+  - id: pmv-generator
+    category: new
+    icon: heroicons:musical-note
+    title: PMV generator
+    description: >-
+      Upload a music, choose where the excerpts come from (markers, a playlist, an actor, a tag)
+      and get a video cut on the beat. The editor lets you move the cuts, lock the ones you like
+      and ask for another version. The **i** button of the player lists the original videos.
+    link: /pmv
+    link_label: Make a PMV
+    permissions: [pmv:use]
+  - id: library-map
+    category: new
+    icon: heroicons:map
+    title: Map of your library
+    description: >-
+      The whole library as a map, grouped by tag, actor, studio, folder or year. What you never
+      watched stays in the dark and lights up as you explore. An **expedition** plays a few
+      videos you have never seen, and friends who agree can compare their maps.
+    link: /map
+    link_label: Open the map
+    permissions: [library_map:use]
+  - id: duels
+    category: new
+    icon: heroicons:scale
+    title: Duels
+    description: >-
+      Two videos, actors, studios or markers side by side: pick the one you prefer. Your own
+      ranking builds up duel after duel. Play without end, or as a tournament of 8, 16 or 32.
+    link: /duels
+    link_label: Start a duel
+    permissions: [duels:use]
+  - id: tier-lists
+    category: new
+    icon: heroicons:bars-3-bottom-left
+    title: Tier lists
+    description: >-
+      Sort videos, actors, studios or markers from S to D, by hand or filled from your duels.
+      Watch any of them without leaving the list, or play a whole tier. Share a list with your friends, compare it with theirs, export it as an image or turn a
+      tier into a playlist.
+    link: /tier-lists
+    link_label: Make a tier list
+    permissions: [tier_lists:view]
+  - id: tv-channels
+    category: new
+    icon: heroicons:tv
+    title: TV channels
+    description: >-
+      Nothing to choose: tune in and watch what is on. Every channel has its own programme, the
+      same for everyone, with a guide of what comes next, how many are watching, a live chat and
+      reactions over the picture. The TV is **off** until you turn it on:
+      then add ready-made channels, or build your own.
+    link: /settings?tab=tv
+    link_label: Set up the TV
+    permissions: [tv:manage_settings]
+  - id: compilation-tracklists
+    category: new
+    icon: heroicons:list-bullet
+    title: Tracklist of the compilations
+    description: >-
+      On a compilation, the **Tracklist** tab tells which videos of the library each part comes
+      from, and opens the original at the right time. On an original, it lists the compilations it
+      appears in. Parts can be turned into markers or into a playlist. An administrator starts the
+      analysis in Settings > Tracklists.
+    permissions: [tracklist:view]

@@ -433,7 +433,7 @@ const goBack = () =>
 
 // Tab state for DetailTabs (allows switching tabs from keyboard shortcuts)
 const activeTab = ref<
-    'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'similar' | 'source'
+    'jobs' | 'thumbnail' | 'details' | 'history' | 'markers' | 'tracklist' | 'similar' | 'source'
 >('details');
 
 provide('getPlayerTime', () => playerRef.value?.getCurrentTime() ?? 0);

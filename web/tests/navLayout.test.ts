@@ -62,12 +62,8 @@ const TODAY_NAV = [
     'playlists',
     'watch_later',
     'together',
-    'swipe_match',
+    'folder:play[swipe_match,pmv,library_map,duels,tier_lists]',
     'mosaic',
-    'pmv',
-    'library_map',
-    'duels',
-    'tier_lists',
     'tv',
     'feed',
     'history',
@@ -75,7 +71,14 @@ const TODAY_NAV = [
     'studios',
 ];
 // Items of the nav row gated by a permission
-const GATED_NAV = new Set(['watch_later', 'together', 'swipe_match', 'mosaic', 'pmv', 'library_map', 'duels', 'tier_lists', 'tv', 'feed']);
+const GATED_NAV = new Set([
+    'watch_later',
+    'together',
+    'folder:play[swipe_match,pmv,library_map,duels,tier_lists]',
+    'mosaic',
+    'tv',
+    'feed',
+]);
 
 describe('default layout', () => {
     test("is today's header for a user with every permission", () => {
@@ -109,6 +112,12 @@ describe('default layout', () => {
                 name: 'Manage',
                 icon: 'heroicons:wrench-screwdriver',
                 items: ['triage', 'explorer', 'duplicates', 'torrents'],
+            },
+            {
+                id: 'play',
+                name: 'Play',
+                icon: 'heroicons:puzzle-piece',
+                items: ['swipe_match', 'pmv', 'library_map', 'duels', 'tier_lists'],
             },
         ]);
         expect(layout.bars.nav.left.at(-1)).toBe('folder:manage');
@@ -156,7 +165,7 @@ describe('permissions', () => {
     test('an item whose default folder was dissolved goes to its default zone', () => {
         const stored = dissolveNavFolder(completeNavLayout(null, hasOnly()), 'manage');
         const r = completeNavLayout(stored, hasOnly('duplicates:manage'));
-        expect(r.folders).toEqual([]);
+        expect(r.folders.map((f) => f.id)).toEqual(['play']);
         expect(r.bars.nav.left.slice(-2)).toEqual(['triage', 'duplicates']);
     });
 });
@@ -250,7 +259,7 @@ describe('editor operations', () => {
             bar: 'top',
             zone: 'center',
         });
-        expect(l.folders[1]).toEqual({
+        expect(l.folders.at(-1)).toEqual({
             id: 'f1',
             name: 'Library',
             icon: 'heroicons:film',
@@ -263,7 +272,7 @@ describe('editor operations', () => {
         l = moveNavEntry(l, 'search', { kind: 'zone', bar: 'top', zone: 'center' });
         const dissolved = dissolveNavFolder(l, 'f1');
         expect(dissolved.bars.top.center).toEqual(['actors', 'studios', 'search']);
-        expect(dissolved.folders.map((f) => f.id)).toEqual(['manage']);
+        expect(dissolved.folders.map((f) => f.id)).toEqual(['manage', 'play']);
     });
 
     test('folder limits', () => {
@@ -307,7 +316,9 @@ describe('registry in sync with the server', () => {
                 defaultZone: /DefaultZone: NavZone(\w+)/.exec(line)![1]!.toLowerCase(),
                 defaultFolder: line.includes('DefaultFolder: DefaultNavFolderID')
                     ? 'manage'
-                    : undefined,
+                    : line.includes('DefaultFolder: PlayNavFolderID')
+                      ? 'play'
+                      : undefined,
             }));
         const web = NAV_REGISTRY.map((i) => ({
             id: i.id,
