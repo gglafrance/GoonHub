@@ -73,6 +73,11 @@ const (
 	PermPMVViewShared  = "pmv:view_shared"
 	PermPMVModerate    = "pmv:moderate"
 	PermPMVManage      = "pmv:manage"
+	// Library map (docs/LIBRARY_MAP.md)
+	PermLibraryMapUse        = "library_map:use"
+	PermLibraryMapExpedition = "library_map:expedition"
+	PermLibraryMapCompare    = "library_map:compare"
+	PermLibraryMapManage     = "library_map:manage"
 	// Sessions (docs/SESSIONS.md)
 	PermSessionsViewOwn        = "sessions:view_own"
 	PermSessionsRevokeOwn      = "sessions:revoke_own"
@@ -167,6 +172,7 @@ const (
 	PermGroupWatchLater = "Watch later"
 	PermGroupMosaic     = "Mosaic"
 	PermGroupPMV        = "PMV"
+	PermGroupLibraryMap = "Library map"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -230,6 +236,10 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermPMVPublish, Group: PermGroupPMV, Description: "Publish one's PMVs, music included, to every user", GrantRoles: []string{"moderator"}},
 	{Name: PermPMVModerate, Group: PermGroupPMV, Description: "Take other users' public PMVs off the instance", GrantRoles: []string{"moderator"}},
 	{Name: PermPMVManage, Group: PermGroupPMV, Description: "Turn PMVs on or off and set their limits (music size and duration, storage, projects, cuts)", GrantFrom: PermSettingsManage},
+	{Name: PermLibraryMapUse, Group: PermGroupLibraryMap, Description: "Library map: the library as zones (tags, actors, studios...) that light up as one watches them, and the exploration homepage widget. The folder zones also need files:view_paths and explorer:access", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermLibraryMapExpedition, Group: PermGroupLibraryMap, Description: "Expeditions: draw videos never watched from the map and play them in a row", GrantRoles: []string{"user"}, GrantFrom: PermLibraryMapUse},
+	{Name: PermLibraryMapCompare, Group: PermGroupLibraryMap, Description: "Compare one's map with the friends who share their exploration (rough levels per zone), and explore together in a Goon2gether room (which also needs goon2gether:host)", GrantRoles: []string{"user"}, GrantFrom: PermLibraryMapUse},
+	{Name: PermLibraryMapManage, Group: PermGroupLibraryMap, Description: "Library map settings of the instance: on or off, when a video counts as watched, expedition and zone limits", GrantFrom: PermSettingsManage},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

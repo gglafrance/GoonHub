@@ -58,6 +58,7 @@ the user on every device. Editor: Settings > Navigation.
 | `swipe_match` (`docs/SWIPE_MATCH.md`; hidden while turned off in the instance settings; badge: invitations) | both | yes | | `swipe:use` |
 | `mosaic` (several videos at once: the hub of the saved mosaics, `docs/MOSAIC.md`) | both | yes | | `mosaic:use` |
 | `pmv` (music videos cut on the beat, `docs/PMV.md`) | both | yes | | `pmv:use`, and hidden while the generator is off |
+| `library_map` (Map: the library map, `docs/LIBRARY_MAP.md`) | both | yes | | `library_map:use`, and hidden while the map is turned off for the instance (`NAV_FEATURE_PERMISSIONS`) |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
 | `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |

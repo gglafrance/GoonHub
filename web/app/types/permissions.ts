@@ -87,6 +87,11 @@ export type PermissionName =
     | 'pmv:publish'
     | 'pmv:moderate'
     | 'pmv:manage'
+    // Library map (docs/LIBRARY_MAP.md)
+    | 'library_map:use'
+    | 'library_map:expedition'
+    | 'library_map:compare'
+    | 'library_map:manage'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

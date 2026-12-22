@@ -47,6 +47,7 @@ export type WidgetSectionType =
     | 'jizz_insights'
     | 'trends'
     | 'performer_spotlight'
+    | 'library_map'
     // Tools
     | 'curation_todo'
     | 'processing_status'
@@ -539,6 +540,18 @@ export const SECTION_TYPE_META: Record<SectionType, SectionTypeMeta> = {
         defaultLimit: 8,
         usesLimit: true,
         widget: true,
+    },
+    library_map: {
+        label: 'Library Map',
+        description: 'How much of the library you explored, and a dark zone to explore next',
+        icon: 'heroicons:map',
+        color: 'text-lava bg-lava/10',
+        category: 'stats',
+        sort: noSort,
+        defaultLimit: 1,
+        usesLimit: false,
+        widget: true,
+        permission: 'library_map:use',
     },
 
     // --- Tools ---

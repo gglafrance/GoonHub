@@ -72,6 +72,7 @@ var navItemCatalog = []NavItemSpec{
 	{ID: "swipe_match", Permission: PermSwipeUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "mosaic", Permission: PermMosaicUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "pmv", Permission: PermPMVUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
+	{ID: "library_map", Permission: PermLibraryMapUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "feed", Permission: PermFeedView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "history", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "actors", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},

@@ -51,6 +51,9 @@ type ProfileService struct {
 // SetActivity wires the friends activity feed (docs/ACTIVITY_FEED.md).
 func (s *ProfileService) SetActivity(a *ActivityService) { s.activity = a }
 
+// SetLibraryMap sets the source of the exploration block (docs/LIBRARY_MAP.md).
+func (s *ProfileService) SetLibraryMap(m *LibraryMapService) { s.deps.LibraryMap = m }
+
 func NewProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *SocialService, privacy *PrivacyService, homepage *HomepageService, cfg config.ProfilesConfig, logger *zap.Logger) *ProfileService {
 	if cfg.MaxShowcaseItems < 1 {
 		cfg.MaxShowcaseItems = 4

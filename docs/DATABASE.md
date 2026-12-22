@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later), [Saved Mosaics](#saved-mosaics), [PMV Generator](#pmv-generator))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later), [Saved Mosaics](#saved-mosaics), [PMV Generator, Library Map](#pmv-generator, #library-map))
 6. [Social Graph](#social-graph) (and [Messages](#messages), [Activity Feed](#activity-feed))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -166,6 +166,7 @@ Per-user application preferences.
 | `whats_new_auto_open` | BOOLEAN | NO | true | The What's new window opens on its own after an update when something is unread; off, only the dot (migration 119, `docs/WHATS_NEW.md`) |
 | `card_watch_progress` | BOOLEAN | NO | true | Progress bar at the bottom of the scene cards for the scenes whose latest watch stopped partway (`GET /history/progress`, `stores/cardProgress.ts`); off, no bar on any card (migration 130) |
 | `mini_player` | BOOLEAN | NO | true | A video playing on the watch page goes on in a floating mini-player when another page opens; off, leaving the page stops it (migration 131, see [Mini-player](#mini-player)) |
+| `library_map_show_names` | BOOLEAN | NO | false | The library map names the zones and scenes never watched; off, they are "???" (migration 152, see [Library Map](#library-map)) |
 | `marker_loop` | BOOLEAN | NO | false | Loop the marker range when clicking a marker that has an `end_timestamp` |
 | `videos_per_page` | INTEGER | NO | 20 | Grid pagination size |
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
@@ -963,6 +964,23 @@ The musics of each account. The files are GoonHub's own copies in `pmv.music_dir
 **Indexes:** `idx_pmv_projects_uuid` UNIQUE on `uuid`, `idx_pmv_projects_user` on
 `(user_id, updated_at DESC)`, `idx_pmv_projects_track` on `track_id`, `idx_pmv_projects_shared` on
 `updated_at DESC` where `visibility <> 'private'`.
+
+## Library Map
+
+The library map (`docs/LIBRARY_MAP.md`, migration 152) is computed from the scenes and
+`user_scene_watches`; only its settings are stored, with `user_settings.library_map_show_names`.
+
+### `library_map_settings`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | SMALLINT | NO | 1 | Primary key, always 1 |
+| `settings` | JSONB | NO | `'{}'` | Instance settings (`core.LibraryMapConfig`); a missing key keeps its default |
+| `updated_by` | BIGINT | YES | NULL | Last editor, FK to `users.id` (SET NULL) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last change |
+
+**Constraints:** CHECK `chk_library_map_settings_singleton` (`id = 1`),
+`chk_library_map_settings_object` (`settings` is a JSON object).
 
 ---
 
@@ -3419,6 +3437,7 @@ Used for flexible, user-configurable data:
 - `saved_searches.filters` - Search filter parameters
 - `user_mosaics.tiles` - Tiles of a saved mosaic (`docs/MOSAIC.md`)
 - `pmv_tracks.analysis`, `pmv_tracks.rhythm`, `pmv_projects.sources`, `pmv_projects.settings`, `pmv_projects.cuts` - PMV generator (`docs/PMV.md`)
+- `library_map_settings.settings` - Settings of the library map (`docs/LIBRARY_MAP.md`)
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
 - `playlists.smart_filters` - Rules of a smart playlist (same shape as `saved_searches.filters`)
 - `torrent_ops_settings.settings` - Torrent health, disk guard, throttling and toast settings (`docs/TORRENTS.md`)

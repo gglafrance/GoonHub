@@ -12,6 +12,7 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_explorer_repository.go -package=mocks goonhub/internal/data ExplorerRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_revoked_token_repository.go -package=mocks goonhub/internal/data RevokedTokenRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_user_settings_repository.go -package=mocks goonhub/internal/data UserSettingsRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_library_map_repository.go -package=mocks goonhub/internal/data LibraryMapRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_watch_later_repository.go -package=mocks goonhub/internal/data WatchLaterRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_nav_layout_repository.go -package=mocks goonhub/internal/data NavLayoutRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_whats_new_repository.go -package=mocks goonhub/internal/data WhatsNewRepository

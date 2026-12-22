@@ -34,6 +34,7 @@ export function useCommandPaletteCommands() {
     const { fetchSceneActors } = useApiActors();
     const { fetchSceneStudio } = useApiStudios();
     const watchLater = useWatchLaterStore();
+    const libraryMap = useLibraryMapStore();
 
     const perms = useMyPermissions();
     const allowed = (item: { permissions?: readonly PermissionName[] }) =>
@@ -115,6 +116,18 @@ export function useCommandPaletteCommands() {
                 keywords: ['grid', 'multi', 'several videos', 'split screen'],
                 permissions: ['mosaic:use'],
             },
+            ...(libraryMap.canUse
+                ? [
+                      {
+                          id: 'page:/map',
+                          group: 'pages' as const,
+                          label: 'Library map',
+                          icon: LIBRARY_MAP_ICON,
+                          to: LIBRARY_MAP_PATH,
+                          keywords: ['fog', 'explore', 'treemap', 'expedition', 'unwatched'],
+                      },
+                  ]
+                : []),
             {
                 id: 'page:/pmv',
                 group: 'pages',

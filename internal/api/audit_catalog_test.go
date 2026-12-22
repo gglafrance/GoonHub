@@ -40,6 +40,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		SwipeHandler:  &handler.SwipeHandler{},
 		// PMV generator (docs/PMV.md)
 		PMVHandler: &handler.PMVHandler{},
+		// Library map (docs/LIBRARY_MAP.md)
+		LibraryMapHandler: &handler.LibraryMapHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)

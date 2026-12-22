@@ -84,6 +84,8 @@ type ProfileBlockDeps struct {
 	RunList func(ctx context.Context, ownerID uint, viewer ProfileViewer, f data.Filters, page, limit int) ([]data.Scene, int64, error)
 	// ListFigures fills the owner's figures of the given kinds (already checked for the viewer)
 	ListFigures func(ctx context.Context, ownerID uint, items []ProfileSceneItem, kinds []string) error
+	// LibraryMap gives the owner's exploration of the library (nil: no such block content)
+	LibraryMap *LibraryMapService
 	// Now returns the current time (tests).
 	Now func() time.Time
 }

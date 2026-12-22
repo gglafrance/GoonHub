@@ -17,6 +17,7 @@ export type ProfileBlockType =
     | 'jizz'
     | 'activity_calendar'
     | 'playlists'
+    | 'exploration'
     | 'friends'
     | 'custom_list';
 
@@ -367,4 +368,14 @@ export interface ProfileRatingsPayload {
 export interface ProfileJizzPayload {
     total: number;
     scenes: number;
+}
+
+/** Payload of the exploration block (docs/LIBRARY_MAP.md): overall figures, no zone named. */
+export interface ProfileExplorationPayload {
+    scenes: number;
+    watched: number;
+    tags: number;
+    tags_started: number;
+    actors: number;
+    actors_started: number;
 }

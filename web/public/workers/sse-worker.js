@@ -62,6 +62,8 @@ var SSE_EVENT_TYPES = [
     'swipe:progress',
     'swipe:session',
     'swipe:removed',
+    // the user watched something (targeted, see app/utils/libraryMap.ts)
+    'library_map:changed',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',
