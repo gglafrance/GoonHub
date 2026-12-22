@@ -43,7 +43,7 @@ type SimilarScene struct {
 	Segment *SimilarSegment `json:"segment"`
 }
 
-// SimilarScenes lists the scenes of the duplicate group of a scene.
+// SimilarScenes lists the scenes of the duplicate group of a scene that are linked to it.
 type SimilarScenes struct {
 	SceneID uint `json:"scene_id"`
 	// GroupID and GroupStatus (unresolved, resolved, dismissed) are unset when the scene is in
@@ -53,9 +53,10 @@ type SimilarScenes struct {
 	Scenes      []SimilarScene `json:"scenes"`
 }
 
-// GetSimilarScenes returns the other scenes of the duplicate group of a scene, with how each
-// one relates to it and the matching segments. Trashed scenes are left out unless
-// includeTrashed (they are flagged then). The scene itself must exist and not be trashed.
+// GetSimilarScenes returns the scenes of the duplicate group of a scene that are linked to it
+// (see relatedMembers), with how each one relates to it and the matching segments. Trashed
+// scenes are left out unless includeTrashed (they are flagged then). The scene itself must
+// exist and not be trashed.
 func (ds *DuplicateService) GetSimilarScenes(sceneID uint, includeTrashed bool) (*SimilarScenes, error) {
 	if _, err := ds.sceneRepo.GetByID(sceneID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -63,16 +64,15 @@ func (ds *DuplicateService) GetSimilarScenes(sceneID uint, includeTrashed bool) 
 		}
 		return nil, apperrors.NewInternalError("failed to get scene", err)
 	}
-	rows, err := ds.groupRepo.ListSceneGroupMembers(sceneID, includeTrashed)
+	// Trashed members are loaded anyway: a trashed copy can still link the scene to others
+	rows, err := ds.groupRepo.ListSceneGroupMembers(sceneID, true)
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to list similar scenes", fmt.Errorf("list group members of scene %d: %w", sceneID, err))
 	}
 
 	result := &SimilarScenes{SceneID: sceneID, Scenes: []SimilarScene{}}
 	var current *data.DuplicateMemberScene
-	visible := make(map[uint]bool, len(rows))
 	for i := range rows {
-		visible[rows[i].SceneID] = true
 		if rows[i].SceneID == sceneID {
 			current = &rows[i]
 		}
@@ -84,9 +84,18 @@ func (ds *DuplicateService) GetSimilarScenes(sceneID uint, includeTrashed bool) 
 	result.GroupID = &groupID
 	result.GroupStatus = current.GroupStatus
 
+	related := relatedMembers(sceneID, rows)
+	visible := make(map[uint]bool, len(related)+1)
+	visible[sceneID] = true
+	for i := range rows {
+		if related[rows[i].SceneID] && (includeTrashed || rows[i].TrashedAt == nil) {
+			visible[rows[i].SceneID] = true
+		}
+	}
+
 	for i := range rows {
 		other := &rows[i]
-		if other.SceneID == sceneID {
+		if other.SceneID == sceneID || !visible[other.SceneID] {
 			continue
 		}
 		relation, refID, segment := similarMatch(current, other)
@@ -112,6 +121,75 @@ func (ds *DuplicateService) GetSimilarScenes(sceneID uint, includeTrashed bool) 
 		})
 	}
 	return result, nil
+}
+
+// relatedMembers returns the IDs of the group members linked to a scene (the scene excluded).
+//
+// A duplicate group is the connected set of every fingerprint match, and each member only
+// records the match it joined the group with (its reference). A short shared part, such as a
+// studio intro or a clip found in a long compilation, is enough to chain unrelated videos, so
+// a group can hold hundreds of scenes that have nothing in common with a given one. Only these
+// members are related to the scene:
+//   - its copies: the scenes linked to it by a chain of identical matches;
+//   - the scenes matched against it or one of its copies, and the scenes it or a copy was
+//     matched against;
+//   - the scenes matched against the same reference as it or a copy, over a part of that
+//     reference that overlaps theirs (two clips of the same part of a compilation).
+func relatedMembers(sceneID uint, rows []data.DuplicateMemberScene) map[uint]bool {
+	byID := make(map[uint]*data.DuplicateMemberScene, len(rows))
+	children := make(map[uint][]*data.DuplicateMemberScene)
+	identical := make(map[uint][]uint)
+	for i := range rows {
+		m := &rows[i]
+		byID[m.SceneID] = m
+		if m.RefSceneID == nil || *m.RefSceneID == m.SceneID {
+			continue
+		}
+		children[*m.RefSceneID] = append(children[*m.RefSceneID], m)
+		if m.Relation == data.DuplicateRelationIdentical {
+			identical[m.SceneID] = append(identical[m.SceneID], *m.RefSceneID)
+			identical[*m.RefSceneID] = append(identical[*m.RefSceneID], m.SceneID)
+		}
+	}
+
+	copies := []uint{sceneID}
+	seen := map[uint]bool{sceneID: true}
+	for i := 0; i < len(copies); i++ {
+		for _, next := range identical[copies[i]] {
+			if !seen[next] {
+				seen[next] = true
+				copies = append(copies, next)
+			}
+		}
+	}
+
+	related := make(map[uint]bool)
+	for _, id := range copies {
+		related[id] = true
+		for _, child := range children[id] {
+			related[child.SceneID] = true
+		}
+		m := byID[id]
+		if m == nil || m.RefSceneID == nil {
+			continue
+		}
+		related[*m.RefSceneID] = true
+		for _, sibling := range children[*m.RefSceneID] {
+			if refSegmentsOverlap(m, sibling) {
+				related[sibling.SceneID] = true
+			}
+		}
+	}
+	delete(related, sceneID)
+	return related
+}
+
+// refSegmentsOverlap tells whether two members matched parts of their reference that overlap.
+func refSegmentsOverlap(a, b *data.DuplicateMemberScene) bool {
+	if !hasMemberSegment(a) || !hasMemberSegment(b) {
+		return false
+	}
+	return max(*a.RefStart, *b.RefStart) < min(*a.RefEnd, *b.RefEnd)
 }
 
 // similarMatch tells how other relates to current and which parts of them match, from the

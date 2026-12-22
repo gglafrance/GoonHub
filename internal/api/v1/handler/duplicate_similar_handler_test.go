@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/core"
@@ -75,11 +76,20 @@ func TestGetSimilarScenes_TrashedOnlyForAdmins(t *testing.T) {
 		t.Run(tc.role, func(t *testing.T) {
 			r, groups, scenes := newSimilarHandlerForTest(t, tc.role)
 			scenes.EXPECT().GetByID(uint(1)).Return(&data.Scene{ID: 1}, nil)
-			groups.EXPECT().ListSceneGroupMembers(uint(1), tc.includeTrashed).Return(nil, nil)
+			one := uint(1)
+			trashedAt := time.Now()
+			groups.EXPECT().ListSceneGroupMembers(uint(1), true).Return([]data.DuplicateMemberScene{
+				{GroupID: 4, GroupStatus: "unresolved", SceneID: 1, Duration: 600},
+				{GroupID: 4, GroupStatus: "unresolved", SceneID: 2, Duration: 600, RefSceneID: &one,
+					Relation: data.DuplicateRelationIdentical, TrashedAt: &trashedAt},
+			}, nil)
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/scenes/1/similar", nil))
 			if w.Code != http.StatusOK {
 				t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+			}
+			if listed := strings.Contains(w.Body.String(), `"id":2`); listed != tc.includeTrashed {
+				t.Fatalf("trashed scene listed: %v, want %v: %s", listed, tc.includeTrashed, w.Body.String())
 			}
 		})
 	}
@@ -88,9 +98,10 @@ func TestGetSimilarScenes_TrashedOnlyForAdmins(t *testing.T) {
 func TestGetSimilarScenes_SizeNeedsPermission(t *testing.T) {
 	r, groups, scenes := newSimilarHandlerForTest(t, "user")
 	scenes.EXPECT().GetByID(uint(1)).Return(&data.Scene{ID: 1}, nil)
-	groups.EXPECT().ListSceneGroupMembers(uint(1), false).Return([]data.DuplicateMemberScene{
+	one := uint(1)
+	groups.EXPECT().ListSceneGroupMembers(uint(1), true).Return([]data.DuplicateMemberScene{
 		{GroupID: 4, GroupStatus: "unresolved", SceneID: 1, Duration: 600},
-		{GroupID: 4, GroupStatus: "unresolved", SceneID: 2, Title: "Copy", Duration: 600, Size: 1234},
+		{GroupID: 4, GroupStatus: "unresolved", SceneID: 2, Title: "Copy", Duration: 600, Size: 1234, RefSceneID: &one},
 	}, nil)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/scenes/1/similar", nil))
@@ -107,7 +118,7 @@ func TestGetSimilarScenes_ResponseShape(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	one := uint(1)
 	scenes.EXPECT().GetByID(uint(1)).Return(&data.Scene{ID: 1}, nil)
-	groups.EXPECT().ListSceneGroupMembers(uint(1), false).Return([]data.DuplicateMemberScene{
+	groups.EXPECT().ListSceneGroupMembers(uint(1), true).Return([]data.DuplicateMemberScene{
 		{GroupID: 4, GroupStatus: "dismissed", SceneID: 1, Duration: 600},
 		{GroupID: 4, GroupStatus: "dismissed", SceneID: 2, Title: "Clip", Duration: 90, Width: 1920, Height: 1080,
 			Size: 1234, ThumbnailPath: "t.jpg", ConfidenceScore: 0.8, MatchType: "visual",
