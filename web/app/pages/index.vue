@@ -14,6 +14,10 @@ useSeoMeta({
     ogDescription: 'Browse your personal scene library',
 });
 
+const showUpload = computed(
+    () => homepageStore.config?.show_upload !== false && perms.has('scenes:upload'),
+);
+
 const queryTab = () => (typeof route.query.tab === 'string' ? route.query.tab : undefined);
 
 onMounted(async () => {
@@ -43,14 +47,12 @@ definePageMeta({
 
 <template>
     <div
-        class="min-h-[calc(100svh-var(--app-header-h)-var(--app-bottom-nav-h))] px-4 py-4 sm:py-6
+        class="min-h-[calc(100svh-var(--app-header-h)-var(--app-bottom-nav-h))] px-4 py-4
             md:min-h-[calc(100vh-5.25rem)]"
     >
         <div class="mx-auto max-w-415">
             <!-- Upload Section -->
-            <SceneUpload
-                v-if="homepageStore.config?.show_upload !== false && perms.has('scenes:upload')"
-            />
+            <SceneUpload v-if="showUpload" />
 
             <!-- Loading State -->
             <div
@@ -69,7 +71,7 @@ definePageMeta({
             </div>
 
             <!-- Dynamic Sections -->
-            <div v-else class="mt-5 sm:mt-8">
+            <div v-else :class="{ 'mt-5 sm:mt-8': showUpload }">
                 <HomepageTabBar
                     :tabs="homepageStore.tabs"
                     :active-id="homepageStore.activeTab?.id ?? null"

@@ -48,14 +48,20 @@ const wake = () => {
     if (idle) clearTimeout(idle);
     idle = setTimeout(() => (active.value = false), 2500);
 };
-const showControls = computed(() => active.value || !player.playing.value);
+const showControls = computed(() => active.value || showOriginals.value || !player.playing.value);
 
 const canFullscreen = import.meta.client && !!document.fullscreenEnabled;
 const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void root.value?.requestFullscreen();
 };
-usePmvShortcuts(player, { f: () => canFullscreen && toggleFullscreen() });
+// Where the excerpts come from
+const showOriginals = ref(false);
+usePmvShortcuts(player, {
+    f: () => canFullscreen && toggleFullscreen(),
+    i: () => (showOriginals.value = !showOriginals.value),
+    Escape: () => (showOriginals.value = false),
+});
 
 onMounted(wake);
 onBeforeUnmount(() => {
@@ -122,6 +128,17 @@ onBeforeUnmount(() => {
                 <PmvPlaybackReport v-if="project.mine && !player.playing.value" :player="player" />
                 <PmvPlayerControls :player="player" :duration="project.track.duration">
                     <button
+                        type="button"
+                        class="flex h-9 w-9 shrink-0 items-center justify-center hover:text-white"
+                        :class="showOriginals ? 'text-lava' : 'text-dim'"
+                        title="Original videos (I)"
+                        aria-label="Original videos"
+                        :aria-expanded="showOriginals"
+                        @click="showOriginals = !showOriginals"
+                    >
+                        <Icon name="heroicons:information-circle" size="18" />
+                    </button>
+                    <button
                         v-if="canFullscreen"
                         type="button"
                         class="text-dim flex h-9 w-9 shrink-0 items-center justify-center
@@ -133,6 +150,13 @@ onBeforeUnmount(() => {
                     </button>
                 </PmvPlayerControls>
             </div>
+            <PmvOriginalsPanel
+                v-if="showOriginals"
+                class="absolute top-16 right-4 bottom-20 z-10 w-88 max-w-[calc(100%-2rem)]"
+                :project="project"
+                :player="player"
+                @close="showOriginals = false"
+            />
         </PmvStage>
     </div>
 </template>

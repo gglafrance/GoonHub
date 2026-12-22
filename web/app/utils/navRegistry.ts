@@ -9,7 +9,7 @@ export const NAV_LAYOUT_VERSION = 1;
 export const NAV_LAYOUT_SSE_EVENT = 'settings:nav_layout';
 export const NAV_FOLDER_REF_PREFIX = 'folder:';
 export const DEFAULT_NAV_FOLDER_ID = 'manage';
-/** The playful pages (Swipe Match, PMV, Map, Duels, Tier lists), so that the row fits on a laptop. */
+/** The playful pages (Swipe Match, PMV, Map, Duels, Tier lists, TV), so that the row fits on a laptop. */
 export const PLAY_NAV_FOLDER_ID = 'play';
 export const MAX_NAV_FOLDERS = 12;
 export const MAX_NAV_FOLDER_NAME_LENGTH = 32;
@@ -228,7 +228,7 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         icon: 'heroicons:tv',
         to: '/tv',
         permission: 'tv:watch',
-        ...navLeft,
+        ...play,
     },
     {
         id: 'feed',
@@ -309,7 +309,14 @@ export function navItemAllowed(
 }
 
 /** Features that can be turned off server side, hiding the items of their permission. */
-export type NavFeature = 'torrents' | 'swipe' | 'duels' | 'pmv' | 'library_map' | 'tier_lists' | 'tv';
+export type NavFeature =
+    | 'torrents'
+    | 'swipe'
+    | 'duels'
+    | 'pmv'
+    | 'library_map'
+    | 'tier_lists'
+    | 'tv';
 
 /** The feature of a permission, when its items are hidden while that feature is off. */
 export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {

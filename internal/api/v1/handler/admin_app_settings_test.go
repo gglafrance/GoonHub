@@ -192,3 +192,28 @@ func TestWatchedSceneIDs(t *testing.T) {
 }
 
 func ptrInt(v int) *int { return &v }
+
+func TestUpdateAppSettings_MosaicMaxPerUser(t *testing.T) {
+	for _, tt := range []struct {
+		value  any
+		status int
+	}{
+		{1000, http.StatusOK}, {0, http.StatusOK}, {nil, http.StatusOK},
+		{-1, http.StatusBadRequest}, {core.MaxMosaicsPerUser + 1, http.StatusBadRequest},
+	} {
+		repo := mocks.NewMockAppSettingsRepository(gomock.NewController(t))
+		repo.EXPECT().Get().Return(&data.AppSettingsRecord{ID: 1, TrashRetentionDays: 7}, nil).AnyTimes()
+		if tt.status == http.StatusOK {
+			repo.EXPECT().Upsert(gomock.Any()).DoAndReturn(func(r *data.AppSettingsRecord) error {
+				if want, ok := tt.value.(int); ok != (r.MosaicMaxPerUser != nil) || (ok && *r.MosaicMaxPerUser != want) {
+					t.Errorf("saved limit = %v, want %v", r.MosaicMaxPerUser, tt.value)
+				}
+				return nil
+			})
+		}
+		w := putAppSettings(appSettingsRouter(&AdminHandler{AppSettingsRepo: repo}), map[string]any{"mosaic_max_per_user": tt.value})
+		if w.Code != tt.status {
+			t.Errorf("%v: status = %d, want %d", tt.value, w.Code, tt.status)
+		}
+	}
+}

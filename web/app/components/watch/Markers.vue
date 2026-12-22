@@ -632,8 +632,8 @@ onMounted(async () => {
                             @cancel="cancelEditingTime"
                         />
 
-                        <!-- Label & Actions -->
-                        <div class="flex items-center gap-2 p-2 py-0.5">
+                        <!-- Label -->
+                        <div class="px-2.5 pt-1.5 pb-0.5">
                             <!-- Label (editable) -->
                             <div class="min-w-0 flex-1">
                                 <template v-if="editingMarkerId === marker.id">
@@ -691,8 +691,10 @@ onMounted(async () => {
                                         class="text-dim/60 shrink-0"
                                     />
                                     <span
-                                        class="line-clamp-1 text-[11px]"
-                                        :class="marker.label ? 'text-dim' : 'text-dim/50 italic'"
+                                        class="line-clamp-2 text-[11px] break-words"
+                                        :class="
+                                            marker.label ? 'text-white/80' : 'text-dim/50 italic'
+                                        "
                                     >
                                         {{ marker.label || 'No label' }}
                                     </span>
@@ -700,8 +702,8 @@ onMounted(async () => {
                                 <template v-else>
                                     <span
                                         v-if="marker.label"
-                                        class="text-dim line-clamp-1 cursor-pointer text-[11px]
-                                            transition-colors hover:text-white"
+                                        class="line-clamp-2 cursor-pointer text-[11px] break-words
+                                            text-white/80 transition-colors hover:text-white"
                                         :title="marker.label"
                                         @click="startEditing(marker, $event)"
                                     >
@@ -717,27 +719,18 @@ onMounted(async () => {
                                     </span>
                                 </template>
                             </div>
-
-                            <!-- Range end: clear / set at current time -->
-                            <button
-                                v-if="
-                                    canEdit(marker) &&
-                                    editingMarkerId !== marker.id &&
-                                    markerHasRange(marker)
-                                "
-                                class="text-dim hover:bg-surface-hover flex shrink-0 items-center
-                                    justify-center rounded p-1.5 opacity-0 transition-all
-                                    group-hover:opacity-100 hover:text-white"
-                                title="Remove end (point marker)"
-                                @click="handleClearEnd(marker, $event)"
-                            >
-                                <Icon name="heroicons:arrows-pointing-in" size="12" />
-                            </button>
+                        </div>
+                        <!-- Actions: a row of their own, the label keeps the whole width -->
+                        <div
+                            v-if="editingMarkerId !== marker.id"
+                            class="-mt-0.5 flex flex-wrap items-center px-1 pb-0.5
+                                [&_button]:opacity-70"
+                        >
                             <!-- Start: set at current time (next to the end) -->
                             <button
-                                v-if="canEdit(marker) && editingMarkerId !== marker.id"
+                                v-if="canEdit(marker)"
                                 class="text-dim hover:bg-surface-hover flex shrink-0 items-center
-                                    justify-center rounded p-1.5 opacity-0 transition-all
+                                    justify-center rounded p-1.5 transition-all
                                     group-hover:opacity-100 hover:text-white"
                                 title="Move start to current time"
                                 aria-label="Set start"
@@ -746,9 +739,9 @@ onMounted(async () => {
                                 <Icon name="heroicons:arrow-left-start-on-rectangle" size="12" />
                             </button>
                             <button
-                                v-if="canEdit(marker) && editingMarkerId !== marker.id"
+                                v-if="canEdit(marker)"
                                 class="text-dim hover:bg-surface-hover flex shrink-0 items-center
-                                    justify-center rounded p-1.5 opacity-0 transition-all
+                                    justify-center rounded p-1.5 transition-all
                                     group-hover:opacity-100 hover:text-white"
                                 :title="
                                     markerHasRange(marker)
@@ -762,9 +755,9 @@ onMounted(async () => {
 
                             <!-- Watch the marker in a Goon2gether lobby -->
                             <button
-                                v-if="canTogether && editingMarkerId !== marker.id"
+                                v-if="canTogether"
                                 class="text-dim hover:bg-surface-hover flex shrink-0 items-center
-                                    justify-center rounded p-1.5 opacity-0 transition-all
+                                    justify-center rounded p-1.5 transition-all
                                     group-hover:opacity-100 hover:text-white"
                                 title="Watch together"
                                 @click.stop="watchTogether(marker)"
@@ -772,26 +765,13 @@ onMounted(async () => {
                                 <Icon name="heroicons:users" size="12" />
                             </button>
                             <!-- Watch later (docs/WATCH_LATER.md) -->
-                            <WatchLaterToggle
-                                v-if="editingMarkerId !== marker.id"
-                                variant="row"
-                                :marker-id="marker.id"
-                            />
+                            <WatchLaterToggle variant="row" :marker-id="marker.id" />
                             <!-- Add to a marker playlist -->
-                            <MarkersPlaylistAddButton
-                                v-if="editingMarkerId !== marker.id"
-                                variant="row"
-                                :marker-ids="[marker.id]"
-                            />
+                            <MarkersPlaylistAddButton variant="row" :marker-ids="[marker.id]" />
                             <!-- Add to a mosaic (docs/MOSAIC.md) -->
-                            <MosaicAddMenu
-                                v-if="editingMarkerId !== marker.id"
-                                variant="row"
-                                :sources="markerSources([marker.id])"
-                            />
+                            <MosaicAddMenu variant="row" :sources="markerSources([marker.id])" />
                             <!-- Share the marker (send to friends, link to its range) -->
                             <ShareButton
-                                v-if="editingMarkerId !== marker.id"
                                 variant="row"
                                 label="Share marker"
                                 :subject="{
@@ -806,9 +786,9 @@ onMounted(async () => {
 
                             <!-- Delete Button -->
                             <button
-                                v-if="canEdit(marker) && editingMarkerId !== marker.id"
-                                class="text-dim hover:text-lava hover:bg-lava/10 flex shrink-0
-                                    items-center justify-center rounded p-1.5 opacity-0
+                                v-if="canEdit(marker)"
+                                class="text-dim hover:text-lava hover:bg-lava/10 ml-auto flex
+                                    shrink-0 items-center justify-center rounded p-1.5
                                     transition-all group-hover:opacity-100"
                                 title="Delete marker"
                                 @click="handleDeleteClick(marker, $event)"

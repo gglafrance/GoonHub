@@ -35,6 +35,13 @@ const confirmDelete = async () => {
     if (m) await store.remove(m);
 };
 
+// Many mosaics: type a part of the name
+const query = ref('');
+const shown = computed(() => {
+    const q = query.value.trim().toLowerCase();
+    return q ? store.sorted.filter((m) => m.name.toLowerCase().includes(q)) : store.sorted;
+});
+
 const limitText = computed(() =>
     store.maxPerUser > 0 ? `${store.mosaics.length}/${store.maxPerUser}` : '',
 );
@@ -58,7 +65,16 @@ const secondaryClass = `border-border bg-panel text-dim hover:border-lava/30 hov
                 Several videos and markers at once, each with its own sound. Open as many as you
                 like, each in its own tab.
             </p>
-            <div class="ml-auto flex items-center gap-2">
+            <div class="ml-auto flex flex-wrap items-center gap-2">
+                <input
+                    v-if="store.mosaics.length > 12"
+                    v-model="query"
+                    type="search"
+                    placeholder="Find a mosaic"
+                    aria-label="Find a mosaic"
+                    class="border-border bg-void/60 w-44 rounded-lg border px-3 py-1.5 text-xs
+                        text-white placeholder-white/30 focus:border-white/20 focus:outline-none"
+                />
                 <NuxtLink
                     :to="MOSAIC_DRAFT_PATH"
                     :class="secondaryClass"
@@ -130,7 +146,7 @@ const secondaryClass = `border-border bg-panel text-dim hover:border-lava/30 hov
 
         <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             <MosaicHubCard
-                v-for="m in store.sorted"
+                v-for="m in shown"
                 :key="m.uuid"
                 :mosaic="m"
                 :max-tiles="store.maxTiles"

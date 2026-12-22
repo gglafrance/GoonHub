@@ -26,6 +26,14 @@ type AdminHandler struct {
 	// SmartPlaylists gives the cap of the smart playlists shown with the app settings (nil: not
 	// shown, core.PlaylistService)
 	SmartPlaylists SmartPlaylistLimiter
+	// Mosaics gives the most mosaics per account shown with the app settings (nil: not shown,
+	// core.MosaicService)
+	Mosaics MosaicLimiter
+}
+
+// MosaicLimiter returns the most mosaics per account and where it comes from (docs/MOSAIC.md).
+type MosaicLimiter interface {
+	Limits() core.MosaicLimits
 }
 
 // SmartPlaylistLimiter returns the cap of the smart playlists and where it comes from
@@ -281,10 +289,12 @@ const (
 )
 
 // appSettingsResponse is the app settings with, for the admin form, the cap of the smart
-// playlists applied now and its default (the setting itself is smart_playlist_max_items).
+// playlists applied now and its default (the setting itself is smart_playlist_max_items), and
+// the same for the mosaics per account (mosaic_max_per_user).
 type appSettingsResponse struct {
 	*data.AppSettingsRecord
 	SmartPlaylistLimits *core.SmartPlaylistLimits `json:"smart_playlist_limits,omitempty"`
+	MosaicLimits        *core.MosaicLimits        `json:"mosaic_limits,omitempty"`
 }
 
 func (h *AdminHandler) appSettingsResponse(settings *data.AppSettingsRecord) appSettingsResponse {
@@ -292,6 +302,10 @@ func (h *AdminHandler) appSettingsResponse(settings *data.AppSettingsRecord) app
 	if h.SmartPlaylists != nil {
 		limits := h.SmartPlaylists.SmartLimits()
 		resp.SmartPlaylistLimits = &limits
+	}
+	if h.Mosaics != nil {
+		limits := h.Mosaics.Limits()
+		resp.MosaicLimits = &limits
 	}
 	return resp
 }
@@ -328,6 +342,12 @@ func (h *AdminHandler) UpdateAppSettings(c *gin.Context) {
 	// read resolves up to that many scenes
 	if v := req.SmartPlaylistMaxItems; v != nil && (*v < core.MinSmartPlaylistMaxItems || *v > core.MaxSmartPlaylistMaxItems) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("smart_playlist_max_items must be between %d and %d", core.MinSmartPlaylistMaxItems, core.MaxSmartPlaylistMaxItems)})
+		return
+	}
+
+	// The most mosaics per account (0: no limit, null: back to the config default)
+	if v := req.MosaicMaxPerUser; v != nil && (*v < 0 || *v > core.MaxMosaicsPerUser) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("mosaic_max_per_user must be between 0 and %d", core.MaxMosaicsPerUser)})
 		return
 	}
 

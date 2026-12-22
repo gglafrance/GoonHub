@@ -40,6 +40,13 @@ const newTitle = computed(() =>
         ? `You have ${store.maxPerUser} mosaics: delete one first`
         : 'Create a mosaic with it',
 );
+// Many mosaics: type a part of the name
+const query = ref('');
+const searchable = computed(() => props.entries.length > 8);
+const shown = computed(() => {
+    const q = query.value.trim().toLowerCase();
+    return q ? props.entries.filter((e) => e.name.toLowerCase().includes(q)) : props.entries;
+});
 const hasChoices = computed(() => props.choices.length > 1);
 </script>
 
@@ -80,6 +87,17 @@ const hasChoices = computed(() => props.choices.length > 1);
         </button>
     </div>
 
+    <div v-if="searchable" class="px-3 pb-2">
+        <input
+            v-model="query"
+            type="search"
+            placeholder="Find a mosaic"
+            aria-label="Find a mosaic"
+            class="border-border bg-void/60 w-full rounded-md border px-2 py-1 text-xs text-white
+                placeholder-white/30 focus:border-white/20 focus:outline-none"
+        />
+    </div>
+
     <div class="border-border min-h-0 flex-1 overflow-y-auto border-t py-1">
         <div v-if="loading" class="text-dim flex items-center gap-2 px-3 py-2 text-xs">
             <Icon name="svg-spinners:ring-resize" size="13" />
@@ -89,8 +107,11 @@ const hasChoices = computed(() => props.choices.length > 1);
             <div v-if="entries.length === 0" class="text-dim px-3 py-2 text-xs">
                 No mosaic yet: create one below.
             </div>
+            <div v-else-if="shown.length === 0" class="text-dim px-3 py-2 text-xs">
+                No mosaic with this name.
+            </div>
             <button
-                v-for="entry in entries"
+                v-for="entry in shown"
                 :key="entry.uuid"
                 type="button"
                 class="hover:bg-surface-hover flex w-full items-center gap-2.5 px-3 py-2 text-left

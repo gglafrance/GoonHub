@@ -30,14 +30,14 @@ func todayHeader() data.NavLayout {
 					"job_status", "presence", "messages", "friends", "whats_new", "settings", "logout"},
 			},
 			Nav: data.NavBarZones{
-				Left:   []string{"search", "markers", "playlists", "watch_later", "together", "folder:play", "mosaic", "tv", "feed", "history", "actors", "studios", "folder:manage"},
+				Left:   []string{"search", "markers", "playlists", "watch_later", "together", "folder:play", "mosaic", "feed", "history", "actors", "studios", "folder:manage"},
 				Center: []string{},
 				Right:  []string{},
 			},
 		},
 		Folders: []data.NavFolder{
 			{ID: "manage", Name: "Manage", Icon: "heroicons:wrench-screwdriver", Items: []string{"triage", "explorer", "duplicates", "torrents"}},
-			{ID: "play", Name: "Play", Icon: "heroicons:puzzle-piece", Items: []string{"swipe_match", "pmv", "library_map", "duels", "tier_lists"}},
+			{ID: "play", Name: "Play", Icon: "heroicons:puzzle-piece", Items: []string{"swipe_match", "pmv", "library_map", "duels", "tier_lists", "tv"}},
 		},
 		Hidden: []string{},
 	}

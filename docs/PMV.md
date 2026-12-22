@@ -139,6 +139,13 @@ picture), `composables/usePmvPlayer.ts` (frames, effects, blurred background).
   volume of the elements: the sound of the videos is on or off there.
 - **Nothing is recorded**: no view, no history, no progress, no heatmap for the scenes shown.
 
+### Originals
+
+The "i" button of the player (or the `i` key, also in full screen) opens the list of the
+original videos (`components/pmv/OriginalsPanel.vue`): the excerpt on screen with a link to the
+same moment of its video, then every video used, with its excerpts (a click moves the PMV
+there). A link opens in a new tab and pauses the PMV.
+
 ### Sound and effects
 
 The music and the original sound have a volume each, for the PMV, by kind of section or for one
