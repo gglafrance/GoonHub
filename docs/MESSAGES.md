@@ -141,6 +141,7 @@ may not see the item, the card is "not available" with a reason (`not_found`, `t
 | `marker` | `attachment_marker_id` | `scenes:view`, a marker they see (`VisibleMarkersSQL`: their own or shared by its owner) | `scenes:view`, its scene is neither trashed nor deleted | label, scene title, range, thumbnail | `/watch/:scene?t=start&end=end` (the watch page loops the range) |
 | `playlist` | `attachment_playlist_id` | `scenes:view`, a playlist they see: their own, or one they are in the audience of with `playlists:view_public` (`docs/PLAYLISTS.md`) | `scenes:view`; their own, or one they are in the audience of (public, friends, mutuals, followers, shared by name) with `playlists:view_public`, else "private" | name, owner, item count, first thumbnail | `/playlists/:uuid` |
 | `lobby` | `attachment_lobby_uuid` | `goon2gether:use`, a member of the lobby | `goon2gether:use`, the lobby exists, the reader is a member or can join (below) | name, online count, host, playing title (needs `scenes:view`) | "Join" |
+| `swipe` | `attachment_swipe_uuid` | `swipe:use`, the creator of the session (`docs/SWIPE_MATCH.md`) | `swipe:use`, `scenes:view`, invited to the session or in it | name, creator, number of people and cards, joined or not | the session page |
 
 - A **shared marker is shown to the recipient even when its owner does not share their markers**
   (`users.share_markers`): sharing it is the point. Only that marker is exposed, through the
@@ -195,7 +196,7 @@ username, display_name, avatar_version} | null, last_message: {id, sender_id, bo
 attachment_kind, deleted, created_at} | null, unread_count, muted, last_read_message_id,
 other_last_read_message_id, can_send, read_only_reason?, updated_at}`. `message` = `{id,
 conversation_id, sender_id | null, body, attachment: {kind, available, reason?, time?,
-scene?|marker?|playlist?|lobby?} | null, reactions: [reaction], edited_at, deleted,
+scene?|marker?|playlist?|lobby?|swipe?} | null, reactions: [reaction], edited_at, deleted,
 created_at}`. `reaction` = `{emoji, count, users: [{id, username, display_name}]}`.
 
 | Route | Permission | Answer |
@@ -219,7 +220,7 @@ created_at}`. `reaction` = `{emoji, count, users: [{id, username, display_name}]
 | `GET /settings`, `PUT /settings` `{policy?, toasts?}` | | `{policy, toasts, policies, max_length, typing_interval_ms, max_reaction_kinds, max_reactions_per_user}` |
 
 `attachment` (request) = `{kind: scene, scene_id, time?}`, `{kind: marker, marker_id}`,
-`{kind: playlist, playlist_uuid}`, `{kind: lobby, lobby_id}`.
+`{kind: playlist, playlist_uuid}`, `{kind: lobby, lobby_id}`, `{kind: swipe, swipe_id}`.
 
 Errors: `403 MESSAGES_CLOSED` (policy, deleted user), `403` without permission, `404
 CONVERSATION_NOT_FOUND`, `404 MESSAGE_NOT_FOUND`, `403 NOT_MESSAGE_AUTHOR`, `400

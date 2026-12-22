@@ -140,6 +140,14 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/mosaics/:uuid/tiles":        {Action: "mosaic.tiles_add", Resource: "mosaic", IDParam: "uuid", Fields: []string{"tiles"}},
 	"POST " + v1 + "/mosaics/:uuid/tiles/remove": {Action: "mosaic.tiles_remove", Resource: "mosaic", IDParam: "uuid", Fields: []string{"keys"}},
 	"POST " + v1 + "/mosaics/:uuid/duplicate":    {Action: "mosaic.duplicate", Resource: "mosaic", IDParam: "uuid", Fields: []string{"name"}},
+
+	// Swipe Match (docs/SWIPE_MATCH.md): who invited whom and the votes are private (excluded
+	// below)
+	"POST " + v1 + "/swipe/sessions":         {Action: "swipe.create", Fields: []string{"rule", "deck_size"}},
+	"POST " + v1 + "/swipe/sessions/:id/end": {Action: "swipe.end", Resource: "swipe_session", IDParam: "id"},
+	"DELETE " + v1 + "/swipe/sessions/:id":   {Action: "swipe.delete", Resource: "swipe_session", IDParam: "id"},
+	"PUT " + v1 + "/admin/swipe-settings": {Action: "swipe.settings_update", Fields: []string{"enabled", "max_participants", "max_deck_size", "default_deck_size",
+		"default_min_duration", "session_lifetime_hours", "max_active_sessions", "retention_days"}},
 	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
 	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
 	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
@@ -314,6 +322,17 @@ var auditExcludedRoutes = []string{
 	// minute) and the opening of a mosaic
 	"PUT " + v1 + "/mosaics/:uuid",
 	"POST " + v1 + "/mosaics/:uuid/opened",
+	// Swipe Match: the votes (nobody reads them, not even an administrator), the invitations and
+	// the comings and goings (private to the participants)
+	"PUT " + v1 + "/swipe/sessions/:id/votes/:sceneId",
+	"POST " + v1 + "/swipe/sessions/:id/undo",
+	"POST " + v1 + "/swipe/sessions/:id/extend",
+	"POST " + v1 + "/swipe/sessions/:id/join",
+	"POST " + v1 + "/swipe/sessions/:id/leave",
+	"POST " + v1 + "/swipe/sessions/:id/participants",
+	"DELETE " + v1 + "/swipe/sessions/:id/participants/:userId",
+	"POST " + v1 + "/swipe/sessions/:id/room",
+	"POST " + v1 + "/swipe/sessions/:id/room/join",
 	// Personal preferences saved as the user goes (volume, layout...)
 	"PATCH " + v1 + "/settings",
 	"PUT " + v1 + "/settings",

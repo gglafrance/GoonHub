@@ -13,10 +13,12 @@ const setShortcutsVisible = (value: boolean) => {
     shortcutsVisible.value = value;
 };
 
-// Items of a feature turned off server side are hidden (Torrents while the integration is off)
+// Items of a feature turned off server side are hidden (Torrents while the integration is off,
+// Swipe Match when disabled)
 const torrentsStore = useTorrentsStore();
+const swipeStore = useSwipeStore();
 const navHas = navPermissionCheck(perms.has, (feature) =>
-    feature === 'torrents' ? torrentsStore.enabled : true,
+    feature === 'torrents' ? torrentsStore.enabled : swipeStore.enabled,
 );
 const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, navHas));
 const showNavRow = computed(() => !isNavBarEmpty(resolved.value.nav));

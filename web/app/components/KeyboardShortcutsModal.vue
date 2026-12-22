@@ -32,8 +32,12 @@ const mosaicSection = computed(() => ({
     items: MOSAIC_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
 }));
 
+// Shortcuts of the swipe screen, listed first while on it (docs/SWIPE_MATCH.md)
+const swipeSection = { category: 'Swipe Match', items: SWIPE_SHORTCUTS };
+
 const shortcuts = computed(() => {
     const player = playerSections.value;
+    if (isSwipePath(route.path)) return [swipeSection, ...player, triageSection.value];
     if (isMosaicPlayerPath(route.path))
         return [mosaicSection.value, ...player, triageSection.value];
     return props.triageFirst ? [triageSection.value, ...player] : [...player, triageSection.value];

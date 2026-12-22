@@ -24,6 +24,7 @@ import (
 	"goonhub/internal/infrastructure/server"
 	"goonhub/internal/jobs"
 	"goonhub/internal/streaming"
+	"goonhub/internal/swipe"
 	"goonhub/internal/together"
 	"goonhub/internal/workers"
 	"goonhub/pkg/ffmpeg"
@@ -126,6 +127,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideMessageRepository,
 		provideWatchLaterRepository,
 		provideMosaicRepository,
+		provideSwipeRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -254,6 +256,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideEmoteService,
 		provideTogetherHub,
 
+		// Swipe Match (docs/SWIPE_MATCH.md)
+		provideSwipeService,
+
 		// ============================================================
 		// API LAYER - MIDDLEWARE
 		// ============================================================
@@ -338,6 +343,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideWatchLaterHandler,
 		provideFeedHandler,
 		provideMosaicHandler,
+		provideSwipeHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -1281,6 +1287,31 @@ func provideActivityService(
 	return svc
 }
 
+// --- Swipe Match (docs/SWIPE_MATCH.md) ---
+
+func provideSwipeRepository(db *gorm.DB) data.SwipeRepository {
+	return data.NewSwipeRepository(db)
+}
+
+// provideSwipeService creates Swipe Match and hooks it into the messages (invitation cards) and
+// the relation changes (a former friend leaves the sessions). The matches fill the Goon2gether
+// rooms while it is enabled.
+func provideSwipeService(repo data.SwipeRepository, socialRepo data.SocialRepository, privacyService *core.PrivacyService, rbacService *core.RBACService, eventBus *core.EventBus, searchService *core.SearchService, tagRepo data.TagRepository, savedSearches *core.SavedSearchService, playlists *core.PlaylistService, tastes data.RouletteRepository, messages *core.MessageService, social *core.SocialService, hub *together.Hub, cfg *config.Config, logger *logging.Logger) *swipe.Service {
+	decks := swipe.NewDeckBuilder(repo, searchService, tagRepo, savedSearches, playlists, tastes, privacyService)
+	svc := swipe.NewService(repo, socialRepo, privacyService, rbacService, eventBus, decks, logger.Logger)
+	svc.SetMessenger(messages)
+	if cfg.Goon2gether.Enabled && hub != nil {
+		svc.SetRooms(hub, cfg.Goon2gether.MaxQueueItems)
+	}
+	messages.SetSwipeInvites(svc)
+	social.OnRelationChange(svc.RelationChanged)
+	return svc
+}
+
+func provideSwipeHandler(service *swipe.Service) *handler.SwipeHandler {
+	return handler.NewSwipeHandler(service)
+}
+
 // --- Saved mosaics (docs/MOSAIC.md) ---
 
 func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
@@ -1474,6 +1505,7 @@ func provideServer(
 	sessions *core.SessionService,
 	torrents *core.TorrentIntegration,
 	activity *core.ActivityService,
+	swipeService *swipe.Service,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1490,6 +1522,7 @@ func provideServer(
 	srv.SetWebhooks(webhooks)
 	srv.SetSessions(sessions)
 	srv.SetActivity(activity)
+	srv.SetSwipe(swipeService)
 	return srv
 }
 
@@ -1597,12 +1630,13 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:   torrentHandler,
 		FeedHandler:      feedHandler,
 		IntegrityHandler: integrityHandler,
 		MosaicHandler:    mosaicHandler,
+		SwipeHandler:     swipeHandler,
 		Audit:            audit,
 		AuditConfig:      cfg.Audit,
 		AuditHandler:     auditHandler,

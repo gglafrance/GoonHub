@@ -25,6 +25,7 @@ export type SettingsTabId =
     | 'emotes'
     | 'torrents'
     | 'announcements'
+    | 'swipe-match'
     | 'webhooks';
 
 export interface SettingsSubTabConfig {
@@ -264,6 +265,14 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         permissions: ['announcements:publish', 'announcements:manage'],
     },
     {
+        // Swipe Match (docs/SWIPE_MATCH.md): on or off, limits, session lifetime
+        id: 'swipe-match',
+        label: 'Swipe Match',
+        icon: 'heroicons:heart',
+        admin: true,
+        permissions: ['swipe:configure'],
+    },
+    {
         // Discord webhooks (docs/WEBHOOKS.md): view reads, manage edits
         id: 'webhooks',
         label: 'Webhooks',
@@ -439,6 +448,9 @@ export function settingsDestinations(has: PermissionCheck) {
             case 'emotes':
             case 'announcements':
                 add('instance', 'Community');
+                break;
+            case 'swipe-match':
+                add('instance', 'Community', tab.label, '', 'deck participants limits');
                 break;
             case 'webhooks':
                 add('instance', 'Integrations');

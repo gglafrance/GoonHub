@@ -9,7 +9,7 @@ export interface HeaderItemBadge {
 
 /**
  * What the header items need wherever they are placed (docs/NAVIGATION.md): the live badges
- * (public lobbies, unread messages, friend requests, unread What's new, Watch later count, new
+ * (public lobbies, unread messages, friend requests, Swipe Match invitations, unread What's new, Watch later count, new
  * activities of the feed), the page of an item shown as a menu row
  * in a folder, and the actions of the items that are not pages (palette, shortcuts, safe mode,
  * preview sound, logout).
@@ -22,6 +22,7 @@ export function useHeaderItems() {
     const whatsNewStore = useWhatsNewStore();
     const watchLater = useWatchLaterStore();
     const feedStore = useFeedStore();
+    const swipeStore = useSwipeStore();
     const { open: openPalette, shortcutsVisible } = useCommandPalette();
     const { enabled: safeModeEnabled, toggle: toggleSafeMode } = useSafeMode();
     const { enabled: soundEnabled, volume, toggle: toggleSound } = useHoverAudio();
@@ -32,6 +33,11 @@ export function useHeaderItems() {
                 const n = togetherLobbies.publicCount;
                 const text = badgeCount(n);
                 return text ? { text, title: `${n} public lobb${n === 1 ? 'y' : 'ies'}` } : null;
+            }
+            case 'swipe_match': {
+                const n = swipeStore.invitations;
+                const text = badgeCount(n);
+                return text ? { text, title: `${n} invitation${n === 1 ? '' : 's'}` } : null;
             }
             case 'messages': {
                 const n = messagesStore.unread.messages;

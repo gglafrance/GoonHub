@@ -92,6 +92,11 @@ const counts = computed(() =>
                             :username="user.username"
                             :relationship="profile.relationship"
                         />
+                        <MatchProfileButton
+                            :user-id="user.id"
+                            :username="user.username"
+                            :relationship="profile.relationship"
+                        />
                         <SocialRelationshipActions
                             :user-id="user.id"
                             :username="user.username"

@@ -124,6 +124,29 @@ type LobbyInvites interface {
 	AcceptInvite(lobbyID uuid.UUID, inviterID, userID uint, username string) error
 }
 
+// SwipeInviteCard is a Swipe Match session as one of its members (or invited users) sees it:
+// never a vote, nor how far each member is.
+type SwipeInviteCard struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	CreatorUsername string `json:"creator_username"`
+	Members         int    `json:"members"`
+	Cards           int    `json:"cards"`
+	// Joined: the viewer accepted the invitation
+	Joined bool `json:"joined"`
+	// Running: votes are still taken
+	Running bool `json:"running"`
+}
+
+// SwipeInvites is what the messages need of Swipe Match (swipe.Service).
+type SwipeInvites interface {
+	// CanSendCard returns nil when the user may send the session's card (a member of it).
+	CanSendCard(sessionID uuid.UUID, senderID uint) error
+	// InviteCards describes the sessions to the viewer; those they are not a member of (or
+	// that no longer exist) are absent.
+	InviteCards(sessionIDs []uuid.UUID, viewer *UserAccess) (map[uuid.UUID]*SwipeInviteCard, error)
+}
+
 // AttachmentView is the share of a message, resolved for the viewer at read time.
 type AttachmentView struct {
 	Kind string `json:"kind"`
@@ -136,6 +159,7 @@ type AttachmentView struct {
 	Marker   *ShareMarkerCard   `json:"marker,omitempty"`
 	Playlist *SharePlaylistCard `json:"playlist,omitempty"`
 	Lobby    *LobbyInviteCard   `json:"lobby,omitempty"`
+	Swipe    *SwipeInviteCard   `json:"swipe,omitempty"`
 }
 
 // ReactionUser is a user who reacted to a message (a participant of the conversation).
@@ -235,6 +259,8 @@ type AttachmentInput struct {
 	PlaylistUUID string `json:"playlist_uuid,omitempty"`
 	// LobbyID: kind lobby (the lobby UUID)
 	LobbyID string `json:"lobby_id,omitempty"`
+	// SwipeID: kind swipe (the session UUID)
+	SwipeID string `json:"swipe_id,omitempty"`
 }
 
 // SendMessageInput is a message to send: a body, an attachment, or both.

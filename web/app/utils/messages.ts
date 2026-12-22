@@ -9,6 +9,7 @@ import type {
     ShareTarget,
 } from '~/types/messages';
 import type { ShareSubject } from '~/types/share';
+import { swipePath } from './swipe';
 import { formatClock, tokenizeChat } from './together';
 
 /** Message SSE events, all targeted at the participants (also listed in sse-worker.js). */
@@ -183,6 +184,7 @@ export function shareCardLink(att: MessageAttachment): string | null {
         return m.end != null && m.end > m.start ? `${base}&end=${m.end}` : base;
     }
     if (att.kind === 'playlist' && att.playlist) return `/playlists/${att.playlist.uuid}`;
+    if (att.kind === 'swipe' && att.swipe) return swipePath(att.swipe.id);
     return null;
 }
 
@@ -191,6 +193,7 @@ const KIND_LABELS: Record<string, string> = {
     marker: 'Marker',
     playlist: 'Playlist',
     lobby: 'Watch together',
+    swipe: 'Swipe Match',
 };
 
 export interface ShareCardInfo {
@@ -260,6 +263,18 @@ export function shareCardInfo(att: MessageAttachment): ShareCardInfo {
             badge: `${l.online_count} online`,
         };
     }
+    if (att.kind === 'swipe' && att.swipe) {
+        const s = att.swipe;
+        const state = !s.running ? 'Over' : s.joined ? 'Joined' : 'Tap to join';
+        return {
+            kindLabel,
+            icon: 'heroicons:heart',
+            title: s.name,
+            subtitle: `${state} - ${s.members} people - by ${s.creator_username}`,
+            thumbnail: null,
+            badge: `${s.cards} cards`,
+        };
+    }
     return {
         kindLabel,
         icon: 'heroicons:no-symbol',
@@ -279,7 +294,9 @@ export function unavailableShareText(att: MessageAttachment): string {
               ? 'This marker'
               : att.kind === 'playlist'
                 ? 'This playlist'
-                : 'This lobby';
+                : att.kind === 'swipe'
+                  ? 'This session'
+                  : 'This lobby';
     switch (att.reason) {
         case 'trashed':
             return `${what} is in the trash`;
@@ -310,6 +327,8 @@ export function messagePreviewText(preview: MessagePreview | null, myId: number)
             return `${prefix}Shared a playlist`;
         case 'lobby':
             return `${prefix}Sent a lobby invite`;
+        case 'swipe':
+            return `${prefix}Sent a Swipe Match invite`;
         default:
             return prefix.trim() || 'Message';
     }

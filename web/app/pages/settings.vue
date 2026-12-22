@@ -318,6 +318,7 @@ definePageMeta({ middleware: ['auth'] });
                         :active-sub-tab="activeSubTab"
                     />
                     <SettingsAnnouncements v-if="activeTab === 'announcements'" />
+                    <SettingsSwipeMatch v-if="activeTab === 'swipe-match'" ref="settingsAppRef" />
                     <SettingsAudit v-if="activeTab === 'audit'" />
                     <SettingsWebhooks v-if="activeTab === 'webhooks'" />
                 </div>

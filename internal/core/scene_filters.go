@@ -153,3 +153,15 @@ func sceneSearchParamsFromFilters(f data.Filters, userID uint, viewer Permission
 	}
 	return p, true, nil
 }
+
+// ValidateSceneFilters is validateSceneFilters for the features outside this package that save
+// or run search criteria (the Swipe Match decks, docs/SWIPE_MATCH.md).
+func ValidateSceneFilters(f data.Filters, owner PermissionHolder) (data.Filters, error) {
+	return validateSceneFilters(f, owner)
+}
+
+// SceneFilterSearch maps search criteria to the scene search, evaluated for the viewer (see
+// sceneSearchParamsFromFilters). ok is false when nothing can match.
+func SceneFilterSearch(f data.Filters, viewer *UserAccess, tags ProfileTagResolver, limit int) (params data.SceneSearchParams, ok bool, err error) {
+	return sceneSearchParamsFromFilters(f, viewer.UserID, viewer, tags, 1, limit)
+}

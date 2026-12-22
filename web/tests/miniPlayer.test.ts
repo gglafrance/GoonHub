@@ -16,6 +16,8 @@ describe('isMiniPlayerBlockedPath', () => {
         ['/watch/12', true],
         ['/together/abc', true],
         ['/together/join/xyz', true],
+        ['/match/6f1d8a4e-1111-4c2b-9d3e-000000000149', true],
+        ['/match', false],
         ['/mosaic', true],
         ['/mosaic/3', true],
         ['/mosaic/new', true],

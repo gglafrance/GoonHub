@@ -45,6 +45,7 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 	out := make(map[uint]*AttachmentView)
 	var sceneIDs, markerIDs, playlistIDs []uint
 	lobbies := make(map[lobbyRef]*LobbyInviteCard)
+	var swipeIDs []uuid.UUID
 	for _, m := range msgs {
 		if m.DeletedAt != nil || m.AttachmentKind == nil {
 			continue
@@ -65,6 +66,10 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 		case data.AttachmentLobby:
 			if m.AttachmentLobbyUUID != nil && m.SenderID != nil {
 				lobbies[lobbyRef{id: *m.AttachmentLobbyUUID, inviter: *m.SenderID}] = nil
+			}
+		case data.AttachmentSwipe:
+			if m.AttachmentSwipeUUID != nil {
+				swipeIDs = append(swipeIDs, *m.AttachmentSwipeUUID)
 			}
 		}
 	}
@@ -111,6 +116,15 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 		}
 	}
 
+	var swipes map[uuid.UUID]*SwipeInviteCard
+	if s.swipes != nil && len(swipeIDs) > 0 && viewer.Has(PermSwipeUse) {
+		cards, err := s.swipes.InviteCards(swipeIDs, viewer)
+		if err != nil {
+			s.logger.Warn("Failed to resolve the Swipe Match invitations", zap.Error(err))
+		}
+		swipes = cards
+	}
+
 	for _, m := range msgs {
 		if m.DeletedAt != nil || m.AttachmentKind == nil {
 			continue
@@ -125,6 +139,8 @@ func (s *MessageService) resolveAttachments(ctx context.Context, msgs []data.Mes
 			out[m.ID] = s.playlistView(m, playlists, canScenes, viewer)
 		case data.AttachmentLobby:
 			out[m.ID] = s.lobbyView(m, lobbies, viewer)
+		case data.AttachmentSwipe:
+			out[m.ID] = swipeView(m, swipes, viewer)
 		default:
 			out[m.ID] = unavailable(kind, ShareReasonNotFound)
 		}
@@ -243,4 +259,16 @@ func (s *MessageService) lobbyView(m data.Message, cards map[lobbyRef]*LobbyInvi
 		return unavailable(data.AttachmentLobby, ShareReasonNotJoinable)
 	}
 	return &AttachmentView{Kind: data.AttachmentLobby, Available: true, Lobby: card}
+}
+
+// swipeView is the card of a Swipe Match invitation: only for the members of the session (and
+// the invited users), "not found" for anyone else and once it is deleted.
+func swipeView(m data.Message, cards map[uuid.UUID]*SwipeInviteCard, viewer *UserAccess) *AttachmentView {
+	if !viewer.Has(PermSwipeUse) {
+		return unavailable(data.AttachmentSwipe, ShareReasonNoPermission)
+	}
+	if m.AttachmentSwipeUUID == nil || cards[*m.AttachmentSwipeUUID] == nil {
+		return unavailable(data.AttachmentSwipe, ShareReasonNotFound)
+	}
+	return &AttachmentView{Kind: data.AttachmentSwipe, Available: true, Swipe: cards[*m.AttachmentSwipeUUID]}
 }
