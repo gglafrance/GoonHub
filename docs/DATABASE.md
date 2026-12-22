@@ -21,7 +21,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 9. [Job System](#job-system) (and [Integrity Checks](#integrity-checks))
 10. [Storage & Scanning](#storage--scanning)
 11. [Duplicate Detection](#duplicate-detection)
-12. [Goon2gether](#goon2gether)
+12. [Goon2gether](#goon2gether) (and [Swipe Match](#swipe-match))
 13. [Application Settings](#application-settings) (and [Appearance](#appearance), [What's new](#whats-new), [Mini-player](#mini-player))
 14. [Audit Log](#audit-log)
 15. [Webhooks](#webhooks)
@@ -2411,6 +2411,55 @@ under `filename` (random hex name, never a media directory) and served at `/emot
 | `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
 
 **Indexes:** `idx_emotes_name_lower` UNIQUE on `LOWER(name)`, `idx_emotes_filename` UNIQUE. **Constraints:** CHECK `chk_emotes_name`, `chk_emotes_content_type`.
+
+---
+
+## Swipe Match
+
+Decks of scenes swiped by several users (`docs/SWIPE_MATCH.md`), migration 149.
+
+### `swipe_settings`
+
+One row (`id = 1`): `enabled`, `max_participants` (8), `max_deck_size` (200), `default_deck_size`
+(30), `default_min_duration` (60 s), `session_lifetime_hours` (168), `max_active_sessions` (5),
+`retention_days` (30, 0 = forever), `updated_by`, `updated_at`. Bounds in CHECK constraints.
+
+### `swipe_sessions`
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` / `uuid` | `BIGSERIAL` / `UUID` UNIQUE | the API uses the UUID |
+| `creator_id` | `BIGINT` FK users CASCADE | |
+| `name` | `VARCHAR(100)` | |
+| `rule` | `VARCHAR(10)` | `all` or `majority` |
+| `source` | `JSONB` | kind, filters, playlist, durations: read again for "more cards" |
+| `status`, `end_reason` | `VARCHAR(10)` | `active` / `ended`; `ended`, `expired`, `alone` |
+| `expires_at`, `ended_at` | `TIMESTAMPTZ` | `ended_at` set if and only if `status = 'ended'` |
+| `room_lobby_uuid`, `room_user_id` | `UUID`, `BIGINT` FK users SET NULL | Goon2gether room of the matches and who opened it. No foreign key on the lobby: it is deleted when it closes |
+
+### `swipe_participants`
+
+PK `(session_id, user_id)`: `status` (`invited`, `joined`, `left`), `seed` (the member's own order
+of the cards), `invited_at`, `joined_at`, `left_at`. The row of somebody who left is kept.
+
+### `swipe_cards`
+
+PK `(session_id, scene_id)`, `batch` (0, then one more per "more cards"). Deleted with the scene.
+
+### `swipe_votes`
+
+`session_id`, `scene_id` (FK to the card, CASCADE), `user_id` (SET NULL: the votes of a deleted
+account still count), `vote` (0 no, 1 yes, 2 super), UNIQUE `(session_id, scene_id, user_id)`.
+**Private to their author**: never expose them to another user, nor anything computed from the
+refusals.
+
+### `swipe_matches`
+
+PK `(session_id, scene_id)`, `matched_at`. The primary key makes a match happen once whatever the
+concurrency.
+
+Migration 149 also adds `messages.attachment_swipe_uuid` (no foreign key) and `swipe` to
+`chk_messages_attachment_kind`.
 
 ---
 

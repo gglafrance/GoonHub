@@ -2,7 +2,7 @@
 
 export type MessagePolicy = 'everyone' | 'mutuals' | 'friends' | 'nobody';
 
-export type AttachmentKind = 'scene' | 'marker' | 'playlist' | 'lobby';
+export type AttachmentKind = 'scene' | 'marker' | 'playlist' | 'lobby' | 'swipe';
 
 export type ReadOnlyReason = 'no_permission' | 'deleted_user' | 'policy';
 
@@ -57,6 +57,17 @@ export interface LobbyInviteCard {
     joinable: boolean;
 }
 
+/** A Swipe Match session one is invited to or a member of (docs/SWIPE_MATCH.md). */
+export interface SwipeInviteCard {
+    id: string;
+    name: string;
+    creator_username: string;
+    members: number;
+    cards: number;
+    joined: boolean;
+    running: boolean;
+}
+
 /** The share of a message, resolved for me (only kind and reason when not available). */
 export interface MessageAttachment {
     kind: AttachmentKind;
@@ -67,6 +78,7 @@ export interface MessageAttachment {
     marker?: ShareMarkerCard;
     playlist?: SharePlaylistCard;
     lobby?: LobbyInviteCard;
+    swipe?: SwipeInviteCard;
 }
 
 /** A user who reacted to a message (a participant). */
@@ -150,6 +162,7 @@ export interface ShareTarget {
     marker_id?: number;
     playlist_uuid?: string;
     lobby_id?: string;
+    swipe_id?: string;
 }
 
 export interface SendMessageBody {

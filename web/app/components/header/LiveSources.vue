@@ -21,6 +21,8 @@ const feedStore = useFeedStore();
 const playlistInvites = usePlaylistInvitesStore();
 // Saved mosaics: the list of the "Add to mosaic" menus and their toasts (docs/MOSAIC.md)
 const mosaics = useMosaicsStore();
+// Swipe Match: invitations (badge, toasts) and match toasts (docs/SWIPE_MATCH.md)
+const swipeStore = useSwipeStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -102,7 +104,17 @@ watch(
     { immediate: true },
 );
 
+watch(
+    () => swipeStore.canUse,
+    (can) => {
+        if (can) swipeStore.start();
+        else swipeStore.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
+    swipeStore.stop();
     mosaics.stop();
     feedStore.stop();
     socialStore.stop();
@@ -132,6 +144,7 @@ watch(
         if (feedStore.canView) feedStore.refresh();
         if (playlistInvites.canCollaborate) playlistInvites.refresh();
         if (mosaics.canSave) mosaics.reconnected();
+        if (swipeStore.canUse) swipeStore.reconnected();
     },
 );
 </script>
@@ -141,5 +154,6 @@ watch(
     <TorrentsToasts v-if="canTorrents" />
     <PlaylistCollabToasts v-if="playlistInvites.canCollaborate" />
     <MosaicToasts v-if="mosaics.canUse" />
+    <MatchToasts v-if="swipeStore.canUse" />
     <WhatsNewModal />
 </template>

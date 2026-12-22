@@ -16,12 +16,14 @@ const (
 	AttachmentMarker   = "marker"
 	AttachmentPlaylist = "playlist"
 	AttachmentLobby    = "lobby"
+	// AttachmentSwipe is a Swipe Match session (docs/SWIPE_MATCH.md); only its invitations send it
+	AttachmentSwipe = "swipe"
 )
 
 // ValidAttachmentKind reports whether kind is a known attachment kind.
 func ValidAttachmentKind(kind string) bool {
 	switch kind {
-	case AttachmentScene, AttachmentMarker, AttachmentPlaylist, AttachmentLobby:
+	case AttachmentScene, AttachmentMarker, AttachmentPlaylist, AttachmentLobby, AttachmentSwipe:
 		return true
 	}
 	return false
@@ -65,6 +67,7 @@ type Message struct {
 	AttachmentMarkerID   *uint      `gorm:"column:attachment_marker_id"`
 	AttachmentPlaylistID *uint      `gorm:"column:attachment_playlist_id"`
 	AttachmentLobbyUUID  *uuid.UUID `gorm:"column:attachment_lobby_uuid;type:uuid"`
+	AttachmentSwipeUUID  *uuid.UUID `gorm:"column:attachment_swipe_uuid;type:uuid"`
 	AttachmentTimeS      *float64   `gorm:"column:attachment_time_s"`
 	EditedAt             *time.Time `gorm:"column:edited_at"`
 	DeletedAt            *time.Time `gorm:"column:deleted_at"`

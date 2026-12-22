@@ -55,6 +55,13 @@ var SSE_EVENT_TYPES = [
     'playlist:invitations_changed',
     // saved mosaics created, changed or deleted (targeted, see app/utils/mosaicCollections.ts)
     'mosaic:changed',
+    // Swipe Match: invitations, matches, progress (targeted, see app/utils/swipe.ts)
+    'swipe:invited',
+    'swipe:invitations_changed',
+    'swipe:match',
+    'swipe:progress',
+    'swipe:session',
+    'swipe:removed',
     // theme and accent (see app/utils/themes.ts): instance default (broadcast), own (targeted)
     'appearance:default',
     'settings:appearance',

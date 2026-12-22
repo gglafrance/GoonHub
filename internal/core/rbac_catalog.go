@@ -93,6 +93,15 @@ const (
 	PermTogetherRouletteVeto = "goon2gether:roulette_veto"
 )
 
+// Swipe Match permissions (docs/SWIPE_MATCH.md).
+const (
+	PermSwipeUse       = "swipe:use"
+	PermSwipeCreate    = "swipe:create"
+	PermSwipeInvite    = "swipe:invite"
+	PermSwipeInviteAny = "swipe:invite_any_user"
+	PermSwipeConfigure = "swipe:configure"
+)
+
 // Appearance permissions (docs/THEMES.md).
 const (
 	PermAppearanceCustomize     = "appearance:customize"
@@ -153,6 +162,7 @@ const (
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
 	PermGroupTorrents   = "Torrents"
+	PermGroupSwipe      = "Swipe Match"
 )
 
 // CatalogPermission is a permission of the catalog, with the default grants applied the
@@ -210,6 +220,11 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermTogetherRouletteSpin, Group: PermGroupTogether, Description: "Spin the roulette of a lobby (a random scene from the shared tastes of the members), with control of the lobby", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermTogetherUse},
 	{Name: PermTogetherRouletteVeto, Group: PermGroupTogether, Description: "Veto the scene drawn by the roulette (it is drawn again)", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermTogetherUse},
 	{Name: PermEmotesManage, Group: PermGroupTogether, Description: "Upload, rename and delete the custom emotes", GrantRoles: []string{"moderator"}},
+	{Name: PermSwipeUse, Group: PermGroupSwipe, Description: "Take part in Swipe Match sessions one is invited to: swipe the deck, see the matches", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSwipeCreate, Group: PermGroupSwipe, Description: "Create Swipe Match sessions with one's friends, add cards to them, end and delete them", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSwipeInvite, Group: PermGroupSwipe, Description: "Invite more people to a running session one created", GrantRoles: []string{"user", "moderator"}, GrantFrom: PermScenesView},
+	{Name: PermSwipeInviteAny, Group: PermGroupSwipe, Description: "Invite users who are not one's friends to Swipe Match (their privacy setting still applies)", GrantRoles: []string{"moderator"}},
+	{Name: PermSwipeConfigure, Group: PermGroupSwipe, Description: "Swipe Match instance settings: on or off, limits, session lifetime", GrantFrom: PermSettingsManage},
 	{Name: PermSocialUse, Group: PermGroupSocial, Description: "Follow users and send or accept friend requests", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermMessagesUse, Group: PermGroupSocial, Description: "Send messages to other users and share videos, markers, playlists and lobbies with them", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermFeedView, Group: PermGroupSocial, Description: "See the activity feed of the people one follows and one's friends (what they like, rate, mark, share), and the Friends activity homepage widget; each activity still follows its author's privacy", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},

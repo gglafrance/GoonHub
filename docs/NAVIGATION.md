@@ -55,6 +55,7 @@ the user on every device. Editor: Settings > Navigation.
 | `search`, `markers`, `playlists`, `history`, `actors`, `studios`, `triage` | both | yes | | |
 | `together` | both | yes | | `goon2gether:use` |
 | `watch_later` (live badge: items in the queue, `docs/WATCH_LATER.md`) | both | yes | | `watch_later:use` |
+| `swipe_match` (`docs/SWIPE_MATCH.md`; hidden while turned off in the instance settings; badge: invitations) | both | yes | | `swipe:use` |
 | `mosaic` (several videos at once: the hub of the saved mosaics, `docs/MOSAIC.md`) | both | yes | | `mosaic:use` |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |

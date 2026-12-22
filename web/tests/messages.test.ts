@@ -269,6 +269,35 @@ describe('share cards', () => {
         ).toBeNull();
     });
 
+    test('swipe match invitation', () => {
+        const att = {
+            kind: 'swipe' as const,
+            available: true,
+            swipe: {
+                id: 'abc',
+                name: 'Tonight',
+                creator_username: 'bob',
+                members: 3,
+                cards: 30,
+                joined: false,
+                running: true,
+            },
+        };
+        expect(shareCardLink(att)).toBe('/match/abc');
+        expect(shareCardInfo(att)).toMatchObject({
+            title: 'Tonight',
+            subtitle: 'Tap to join - 3 people - by bob',
+            badge: '30 cards',
+            thumbnail: null,
+        });
+        expect(
+            shareCardInfo({ ...att, swipe: { ...att.swipe, running: false } }).subtitle,
+        ).toStartWith('Over');
+        expect(unavailableShareText({ kind: 'swipe', available: false, reason: 'not_found' })).toBe(
+            'This session no longer exists',
+        );
+    });
+
     test('not available texts', () => {
         expect(unavailableShareText({ kind: 'scene', available: false, reason: 'trashed' })).toBe(
             'This video is in the trash',

@@ -96,6 +96,9 @@ const (
 	// PrivacyPlaylistInvites: who can invite the user to collaborate on a playlist
 	// (docs/COLLABORATIVE_PLAYLISTS.md)
 	PrivacyPlaylistInvites = "playlist_invites"
+	// PrivacySwipeInvites: who can invite the user to a Swipe Match session
+	// (docs/SWIPE_MATCH.md)
+	PrivacySwipeInvites = "swipe_invites"
 )
 
 // Privacy item groups (shown by the UI, in this order).
@@ -136,6 +139,7 @@ var PrivacyCatalog = []PrivacyItem{
 	{Key: PrivacyNowWatching, Label: "Now watching", Description: "What you are watching right now (only shown to who also sees your online status)", Group: PrivacyGroupPresence, Default: AudienceFriends},
 	{Key: PrivacyFeed, Label: "Activity in feeds", Description: "Showing what you do (likes, ratings, O, markers, playlists, lists, new friends and follows, public lobbies) in the activity feed of the people who follow you or are your friends. Each kind of activity also needs its own item above (Liked videos, Ratings, Jizz, Recent markers, Friends list, Followers and following); a playlist is still only shown to its own audience", Group: PrivacyGroupFeed, Default: AudienceFriends},
 	{Key: PrivacyPlaylistInvites, Label: "Playlist collaboration", Description: "Who can invite you to collaborate on their playlists. Inviting someone who is not a friend also needs a permission; \"Only me\" turns invitations off", Group: PrivacyGroupInvitations, Default: AudienceFriends},
+	{Key: PrivacySwipeInvites, Label: "Swipe Match", Description: "Who can invite you to a Swipe Match session. Inviting someone who is not a friend also needs a permission; \"Only me\" turns invitations off", Group: PrivacyGroupInvitations, Default: AudienceFriends},
 }
 
 // privacyItemByKey returns the catalog item of a key.

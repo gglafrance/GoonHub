@@ -86,6 +86,7 @@ definePageMeta({
             </div>
             <div class="ml-auto flex flex-wrap items-center gap-3">
                 <TogetherLobbyJoinCode />
+                <MatchEntryButton />
                 <button
                     v-if="canHost"
                     class="bg-lava hover:bg-lava/90 flex items-center gap-1.5 rounded-lg px-3 py-1.5

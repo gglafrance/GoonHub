@@ -98,6 +98,15 @@ export function useCommandPaletteCommands() {
                 permissions: ['goon2gether:use'],
             },
             {
+                id: 'page:/match',
+                group: 'pages',
+                label: 'Swipe Match',
+                icon: 'heroicons:heart',
+                to: '/match',
+                keywords: ['swipe', 'match', 'tinder', 'what to watch', 'decide'],
+                permissions: ['swipe:use'],
+            },
+            {
                 id: 'page:/mosaic',
                 group: 'pages',
                 label: 'Mosaic',

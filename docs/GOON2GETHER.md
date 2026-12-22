@@ -17,6 +17,8 @@ Teleparty, inside GoonHub.
   (auto-next mode, anonymous members) and 107 (`lobby_history`, the play of the current item),
   see `docs/DATABASE.md`.
 
+Swipe Match (`docs/SWIPE_MATCH.md`) helps choose what to watch and opens a lobby with the result.
+
 ## Concepts
 
 - **Lobby**: named room, `public` (listed on `/together`) or `private` (not listed, joined with

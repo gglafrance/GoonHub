@@ -172,6 +172,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...navLeft,
     },
     {
+        id: 'swipe_match',
+        label: 'Swipe Match',
+        icon: 'heroicons:heart',
+        to: '/match',
+        permission: 'swipe:use',
+        ...navLeft,
+    },
+    {
         id: 'mosaic',
         label: 'Mosaic',
         icon: 'heroicons:squares-2x2',
@@ -257,12 +265,14 @@ export function navItemAllowed(
 }
 
 /** Features that can be turned off server side, hiding the items of their permission. */
-export type NavFeature = 'torrents';
+export type NavFeature = 'torrents' | 'swipe';
 
 /** The feature of a permission, when its items are hidden while that feature is off. */
 export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {
     // the Torrents entry while the qBittorrent integration is disabled (docs/TORRENTS.md)
     'torrents:view': 'torrents',
+    // Swipe Match turned off in the instance settings (docs/SWIPE_MATCH.md)
+    'swipe:use': 'swipe',
 };
 
 /**
