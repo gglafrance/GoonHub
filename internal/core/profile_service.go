@@ -101,6 +101,12 @@ func NewProfileService(repo data.ProfileRepository, socialRepo data.SocialReposi
 	return s
 }
 
+// WithTierLists gives the tier lists block its lists.
+func (s *ProfileService) WithTierLists(lists *TierListService) *ProfileService {
+	s.deps.TierLists = lists.ProfileLists
+	return s
+}
+
 // profileLimit returns v, def when v is not set (<= 0), bounded to [lo, hi].
 func profileLimit(v, def, lo, hi int) int {
 	if v <= 0 {

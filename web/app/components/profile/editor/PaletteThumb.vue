@@ -17,6 +17,7 @@ const SHAPES: Record<string, string> = {
     activity_calendar: 'calendar',
     playlists: 'stack',
     exploration: 'stats',
+    tier_lists: 'rows',
     friends: 'avatars',
 };
 const shape = computed(() => SHAPES[props.type] ?? 'cards');

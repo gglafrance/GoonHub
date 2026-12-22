@@ -35,9 +35,17 @@ const mosaicSection = computed(() => ({
 // Shortcuts of the swipe screen, listed first while on it (docs/SWIPE_MATCH.md)
 const swipeSection = { category: 'Swipe Match', items: SWIPE_SHORTCUTS };
 
+// Shortcuts of the duel page, listed first while on it (docs/DUELS.md)
+const duelSection = computed(() => ({
+    category: 'Duels',
+    items: DUEL_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
 const shortcuts = computed(() => {
     const player = playerSections.value;
     if (isSwipePath(route.path)) return [swipeSection, ...player, triageSection.value];
+    if (route.path.startsWith('/duels/'))
+        return [duelSection.value, ...player, triageSection.value];
     if (isMosaicPlayerPath(route.path))
         return [mosaicSection.value, ...player, triageSection.value];
     return props.triageFirst ? [triageSection.value, ...player] : [...player, triageSection.value];

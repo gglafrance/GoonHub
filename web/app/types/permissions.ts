@@ -92,6 +92,13 @@ export type PermissionName =
     | 'library_map:expedition'
     | 'library_map:compare'
     | 'library_map:manage'
+    // Duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md)
+    | 'duels:use'
+    | 'tier_lists:view'
+    | 'tier_lists:create'
+    | 'tier_lists:share'
+    | 'tier_lists:publish'
+    | 'tier_lists:moderate'
     | 'appearance:customize'
     | 'appearance:custom_accent'
     | 'appearance:manage_default'

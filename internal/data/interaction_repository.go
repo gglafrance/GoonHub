@@ -447,7 +447,8 @@ func (r *InteractionRepositoryImpl) GetJizzCountsBySceneIDs(userID uint, sceneID
 	return r.jizzCounts(userID, sceneIDs)
 }
 
-// ReassignInteractionsToScene moves user interactions from one scene to another.
+// ReassignInteractionsToScene moves user interactions (ratings, likes, O, duels, tier list
+// entries) from one scene to another.
 // For each interaction table, it inserts records that don't already exist on the
 // target scene, then deletes the originals from the source scene.
 func (r *InteractionRepositoryImpl) ReassignInteractionsToScene(fromSceneID, toSceneID uint) error {
@@ -507,7 +508,8 @@ func (r *InteractionRepositoryImpl) ReassignInteractionsToScene(fromSceneID, toS
 			return err
 		}
 
-		return nil
+		// Duels, hidden items and tier lists (docs/DUELS.md)
+		return mergeRankedItem(tx, RankedScene, fromSceneID, toSceneID)
 	})
 }
 

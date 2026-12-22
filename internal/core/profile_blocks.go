@@ -86,6 +86,8 @@ type ProfileBlockDeps struct {
 	ListFigures func(ctx context.Context, ownerID uint, items []ProfileSceneItem, kinds []string) error
 	// LibraryMap gives the owner's exploration of the library (nil: no such block content)
 	LibraryMap *LibraryMapService
+	// TierLists returns the last changed tier lists of the owner the viewer may see (nil: none)
+	TierLists func(ownerID, viewerID uint, limit int) ([]TierListCard, int64, error)
 	// Now returns the current time (tests).
 	Now func() time.Time
 }

@@ -1,10 +1,10 @@
 import type { Ref } from 'vue';
 import type { DropAxis } from '~/utils/dropTarget';
 
-/** What is being dragged in the profile editor. */
+/** What is being dragged (profile editor, tier lists). */
 export interface DragItem {
-    kind: 'block' | 'section' | 'tab' | 'palette';
-    /** Block, section or tab id; the block type for the palette */
+    kind: 'block' | 'section' | 'tab' | 'palette' | 'tier_item';
+    /** Block, section, tab or item id; the block type for the palette */
     id: string;
     label: string;
 }

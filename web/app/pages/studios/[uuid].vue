@@ -593,6 +593,7 @@ definePageMeta({
                                     {{ studio.scene_count }}
                                     {{ studio.scene_count === 1 ? 'scene' : 'scenes' }}
                                 </div>
+                                <DuelsRankBadge :id="studio.id" type="studio" class="mt-2" />
                             </div>
 
                             <!-- Desktop: Full admin buttons -->

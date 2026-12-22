@@ -154,6 +154,16 @@ const (
 	PermAnnouncementsManage  = "announcements:manage"
 )
 
+// Duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md)
+const (
+	PermDuelsUse          = "duels:use"
+	PermTierListsView     = "tier_lists:view"
+	PermTierListsCreate   = "tier_lists:create"
+	PermTierListsShare    = "tier_lists:share"
+	PermTierListsPublish  = "tier_lists:publish"
+	PermTierListsModerate = "tier_lists:moderate"
+)
+
 // Permission groups (shown by the UI).
 const (
 	PermGroupScenes     = "Scenes"
@@ -173,6 +183,7 @@ const (
 	PermGroupMosaic     = "Mosaic"
 	PermGroupPMV        = "PMV"
 	PermGroupLibraryMap = "Library map"
+	PermGroupDuels      = "Duels & tier lists"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -240,6 +251,12 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermLibraryMapExpedition, Group: PermGroupLibraryMap, Description: "Expeditions: draw videos never watched from the map and play them in a row", GrantRoles: []string{"user"}, GrantFrom: PermLibraryMapUse},
 	{Name: PermLibraryMapCompare, Group: PermGroupLibraryMap, Description: "Compare one's map with the friends who share their exploration (rough levels per zone), and explore together in a Goon2gether room (which also needs goon2gether:host)", GrantRoles: []string{"user"}, GrantFrom: PermLibraryMapUse},
 	{Name: PermLibraryMapManage, Group: PermGroupLibraryMap, Description: "Library map settings of the instance: on or off, when a video counts as watched, expedition and zone limits", GrantFrom: PermSettingsManage},
+	{Name: PermDuelsUse, Group: PermGroupDuels, Description: "Duels: compare videos, actors, studios and markers two by two and get a personal ranking out of it", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermTierListsView, Group: PermGroupDuels, Description: "Open the tier lists pages; see, compare and duplicate the lists of other users one is in the audience of", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermTierListsCreate, Group: PermGroupDuels, Description: "Create, fill and edit one's own tier lists (with tier_lists:view)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermTierListsShare, Group: PermGroupDuels, Description: "Share one's own tier lists with friends, mutuals or followers", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermTierListsPublish, Group: PermGroupDuels, Description: "Make one's own tier lists public to every user of the instance", GrantRoles: []string{"moderator"}},
+	{Name: PermTierListsModerate, Group: PermGroupDuels, Description: "Unpublish other users' public tier lists (they become private)", GrantRoles: []string{"moderator"}},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

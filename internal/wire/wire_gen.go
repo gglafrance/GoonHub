@@ -225,11 +225,15 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	togetherHandler := provideTogetherHandler(configConfig, hub, emoteService, sessionService, logger)
 	socialHandler := provideSocialHandler(socialService, privacyService, configConfig)
 	profileRepository := provideProfileRepository(db)
-	profileService := provideProfileService(profileRepository, socialRepository, markerRepository, socialService, privacyService, homepageService, searchService, tagRepository, savedSearchRepository, interactionRepository, libraryMapService, configConfig, logger)
+	tierListRepository := provideTierListRepository(db)
+	duelRepository := provideDuelRepository(db)
+	rankedPools := provideRankedPools(duelRepository, tierListRepository, playlistService, savedSearchRepository, searchService, tagRepository)
+	tierListService := provideTierListService(tierListRepository, duelRepository, rankedPools, playlistService, eventBus, logger)
+	profileService := provideProfileService(profileRepository, socialRepository, markerRepository, socialService, privacyService, homepageService, searchService, tagRepository, savedSearchRepository, interactionRepository, libraryMapService, configConfig, tierListService, logger)
 	profileHandler := provideProfileHandler(profileService, configConfig, markerService, interactionRepository, tagRepository, actorRepository)
 	presenceHandler := providePresenceHandler(presenceService)
 	lobbyInvites := provideLobbyInvites(configConfig, hub)
-	messageService := provideMessageService(messageRepository, socialRepository, socialService, rbacService, lobbyInvites, emoteService, eventBus, configConfig, logger)
+	messageService := provideMessageService(messageRepository, socialRepository, socialService, rbacService, lobbyInvites, emoteService, tierListService, eventBus, configConfig, logger)
 	messageHandler := provideMessageHandler(messageService, configConfig)
 	watchLaterHandler := provideWatchLaterHandler(watchLaterService)
 	inviteHandler := provideInviteHandler(inviteService, authHandler, configConfig, logger)
@@ -279,11 +283,14 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	swipeRepository := provideSwipeRepository(db)
 	swipeService := provideSwipeService(swipeRepository, socialRepository, privacyService, rbacService, eventBus, searchService, tagRepository, savedSearchService, playlistService, rouletteRepository, messageService, socialService, hub, configConfig, logger)
 	swipeHandler := provideSwipeHandler(swipeService)
+	duelService := provideDuelService(duelRepository, rankedPools, logger)
+	duelHandler := provideDuelHandler(duelService)
 	pmvRepository := providePMVRepository(db)
 	pmvService := providePMVService(pmvRepository, playlistService, transcoder, manager, configConfig, logger)
 	pmvHandler := providePMVHandler(pmvService)
 	libraryMapHandler := provideLibraryMapHandler(libraryMapService, rbacService, hub, configConfig)
-	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, swipeHandler, pmvHandler, libraryMapHandler, userRepository, configConfig)
+	tierListHandler := provideTierListHandler(tierListService)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, swipeHandler, duelHandler, pmvHandler, libraryMapHandler, tierListHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
@@ -1022,10 +1029,11 @@ func provideProfileRepository(db *gorm.DB) data.ProfileRepository {
 	return data.NewProfileRepository(db)
 }
 
-func provideProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *core.SocialService, privacy *core.PrivacyService, homepage *core.HomepageService, searchService *core.SearchService, tagRepo data.TagRepository, savedSearchRepo data.SavedSearchRepository, interactionRepo data.InteractionRepository, libraryMap *core.LibraryMapService, cfg *config.Config, logger *logging.Logger) *core.ProfileService {
+func provideProfileService(repo data.ProfileRepository, socialRepo data.SocialRepository, markerRepo data.MarkerRepository, social *core.SocialService, privacy *core.PrivacyService, homepage *core.HomepageService, searchService *core.SearchService, tagRepo data.TagRepository, savedSearchRepo data.SavedSearchRepository, interactionRepo data.InteractionRepository, libraryMap *core.LibraryMapService, cfg *config.Config, tierLists *core.TierListService, logger *logging.Logger) *core.ProfileService {
 	svc := core.NewProfileService(repo, socialRepo, markerRepo, social, privacy, homepage, cfg.Profiles, logger.Logger).
 		WithCustomLists(searchService, tagRepo, savedSearchRepo).
-		WithListFigures(interactionRepo)
+		WithListFigures(interactionRepo).
+		WithTierLists(tierLists)
 	svc.SetLibraryMap(libraryMap)
 	return svc
 }
@@ -1060,8 +1068,9 @@ func provideLobbyInvites(cfg *config.Config, hub *together.Hub) core.LobbyInvite
 // provideMessageService creates the messages (docs/MESSAGES.md), subscribed to the relation
 // changes (whether one can still write). The server emotes of Goon2gether are accepted as
 // reactions while it is enabled.
-func provideMessageService(repo data.MessageRepository, socialRepo data.SocialRepository, social *core.SocialService, rbacService *core.RBACService, lobbies core.LobbyInvites, emotes *together.EmoteService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MessageService {
+func provideMessageService(repo data.MessageRepository, socialRepo data.SocialRepository, social *core.SocialService, rbacService *core.RBACService, lobbies core.LobbyInvites, emotes *together.EmoteService, tierLists *core.TierListService, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MessageService {
 	s := core.NewMessageService(repo, socialRepo, social, rbacService, lobbies, eventBus, cfg.Messages, logger.Logger)
+	s.SetTierLists(tierLists)
 	if cfg.Goon2gether.Enabled && emotes != nil {
 		s.SetEmotes(emotes)
 	}
@@ -1184,6 +1193,34 @@ func provideLibraryMapHandler(service *core.LibraryMapService, rbacService *core
 		h.Lobbies = hub
 	}
 	return h
+}
+
+func provideDuelRepository(db *gorm.DB) data.DuelRepository {
+	return data.NewDuelRepository(db)
+}
+
+func provideTierListRepository(db *gorm.DB) data.TierListRepository {
+	return data.NewTierListRepository(db)
+}
+
+func provideRankedPools(repo data.DuelRepository, lists data.TierListRepository, playlists *core.PlaylistService, searches data.SavedSearchRepository, searchService *core.SearchService, tagRepo data.TagRepository) *core.RankedPools {
+	return core.NewRankedPools(repo, lists, playlists, searches, searchService, tagRepo)
+}
+
+func provideDuelService(repo data.DuelRepository, pools *core.RankedPools, logger *logging.Logger) *core.DuelService {
+	return core.NewDuelService(repo, pools, logger.Logger)
+}
+
+func provideTierListService(repo data.TierListRepository, duels data.DuelRepository, pools *core.RankedPools, playlists *core.PlaylistService, eventBus *core.EventBus, logger *logging.Logger) *core.TierListService {
+	return core.NewTierListService(repo, duels, pools, playlists, eventBus, logger.Logger)
+}
+
+func provideDuelHandler(service *core.DuelService) *handler.DuelHandler {
+	return handler.NewDuelHandler(service)
+}
+
+func provideTierListHandler(service *core.TierListService) *handler.TierListHandler {
+	return handler.NewTierListHandler(service)
 }
 
 func provideFeedHandler(service *core.ActivityService) *handler.FeedHandler {
@@ -1474,7 +1511,7 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:    torrentHandler,
 		FeedHandler:       feedHandler,
@@ -1487,6 +1524,8 @@ func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHa
 		AuditHandler:      auditHandler,
 		WebhookHandler:    webhookHandler,
 		LibraryMapHandler: libraryMapHandler,
+		DuelHandler:       duelHandler,
+		TierListHandler:   tierListHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

@@ -59,6 +59,8 @@ const items = computed<ShareTarget[]>(() => {
             return [{ kind: 'marker', marker_id: s.markerId }];
         case 'playlist':
             return [{ kind: 'playlist', playlist_uuid: s.uuid }];
+        case 'tier_list':
+            return [{ kind: 'tier_list', tier_list_uuid: s.uuid }];
         case 'lobby':
             return [{ kind: 'lobby', lobby_id: s.lobbyId }];
     }
@@ -75,6 +77,7 @@ const heading = computed(() => {
         case 'marker':
             return 'Share marker';
         case 'playlist':
+        case 'tier_list':
             return `Share "${s.name}"`;
         case 'lobby':
             return 'Invite friends';

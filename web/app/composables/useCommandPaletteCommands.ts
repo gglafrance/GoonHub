@@ -35,6 +35,7 @@ export function useCommandPaletteCommands() {
     const { fetchSceneStudio } = useApiStudios();
     const watchLater = useWatchLaterStore();
     const libraryMap = useLibraryMapStore();
+    const duels = useDuelsStore();
 
     const perms = useMyPermissions();
     const allowed = (item: { permissions?: readonly PermissionName[] }) =>
@@ -138,6 +139,24 @@ export function useCommandPaletteCommands() {
                 permissions: ['pmv:use'],
             },
             {
+                id: 'page:/duels',
+                group: 'pages',
+                label: 'Duels',
+                icon: 'heroicons:scale',
+                to: '/duels',
+                keywords: ['ranking', 'versus', 'compare', 'tournament', 'elo'],
+                permissions: ['duels:use'],
+            },
+            {
+                id: 'page:/tier-lists',
+                group: 'pages',
+                label: 'Tier lists',
+                icon: 'heroicons:bars-3-bottom-left',
+                to: '/tier-lists',
+                keywords: ['ranking', 'tiers', 'best of'],
+                permissions: ['tier_lists:view'],
+            },
+            {
                 id: 'page:/markers',
                 group: 'pages',
                 label: 'Markers',
@@ -237,7 +256,12 @@ export function useCommandPaletteCommands() {
             });
         }
 
-        return items.filter(allowed);
+        // Duels and tier lists can be turned off for the instance (docs/DUELS.md)
+        const off = new Set([
+            duels.canDuel ? '' : 'page:/duels',
+            duels.canViewTierLists ? '' : 'page:/tier-lists',
+        ]);
+        return items.filter((item) => allowed(item) && !off.has(item.id));
     });
 
     const corePages = computed(() => pages.value.filter((p) => CORE_PAGE_IDS.has(p.id)));

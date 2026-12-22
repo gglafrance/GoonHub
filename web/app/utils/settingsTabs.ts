@@ -28,7 +28,8 @@ export type SettingsTabId =
     | 'pmv'
     | 'announcements'
     | 'swipe-match'
-    | 'webhooks';
+    | 'webhooks'
+    | 'duels';
 
 export interface SettingsSubTabConfig {
     icon: string;
@@ -298,6 +299,14 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         admin: true,
         permissions: ['webhooks:view', 'webhooks:manage'],
     },
+    {
+        // On/off and limits of the duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md)
+        id: 'duels',
+        label: 'Duels & tier lists',
+        icon: 'heroicons:scale',
+        admin: true,
+        permissions: ['settings:manage'],
+    },
 ];
 
 type PermissionCheck = (permission: PermissionName) => boolean;
@@ -470,6 +479,9 @@ export function settingsDestinations(has: PermissionCheck) {
                 break;
             case 'swipe-match':
                 add('instance', 'Community', tab.label, '', 'deck participants limits');
+                break;
+            case 'duels':
+                add('instance', 'Community', tab.label, '', 'ranking limits versus');
                 break;
             case 'webhooks':
                 add('instance', 'Integrations');

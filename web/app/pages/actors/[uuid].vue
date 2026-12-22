@@ -635,6 +635,7 @@ definePageMeta({
                                     {{ actor.scene_count }}
                                     {{ actor.scene_count === 1 ? 'scene' : 'scenes' }}
                                 </div>
+                                <DuelsRankBadge :id="actor.id" type="actor" class="mt-2" />
                                 <TorrentsRssFollowButton
                                     class="mt-2 inline-block"
                                     :actor-id="actor.id"

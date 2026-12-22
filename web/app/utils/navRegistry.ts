@@ -204,6 +204,22 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...navLeft,
     },
     {
+        id: 'duels',
+        label: 'Duels',
+        icon: 'heroicons:scale',
+        to: '/duels',
+        permission: 'duels:use',
+        ...navLeft,
+    },
+    {
+        id: 'tier_lists',
+        label: 'Tier lists',
+        icon: 'heroicons:bars-3-bottom-left',
+        to: '/tier-lists',
+        permission: 'tier_lists:view',
+        ...navLeft,
+    },
+    {
         id: 'feed',
         label: 'Feed',
         icon: 'heroicons:rss',
@@ -281,7 +297,7 @@ export function navItemAllowed(
 }
 
 /** Features that can be turned off server side, hiding the items of their permission. */
-export type NavFeature = 'torrents' | 'swipe' | 'pmv' | 'library_map';
+export type NavFeature = 'torrents' | 'swipe' | 'duels' | 'pmv' | 'library_map' | 'tier_lists';
 
 /** The feature of a permission, when its items are hidden while that feature is off. */
 export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {
@@ -293,6 +309,9 @@ export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>
     'pmv:use': 'pmv',
     // the library map turned off for the instance (docs/LIBRARY_MAP.md)
     'library_map:use': 'library_map',
+    // the duels and the tier lists turned off for the instance (docs/DUELS.md)
+    'duels:use': 'duels',
+    'tier_lists:view': 'tier_lists',
 };
 
 /**

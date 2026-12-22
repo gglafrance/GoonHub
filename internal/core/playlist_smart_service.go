@@ -248,6 +248,24 @@ func (s *PlaylistService) resolveSmart(viewer *UserAccess, f data.Filters, seed 
 	return scenes, res.Total, "", nil
 }
 
+// PoolSource returns a playlist the viewer sees, for the pools of the duels and tier lists
+// (RankedPools): a smart playlist comes with the ids of its scenes, resolved for the viewer.
+func (s *PlaylistService) PoolSource(viewer *UserAccess, uuid string) (*data.Playlist, []uint, error) {
+	p, err := s.viewablePlaylist(viewer, uuid)
+	if err != nil || playlistKind(p) != data.PlaylistKindSmart {
+		return p, nil, err
+	}
+	scenes, _, _, err := s.resolveSmart(viewer, smartRulesOf(p), p.SmartSeed, smartLimitWithin(p.SmartLimit, s.smartMaxItems()))
+	if err != nil {
+		return nil, nil, err
+	}
+	ids := make([]uint, len(scenes))
+	for i, sc := range scenes {
+		ids[i] = sc.ID
+	}
+	return p, ids, nil
+}
+
 // scenesInBatches reads the scenes of ids in their order, smartSceneBatch at a time; trashed
 // and deleted scenes are left out (SceneRepository.GetByIDs).
 func (s *PlaylistService) scenesInBatches(ids []uint) ([]data.Scene, error) {

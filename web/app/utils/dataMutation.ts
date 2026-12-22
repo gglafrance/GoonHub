@@ -9,6 +9,8 @@ const NON_DATA_WRITES: RegExp[] = [
     /^\/api\/v1\/scenes\/\d+\/heatmap$/,
     /^\/api\/v1\/messages\/conversations\/\d+\/(read|typing)$/,
     /^\/api\/v1\/whats-new\/read$/,
+    // duels change the personal ranking only (its page reads it again)
+    /^\/api\/v1\/duels\/(pool-preview|sessions)(\/|$)/,
 ];
 
 /**
