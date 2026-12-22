@@ -106,7 +106,29 @@ type MosaicService struct {
 	repo       data.MosaicRepository
 	eventBus   *EventBus
 	maxPerUser int
-	logger     *zap.Logger
+	// appSettings holds the limit set by an admin (nil: the config value only)
+	appSettings MosaicSettings
+	logger      *zap.Logger
+}
+
+// MaxMosaicsPerUser bounds the admin setting of the mosaics per account.
+const MaxMosaicsPerUser = 100000
+
+// MosaicSettings reads the admin setting of the limit (data.AppSettingsRepository).
+type MosaicSettings interface {
+	Get() (*data.AppSettingsRecord, error)
+}
+
+// MosaicLimits is the most mosaics per account and where it comes from (0 = no limit).
+type MosaicLimits struct {
+	// MaxPerUser is the limit applied: the setting, else the default
+	MaxPerUser int `json:"max_per_user"`
+	// Setting is app_settings.mosaic_max_per_user (nil: not set)
+	Setting *int `json:"setting"`
+	// Default is the config value mosaic.max_per_user
+	Default int `json:"default"`
+	// Max is the largest value of the setting
+	Max int `json:"max"`
 }
 
 // NewMosaicService creates the service; maxPerUser bounds the mosaics of a user (0 = no limit).
@@ -120,8 +142,33 @@ func NewMosaicService(repo data.MosaicRepository, eventBus *EventBus, maxPerUser
 	return &MosaicService{repo: repo, eventBus: eventBus, maxPerUser: maxPerUser, logger: logger}
 }
 
+// SetAppSettings lets the admin setting override the configured limit, without a restart.
+func (s *MosaicService) SetAppSettings(settings MosaicSettings) {
+	s.appSettings = settings
+}
+
+// Limits returns the most mosaics per account; the config value applies when the settings
+// cannot be read.
+func (s *MosaicService) Limits() MosaicLimits {
+	limits := MosaicLimits{MaxPerUser: s.maxPerUser, Default: s.maxPerUser, Max: MaxMosaicsPerUser}
+	if s.appSettings == nil {
+		return limits
+	}
+	record, err := s.appSettings.Get()
+	if err != nil {
+		s.logger.Warn("Failed to read the mosaic limit, using the config value", zap.Error(err))
+		return limits
+	}
+	if record.MosaicMaxPerUser != nil {
+		v := min(max(*record.MosaicMaxPerUser, 0), MaxMosaicsPerUser)
+		limits.Setting = &v
+		limits.MaxPerUser = v
+	}
+	return limits
+}
+
 // MaxPerUser is the most mosaics a user keeps (0 = no limit).
-func (s *MosaicService) MaxPerUser() int { return s.maxPerUser }
+func (s *MosaicService) MaxPerUser() int { return s.Limits().MaxPerUser }
 
 // MosaicTileKey is the identity of a tile in a mosaic (the same as the URL keys of the page):
 // s12 (scene), m56 (marker), r34@30-60 (range of a scene, seconds).
@@ -415,7 +462,7 @@ func (s *MosaicService) Create(userID uint, in MosaicCreateInput) (*MosaicView, 
 }
 
 func (s *MosaicService) create(m *data.UserMosaic) (*MosaicView, error) {
-	if err := s.repo.Create(m, s.maxPerUser); err != nil {
+	if err := s.repo.Create(m, s.MaxPerUser()); err != nil {
 		if errors.Is(err, data.ErrMosaicLimit) {
 			return nil, apperrors.ErrMosaicLimit
 		}

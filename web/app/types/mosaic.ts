@@ -71,3 +71,11 @@ export interface MosaicCreateBody {
     focus_index?: number;
     layout?: 'smart' | 'grid';
 }
+
+/** Most mosaics per account (GET /admin/app-settings `mosaic_limits`), 0: no limit. */
+export interface MosaicLimits {
+    max_per_user: number;
+    setting: number | null;
+    default: number;
+    max: number;
+}

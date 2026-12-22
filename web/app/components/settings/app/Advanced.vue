@@ -1,11 +1,24 @@
 <script setup lang="ts">
+import type { MosaicLimits } from '~/types/mosaic';
 import type { SmartPlaylistLimits } from '~/types/playlist';
 
 const serveOGMetadata = defineModel<boolean>('serveOgMetadata', { required: true });
 const transcodingEnabled = defineModel<boolean>('transcodingEnabled', { required: true });
 // Cap of the smart playlists ('' = the config default), docs/SMART_PLAYLISTS.md
 const smartMaxItems = defineModel<string | number>('smartMaxItems', { required: true });
-const props = defineProps<{ smartLimits: SmartPlaylistLimits | null }>();
+// Most mosaics per account ('' = the config default, 0 = no limit), docs/MOSAIC.md
+const mosaicMax = defineModel<string | number>('mosaicMax', { required: true });
+const props = defineProps<{
+    smartLimits: SmartPlaylistLimits | null;
+    mosaicLimits: MosaicLimits | null;
+}>();
+
+const mosaicBound = computed(() => props.mosaicLimits?.max ?? 100000);
+const mosaicOutOfRange = computed(() => {
+    const typed = parseSmartPlaylistCap(mosaicMax.value);
+    return typed !== null && (typed < 0 || typed > mosaicBound.value);
+});
+const mosaicLimitText = (n: number) => (n === 0 ? 'no limit' : formatNumber(n));
 
 const capBounds = computed(() => ({
     min: props.smartLimits?.min ?? 1,
@@ -103,6 +116,45 @@ const formatNumber = (n: number) => n.toLocaleString('en-US');
                     :max="capBounds.max"
                     step="1"
                     :placeholder="smartLimits ? String(smartLimits.default) : 'Default'"
+                    class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-32
+                        rounded-lg border px-3 py-2 text-right font-mono text-sm text-white
+                        placeholder-white/30 transition-all focus:ring-1 focus:outline-none"
+                />
+            </div>
+        </div>
+
+        <div class="glass-panel p-5">
+            <h3 class="mb-2 text-sm font-semibold text-white">Mosaics</h3>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                    <label for="mosaic-max" class="text-sm font-medium text-white">
+                        Maximum mosaics per account
+                    </label>
+                    <p class="text-dim mt-0.5 text-xs">
+                        From 1 to {{ formatNumber(mosaicBound) }}, or 0 for no limit. Empty: the
+                        server default
+                        <span v-if="mosaicLimits" class="font-mono text-white/80">
+                            ({{ mosaicLimitText(mosaicLimits.default) }})
+                        </span>
+                        <span v-if="mosaicLimits" class="block">
+                            Applied now:
+                            <span class="font-mono text-white/80">
+                                {{ mosaicLimitText(mosaicLimits.max_per_user) }}
+                            </span>
+                        </span>
+                    </p>
+                    <p v-if="mosaicOutOfRange" class="text-lava mt-1.5 text-[11px]">
+                        Enter a number from 0 to {{ formatNumber(mosaicBound) }}.
+                    </p>
+                </div>
+                <input
+                    id="mosaic-max"
+                    v-model="mosaicMax"
+                    type="number"
+                    min="0"
+                    :max="mosaicBound"
+                    step="1"
+                    :placeholder="mosaicLimits ? String(mosaicLimits.default) : 'Default'"
                     class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-32
                         rounded-lg border px-3 py-2 text-right font-mono text-sm text-white
                         placeholder-white/30 transition-all focus:ring-1 focus:outline-none"

@@ -471,3 +471,44 @@ func TestMosaicLayout(t *testing.T) {
 		t.Fatalf("bad layout = %v", err)
 	}
 }
+
+type stubMosaicSettings struct {
+	max *int
+	err error
+}
+
+func (s stubMosaicSettings) Get() (*data.AppSettingsRecord, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &data.AppSettingsRecord{ID: 1, MosaicMaxPerUser: s.max}, nil
+}
+
+func TestMosaicLimits(t *testing.T) {
+	tests := []struct {
+		name     string
+		settings MosaicSettings
+		want     int
+	}{
+		{"config value without settings", nil, 20},
+		{"config value while the setting is empty", stubMosaicSettings{}, 20},
+		{"setting", stubMosaicSettings{max: intPtr(1000)}, 1000},
+		{"setting without limit", stubMosaicSettings{max: intPtr(0)}, 0},
+		{"setting above the bound", stubMosaicSettings{max: intPtr(MaxMosaicsPerUser + 1)}, MaxMosaicsPerUser},
+		{"settings unreadable", stubMosaicSettings{err: errors.New("down")}, 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _ := newMosaicTestService(t, 20)
+			if tt.settings != nil {
+				svc.SetAppSettings(tt.settings)
+			}
+			if got := svc.MaxPerUser(); got != tt.want {
+				t.Fatalf("MaxPerUser = %d, want %d", got, tt.want)
+			}
+			if got := svc.Limits().Default; got != 20 {
+				t.Fatalf("Default = %d, want 20", got)
+			}
+		})
+	}
+}

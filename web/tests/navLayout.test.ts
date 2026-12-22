@@ -62,9 +62,8 @@ const TODAY_NAV = [
     'playlists',
     'watch_later',
     'together',
-    'folder:play[swipe_match,pmv,library_map,duels,tier_lists]',
+    'folder:play[swipe_match,pmv,library_map,duels,tier_lists,tv]',
     'mosaic',
-    'tv',
     'feed',
     'history',
     'actors',
@@ -74,9 +73,8 @@ const TODAY_NAV = [
 const GATED_NAV = new Set([
     'watch_later',
     'together',
-    'folder:play[swipe_match,pmv,library_map,duels,tier_lists]',
+    'folder:play[swipe_match,pmv,library_map,duels,tier_lists,tv]',
     'mosaic',
-    'tv',
     'feed',
 ]);
 
@@ -117,7 +115,7 @@ describe('default layout', () => {
                 id: 'play',
                 name: 'Play',
                 icon: 'heroicons:puzzle-piece',
-                items: ['swipe_match', 'pmv', 'library_map', 'duels', 'tier_lists'],
+                items: ['swipe_match', 'pmv', 'library_map', 'duels', 'tier_lists', 'tv'],
             },
         ]);
         expect(layout.bars.nav.left.at(-1)).toBe('folder:manage');

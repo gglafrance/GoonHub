@@ -18,7 +18,9 @@ Without `mosaic:save`, the hub only offers an unsaved mosaic.
 
 ## Saved mosaics
 
-- Each account keeps up to `mosaic.max_per_user` mosaics (20 by default, 0 = no limit; the hub
+- Each account keeps up to `app_settings.mosaic_max_per_user` mosaics (Settings > App >
+  Advanced, applied at once), or `mosaic.max_per_user` when it is empty (20 by default; 0 = no
+  limit; the hub
   shows the count and disables New mosaic at the limit, the API answers `400 MOSAIC_LIMIT`). A
   new mosaic without a name is called "Mosaic N".
 - A saved mosaic stores its tiles in order (scene, marker or range, with the volume and mute of

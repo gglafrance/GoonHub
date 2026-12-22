@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MosaicLimits } from '~/types/mosaic';
 import type { SmartPlaylistLimits } from '~/types/playlist';
 
 const perms = useMyPermissions();
@@ -21,6 +22,12 @@ const smartMaxItems = ref<string | number>('');
 const originalSmartMaxItems = ref<number | null>(null);
 const smartLimits = ref<SmartPlaylistLimits | null>(null);
 
+// Most mosaics per account ('' = the config default)
+const mosaicMax = ref<string | number>('');
+const originalMosaicMax = ref<number | null>(null);
+const mosaicLimits = ref<MosaicLimits | null>(null);
+const mosaicMaxValue = (): number | null => parseSmartPlaylistCap(mosaicMax.value);
+
 const smartMaxItemsValue = (): number | null => parseSmartPlaylistCap(smartMaxItems.value);
 
 const loadAppSettings = async () => {
@@ -32,16 +39,21 @@ const loadAppSettings = async () => {
         trashRetentionDays.value = data.trash_retention_days;
         transcodingEnabled.value = data.transcoding_enabled ?? true;
         originalTranscodingEnabled.value = transcodingEnabled.value;
-        applySmartSettings(data);
+        applyLimits(data);
     } catch {
         // Silently fail - default values are already set
     }
 };
 
-function applySmartSettings(data: {
+function applyLimits(data: {
     smart_playlist_max_items?: number | null;
     smart_playlist_limits?: SmartPlaylistLimits;
+    mosaic_max_per_user?: number | null;
+    mosaic_limits?: MosaicLimits;
 }) {
+    originalMosaicMax.value = data.mosaic_max_per_user ?? null;
+    mosaicMax.value = originalMosaicMax.value ?? '';
+    mosaicLimits.value = data.mosaic_limits ?? null;
     originalSmartMaxItems.value = data.smart_playlist_max_items ?? null;
     smartMaxItems.value = originalSmartMaxItems.value ?? '';
     smartLimits.value = data.smart_playlist_limits ?? null;
@@ -52,7 +64,8 @@ const hasUnsavedAppSettings = computed(() => {
     return (
         serveOGMetadata.value !== originalServeOGMetadata.value ||
         transcodingEnabled.value !== originalTranscodingEnabled.value ||
-        smartMaxItemsValue() !== originalSmartMaxItems.value
+        smartMaxItemsValue() !== originalSmartMaxItems.value ||
+        mosaicMaxValue() !== originalMosaicMax.value
     );
 });
 
@@ -62,10 +75,11 @@ const saveAppSettings = async () => {
         trash_retention_days: trashRetentionDays.value,
         transcoding_enabled: transcodingEnabled.value,
         smart_playlist_max_items: smartMaxItemsValue(),
+        mosaic_max_per_user: mosaicMaxValue(),
     });
     originalServeOGMetadata.value = serveOGMetadata.value;
     originalTranscodingEnabled.value = transcodingEnabled.value;
-    if (updated) applySmartSettings(updated);
+    if (updated) applyLimits(updated);
 };
 
 defineExpose({ hasUnsavedAppSettings, saveAppSettings });
@@ -87,7 +101,9 @@ onMounted(() => {
             v-model:serve-og-metadata="serveOGMetadata"
             v-model:transcoding-enabled="transcodingEnabled"
             v-model:smart-max-items="smartMaxItems"
+            v-model:mosaic-max="mosaicMax"
             :smart-limits="smartLimits"
+            :mosaic-limits="mosaicLimits"
         />
     </div>
 </template>

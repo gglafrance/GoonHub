@@ -31,10 +31,13 @@ the user on every device. Editor: Settings > Navigation.
 
 - **Default layout** = the header as it was before: logo on the left of the top bar, the
   search field and account icons on its right, the user pages in the nav row with the **Play**
-  folder (Swipe Match, PMV, Map, Duels, Tier lists: the row must fit on a laptop), then the
+  folder (Swipe Match, PMV, Map, Duels, Tier lists, TV: the row must fit on a laptop), then the
   **Manage** folder (Triage, Explorer, Duplicates). The former Manage menu is that folder: it
   can be renamed, given another icon, moved or dissolved like any folder.
-- A user without a stored layout follows the default layout (also its later changes).
+- A user without a stored layout follows the default layout (also its later changes). Migration
+  156 put the Play folder in the layouts stored before it: the entertainment pages lying loose in
+  a bar moved into it; hidden ones stayed hidden, and those a user had filed in a folder of their
+  own stayed there.
 
 ## Items
 

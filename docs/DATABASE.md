@@ -900,7 +900,7 @@ scene, a marker or a range of a scene) playing at once, each with its own sound.
 `chk_user_mosaics_name` (not blank), `chk_user_mosaics_layout` (`smart` or `grid`).
 
 Creations take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the
-limit `mosaic.max_per_user` holds under concurrent creations; changes lock the row
+limit (`app_settings.mosaic_max_per_user`, else `mosaic.max_per_user`) holds under concurrent creations; changes lock the row
 (`SELECT ... FOR UPDATE`) and bump `version`.
 
 ---
@@ -2814,10 +2814,12 @@ Global application settings (singleton table).
 | `serve_og_metadata` | BOOLEAN | NO | true | Serve OpenGraph tags to link preview crawlers |
 | `transcoding_enabled` | BOOLEAN | NO | true | Convert scenes browsers can't play (AVI, MKV, HEVC, ...) on the fly with ffmpeg (migration 076) |
 | `smart_playlist_max_items` | INTEGER | YES | NULL | Most scenes a smart playlist lists, set in Settings > App > Advanced; NULL: the config value `playlists.smart_max_items` (migration 124) |
+| `mosaic_max_per_user` | INTEGER | YES | NULL | Most mosaics per account, set in Settings > App > Advanced (0: no limit); NULL: the config value `mosaic.max_per_user` (migration 157) |
 | `updated_at` | TIMESTAMPTZ | YES | NOW() | Last update timestamp |
 
 **Constraints:**
 - CHECK `id = 1` (singleton enforcement)
+- CHECK `chk_app_settings_mosaic_max_per_user`: NULL or 0 to 100000
 - CHECK `chk_app_settings_smart_playlist_max_items`: `smart_playlist_max_items IS NULL OR smart_playlist_max_items BETWEEN 1 AND 100000`
 
 ---

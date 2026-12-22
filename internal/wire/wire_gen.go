@@ -133,7 +133,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	inviteService := provideInviteService(inviteRepository, rbacService, socialService, eventBus, configConfig, logger)
 	playlistRepository := providePlaylistRepository(db)
 	playlistService := providePlaylistService(playlistRepository, sceneRepository, tagRepository, socialRepository, searchService, appSettingsRepository, privacyService, rbacService, eventBus, configConfig, logger)
-	adminHandler := provideAdminHandler(adminService, rbacService, sceneService, appSettingsRepository, inviteService, playlistService)
+	mosaicRepository := provideMosaicRepository(db)
+	mosaicService := provideMosaicService(mosaicRepository, appSettingsRepository, eventBus, configConfig, logger)
+	adminHandler := provideAdminHandler(adminService, rbacService, sceneService, appSettingsRepository, inviteService, playlistService, mosaicService)
 	jobScheduleRepository := provideJobScheduleRepository(db)
 	jobSchedulingService := provideJobSchedulingService(jobScheduleRepository, sceneProcessingService, jobHistoryRepository, logger)
 	integrityRepository := provideIntegrityRepository(db)
@@ -279,8 +281,6 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	activityRepository := provideActivityRepository(db)
 	activityService := provideActivityService(activityRepository, privacyService, eventBus, configConfig, interactionService, markerService, playlistService, socialService, profileService, hub, logger)
 	feedHandler := provideFeedHandler(activityService)
-	mosaicRepository := provideMosaicRepository(db)
-	mosaicService := provideMosaicService(mosaicRepository, eventBus, configConfig, logger)
 	mosaicHandler := provideMosaicHandler(mosaicService)
 	swipeRepository := provideSwipeRepository(db)
 	swipeService := provideSwipeService(swipeRepository, socialRepository, privacyService, rbacService, eventBus, searchService, tagRepository, savedSearchService, playlistService, rouletteRepository, messageService, socialService, hub, configConfig, logger)
@@ -870,10 +870,11 @@ func provideAuthHandler(authService *core.AuthService, userService *core.UserSer
 	return h
 }
 
-func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository, invites *core.InviteService, playlistService *core.PlaylistService) *handler.AdminHandler {
+func provideAdminHandler(adminService *core.AdminService, rbacService *core.RBACService, sceneService *core.SceneService, appSettingsRepo data.AppSettingsRepository, invites *core.InviteService, playlistService *core.PlaylistService, mosaicService *core.MosaicService) *handler.AdminHandler {
 	h := handler.NewAdminHandler(adminService, rbacService, sceneService, appSettingsRepo)
 	h.Invites = invites
 	h.SmartPlaylists = playlistService
+	h.Mosaics = mosaicService
 	return h
 }
 
@@ -1171,8 +1172,11 @@ func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
 	return data.NewMosaicRepository(db)
 }
 
-func provideMosaicService(repo data.MosaicRepository, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MosaicService {
-	return core.NewMosaicService(repo, eventBus, cfg.Mosaic.MaxPerUser, logger.Logger)
+func provideMosaicService(repo data.MosaicRepository, appSettingsRepo data.AppSettingsRepository, eventBus *core.EventBus, cfg *config.Config, logger *logging.Logger) *core.MosaicService {
+	svc := core.NewMosaicService(repo, eventBus, cfg.Mosaic.MaxPerUser, logger.Logger)
+
+	svc.SetAppSettings(appSettingsRepo)
+	return svc
 }
 
 func provideMosaicHandler(service *core.MosaicService) *handler.MosaicHandler {
