@@ -194,7 +194,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	auditRepository := provideAuditRepository(db)
 	auditService := provideAuditService(auditRepository, configConfig, eventBus, logger)
 	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, auditService, logger)
-	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, libraryMapService, rbacService, logger)
+	tvRepository := provideTVRepository(db)
+	tvService := provideTVService(tvRepository, searchService, tagRepository, eventBus, watchHistoryService, presenceService, logger)
+	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, libraryMapService, rbacService, tvService, logger)
 	homepageHandler := provideHomepageHandler(homepageService)
 	markerHandler := provideMarkerHandler(markerService, markerLabelRepository, tagRepository, db, configConfig, logger)
 	importRepository := provideImportRepository(db)
@@ -290,12 +292,13 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	pmvHandler := providePMVHandler(pmvService)
 	libraryMapHandler := provideLibraryMapHandler(libraryMapService, rbacService, hub, configConfig)
 	tierListHandler := provideTierListHandler(tierListService)
-	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, swipeHandler, duelHandler, pmvHandler, libraryMapHandler, tierListHandler, userRepository, configConfig)
+	tvHandler := provideTVHandler(tvService)
+	routerExtras := provideRouterExtras(auditService, auditHandler, webhookHandler, torrentHandler, integrityHandler, feedHandler, mosaicHandler, swipeHandler, duelHandler, pmvHandler, libraryMapHandler, tierListHandler, tvHandler, userRepository, configConfig)
 	engine := provideRouter(logger, configConfig, sceneHandler, authHandler, settingsHandler, adminHandler, jobHandler, poolConfigHandler, processingConfigHandler, triggerConfigHandler, dlqHandler, retryConfigHandler, sseHandler, tagHandler, actorHandler, studioHandler, interactionHandler, actorInteractionHandler, studioInteractionHandler, searchHandler, watchHistoryHandler, storagePathHandler, scanHandler, explorerHandler, pornDBHandler, savedSearchHandler, homepageHandler, markerHandler, importHandler, streamStatsHandler, playlistHandler, shareHandler, duplicateHandler, libraryHealthHandler, workerHandler, togetherHandler, socialHandler, profileHandler, presenceHandler, messageHandler, watchLaterHandler, inviteHandler, authService, rbacService, ipRateLimiter, ogMiddleware, routerExtras)
 	shareServer := provideShareServer(configConfig, shareHandler, ogMiddleware, logger)
 	pushDispatcher := providePushDispatcher(service)
 	trashCleanupWorker := provideTrashCleanupWorker(sceneService, sceneRepository, appSettingsRepository, auditService, logger)
-	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService, swipeService)
+	serverServer := provideServer(engine, logger, configConfig, sceneProcessingService, userService, jobHistoryService, jobHistoryRepository, jobQueueFeeder, triggerScheduler, sceneService, tagService, searchService, scanService, explorerService, retryScheduler, dlqService, actorService, studioService, matchingService, duplicateService, markerService, shareServer, transcoder, service, pushDispatcher, hub, presenceService, messageService, trashCleanupWorker, auditService, webhookService, sessionService, torrentIntegration, activityService, swipeService, tvService)
 	return serverServer, nil
 }
 
@@ -733,6 +736,7 @@ func provideHomepageService(
 	storagePathRepo data.StoragePathRepository,
 	libraryMap *core.LibraryMapService,
 	rbacService *core.RBACService,
+	tvService *core.TVService,
 	logger *logging.Logger,
 ) *core.HomepageService {
 	svc := core.NewHomepageService(
@@ -749,6 +753,7 @@ func provideHomepageService(
 		logger.Logger,
 	)
 	svc.SetWidgetDeps(core.HomepageWidgetDeps{
+		TV:            tvService,
 		DB:            db,
 		Markers:       markerRepo,
 		RelatedScenes: relatedScenesService,
@@ -1144,6 +1149,20 @@ func provideSwipeHandler(service *swipe.Service) *handler.SwipeHandler {
 	return handler.NewSwipeHandler(service)
 }
 
+func provideTVRepository(db *gorm.DB) data.TVRepository {
+	return data.NewTVRepository(db)
+}
+
+func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, logger *logging.Logger) *core.TVService {
+	return core.NewTVService(core.TVServiceDeps{
+		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence, Logger: logger.Logger,
+	})
+}
+
+func provideTVHandler(service *core.TVService) *handler.TVHandler {
+	return handler.NewTVHandler(service)
+}
+
 func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
 	return data.NewMosaicRepository(db)
 }
@@ -1395,6 +1414,7 @@ func provideServer(
 	torrents *core.TorrentIntegration,
 	activity *core.ActivityService,
 	swipeService *swipe.Service,
+	tvService *core.TVService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1412,6 +1432,7 @@ func provideServer(
 	srv.SetSessions(sessions)
 	srv.SetActivity(activity)
 	srv.SetSwipe(swipeService)
+	srv.SetTV(tvService)
 	return srv
 }
 
@@ -1511,7 +1532,7 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, tvHandler *handler.TVHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:    torrentHandler,
 		FeedHandler:       feedHandler,
@@ -1526,6 +1547,7 @@ func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHa
 		LibraryMapHandler: libraryMapHandler,
 		DuelHandler:       duelHandler,
 		TierListHandler:   tierListHandler,
+		TVHandler:         tvHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {

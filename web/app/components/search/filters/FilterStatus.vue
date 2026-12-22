@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { SearchStatusKey } from '~/stores/search';
 
-// Library status filters: each criterion is "any", "yes" or "no".
+// Library status filters: each criterion is "any", "yes" or "no". neutral: without those about
+// the user's own activity.
+const props = defineProps<{ neutral?: boolean }>();
 const searchStore = useSearchContext();
 
 const collapsed = ref(true);
 
-const rows: { key: SearchStatusKey; label: string; yes: string; no: string }[] = [
+const allRows: { key: SearchStatusKey; label: string; yes: string; no: string }[] = [
     { key: 'watched', label: 'Watched', yes: 'Watched', no: 'Never watched' },
     { key: 'rated', label: 'Rated', yes: 'Rated', no: 'Not rated' },
     { key: 'has_markers', label: 'Markers', yes: 'With markers', no: 'Without markers' },
@@ -14,6 +16,10 @@ const rows: { key: SearchStatusKey; label: string; yes: string; no: string }[] =
     { key: 'has_tags', label: 'Tags', yes: 'With tags', no: 'Without tags' },
     { key: 'has_studio', label: 'Studio', yes: 'With studio', no: 'Without studio' },
 ];
+const PERSONAL: readonly SearchStatusKey[] = ['watched', 'rated', 'has_markers'];
+const rows = computed(() =>
+    props.neutral ? allRows.filter((r) => !PERSONAL.includes(r.key)) : allRows,
+);
 
 const options: { value: boolean | null; label: string }[] = [
     { value: null, label: 'Any' },
@@ -22,7 +28,7 @@ const options: { value: boolean | null; label: string }[] = [
 ];
 
 const badge = computed(() => {
-    const count = rows.filter((r) => searchStore.status[r.key] !== null).length;
+    const count = rows.value.filter((r) => searchStore.status[r.key] !== null).length;
     return count > 0 ? count : undefined;
 });
 </script>

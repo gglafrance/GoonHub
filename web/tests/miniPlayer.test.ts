@@ -24,6 +24,7 @@ describe('isMiniPlayerBlockedPath', () => {
         ['/mosaic/6f1d8a4e-1111-4c2b-9d3e-000000000136', true],
         ['/duels/6f1d8a4e-1111-4c2b-9d3e-000000000150', true],
         ['/duels', false],
+        ['/tv', true],
         ['/share/token', true],
         ['/login', true],
         ['/invite/code', true],

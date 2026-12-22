@@ -30,6 +30,8 @@ const pmv = usePmvStore();
 const libraryMap = useLibraryMapStore();
 // Whether the duels and the tier lists are on (nav entries, ranks; docs/DUELS.md)
 const duels = useDuelsStore();
+// Whether there is a TV: its entry is hidden while it is off (docs/TV_CHANNELS.md)
+const tv = useTvStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -140,9 +142,19 @@ watch(
     { immediate: true },
 );
 
+watch(
+    () => tv.canWatch,
+    (can) => {
+        if (can) tv.start();
+        else tv.stop();
+    },
+    { immediate: true },
+);
+
 onBeforeUnmount(() => {
     swipeStore.stop();
     libraryMap.stop();
+    tv.stop();
     mosaics.stop();
     feedStore.stop();
     socialStore.stop();
@@ -175,6 +187,7 @@ watch(
         if (mosaics.canSave) mosaics.reconnected();
         if (swipeStore.canUse) swipeStore.reconnected();
         libraryMap.refresh();
+        if (tv.canWatch) tv.refresh();
     },
 );
 </script>

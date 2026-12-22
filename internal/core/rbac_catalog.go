@@ -148,6 +148,14 @@ const (
 	PermIntegrityRun  = "integrity:run"
 )
 
+// TV channel permissions (docs/TV_CHANNELS.md). Nobody sees anything while the TV is off.
+const (
+	PermTVWatch          = "tv:watch"
+	PermTVPersonal       = "tv:personal"
+	PermTVManageChannels = "tv:manage_channels"
+	PermTVManageSettings = "tv:manage_settings"
+)
+
 // What's new permissions (docs/WHATS_NEW.md).
 const (
 	PermAnnouncementsPublish = "announcements:publish"
@@ -184,6 +192,7 @@ const (
 	PermGroupPMV        = "PMV"
 	PermGroupLibraryMap = "Library map"
 	PermGroupDuels      = "Duels & tier lists"
+	PermGroupTV         = "TV"
 	PermGroupAppearance = "Appearance"
 	PermGroupSessions   = "Sessions"
 	PermGroupInvites    = "Invites"
@@ -257,6 +266,10 @@ var PermissionCatalog = []CatalogPermission{
 	{Name: PermTierListsShare, Group: PermGroupDuels, Description: "Share one's own tier lists with friends, mutuals or followers", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
 	{Name: PermTierListsPublish, Group: PermGroupDuels, Description: "Make one's own tier lists public to every user of the instance", GrantRoles: []string{"moderator"}},
 	{Name: PermTierListsModerate, Group: PermGroupDuels, Description: "Unpublish other users' public tier lists (they become private)", GrantRoles: []string{"moderator"}},
+	{Name: PermTVWatch, Group: PermGroupTV, Description: "Watch the TV channels and read the TV guide (when the instance turns the TV on)", GrantRoles: []string{"user"}, GrantFrom: PermScenesView},
+	{Name: PermTVPersonal, Group: PermGroupTV, Description: "Make personal TV channels, seen by their owner only (when the instance allows them)", GrantRoles: []string{"user"}, GrantFrom: PermTVWatch},
+	{Name: PermTVManageChannels, Group: PermGroupTV, Description: "Create, edit, order and delete the TV channels of the instance, choose who sees them and rebuild their schedules", GrantFrom: PermSettingsManage},
+	{Name: PermTVManageSettings, Group: PermGroupTV, Description: "Turn the TV on or off and change its settings (schedules, viewing, limits)", GrantFrom: PermSettingsManage},
 	{Name: PermTogetherUse, Group: PermGroupTogether, Description: "Join watch lobbies, chat and react", GrantFrom: PermScenesView},
 	{Name: PermTogetherHost, Group: PermGroupTogether, Description: "Create watch lobbies", GrantFrom: PermScenesView},
 	{Name: PermTogetherModerate, Group: PermGroupTogether, Description: "See and close any lobby, kick and ban, delete chat messages, see who anonymous members are", GrantRoles: []string{"moderator"}},

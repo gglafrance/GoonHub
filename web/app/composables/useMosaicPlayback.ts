@@ -13,6 +13,11 @@ interface MosaicPlaybackOptions {
     duration: () => number;
     /** Range a marker tile loops over (null: the whole scene loops) */
     range: () => MosaicRange | null;
+    /**
+     * Called at the end of the scene, which then does not loop (TV channels): what comes next is
+     * up to the caller
+     */
+    onEnded?: () => void;
     /** The browser refused to start the playback with sound (autoplay policy) */
     onBlocked?: () => void;
 }
@@ -131,7 +136,7 @@ export const useMosaicPlayback = (
         startAt = start;
         time.value = start;
         // A scene loops by itself; a range is looped by the time handler
-        el.loop = !options.range();
+        el.loop = !options.range() && !options.onEnded;
         el.src = streamUrl();
         startPlaying();
     };
@@ -317,7 +322,15 @@ export const useMosaicPlayback = (
                 conversionFailed(reached);
                 return;
             }
+            if (options.onEnded) {
+                options.onEnded();
+                return;
+            }
             void loadTranscode(range?.start ?? 0);
+            return;
+        }
+        if (options.onEnded) {
+            options.onEnded();
             return;
         }
         // Direct play of a range ending with the scene

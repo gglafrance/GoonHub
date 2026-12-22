@@ -36,6 +36,7 @@ export function useCommandPaletteCommands() {
     const watchLater = useWatchLaterStore();
     const libraryMap = useLibraryMapStore();
     const duels = useDuelsStore();
+    const tvStore = useTvStore();
 
     const perms = useMyPermissions();
     const allowed = (item: { permissions?: readonly PermissionName[] }) =>
@@ -156,6 +157,19 @@ export function useCommandPaletteCommands() {
                 keywords: ['ranking', 'tiers', 'best of'],
                 permissions: ['tier_lists:view'],
             },
+            ...(tvStore.enabled
+                ? [
+                      {
+                          id: 'page:/tv',
+                          group: 'pages' as const,
+                          label: 'TV',
+                          icon: 'heroicons:tv',
+                          to: '/tv',
+                          keywords: ['channels', 'live', 'guide', 'zap'],
+                          permissions: ['tv:watch' as const],
+                      },
+                  ]
+                : []),
             {
                 id: 'page:/markers',
                 group: 'pages',

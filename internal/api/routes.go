@@ -536,6 +536,11 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					th.RegisterTierListRoutes(protected)
 				}
 
+				// TV channels (docs/TV_CHANNELS.md)
+				if extras.TVHandler != nil {
+					extras.TVHandler.RegisterRoutes(protected)
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

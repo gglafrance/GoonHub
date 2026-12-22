@@ -2,8 +2,8 @@
 const searchStore = useSearchContext();
 
 // sortOnMobile: the sort select also shows on small screens (the search page has it in its
-// mobile filters drawer instead)
-defineProps<{ sortOnMobile?: boolean }>();
+// mobile filters drawer instead); noSort: no sort at all (TV channels have their own order)
+defineProps<{ sortOnMobile?: boolean; noSort?: boolean }>();
 
 // Enter: search at once (the search page searches as the user types, debounced)
 const emit = defineEmits<{ submit: [] }>();
@@ -59,13 +59,14 @@ const sortOptions = computed(() => allowedSortOptions(allSortOptions, perms.has)
             </div>
 
             <UiSortSelect
+                v-if="!noSort"
                 v-model="searchStore.sort"
                 :options="sortOptions"
                 :class="sortOnMobile ? '' : 'hidden sm:block'"
             />
 
             <button
-                v-if="searchStore.sort === 'random'"
+                v-if="!noSort && searchStore.sort === 'random'"
                 class="border-border bg-surface hover:border-lava/40 hover:bg-lava/10 hidden h-10
                     w-10 shrink-0 items-center justify-center rounded-lg border transition-all
                     sm:flex"

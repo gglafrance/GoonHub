@@ -71,6 +71,7 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_pmv_repository.go -package=mocks goonhub/internal/data PMVRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_duel_repository.go -package=mocks goonhub/internal/data DuelRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_tier_list_repository.go -package=mocks goonhub/internal/data TierListRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_tv_repository.go -package=mocks goonhub/internal/data TVRepository,TVScheduleEditor
 
 test: mocks
 	go test ./...

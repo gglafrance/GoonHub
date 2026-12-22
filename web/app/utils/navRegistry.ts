@@ -220,6 +220,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...navLeft,
     },
     {
+        id: 'tv',
+        label: 'TV',
+        icon: 'heroicons:tv',
+        to: '/tv',
+        permission: 'tv:watch',
+        ...navLeft,
+    },
+    {
         id: 'feed',
         label: 'Feed',
         icon: 'heroicons:rss',
@@ -297,7 +305,7 @@ export function navItemAllowed(
 }
 
 /** Features that can be turned off server side, hiding the items of their permission. */
-export type NavFeature = 'torrents' | 'swipe' | 'duels' | 'pmv' | 'library_map' | 'tier_lists';
+export type NavFeature = 'torrents' | 'swipe' | 'duels' | 'pmv' | 'library_map' | 'tier_lists' | 'tv';
 
 /** The feature of a permission, when its items are hidden while that feature is off. */
 export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {
@@ -312,6 +320,8 @@ export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>
     // the duels and the tier lists turned off for the instance (docs/DUELS.md)
     'duels:use': 'duels',
     'tier_lists:view': 'tier_lists',
+    // the TV entry while the TV is off (docs/TV_CHANNELS.md)
+    'tv:watch': 'tv',
 };
 
 /**

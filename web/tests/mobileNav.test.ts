@@ -35,6 +35,7 @@ describe('buildMobileNav', () => {
             'library_map',
             'duels',
             'tier_lists',
+            'tv',
             'feed',
             'history',
             'actors',
@@ -111,6 +112,7 @@ describe('buildMobileNav', () => {
             'library_map',
             'duels',
             'tier_lists',
+            'tv',
             'feed',
             'history',
         ];
@@ -142,6 +144,7 @@ describe('buildMobileNav', () => {
             'library_map',
             'duels',
             'tier_lists',
+            'tv',
             'feed',
             'history',
             'actors',

@@ -132,6 +132,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideLibraryMapRepository,
 		provideDuelRepository,
 		provideTierListRepository,
+		provideTVRepository,
 		provideActivityRepository,
 
 		// Audit Log Repository
@@ -255,6 +256,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideRankedPools,
 		provideDuelService,
 		provideTierListService,
+		provideTVService,
 		provideActivityService,
 
 		// Remote Workers
@@ -357,6 +359,7 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 		provideLibraryMapHandler,
 		provideDuelHandler,
 		provideTierListHandler,
+		provideTVHandler,
 		provideInviteRepository,
 		provideInviteService,
 		provideInviteHandler,
@@ -881,6 +884,7 @@ func provideHomepageService(
 	storagePathRepo data.StoragePathRepository,
 	libraryMap *core.LibraryMapService,
 	rbacService *core.RBACService,
+	tvService *core.TVService,
 	logger *logging.Logger,
 ) *core.HomepageService {
 	svc := core.NewHomepageService(
@@ -897,6 +901,7 @@ func provideHomepageService(
 		logger.Logger,
 	)
 	svc.SetWidgetDeps(core.HomepageWidgetDeps{
+		TV:            tvService,
 		DB:            db,
 		Markers:       markerRepo,
 		RelatedScenes: relatedScenesService,
@@ -1332,6 +1337,22 @@ func provideSwipeHandler(service *swipe.Service) *handler.SwipeHandler {
 	return handler.NewSwipeHandler(service)
 }
 
+// --- TV channels (docs/TV_CHANNELS.md) ---
+
+func provideTVRepository(db *gorm.DB) data.TVRepository {
+	return data.NewTVRepository(db)
+}
+
+func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, logger *logging.Logger) *core.TVService {
+	return core.NewTVService(core.TVServiceDeps{
+		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence, Logger: logger.Logger,
+	})
+}
+
+func provideTVHandler(service *core.TVService) *handler.TVHandler {
+	return handler.NewTVHandler(service)
+}
+
 // --- Saved mosaics (docs/MOSAIC.md) ---
 
 func provideMosaicRepository(db *gorm.DB) data.MosaicRepository {
@@ -1599,6 +1620,7 @@ func provideServer(
 	torrents *core.TorrentIntegration,
 	activity *core.ActivityService,
 	swipeService *swipe.Service,
+	tvService *core.TVService,
 ) *server.Server {
 	srv := server.NewHTTPServer(
 		router, logger, cfg,
@@ -1616,6 +1638,7 @@ func provideServer(
 	srv.SetSessions(sessions)
 	srv.SetActivity(activity)
 	srv.SetSwipe(swipeService)
+	srv.SetTV(tvService)
 	return srv
 }
 
@@ -1723,7 +1746,7 @@ func provideAuditHandler(audit *core.AuditService, cfg *config.Config) *handler.
 
 // provideRouterExtras gives the router the audit middleware, its routes and the account
 // lookup of the sign-in entries.
-func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
+func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHandler, webhookHandler *handler.WebhookHandler, torrentHandler *handler.TorrentHandler, integrityHandler *handler.IntegrityHandler, feedHandler *handler.FeedHandler, mosaicHandler *handler.MosaicHandler, swipeHandler *handler.SwipeHandler, duelHandler *handler.DuelHandler, pmvHandler *handler.PMVHandler, libraryMapHandler *handler.LibraryMapHandler, tierListHandler *handler.TierListHandler, tvHandler *handler.TVHandler, userRepo data.UserRepository, cfg *config.Config) api.RouterExtras {
 	return api.RouterExtras{
 		TorrentHandler:    torrentHandler,
 		FeedHandler:       feedHandler,
@@ -1738,6 +1761,7 @@ func provideRouterExtras(audit *core.AuditService, auditHandler *handler.AuditHa
 		LibraryMapHandler: libraryMapHandler,
 		DuelHandler:       duelHandler,
 		TierListHandler:   tierListHandler,
+		TVHandler:         tvHandler,
 		Users: func(username string) (uint, string, bool) {
 			u, err := userRepo.GetByUsername(username)
 			if err != nil || u == nil {
