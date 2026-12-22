@@ -73,6 +73,8 @@ var navItemCatalog = []NavItemSpec{
 	{ID: "mosaic", Permission: PermMosaicUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "pmv", Permission: PermPMVUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "library_map", Permission: PermLibraryMapUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
+	{ID: "duels", Permission: PermDuelsUse, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
+	{ID: "tier_lists", Permission: PermTierListsView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "feed", Permission: PermFeedView, Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "history", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},
 	{ID: "actors", Bars: navBarsBoth, Folderable: true, DefaultBar: NavBarNav, DefaultZone: NavZoneLeft},

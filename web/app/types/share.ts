@@ -58,4 +58,5 @@ export type ShareSubject =
           sceneTitle?: string;
       }
     | { kind: 'playlist'; uuid: string; name: string }
+    | { kind: 'tier_list'; uuid: string; name: string }
     | { kind: 'lobby'; lobbyId: string; name: string };

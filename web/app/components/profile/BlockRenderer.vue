@@ -4,6 +4,7 @@ import type {
     ProfileBlock,
     ProfileCustomListPayload,
     ProfilePlaylistsPayload,
+    ProfileTierListsPayload,
 } from '~/types/profile';
 
 // Renders a profile block with components/profile/blocks/<PascalType>.vue inside its frame.
@@ -29,6 +30,11 @@ const seeAll = computed(() => {
         return ownerId
             ? { to: `/playlists?owner=user&user_id=${ownerId}`, label: 'See all' }
             : null;
+    }
+    if (props.block.type === 'tier_lists') {
+        const ownerId = (props.block.widget as ProfileTierListsPayload | undefined)?.owner_id;
+        const to = props.owner ? '/tier-lists' : `/tier-lists?scope=others&user_id=${ownerId}`;
+        return props.owner || ownerId ? { to, label: 'See all' } : null;
     }
     const list = PROFILE_BLOCK_LISTS[props.block.type];
     return list ? { to: profileTabPath(username, list), label: 'See all' } : null;

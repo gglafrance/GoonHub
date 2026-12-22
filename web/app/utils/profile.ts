@@ -137,6 +137,7 @@ export const PROFILE_BLOCK_ICONS: Record<string, string> = {
     activity_calendar: 'heroicons:calendar-days',
     playlists: 'heroicons:queue-list',
     exploration: 'heroicons:map',
+    tier_lists: 'heroicons:bars-3-bottom-left',
     friends: 'heroicons:user-group',
     custom_list: 'heroicons:queue-list',
 };

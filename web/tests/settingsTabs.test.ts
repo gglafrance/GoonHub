@@ -111,6 +111,17 @@ describe('visibleSettingsTabs', () => {
         ).toContain('users');
     });
 
+    test('the duels and tier lists tab needs settings:manage, in Instance > Community', () => {
+        expect(
+            ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),
+        ).not.toContain('duels');
+        const entry = settingsDestinations(withPermissions('settings:manage')).find(
+            (d) => d.tab === 'duels',
+        );
+        expect(entry).toMatchObject({ space: 'instance', group: 'Community' });
+        expect(entry?.to).toBe('/settings?tab=duels');
+    });
+
     test('the emotes tab needs emotes:manage', () => {
         expect(
             ids(visibleSettingsTabs(SETTINGS_TABS, withPermissions('scenes:view'))),

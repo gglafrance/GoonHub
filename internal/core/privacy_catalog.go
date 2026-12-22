@@ -91,6 +91,7 @@ const (
 	PrivacyRatings         = "ratings"
 	PrivacyJizz            = "jizz"
 	PrivacyPlaylists       = "playlists"
+	PrivacyTierLists       = "tier_lists"
 	// Friends activity feed (docs/ACTIVITY_FEED.md)
 	PrivacyFeed = "feed"
 	// PrivacyExploration: the library map compared with a friend's, and the exploration profile
@@ -137,6 +138,7 @@ var PrivacyCatalog = []PrivacyItem{
 	{Key: PrivacyJizz, Label: "Jizz", Description: "The videos you came to, how many times and when", Group: PrivacyGroupProfile, Default: AudienceFriends},
 	{Key: PrivacyPlaylists, Label: "Playlists", Description: "Your playlists listed on your profile. Each playlist is still only shown to its own audience (its visibility); hiding the list does not hide them from the playlists page", Group: PrivacyGroupProfile, Default: AudiencePublic},
 	{Key: PrivacyExploration, Label: "Library exploration", Description: "How much of the library you explored: your overall share on your profile and, on the library map, how well you know each zone (a rough level, never which videos you watched). Those who see it can also start a room with videos neither of you has watched", Group: PrivacyGroupProfile, Default: AudiencePrivate},
+	{Key: PrivacyTierLists, Label: "Tier lists", Description: "Your tier lists listed on your profile. Each list is still only shown to its own audience (its visibility); hiding them here does not hide them from the tier lists page", Group: PrivacyGroupProfile, Default: AudiencePublic},
 	{Key: PrivacyFriendsList, Label: "Friends list", Description: "Who your friends are", Group: PrivacyGroupConnections, Default: AudiencePublic},
 	{Key: PrivacyFollowersList, Label: "Followers and following", Description: "Who follows you and who you follow", Group: PrivacyGroupConnections, Default: AudiencePublic},
 	{Key: PrivacyOnlineStatus, Label: "Online status", Description: "Whether you are online", Group: PrivacyGroupPresence, Default: AudienceFriends},

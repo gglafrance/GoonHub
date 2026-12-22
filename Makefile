@@ -69,6 +69,8 @@ mocks: setup-test
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_activity_repository.go -package=mocks goonhub/internal/data ActivityRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_swipe_repository.go -package=mocks goonhub/internal/data SwipeRepository
 	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_pmv_repository.go -package=mocks goonhub/internal/data PMVRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_duel_repository.go -package=mocks goonhub/internal/data DuelRepository
+	go run go.uber.org/mock/mockgen -destination=internal/mocks/mock_tier_list_repository.go -package=mocks goonhub/internal/data TierListRepository
 
 test: mocks
 	go test ./...

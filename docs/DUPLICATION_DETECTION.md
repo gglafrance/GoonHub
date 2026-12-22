@@ -672,6 +672,9 @@ type DuplicateService struct {
    - Add any missing tags/actors to the best scene.
    - Move every user's markers to the best scene, shifted by the offset between the scenes (see
      "Marker merge" below), then fold the duplicate markers this creates.
+   - Carry the duels, the "never show again" and the tier list entries of every user over to the
+     best scene, with their other interactions, and compute the ratings again (`docs/DUELS.md`,
+     "Undo and recomputation"). Without `mergeMetadata` they stay on the trashed scenes.
 3. Update `is_best` flags on all members.
 4. Move all non-best scenes to trash via `sceneRepo.MoveToTrash()`.
 5. Set group status to `"resolved"` with a `resolved_at` timestamp.

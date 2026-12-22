@@ -42,6 +42,9 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		PMVHandler: &handler.PMVHandler{},
 		// Library map (docs/LIBRARY_MAP.md)
 		LibraryMapHandler: &handler.LibraryMapHandler{},
+		// Duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md)
+		DuelHandler:     &handler.DuelHandler{},
+		TierListHandler: &handler.TierListHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)

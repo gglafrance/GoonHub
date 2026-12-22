@@ -83,7 +83,7 @@ var sseEventRules = map[string]sseEventRule{
 // user): a broadcast of such an event is dropped. Presence and other per-user features add
 // their prefix here. session:* (docs/SESSIONS.md) are broadcast for the server-side
 // consumers only: they carry IP addresses and never reach a browser.
-var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:", "session:", "watch_later:", "feed:", "playlist:", "mosaic:", "swipe:", "library_map:"}
+var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:", "session:", "watch_later:", "feed:", "playlist:", "mosaic:", "swipe:", "library_map:", "tier_list:"}
 
 // sseRuleFor returns the rule of an event type. jobs:* need jobs:view_status, scan:* (absolute
 // paths of the library files) need storage:manage, with their data as is; social:*,
@@ -91,7 +91,8 @@ var sseTargetedPrefixes = []string{"social:", "presence:", "chat:", "settings:",
 // docs/NAVIGATION.md), watch_later:* (the queue changed, docs/WATCH_LATER.md), feed:* (new
 // activities, docs/ACTIVITY_FEED.md) and playlist:* (collaborative playlists,
 // docs/COLLABORATIVE_PLAYLISTS.md), mosaic:* (saved mosaics, docs/MOSAIC.md), swipe:*
-// (Swipe Match, docs/SWIPE_MATCH.md) and library_map:* (the user watched something, docs/LIBRARY_MAP.md) are targeted. An unknown type is sent without its data.
+// (Swipe Match, docs/SWIPE_MATCH.md), library_map:* (the user watched something, docs/LIBRARY_MAP.md) and
+// tier_list:* (docs/TIER_LISTS.md) are targeted. An unknown type is sent without its data.
 func sseRuleFor(eventType string) sseEventRule {
 	if rule, ok := sseEventRules[eventType]; ok {
 		return rule

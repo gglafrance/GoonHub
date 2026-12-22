@@ -91,6 +91,27 @@ type SharePlaylistCard struct {
 	ThumbnailURL  string `json:"thumbnail_url,omitempty"`
 }
 
+// ShareTierListCard is a shared tier list; ItemCount counts the items the viewer sees.
+type ShareTierListCard struct {
+	UUID          string `json:"uuid"`
+	Name          string `json:"name"`
+	ItemType      string `json:"item_type"`
+	Visibility    string `json:"visibility"`
+	OwnerUsername string `json:"owner_username"`
+	ItemCount     int64  `json:"item_count"`
+	ThumbnailURL  string `json:"thumbnail_url,omitempty"`
+}
+
+// TierListShares is what the messages need of the tier lists (TierListService), nil when there
+// are none.
+type TierListShares interface {
+	// ShareableID returns the id of a list the sender sees.
+	ShareableID(sender *UserAccess, id uuid.UUID) (uint, error)
+	// ShareCards describes the lists the viewer sees, by id (absent: unknown list; a nil card:
+	// not shared with them).
+	ShareCards(viewer *UserAccess, ids []uint) (map[uint]*ShareTierListCard, error)
+}
+
 // LobbyInviteScene is the item playing in an invited lobby (Title only with scenes:view).
 type LobbyInviteScene struct {
 	SceneID uint   `json:"scene_id"`
@@ -160,6 +181,7 @@ type AttachmentView struct {
 	Playlist *SharePlaylistCard `json:"playlist,omitempty"`
 	Lobby    *LobbyInviteCard   `json:"lobby,omitempty"`
 	Swipe    *SwipeInviteCard   `json:"swipe,omitempty"`
+	TierList *ShareTierListCard `json:"tier_list,omitempty"`
 }
 
 // ReactionUser is a user who reacted to a message (a participant of the conversation).
@@ -257,6 +279,8 @@ type AttachmentInput struct {
 	MarkerID uint `json:"marker_id,omitempty"`
 	// PlaylistUUID: kind playlist
 	PlaylistUUID string `json:"playlist_uuid,omitempty"`
+	// TierListUUID: kind tier_list
+	TierListUUID string `json:"tier_list_uuid,omitempty"`
 	// LobbyID: kind lobby (the lobby UUID)
 	LobbyID string `json:"lobby_id,omitempty"`
 	// SwipeID: kind swipe (the session UUID)

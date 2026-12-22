@@ -28,6 +28,8 @@ const swipeStore = useSwipeStore();
 const pmv = usePmvStore();
 // Library map: whether it is on, and its changes (docs/LIBRARY_MAP.md)
 const libraryMap = useLibraryMapStore();
+// Whether the duels and the tier lists are on (nav entries, ranks; docs/DUELS.md)
+const duels = useDuelsStore();
 
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
@@ -59,6 +61,7 @@ onMounted(() => {
     presenceStore.start();
     navLayoutStore.start();
     whatsNewStore.start();
+    void duels.ensureLoaded();
 });
 
 watch(
@@ -163,6 +166,7 @@ watch(
         presenceStore.refresh();
         navLayoutStore.refresh();
         whatsNewStore.refresh();
+        void duels.refresh();
         if (canTogether.value) togetherLobbies.refresh();
         torrentsStore.reconnected();
         if (watchLater.canUse) watchLater.refresh();

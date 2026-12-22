@@ -38,6 +38,10 @@ type RouterExtras struct {
 	PMVHandler *handler.PMVHandler
 	// LibraryMapHandler serves /library-map (docs/LIBRARY_MAP.md); nil: no routes
 	LibraryMapHandler *handler.LibraryMapHandler
+	// DuelHandler serves /duels and /admin/duel-settings (docs/DUELS.md); nil: no routes
+	DuelHandler *handler.DuelHandler
+	// TierListHandler serves /tier-lists (docs/TIER_LISTS.md); nil: no routes
+	TierListHandler *handler.TierListHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

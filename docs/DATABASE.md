@@ -14,7 +14,7 @@ This document provides a comprehensive reference of the GoonHub database schema.
 2. [RBAC (Role-Based Access Control)](#rbac-role-based-access-control) (and [Sessions](#sessions))
 3. [Content Organization](#content-organization)
 4. [Sharing](#sharing) (and [Invites](#invites))
-5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later), [Saved Mosaics](#saved-mosaics), [PMV Generator, Library Map](#pmv-generator, #library-map))
+5. [Playlists](#playlists) (and [Playlist Sharing](#playlist-sharing), [Duels and tier lists](#duels-and-tier-lists), [Collaborative Playlists](#collaborative-playlists), [Smart Playlists](#smart-playlists), [Playlist Views](#playlist-views), [Watch Later](#watch-later), [Saved Mosaics](#saved-mosaics), [PMV Generator, Library Map](#pmv-generator, #library-map))
 6. [Social Graph](#social-graph) (and [Messages](#messages), [Activity Feed](#activity-feed))
 7. [User Profiles](#user-profiles)
 8. [User Interactions](#user-interactions)
@@ -901,6 +901,124 @@ scene, a marker or a range of a scene) playing at once, each with its own sound.
 Creations take a transaction-level advisory lock per user (`pg_advisory_xact_lock`), so the
 limit `mosaic.max_per_user` holds under concurrent creations; changes lock the row
 (`SELECT ... FOR UPDATE`) and bump `version`.
+
+---
+
+## Duels and tier lists
+
+Pairwise comparisons, the personal ranking they give and the tier lists (migration 150,
+`docs/DUELS.md`, `docs/TIER_LISTS.md`). An item is `item_type` (`scene`, `actor`, `studio`,
+`marker`, CHECK) + `item_id`, **without a foreign key** (four tables, and the duels of a deleted
+item made the ratings of its opponents). The statement-level triggers `trg_scenes_forget_ranked`,
+`trg_actors_forget_ranked`, `trg_studios_forget_ranked` and `trg_user_scene_markers_forget_ranked`
+(AFTER DELETE, function `forget_ranked_items`) delete the ratings, hidden marks and tier list
+entries of deleted items. Trashed scenes keep everything and are filtered when read.
+
+### `duel_ratings`
+
+Current rating per account, type and item: a row exists once the item has a counted duel. Always
+computable again from `duels`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `user_id` | BIGINT | NO | - | FK to `users.id` (CASCADE) |
+| `item_type`, `item_id` | VARCHAR(10), BIGINT | NO | - | The item |
+| `rating`, `deviation` | DOUBLE PRECISION | NO | - | Glicko rating (1500 = average) and its uncertainty (> 0) |
+| `duels`, `wins`, `losses`, `ties` | INTEGER | NO | 0 | Counts, CHECK `duels = wins + losses + ties` |
+| `last_duel_at` | TIMESTAMPTZ | NO | - | Last counted duel |
+
+**Primary key:** `(user_id, item_type, item_id)`. **Indexes:** `idx_duel_ratings_rank` on
+`(user_id, item_type, rating DESC, item_id)`, `idx_duel_ratings_item` on `(item_type, item_id)`.
+
+### `duel_sessions`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `uuid` | UUID | NO | - | Public identifier (`/duels/<uuid>`), UNIQUE |
+| `user_id` | BIGINT | NO | - | FK to `users.id` (CASCADE) |
+| `item_type` | VARCHAR(10) | NO | - | Type of the items |
+| `mode` | VARCHAR(10) | NO | - | `endless` or `bracket` |
+| `pool` | JSONB | NO | - | Where the items were taken from: `{source, id, uuid, scope, order, limit}` |
+| `label` | VARCHAR(200) | NO | '' | Name of the source at the start |
+| `item_ids` | BIGINT[] | NO | - | The items, frozen at the start |
+| `bracket` | JSONB | YES | NULL | `{entrants: [ids], winners: [ids, 0 = to play]}`, only in mode `bracket` (CHECK) |
+| `finished_at` | TIMESTAMPTZ | YES | NULL | End of the tournament |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_duel_sessions_uuid` UNIQUE, `idx_duel_sessions_user` on `(user_id, updated_at DESC)`.
+The last 30 of an account are kept.
+
+### `duels`
+
+Every answer, in order (`id`).
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key, the order of the replay |
+| `user_id` | BIGINT | NO | - | FK to `users.id` (CASCADE) |
+| `item_type` | VARCHAR(10) | NO | - | Type of the items |
+| `session_id` | BIGINT | YES | NULL | FK to `duel_sessions.id` (SET NULL: the duel still counts) |
+| `client_id` | UUID | NO | - | Given by the client, UNIQUE per user: an answer sent twice counts once |
+| `left_id`, `right_id` | BIGINT | NO | - | The items (CHECK: different) |
+| `result` | VARCHAR(12) | NO | - | `left`, `right`, `tie`, `skip`, `hide_left`, `hide_right` (the last three are not counted) |
+| `left_rating`, `left_deviation`, `right_rating`, `right_deviation` | DOUBLE PRECISION | NO | - | State of both items before the answer: restored by an undo |
+| `match_index` | SMALLINT | YES | NULL | Match of the bracket |
+| `created_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_duels_client_id` UNIQUE on `(user_id, client_id)`, `idx_duels_user_type` on
+`(user_id, item_type, id)`, `idx_duels_user_left` and `idx_duels_user_right` on `(user_id, item_type,
+left_id|right_id)`, `idx_duels_left` and `idx_duels_right` on `(item_type, left_id|right_id)` (merges),
+`idx_duels_session` on `(session_id, id)`.
+
+Every change of the duels of a user and type runs under `pg_advisory_xact_lock`, so the ids follow
+the order in which the answers were counted.
+
+### `duel_hidden_items`
+
+"Never show again": `user_id` (FK, CASCADE), `item_type`, `item_id`, `created_at`. Primary key on the
+first three, index `idx_duel_hidden_items_item` on `(item_type, item_id)`.
+
+### `tier_lists`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | BIGSERIAL | NO | auto | Primary key |
+| `uuid` | UUID | NO | - | Public identifier (`/tier-lists/<uuid>`), UNIQUE |
+| `user_id` | BIGINT | NO | - | Owner, FK to `users.id` (CASCADE) |
+| `item_type` | VARCHAR(10) | NO | - | Type of the items |
+| `name` | VARCHAR(120) | NO | - | Not blank (CHECK) |
+| `description` | TEXT | NO | '' | |
+| `visibility` | VARCHAR(16) | NO | 'private' | `private`, `friends`, `mutuals`, `followers`, `public` |
+| `tiers` | JSONB | NO | - | Best first: `[{key, name, color, share, min_rating}]` |
+| `auto_by` | VARCHAR(10) | NO | 'share' | How a refresh cuts the ranking: `share` or `rating` |
+| `pool` | JSONB | YES | NULL | What a refresh takes the items from (as `duel_sessions.pool`) |
+| `version` | BIGINT | NO | 1 | Bumped by every change |
+| `refreshed_at` | TIMESTAMPTZ | YES | NULL | Last refresh |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Indexes:** `idx_tier_lists_uuid` UNIQUE, `idx_tier_lists_user` on `(user_id, updated_at DESC)`,
+`idx_tier_lists_visible` on `(updated_at DESC)` WHERE `visibility <> 'private'`.
+
+### `tier_list_items`
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `tier_list_id` | BIGINT | NO | - | FK to `tier_lists.id` (CASCADE) |
+| `item_id` | BIGINT | NO | - | The item (type of the list) |
+| `tier_key` | VARCHAR(16) | YES | NULL | Key of its tier, NULL in the tray |
+| `position` | INTEGER | NO | 0 | Place in the tier |
+| `manual` | BOOLEAN | NO | false | Placed by hand: a refresh does not move it |
+| `from_pool` | BOOLEAN | NO | false | Taken from the pool by a refresh: leaves with it |
+| `added_at` | TIMESTAMPTZ | NO | NOW() | |
+
+**Primary key:** `(tier_list_id, item_id)`. **Index:** `idx_tier_list_items_item` on `item_id`.
+
+### `duel_settings`
+
+One row (`id = 1`): `duels_enabled`, `tier_lists_enabled` (true), `max_pool_items` (1000),
+`reliable_min_duels` (5), `reliable_max_deviation` (150), `max_lists_per_user` (50, 0 = no limit),
+`max_items_per_list` (500), `updated_at`.
 
 ---
 
@@ -3425,6 +3543,7 @@ Internal references still use BIGSERIAL `id` for performance.
 - Playlist items: `ON DELETE CASCADE` (`playlist_scenes`, `playlist_markers`: a deleted scene or marker leaves the playlists)
 - Watch later items: `ON DELETE CASCADE` on the user, the scene and the marker (`watch_later_items`)
 - Saved mosaics: `ON DELETE CASCADE` on the user (`user_mosaics`); their tiles are JSON without foreign keys
+- Duels and tier lists: `ON DELETE CASCADE` on the user; the items have no foreign key, triggers forget the deleted ones (`docs/DUELS.md`)
 - PMVs and their music: `ON DELETE CASCADE` on the user (`pmv_projects`, `pmv_tracks`); the cuts are JSON without foreign keys
 - Content associations: `ON DELETE CASCADE` (scene_tags, scene_actors, share_links)
 - Optional references: `ON DELETE SET NULL` (scenes.studio_id)
@@ -3436,6 +3555,8 @@ Used for flexible, user-configurable data:
 - `user_nav_layouts.layout` - Header bars layout (`docs/NAVIGATION.md`)
 - `saved_searches.filters` - Search filter parameters
 - `user_mosaics.tiles` - Tiles of a saved mosaic (`docs/MOSAIC.md`)
+- `duel_sessions.pool`, `duel_sessions.bracket` - Source of the items and tournament (`docs/DUELS.md`)
+- `tier_lists.tiers`, `tier_lists.pool` - Tiers and source of the items (`docs/TIER_LISTS.md`)
 - `pmv_tracks.analysis`, `pmv_tracks.rhythm`, `pmv_projects.sources`, `pmv_projects.settings`, `pmv_projects.cuts` - PMV generator (`docs/PMV.md`)
 - `library_map_settings.settings` - Settings of the library map (`docs/LIBRARY_MAP.md`)
 - `webhooks.events`, `webhooks.filters` - Discord webhook events and their filters (`docs/WEBHOOKS.md`)
