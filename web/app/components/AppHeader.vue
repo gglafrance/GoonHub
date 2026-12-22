@@ -16,12 +16,13 @@ const setShortcutsVisible = (value: boolean) => {
 };
 
 // Items of a feature turned off server side are hidden (Torrents while the integration is off,
-// Swipe Match, PMV, the library map, Duels and Tier lists while the instance turned them off)
+// Swipe Match, PMV, the library map, Duels, Tier lists and TV while the instance turned them off)
 const torrentsStore = useTorrentsStore();
 const swipeStore = useSwipeStore();
 const pmvStore = usePmvStore();
 const libraryMapStore = useLibraryMapStore();
 const duelsStore = useDuelsStore();
+const tvStore = useTvStore();
 const navFeatures: Record<NavFeature, () => boolean> = {
     torrents: () => torrentsStore.enabled,
     swipe: () => swipeStore.enabled,
@@ -29,6 +30,7 @@ const navFeatures: Record<NavFeature, () => boolean> = {
     library_map: () => libraryMapStore.enabled,
     duels: () => duelsStore.canDuel,
     tier_lists: () => duelsStore.canViewTierLists,
+    tv: () => tvStore.enabled,
 };
 const navHas = navPermissionCheck(perms.has, (feature) => navFeatures[feature]());
 const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, navHas));

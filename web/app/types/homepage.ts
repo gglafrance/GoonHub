@@ -34,6 +34,7 @@ export type WidgetSectionType =
     | 'preview_wall'
     | 'quick_rate'
     | 'friends_activity'
+    | 'on_tv_now'
     // Markers
     | 'moments'
     | 'marker_compilation'
@@ -349,6 +350,18 @@ export const SECTION_TYPE_META: Record<SectionType, SectionTypeMeta> = {
         usesLimit: true,
         widget: true,
         permission: 'feed:view',
+    },
+    on_tv_now: {
+        label: 'On TV Now',
+        description: 'What is on the TV channels',
+        icon: 'heroicons:tv',
+        color: 'text-lava bg-lava/10',
+        category: 'scenes',
+        sort: noSort,
+        defaultLimit: 6,
+        usesLimit: true,
+        widget: true,
+        permission: 'tv:watch',
     },
     showcase_4k: {
         label: '4K Showcase',

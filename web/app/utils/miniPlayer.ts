@@ -42,7 +42,7 @@ export function normalizeMiniPlayerCorner(value: unknown): MiniPlayerCorner {
 }
 
 // Pages that play their own video (the watch page, Goon2gether lobbies, the mosaics (hub, draft
-// /mosaic/new and saved /mosaic/<uuid>, all under /mosaic), the PMVs, the duels (/duels/<uuid>), a
+// /mosaic/new and saved /mosaic/<uuid>, all under /mosaic), the TV (/tv), the PMVs, the duels (/duels/<uuid>), a
 // shared link) or where nobody is signed in: the mini-player does not open there, and is hidden and
 // paused while one of them is open.
 const BLOCKED_PREFIXES = [
@@ -52,6 +52,7 @@ const BLOCKED_PREFIXES = [
     '/mosaic',
     '/pmv',
     '/duels/',
+    '/tv',
     '/share/',
     '/login',
     '/invite/',

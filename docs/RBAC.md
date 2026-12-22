@@ -150,6 +150,10 @@ grant (superuser roles never get a grant row).
 | `tier_lists:share` | Duels & tier lists | Open one's own lists to friends, mutuals or followers | `user`, from `scenes:view` |
 | `tier_lists:publish` | Duels & tier lists | Make one's own lists public | moderator |
 | `tier_lists:moderate` | Duels & tier lists | Make other users' **public** lists private; gives no access to the others | moderator |
+| `tv:watch` | TV | Watch the TV channels: the `/tv` page and its guide, the nav entry and the homepage widget (`/tv` routes, with `scenes:view`), while the TV is turned on (`docs/TV_CHANNELS.md`). A channel can be kept to some roles | `user`, from `scenes:view` |
+| `tv:personal` | TV | Make personal TV channels, seen by their owner only (`/tv/channels`, `/tv/personal/channels` routes, with `tv:watch`), while the instance allows them | `user`, from `tv:watch` |
+| `tv:manage_channels` | TV | Create, edit, order, duplicate and delete the channels of the instance, choose who sees them, preview and rebuild their schedules (Settings > TV > Channels, with `scenes:view`) | from `settings:manage` |
+| `tv:manage_settings` | TV | Turn the TV on or off, change its settings and make every schedule again (Settings > TV > General) | from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -291,6 +295,12 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   only ever read by their owner. The items are those the reader sees (live scenes, markers visible
   to them), as cards without file information. A tier list of somebody else shows its placed items
   only, and answers `404` out of its audience; the live event `tier_list:changed` is personal.
+- TV channels (`docs/TV_CHANNELS.md`): the rules of a channel are resolved without a viewer and
+  can't use anyone's own activity; a scene is then played through the usual scene and streaming
+  routes. The programmes carry no file information, a scene that is gone is sent with its times
+  only, a channel kept to some roles is not found (404) for the others (a superuser sees them
+  all), and a personal channel is never seen by anyone but its owner. `tv:changed` has no data
+  and goes to the holders of `tv:watch`.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -383,8 +393,8 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `swipe:use` for Swipe Match, `duels:use` for Duels, `pmv:use` for PMV, `library_map:use` for Map (also hidden while the map is turned off), `tier_lists:view` for Tier lists, `explorer:access` for Explorer, `duplicates:manage` for
-Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `swipe:use` for Swipe Match, `duels:use` for Duels, `pmv:use` for PMV, `library_map:use` for Map (also hidden while the map is turned off), `tier_lists:view` for Tier lists, `tv:watch` for TV, `explorer:access` for Explorer, `duplicates:manage` for
+Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled, also hidden while the integration is disabled, as TV while it is off) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.
 

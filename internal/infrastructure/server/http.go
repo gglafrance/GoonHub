@@ -58,6 +58,7 @@ type Server struct {
 	sessions          *core.SessionService
 	activity          *core.ActivityService
 	swipe             *swipe.Service
+	tv                *core.TVService
 	srv               *http.Server
 }
 
@@ -71,6 +72,12 @@ func (s *Server) SetActivity(a *core.ActivityService) {
 // server runs; docs/SWIPE_MATCH.md).
 func (s *Server) SetSwipe(sw *swipe.Service) {
 	s.swipe = sw
+}
+
+// SetTV gives the server the TV channels (their schedules are kept ahead while the server runs;
+// docs/TV_CHANNELS.md).
+func (s *Server) SetTV(tv *core.TVService) {
+	s.tv = tv
 }
 
 // SetPresence sets the presence service (its loop runs while the server runs; the last seen
@@ -301,6 +308,9 @@ func (s *Server) Start() error {
 	if s.swipe != nil {
 		s.swipe.Start()
 	}
+	if s.tv != nil {
+		s.tv.Start()
+	}
 
 	// Session activity saves and cleanup of the stale sessions
 	if s.sessions != nil {
@@ -433,6 +443,9 @@ func (s *Server) Start() error {
 	}
 	if s.swipe != nil {
 		s.swipe.Stop()
+	}
+	if s.tv != nil {
+		s.tv.Stop()
 	}
 
 	if s.sessions != nil {

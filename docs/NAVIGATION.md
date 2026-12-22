@@ -61,6 +61,7 @@ the user on every device. Editor: Settings > Navigation.
 | `library_map` (Map: the library map, `docs/LIBRARY_MAP.md`) | both | yes | | `library_map:use`, and hidden while the map is turned off for the instance (`NAV_FEATURE_PERMISSIONS`) |
 | `duels` (`docs/DUELS.md`) | both | yes | | `duels:use`, and hidden while the duels are turned off |
 | `tier_lists` (`docs/TIER_LISTS.md`) | both | yes | | `tier_lists:view`, and hidden while the tier lists are turned off |
+| `tv` (`docs/TV_CHANNELS.md`) | both | yes | | `tv:watch`, and hidden while the TV is off (`NAV_FEATURE_PERMISSIONS`) |
 | `explorer` | both | yes | | `explorer:access` |
 | `duplicates` | both | yes | | `duplicates:manage` |
 | `torrents` | both | yes | | `torrents:view`, and hidden while the qBittorrent integration is disabled (`NAV_FEATURE_PERMISSIONS`, `docs/TORRENTS.md`) |
