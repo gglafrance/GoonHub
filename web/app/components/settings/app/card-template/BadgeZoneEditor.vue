@@ -20,12 +20,12 @@ const badgeFields = [
     { value: 'duration', label: 'Duration' },
     { value: 'resolution', label: 'Resolution' },
     { value: 'views', label: 'Views' },
-    { value: 'jizz_count', label: 'Jizz Count' },
+    { value: 'jizz_count', label: 'O count' },
     { value: 'watched', label: 'Watched' },
-    { value: 'file_size', label: 'File Size' },
-    { value: 'added_at', label: 'Date Added' },
-    { value: 'frame_rate', label: 'Frame Rate' },
-    { value: 'tags', label: 'Tags & Markers & Actors' },
+    { value: 'file_size', label: 'File size' },
+    { value: 'added_at', label: 'Date added' },
+    { value: 'frame_rate', label: 'Frame rate' },
+    { value: 'tags', label: 'Tags, markers and actors' },
     { value: 'actors', label: 'Actors' },
 ];
 
@@ -88,23 +88,22 @@ const availableFields = computed(() =>
 );
 
 const directionLabel = computed(() => {
-    if (columns.value === 0) return props.zone.direction;
-    return props.zone.direction === 'vertical' ? 'fill columns first' : 'fill rows first';
+    if (columns.value === 0) return props.zone.direction === 'vertical' ? 'Stacked' : 'In a row';
+    return props.zone.direction === 'vertical' ? 'Fill columns first' : 'Fill rows first';
 });
 </script>
 
 <template>
-    <div
-        class="border-border rounded-lg border p-3 transition-all"
-        :class="open ? 'border-lava/40 bg-lava/5' : 'hover:border-border-hover'"
-    >
+    <div class="settings-panel self-start p-4">
         <div class="mb-2 flex items-center justify-between">
-            <span class="text-[11px] font-medium text-white">{{ label }}</span>
+            <span class="text-sm font-medium text-white">{{ label }}</span>
             <button
-                class="text-dim hover:text-lava text-[10px] transition-colors"
+                type="button"
+                class="settings-button h-8 px-3"
+                :aria-expanded="open"
                 @click="emit('toggle')"
             >
-                {{ open ? 'Close' : 'Edit' }}
+                {{ open ? 'Done' : 'Edit' }}
             </button>
         </div>
 
@@ -118,7 +117,7 @@ const directionLabel = computed(() => {
                 <span
                     v-for="(cell, c) in row"
                     :key="`${r}-${c}`"
-                    class="truncate rounded border px-1.5 py-0.5 text-[9px]"
+                    class="truncate rounded border px-1.5 py-0.5 text-xs"
                     :class="
                         cell === null
                             ? 'border-border/50 border-dashed text-transparent'
@@ -133,19 +132,17 @@ const directionLabel = computed(() => {
             <span
                 v-for="item in zone.items"
                 :key="item"
-                class="border-border bg-void/50 rounded border px-1.5 py-0.5 text-[9px]
-                    text-white/70"
+                class="border-border bg-void/50 rounded border px-1.5 py-0.5 text-xs text-white/70"
             >
                 {{ fieldLabel(item) }}
             </span>
-            <span v-if="zone.items.length === 0" class="text-dim text-[9px]">Empty</span>
+            <span v-if="zone.items.length === 0" class="text-dim text-xs">Empty</span>
         </div>
 
         <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
             <!-- Direction toggle (fill order of the grid) -->
             <button
-                class="text-dim flex items-center gap-1 text-[10px] transition-colors
-                    hover:text-white"
+                class="text-dim flex items-center gap-1 text-xs transition-colors hover:text-white"
                 @click="toggleDirection"
             >
                 <Icon
@@ -154,21 +151,24 @@ const directionLabel = computed(() => {
                             ? 'heroicons:arrows-up-down'
                             : 'heroicons:arrows-right-left'
                     "
-                    size="12"
+                    size="15"
                 />
                 {{ directionLabel }}
             </button>
 
             <!-- Columns -->
             <div class="flex items-center gap-1.5">
-                <span class="text-dim text-[10px]">Columns</span>
+                <span class="text-dim text-xs">Columns</span>
                 <div class="border-border bg-void/50 flex rounded border p-0.5">
                     <button
                         v-for="value in columnOptions"
                         :key="value"
-                        class="rounded px-1.5 py-0.5 text-[10px] transition-colors"
+                        type="button"
+                        class="h-6 min-w-6 rounded px-1.5 text-xs transition-colors"
                         :class="
-                            columns === value ? 'bg-lava/20 text-lava' : 'text-dim hover:text-white'
+                            columns === value
+                                ? 'bg-white/12 text-white'
+                                : 'text-dim hover:text-white'
                         "
                         :title="
                             value === 0
@@ -188,24 +188,39 @@ const directionLabel = computed(() => {
         <div v-if="open" class="border-border mt-3 space-y-2 border-t pt-3">
             <!-- Current items with reorder/remove -->
             <div v-for="(item, idx) in zone.items" :key="item" class="flex items-center gap-2">
-                <span class="text-[10px] text-white/80">{{ fieldLabel(item) }}</span>
-                <div class="ml-auto flex gap-1">
+                <span class="text-[13px] text-white">{{ fieldLabel(item) }}</span>
+                <div class="ml-auto flex">
                     <button
+                        type="button"
+                        title="Move up"
                         :disabled="idx === 0"
-                        class="text-dim hover:text-white disabled:opacity-30"
+                        class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/8 hover:text-white
+                            disabled:pointer-events-none disabled:opacity-25"
                         @click="moveBadge(idx, -1)"
                     >
-                        <Icon name="heroicons:chevron-up" size="12" />
+                        <Icon name="heroicons:chevron-up" size="15" />
                     </button>
                     <button
+                        type="button"
+                        title="Move down"
                         :disabled="idx === zone.items.length - 1"
-                        class="text-dim hover:text-white disabled:opacity-30"
+                        class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/8 hover:text-white
+                            disabled:pointer-events-none disabled:opacity-25"
                         @click="moveBadge(idx, 1)"
                     >
-                        <Icon name="heroicons:chevron-down" size="12" />
+                        <Icon name="heroicons:chevron-down" size="15" />
                     </button>
-                    <button class="text-dim hover:text-lava" @click="removeBadge(idx)">
-                        <Icon name="heroicons:x-mark" size="12" />
+                    <button
+                        type="button"
+                        class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/8 hover:text-white
+                            disabled:pointer-events-none disabled:opacity-25"
+                        title="Remove"
+                        @click="removeBadge(idx)"
+                    >
+                        <Icon name="heroicons:x-mark" size="15" />
                     </button>
                 </div>
             </div>
@@ -213,8 +228,7 @@ const directionLabel = computed(() => {
             <!-- Add badge dropdown -->
             <select
                 v-if="availableFields.length > 0"
-                class="border-border bg-void/80 w-full rounded border px-2 py-1 text-[10px]
-                    text-white"
+                class="settings-select w-full"
                 @change="
                     (e) => {
                         addBadge((e.target as HTMLSelectElement).value);
@@ -222,12 +236,12 @@ const directionLabel = computed(() => {
                     }
                 "
             >
-                <option value="">Add badge...</option>
+                <option value="">Add a badge…</option>
                 <option v-for="f in availableFields" :key="f.value" :value="f.value">
                     {{ f.label }}
                 </option>
             </select>
-            <p class="text-dim text-[10px]">{{ zone.items.length }} / {{ maxItems }} badges</p>
+            <p class="text-dim text-xs">{{ zone.items.length }} / {{ maxItems }} badges</p>
         </div>
     </div>
 </template>

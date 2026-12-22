@@ -60,7 +60,7 @@ function onHexInput() {
             <button
                 v-if="showDefault"
                 type="button"
-                class="flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px]
+                class="flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px]
                     transition-all disabled:cursor-not-allowed disabled:opacity-50"
                 :class="
                     modelValue === ''
@@ -69,7 +69,7 @@ function onHexInput() {
                 "
                 :disabled="disabled"
                 :aria-pressed="modelValue === ''"
-                title="Follow the instance default"
+                title="Follow the server default"
                 @click="select('')"
             >
                 <span
@@ -82,7 +82,7 @@ function onHexInput() {
                 v-for="preset in ACCENT_PRESETS"
                 :key="preset.id"
                 type="button"
-                class="flex h-8 w-8 items-center justify-center rounded-full border-2 transition-all
+                class="flex h-9 w-9 items-center justify-center rounded-full border-2 transition-all
                     hover:scale-110 disabled:cursor-not-allowed disabled:opacity-50"
                 :class="modelValue === preset.color ? 'border-white' : 'border-transparent'"
                 :style="{ backgroundColor: preset.color }"
@@ -104,7 +104,7 @@ function onHexInput() {
         <!-- Custom color -->
         <div v-if="allowCustom" class="flex flex-wrap items-center gap-3">
             <label
-                class="relative flex h-8 w-8 cursor-pointer items-center justify-center
+                class="relative flex h-9 w-9 cursor-pointer items-center justify-center
                     overflow-hidden rounded-full border-2"
                 :class="isCustom ? 'border-white' : 'border-border'"
                 :style="{ backgroundColor: isCustom ? modelValue : 'transparent' }"
@@ -125,17 +125,16 @@ function onHexInput() {
                 type="text"
                 maxlength="7"
                 spellcheck="false"
-                class="border-border bg-surface focus:border-lava/50 h-8 w-24 rounded-lg border px-2
-                    font-mono text-xs text-white outline-none"
+                class="settings-input w-28 font-mono"
                 :class="hexValid ? '' : 'border-lava/60'"
                 :disabled="disabled"
                 aria-label="Accent color hex code"
                 placeholder="#rrggbb"
                 @input="onHexInput"
             />
-            <span class="text-dim text-[11px]">Custom color</span>
+            <span class="text-dim text-[13px]">Custom color</span>
         </div>
-        <p v-else class="text-dim text-[11px]">
+        <p v-else class="text-dim text-[13px]">
             Custom colors are not available to your account: pick one of the presets.
         </p>
 
@@ -155,15 +154,15 @@ function onHexInput() {
                 />
             </div>
             <span
-                class="rounded px-2 py-0.5 text-[11px] font-semibold"
+                class="rounded px-2 py-0.5 text-xs font-semibold"
                 :style="{ backgroundColor: shades.base, color: shades.on }"
             >
                 Button text
             </span>
-            <span v-if="shades.on !== '#ffffff'" class="text-dim text-[11px]">
+            <span v-if="shades.on !== '#ffffff'" class="text-dim text-[13px]">
                 Dark text on this color for readability
             </span>
-            <span v-if="shades.lightened" class="text-dim text-[11px]">
+            <span v-if="shades.lightened" class="text-dim text-[13px]">
                 Lightened to stay readable on this theme
             </span>
         </div>

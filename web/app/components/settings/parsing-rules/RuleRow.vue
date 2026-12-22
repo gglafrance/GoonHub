@@ -18,21 +18,6 @@ const { validateRegex } = useParsingRulesEngine();
 
 const ruleInfo = computed(() => RULE_TYPE_INFO[props.rule.type as ParsingRuleType]);
 const regexError = ref<string | null>(null);
-const _isExpanded = ref(ruleInfo.value.hasConfig);
-
-// Rule type icons
-const ruleIcons: Record<ParsingRuleType, string> = {
-    remove_brackets: 'heroicons:code-bracket',
-    remove_numbers: 'heroicons:hashtag',
-    remove_years: 'heroicons:calendar',
-    remove_special_chars: 'heroicons:minus',
-    remove_stopwords: 'heroicons:x-mark',
-    remove_duplicates: 'heroicons:document-duplicate',
-    regex_remove: 'heroicons:command-line',
-    text_replace: 'heroicons:arrows-right-left',
-    word_length_filter: 'heroicons:adjustments-horizontal',
-    case_normalize: 'heroicons:language',
-};
 
 function updateConfig<K extends keyof ParsingRule['config']>(
     key: K,
@@ -56,330 +41,142 @@ function toggleEnabled() {
     emit('toggle');
 }
 
-// Get display text for rule
-const ruleDisplayText = computed(() => {
-    const { type, config } = props.rule;
-    switch (type) {
-        case 'remove_brackets':
-            return config.keepContent ? 'keep content' : 'with content';
-        case 'text_replace':
-            if (config.find) {
-                return `"${config.find}" → "${config.replace || ''}"`;
-            }
-            return 'Configure replacement';
-        case 'regex_remove':
-            return config.pattern ? `/${config.pattern}/` : 'Configure pattern';
-        case 'word_length_filter':
-            return config.minLength ? `min ${config.minLength} chars` : 'Configure filter';
-        case 'case_normalize':
-            return config.caseType || 'Configure case';
-        default:
-            return ruleInfo.value.description;
-    }
-});
-
-// Get category color
-const categoryColor = computed(() => {
-    const type = props.rule.type;
-    if (
-        [
-            'remove_brackets',
-            'remove_numbers',
-            'remove_years',
-            'remove_special_chars',
-            'remove_stopwords',
-            'remove_duplicates',
-        ].includes(type)
-    ) {
-        return 'text-rose-400';
-    }
-    if (['regex_remove', 'text_replace'].includes(type)) {
-        return 'text-amber-400';
-    }
-    return 'text-sky-400';
-});
+const bracketModes = [
+    { value: false, label: 'With their content' },
+    { value: true, label: 'Brackets only' },
+];
+const caseTypes = [
+    { value: 'lower' as const, label: 'lowercase' },
+    { value: 'upper' as const, label: 'UPPERCASE' },
+    { value: 'title' as const, label: 'Title Case' },
+];
 </script>
 
 <template>
     <div
-        class="group relative transition-all duration-200"
-        :class="[isDragging && 'z-10 scale-[1.02]', !rule.enabled && 'opacity-60']"
+        class="flex items-start gap-3 px-4 py-3 transition-colors sm:px-5"
+        :class="isDragging ? 'bg-lava/8' : 'hover:bg-white/[0.02]'"
     >
-        <div
-            class="flex items-start gap-3 px-5 py-3.5 transition-all"
-            :class="[isDragging ? 'bg-lava/5' : 'hover:bg-white/[0.02]']"
-        >
-            <!-- Drag handle and order number -->
-            <div class="flex items-center gap-2 pt-0.5">
-                <div
-                    class="text-dim flex cursor-grab items-center justify-center transition-all
-                        group-hover:text-white/50 active:cursor-grabbing"
-                    :class="isDragging && 'text-lava'"
-                >
-                    <Icon name="heroicons:bars-2" size="14" />
-                </div>
-                <span class="text-dim w-4 text-center text-[10px] font-medium tabular-nums">
-                    {{ index + 1 }}
-                </span>
+        <Icon
+            name="heroicons:bars-2"
+            size="16"
+            class="text-dim mt-0.5 shrink-0 cursor-grab active:cursor-grabbing max-sm:hidden!"
+        />
+        <div class="min-w-0 flex-1" :class="{ 'opacity-50': !rule.enabled }">
+            <div class="text-sm font-medium text-white">
+                <span class="text-dim mr-1 tabular-nums">{{ index + 1 }}.</span>
+                {{ ruleInfo.label }}
             </div>
+            <p v-if="!ruleInfo.hasConfig" class="text-dim mt-0.5 text-[13px]">
+                {{ ruleInfo.description }}
+            </p>
 
-            <!-- Toggle switch -->
-            <button
-                class="relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-all duration-200"
-                :class="
-                    rule.enabled
-                        ? 'bg-emerald-500/20 ring-1 ring-emerald-500/30'
-                        : 'bg-white/5 ring-1 ring-white/10 hover:ring-white/20'
-                "
-                @click="toggleEnabled"
-            >
-                <span
-                    class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-all
-                        duration-200"
-                    :class="
-                        rule.enabled
-                            ? 'translate-x-4 bg-emerald-400 shadow-lg shadow-emerald-500/30'
-                            : 'translate-x-0 bg-white/30'
-                    "
+            <!-- On phones, the options use the width under the buttons too -->
+            <div v-else class="mt-2 max-sm:mt-4 max-sm:-mr-[5.75rem]">
+                <UiSegmented
+                    v-if="rule.type === 'remove_brackets'"
+                    class="w-fit"
+                    label="Brackets"
+                    :model-value="!!rule.config.keepContent"
+                    :options="bracketModes"
+                    @update:model-value="updateConfig('keepContent', $event)"
                 />
-            </button>
 
-            <!-- Rule info -->
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                    <!-- Rule icon -->
-                    <div
-                        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md
-                            bg-white/5 ring-1 ring-white/5"
-                        :class="rule.enabled ? categoryColor : 'text-dim'"
-                    >
-                        <Icon :name="ruleIcons[rule.type]" size="13" />
-                    </div>
+                <template v-else-if="rule.type === 'regex_remove'">
+                    <input
+                        :value="rule.config.pattern || ''"
+                        type="text"
+                        placeholder="Regular expression"
+                        aria-label="Regular expression"
+                        class="settings-input w-full font-mono text-[13px]"
+                        :class="{ 'border-lava!': regexError }"
+                        @input="updateConfig('pattern', ($event.target as HTMLInputElement).value)"
+                    />
+                    <p v-if="regexError" class="text-lava mt-1 text-[13px]">{{ regexError }}</p>
+                </template>
 
-                    <!-- Rule name -->
-                    <span
-                        class="text-xs font-medium transition-colors"
-                        :class="rule.enabled ? 'text-white' : 'text-white/50'"
-                    >
-                        {{ ruleInfo.label }}
-                    </span>
-
-                    <!-- Config summary badge -->
-                    <span
-                        v-if="ruleDisplayText && !ruleInfo.hasConfig"
-                        class="text-dim truncate rounded bg-white/5 px-1.5 py-0.5 text-[10px]"
-                    >
-                        {{ ruleDisplayText }}
-                    </span>
-                </div>
-
-                <!-- Inline config (expandable for rules with config) -->
-                <div v-if="ruleInfo.hasConfig" class="mt-2.5">
-                    <!-- remove_brackets -->
-                    <div v-if="rule.type === 'remove_brackets'" class="flex gap-1.5">
-                        <button
-                            class="rounded-lg px-3 py-1.5 text-[11px] font-medium transition-all"
-                            :class="
-                                !rule.config.keepContent
-                                    ? 'bg-lava/15 text-lava ring-lava/30 ring-1'
-                                    : `text-dim bg-white/5 ring-1 ring-white/5 hover:bg-white/10
-                                        hover:text-white`
-                            "
-                            @click="updateConfig('keepContent', false)"
-                        >
-                            <span class="flex items-center gap-1.5">
-                                <Icon name="heroicons:trash" size="11" />
-                                Remove with content
-                            </span>
-                        </button>
-                        <button
-                            class="rounded-lg px-3 py-1.5 text-[11px] font-medium transition-all"
-                            :class="
-                                rule.config.keepContent
-                                    ? 'bg-lava/15 text-lava ring-lava/30 ring-1'
-                                    : `text-dim bg-white/5 ring-1 ring-white/5 hover:bg-white/10
-                                        hover:text-white`
-                            "
-                            @click="updateConfig('keepContent', true)"
-                        >
-                            <span class="flex items-center gap-1.5">
-                                <Icon name="heroicons:code-bracket" size="11" />
-                                Keep content
-                            </span>
-                        </button>
-                    </div>
-
-                    <!-- regex_remove -->
-                    <div v-else-if="rule.type === 'regex_remove'" class="space-y-1.5">
-                        <div class="relative">
-                            <div
-                                class="pointer-events-none absolute inset-y-0 left-0 flex
-                                    items-center pl-3"
-                            >
-                                <span class="text-dim text-[10px] font-medium">/</span>
-                            </div>
-                            <input
-                                :value="rule.config.pattern || ''"
-                                type="text"
-                                placeholder="regex pattern"
-                                class="bg-void/80 placeholder:text-dim/40 w-full rounded-lg border
-                                    py-2 pr-8 pl-5 font-mono text-xs text-white transition-all
-                                    focus:ring-1 focus:outline-none"
-                                :class="
-                                    regexError
-                                        ? `border-red-500/50 focus:border-red-500/50
-                                            focus:ring-red-500/20`
-                                        : 'border-border focus:border-lava/40 focus:ring-lava/20'
-                                "
-                                @input="
-                                    updateConfig(
-                                        'pattern',
-                                        ($event.target as HTMLInputElement).value,
-                                    )
-                                "
-                            />
-                            <div
-                                class="pointer-events-none absolute inset-y-0 right-0 flex
-                                    items-center pr-3"
-                            >
-                                <span class="text-dim text-[10px] font-medium">/gi</span>
-                            </div>
-                        </div>
-                        <p
-                            v-if="regexError"
-                            class="flex items-center gap-1 text-[10px] text-red-400"
-                        >
-                            <Icon name="heroicons:exclamation-triangle" size="10" />
-                            {{ regexError }}
-                        </p>
-                    </div>
-
-                    <!-- text_replace -->
-                    <div
-                        v-else-if="rule.type === 'text_replace'"
-                        class="flex flex-wrap items-center gap-2"
-                    >
-                        <div class="relative flex-1">
-                            <input
-                                :value="rule.config.find || ''"
-                                type="text"
-                                placeholder="Find..."
-                                class="border-border bg-void/80 placeholder:text-dim/40
-                                    focus:border-lava/40 focus:ring-lava/20 w-full min-w-24
-                                    rounded-lg border px-3 py-2 text-xs text-white transition-all
-                                    focus:ring-1 focus:outline-none"
-                                @input="
-                                    updateConfig('find', ($event.target as HTMLInputElement).value)
-                                "
-                            />
-                        </div>
-                        <div class="flex h-8 w-8 shrink-0 items-center justify-center">
-                            <Icon name="heroicons:arrow-right" size="14" class="text-dim" />
-                        </div>
-                        <div class="relative flex-1">
-                            <input
-                                :value="rule.config.replace || ''"
-                                type="text"
-                                placeholder="Replace with..."
-                                class="border-border bg-void/80 placeholder:text-dim/40
-                                    focus:border-lava/40 focus:ring-lava/20 w-full min-w-24
-                                    rounded-lg border px-3 py-2 text-xs text-white transition-all
-                                    focus:ring-1 focus:outline-none"
-                                @input="
-                                    updateConfig(
-                                        'replace',
-                                        ($event.target as HTMLInputElement).value,
-                                    )
-                                "
-                            />
-                        </div>
-                        <label
-                            class="border-border flex cursor-pointer items-center gap-1.5 rounded-lg
-                                border px-2.5 py-2 text-xs transition-all hover:bg-white/5"
-                            :class="
-                                rule.config.caseSensitive
-                                    ? 'border-lava/30 bg-lava/5 text-lava'
-                                    : 'text-dim'
-                            "
-                        >
-                            <input
-                                type="checkbox"
-                                :checked="rule.config.caseSensitive"
-                                class="sr-only"
-                                @change="
-                                    updateConfig(
-                                        'caseSensitive',
-                                        ($event.target as HTMLInputElement).checked,
-                                    )
-                                "
-                            />
-                            <Icon name="heroicons:language" size="12" />
-                            <span class="text-[10px] font-medium">Aa</span>
-                        </label>
-                    </div>
-
-                    <!-- word_length_filter -->
-                    <div
-                        v-else-if="rule.type === 'word_length_filter'"
-                        class="flex items-center gap-2"
-                    >
-                        <span class="text-dim text-xs">Remove words shorter than</span>
+                <div
+                    v-else-if="rule.type === 'text_replace'"
+                    class="flex flex-wrap items-center gap-2"
+                >
+                    <input
+                        :value="rule.config.find || ''"
+                        type="text"
+                        placeholder="Find"
+                        aria-label="Find"
+                        class="settings-input min-w-0 flex-1 basis-28"
+                        @input="updateConfig('find', ($event.target as HTMLInputElement).value)"
+                    />
+                    <Icon name="heroicons:arrow-right" size="16" class="text-dim shrink-0" />
+                    <input
+                        :value="rule.config.replace || ''"
+                        type="text"
+                        placeholder="Replace with"
+                        aria-label="Replace with"
+                        class="settings-input min-w-0 flex-1 basis-28"
+                        @input="updateConfig('replace', ($event.target as HTMLInputElement).value)"
+                    />
+                    <label class="flex cursor-pointer items-center gap-2 text-[13px] text-white">
                         <input
-                            :value="rule.config.minLength || 2"
-                            type="number"
-                            min="1"
-                            max="20"
-                            class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20
-                                w-14 rounded-lg border px-2 py-1.5 text-center text-xs text-white
-                                tabular-nums transition-all focus:ring-1 focus:outline-none"
-                            @input="
+                            type="checkbox"
+                            class="accent-lava h-4 w-4"
+                            :checked="rule.config.caseSensitive"
+                            @change="
                                 updateConfig(
-                                    'minLength',
-                                    parseInt(($event.target as HTMLInputElement).value) || 2,
+                                    'caseSensitive',
+                                    ($event.target as HTMLInputElement).checked,
                                 )
                             "
                         />
-                        <span class="text-dim text-xs">characters</span>
-                    </div>
-
-                    <!-- case_normalize -->
-                    <div v-else-if="rule.type === 'case_normalize'" class="flex gap-1.5">
-                        <button
-                            v-for="ct in ['lower', 'upper', 'title'] as const"
-                            :key="ct"
-                            class="rounded-lg px-3 py-1.5 text-[11px] font-medium transition-all"
-                            :class="
-                                rule.config.caseType === ct
-                                    ? 'bg-lava/15 text-lava ring-lava/30 ring-1'
-                                    : `text-dim bg-white/5 ring-1 ring-white/5 hover:bg-white/10
-                                        hover:text-white`
-                            "
-                            @click="updateConfig('caseType', ct)"
-                        >
-                            <span v-if="ct === 'lower'">lowercase</span>
-                            <span v-else-if="ct === 'upper'">UPPERCASE</span>
-                            <span v-else>Title Case</span>
-                        </button>
-                    </div>
+                        Match case
+                    </label>
                 </div>
+
+                <label
+                    v-else-if="rule.type === 'word_length_filter'"
+                    class="text-dim flex flex-wrap items-center gap-2 text-[13px]"
+                >
+                    Remove the words shorter than
+                    <input
+                        :value="rule.config.minLength || 2"
+                        type="number"
+                        min="1"
+                        max="20"
+                        class="settings-input w-20 text-right tabular-nums"
+                        @input="
+                            updateConfig(
+                                'minLength',
+                                parseInt(($event.target as HTMLInputElement).value) || 2,
+                            )
+                        "
+                    />
+                    characters
+                </label>
+
+                <UiSegmented
+                    v-else-if="rule.type === 'case_normalize'"
+                    class="w-fit"
+                    label="Case"
+                    :model-value="rule.config.caseType ?? 'lower'"
+                    :options="caseTypes"
+                    @update:model-value="updateConfig('caseType', $event)"
+                />
             </div>
-
-            <!-- Delete button -->
-            <button
-                class="text-dim mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg
-                    opacity-0 transition-all group-hover:opacity-100 hover:bg-red-500/10
-                    hover:text-red-400"
-                @click="$emit('delete')"
-            >
-                <Icon name="heroicons:trash" size="14" />
-            </button>
         </div>
-
-        <!-- Drag indicator line -->
-        <div
-            v-if="isDragging"
-            class="via-lava/50 absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-transparent
-                to-transparent"
+        <button
+            type="button"
+            title="Delete the rule"
+            class="text-dim hover:text-lava flex h-8 w-8 shrink-0 items-center justify-center
+                rounded-lg transition-colors hover:bg-white/8"
+            @click="$emit('delete')"
+        >
+            <Icon name="heroicons:trash" size="16" />
+        </button>
+        <UiToggle
+            class="mt-1.5"
+            :model-value="rule.enabled"
+            :aria-label="`${ruleInfo.label} on`"
+            @update:model-value="toggleEnabled"
         />
     </div>
 </template>

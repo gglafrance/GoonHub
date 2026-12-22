@@ -46,72 +46,65 @@ function removeRow(i: number) {
     rows.value = rows.value.filter((_, j) => j !== i);
     emitRows();
 }
-
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2 py-1 text-xs text-white outline-none';
 </script>
 
 <template>
-    <div>
-        <p class="text-xs text-white">Tracker rules</p>
-        <p class="text-dim mb-2 text-[11px]">
-            Scenes imported from a torrent of the tracker get these tags and this studio.
-        </p>
-        <div class="space-y-2">
+    <SettingsRow
+        label="Tracker rules"
+        hint="Scenes imported from a torrent of the tracker get these tags and this studio."
+        stack
+    >
+        <div class="space-y-3">
             <div
                 v-for="(r, i) in rows"
                 :key="i"
-                class="border-border grid gap-2 rounded-lg border p-2
-                    sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end sm:border-0 sm:p-0"
+                class="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end"
             >
-                <label class="text-dim text-[10px]">
+                <label class="text-dim text-[13px]">
                     Tracker host
                     <input
                         :value="r.host"
                         list="torrent-link-trackers"
                         placeholder="tracker.example.org"
-                        :class="input"
+                        class="settings-input mt-1 w-full"
                         @input="update(i, { host: ($event.target as HTMLInputElement).value })"
                     />
                 </label>
-                <label class="text-dim text-[10px]">
-                    Tags (comma separated)
+                <label class="text-dim text-[13px]">
+                    Tags, comma separated
                     <input
                         :value="r.tags"
-                        :class="input"
+                        class="settings-input mt-1 w-full"
                         @input="update(i, { tags: ($event.target as HTMLInputElement).value })"
                     />
                 </label>
-                <label class="text-dim text-[10px]">
+                <label class="text-dim text-[13px]">
                     Studio
                     <input
                         :value="r.studio"
-                        :class="input"
+                        class="settings-input mt-1 w-full"
                         @input="update(i, { studio: ($event.target as HTMLInputElement).value })"
                     />
                 </label>
                 <button
                     type="button"
-                    class="text-dim hover:text-lava flex h-7 items-center justify-center gap-1
-                        text-[11px]"
+                    class="text-dim hover:text-lava flex h-9 items-center justify-center gap-1 px-2
+                        text-[13px]"
                     aria-label="Remove the rule"
+                    title="Remove the rule"
                     @click="removeRow(i)"
                 >
-                    <Icon name="heroicons:trash" size="13" />
+                    <Icon name="heroicons:trash" size="16" />
                     <span class="sm:hidden">Remove</span>
                 </button>
             </div>
+            <button type="button" class="settings-button" @click="addRow">
+                <Icon name="heroicons:plus" size="15" />
+                Add a rule
+            </button>
         </div>
         <datalist id="torrent-link-trackers">
             <option v-for="t in trackers" :key="t" :value="t" />
         </datalist>
-        <button
-            type="button"
-            class="text-lava mt-2 flex items-center gap-1 text-[11px] hover:underline"
-            @click="addRow"
-        >
-            <Icon name="heroicons:plus" size="12" />
-            Add a rule
-        </button>
-    </div>
+    </SettingsRow>
 </template>

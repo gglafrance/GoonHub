@@ -18,59 +18,87 @@ const expanded = ref(false);
 </script>
 
 <template>
-    <div class="border-border bg-void/40 rounded-lg border px-3 py-2.5 text-xs">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span class="font-mono text-white">{{ invite.code_prefix }}…</span>
-            <span
-                class="rounded-full border px-2 py-0.5 text-[10px] font-medium"
-                :class="inviteStatusClass(invite.status)"
-            >
-                {{ INVITE_STATUS_LABELS[invite.status] }}
-            </span>
-            <span class="text-muted" title="Uses">
-                <Icon name="heroicons:user-group" size="12" class="mr-0.5 inline opacity-60" />
-                {{ inviteUsesLabel(invite) }}
-            </span>
-            <span class="text-dim">
-                <Icon name="heroicons:clock" size="12" class="mr-0.5 inline opacity-60" />
-                <template v-if="invite.expires_at">
-                    <template v-if="invite.status === 'expired'">expired</template>
-                    <template v-else>expires</template>
-                    <NuxtTime :datetime="invite.expires_at" relative />
-                </template>
-                <template v-else>never expires</template>
-            </span>
-            <span v-if="invite.role" class="text-dim">
-                role <span class="text-muted">{{ invite.role }}</span>
-            </span>
-            <span v-else class="text-lava/80">role deleted</span>
+    <div class="px-4 py-3.5 text-[13px] sm:px-5">
+        <div class="flex flex-wrap items-start gap-x-6 gap-y-3">
+            <div class="min-w-0 flex-1 basis-64">
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span class="font-mono text-sm text-white">{{ invite.code_prefix }}…</span>
+                    <span
+                        class="rounded-md border px-1.5 py-px text-xs font-medium"
+                        :class="inviteStatusClass(invite.status)"
+                    >
+                        {{ INVITE_STATUS_LABELS[invite.status] }}
+                    </span>
+                    <span v-if="invite.note" class="break-words text-white/85">{{
+                        invite.note
+                    }}</span>
+                </div>
+                <div class="text-dim mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+                    <span>Used {{ inviteUsesLabel(invite) }}</span>
+                    <span v-if="invite.expires_at">
+                        {{ invite.status === 'expired' ? 'Expired' : 'Expires' }}
+                        <NuxtTime :datetime="invite.expires_at" relative />
+                    </span>
+                    <span v-else>Never expires</span>
+                    <span v-if="invite.role">Role {{ invite.role }}</span>
+                    <span v-else class="text-lava">Role deleted</span>
+                    <span v-if="invite.username">Username {{ invite.username }}</span>
+                    <span v-if="invite.auto_friend">Becomes a friend</span>
+                    <span
+                        v-if="invite.permissions.length > 0"
+                        :title="
+                            invite.permissions.map((p) => `${p.effect} ${p.permission}`).join('\n')
+                        "
+                    >
+                        {{ invite.permissions.length }}
+                        {{ invite.permissions.length === 1 ? 'permission' : 'permissions' }} changed
+                    </span>
+                    <span>
+                        Created
+                        <template v-if="showCreator"
+                            >by {{ invite.created_by.username }}{{ ' ' }}</template
+                        >
+                        <UiFormattedDate :datetime="invite.created_at" time />
+                    </span>
+                    <span v-if="invite.revoked_at">
+                        Revoked
+                        <template v-if="invite.revoked_by"
+                            >by {{ invite.revoked_by.username }}{{ ' ' }}</template
+                        >
+                        <NuxtTime :datetime="invite.revoked_at" relative />
+                    </span>
+                </div>
+            </div>
 
-            <div class="ml-auto flex items-center gap-2">
+            <div class="flex items-center gap-1.5">
                 <button
                     v-if="invite.accounts.length > 0"
-                    class="text-dim text-[11px] transition-colors hover:text-white"
+                    type="button"
+                    class="settings-button h-8 px-2.5"
+                    :aria-expanded="expanded"
                     @click="expanded = !expanded"
                 >
                     {{ invite.accounts.length }}
                     {{ invite.accounts.length === 1 ? 'account' : 'accounts' }}
                     <Icon
-                        :name="expanded ? 'heroicons:chevron-up' : 'heroicons:chevron-down'"
-                        size="11"
-                        class="inline"
+                        name="heroicons:chevron-down"
+                        size="14"
+                        class="transition-transform"
+                        :class="{ 'rotate-180': expanded }"
                     />
                 </button>
                 <button
                     v-if="invite.status === 'active'"
-                    class="text-dim text-[11px] transition-colors hover:text-white
-                        disabled:opacity-40"
+                    type="button"
+                    class="settings-button h-8 px-2.5"
                     :disabled="busy"
                     @click="$emit('revoke')"
                 >
                     Revoke
                 </button>
                 <button
-                    class="text-lava/70 hover:text-lava text-[11px] transition-colors
-                        disabled:opacity-40"
+                    type="button"
+                    class="settings-button-danger h-8 px-2.5"
                     :disabled="busy"
                     @click="$emit('delete')"
                 >
@@ -79,43 +107,15 @@ const expanded = ref(false);
             </div>
         </div>
 
-        <div class="text-dim mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-            <span v-if="showCreator"
-                >by <span class="text-muted">{{ invite.created_by.username }}</span></span
-            >
-            <span>created <UiFormattedDate :datetime="invite.created_at" time /></span>
-            <span v-if="invite.username">
-                username <span class="text-muted">{{ invite.username }}</span>
-            </span>
-            <span v-if="invite.auto_friend">
-                <Icon name="heroicons:user-plus" size="11" class="inline" /> becomes a friend
-            </span>
-            <span
-                v-if="invite.permissions.length > 0"
-                :title="invite.permissions.map((p) => `${p.effect} ${p.permission}`).join('\n')"
-            >
-                {{ invite.permissions.length }} permission
-                {{ invite.permissions.length === 1 ? 'override' : 'overrides' }}
-            </span>
-            <span v-if="invite.revoked_at">
-                revoked
-                <template v-if="invite.revoked_by">by {{ invite.revoked_by.username }}</template>
-                <NuxtTime :datetime="invite.revoked_at" relative />
-            </span>
-        </div>
-        <p v-if="invite.note" class="text-muted mt-1.5 text-[11px] break-words italic">
-            {{ invite.note }}
-        </p>
-
-        <ul v-if="expanded" class="border-border mt-2 space-y-1 border-t pt-2">
+        <ul v-if="expanded" class="border-border mt-3 space-y-1.5 border-t pt-3">
             <li
                 v-for="account in invite.accounts"
                 :key="account.user_id"
-                class="flex items-center justify-between text-[11px]"
+                class="flex items-center justify-between gap-3"
             >
                 <NuxtLink
                     :to="`/u/${encodeURIComponent(account.username)}`"
-                    class="hover:text-lava text-white"
+                    class="text-white underline-offset-2 hover:underline"
                 >
                     {{ account.username }}
                 </NuxtLink>

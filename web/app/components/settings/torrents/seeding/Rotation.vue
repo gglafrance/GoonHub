@@ -6,126 +6,131 @@ const props = defineProps<{ view: TorrentSeedingSettingsView }>();
 const emit = defineEmits<{ saved: [view: TorrentSeedingSettingsView] }>();
 
 const api = useApiTorrentSeeding();
-const { message, error, clearMessages } = useSettingsMessage();
-const form = ref<Omit<TorrentSeedingSettings, 'updated_at'>>({ ...props.view.settings });
-const saving = ref(false);
-
-watch(
-    () => props.view.settings,
-    (s) => (form.value = { ...s }),
-);
-
-async function save() {
-    clearMessages();
-    saving.value = true;
-    try {
-        const out = await api.updateSettings({ ...form.value });
-        message.value = 'Seeding settings saved';
+// The view is loaded once by the page: a changed policy reloads it without touching this form
+const { form } = useSettingsObject<TorrentSeedingSettings>({
+    load: async () => props.view.settings,
+    save: async (value) => {
+        const out = await api.updateSettings(value);
         emit('saved', out);
-    } catch (e) {
-        error.value = e instanceof Error ? e.message : 'Failed to save';
-    } finally {
-        saving.value = false;
-    }
-}
+        return out.settings;
+    },
+});
 
 type NumericKey = Exclude<keyof TorrentSeedingSettings, 'enabled' | 'managed_tag' | 'updated_at'>;
-const fields: { key: NumericKey; label: string; hint: string; min: number }[] = [
+interface Field {
+    key: NumericKey;
+    label: string;
+    unit?: string;
+    hint: string;
+    min: number;
+    max?: number;
+}
+const LIMITS: Field[] = [
     {
         key: 'max_active',
         label: 'Seeding torrents at most',
-        hint: 'Every running complete torrent counts, managed or not. Keep it at or below qBittorrent\'s "max active uploads".',
+        hint: 'Every running complete torrent counts. Keep it at or below the "max active uploads" of qBittorrent.',
         min: 0,
+        max: 100_000,
     },
     {
         key: 'interval_seconds',
-        label: 'Run every (seconds)',
+        label: 'Run every',
+        unit: 's',
         hint: 'How often the rotation runs.',
         min: 30,
+        max: 86_400,
     },
     {
         key: 'min_active_minutes',
-        label: 'Minimum active time (minutes)',
+        label: 'Minimum active time',
+        unit: 'min',
         hint: 'A torrent the rotation started is not rotated out before.',
         min: 0,
     },
     {
         key: 'max_changes_per_run',
         label: 'Changes per run at most',
-        hint: 'Starts (and stops) per run.',
+        hint: 'Starts, and as many stops.',
         min: 1,
+        max: 5000,
     },
+];
+const HISTORY: Field[] = [
     {
         key: 'tracker_check_minutes',
-        label: 'Read tracker messages every (minutes)',
-        hint: 'Of the running torrents (unregistered, errors).',
+        label: 'Read tracker messages every',
+        unit: 'min',
+        hint: 'Of the running torrents: unregistered, errors.',
         min: 1,
     },
     {
         key: 'snapshot_retention_days',
-        label: 'Keep tracker history (days)',
+        label: 'Keep tracker history',
+        unit: 'days',
         hint: 'Daily statistics per tracker.',
         min: 1,
     },
     {
         key: 'log_retention_days',
-        label: 'Keep the activity log (days)',
-        hint: 'At most 20000 entries.',
+        label: 'Keep the activity log',
+        unit: 'days',
+        hint: 'At most 20,000 entries.',
         min: 1,
     },
 ];
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2.5 py-1.5 text-xs text-white outline-none';
+const lastRun = computed(() => props.view.last_run);
 </script>
 
 <template>
-    <div class="glass-panel space-y-4 p-5">
-        <div class="flex items-start justify-between gap-3">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Seeding rotation</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    Starts and stops complete torrents so that the ones needing it most seed within
-                    the caps: below the minimum seeding time of their tracker first, then below the
-                    target ratio. It only stops torrents it started itself (tag
-                    <code class="text-muted">{{ form.managed_tag }}</code
-                    >), never a torrent you started or stopped by hand, never a downloading one, and
-                    never deletes nor moves anything.
-                </p>
-            </div>
-            <UiToggle v-model="form.enabled" />
-        </div>
-        <p
-            v-if="view.last_run"
-            class="text-dim text-[11px]"
-            :class="view.last_run.error ? 'text-lava' : ''"
+    <template v-if="form">
+        <SettingsSection
+            title="Rotation"
+            description="Starts and stops complete torrents so that the ones needing it most seed within the caps: below the minimum seeding time of their tracker first, then below the target ratio."
         >
-            Last run <NuxtTime :datetime="view.last_run.at" relative />:
-            {{ view.last_run.started }} started, {{ view.last_run.stopped }} stopped,
-            {{ view.last_run.active_after }} seeding
-            <template v-if="view.last_run.error"> . {{ view.last_run.error }}</template>
-        </p>
-        <div class="grid gap-3 md:grid-cols-3">
-            <label v-for="f in fields" :key="f.key" class="text-dim text-[11px]" :title="f.hint">
-                {{ f.label }}
-                <input v-model.number="form[f.key]" type="number" :min="f.min" :class="input" />
-            </label>
-            <label class="text-dim text-[11px]" title="qBittorrent tag of the managed torrents">
-                Tag of the managed torrents
-                <input v-model="form.managed_tag" :class="input" />
-            </label>
-        </div>
-        <div class="flex items-center justify-end gap-3">
-            <span v-if="message" class="text-emerald text-[11px]">{{ message }}</span>
-            <span v-if="error" class="text-lava text-[11px]">{{ error }}</span>
-            <button
-                type="button"
-                class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs font-semibold
-                    text-white disabled:opacity-40"
-                :disabled="saving"
-                @click="save"
+            <SettingsSwitch
+                v-model="form.enabled"
+                label="Seeding rotation"
+                hint="Only stops torrents it started itself, never one you started or stopped by hand nor a downloading one. Never deletes nor moves anything."
             >
-                {{ saving ? 'Saving...' : 'Save' }}
-            </button>
-        </div>
-    </div>
+                <template v-if="lastRun" #hint>
+                    <span class="mt-1 block" :class="{ 'text-lava': lastRun.error }">
+                        Last run <NuxtTime :datetime="lastRun.at" relative />:
+                        {{ lastRun.started }} started, {{ lastRun.stopped }} stopped,
+                        {{ lastRun.active_after }} seeding<template v-if="lastRun.error"
+                            >. {{ lastRun.error }}</template
+                        >
+                    </span>
+                </template>
+            </SettingsSwitch>
+            <SettingsNumber
+                v-for="f in LIMITS"
+                :key="f.key"
+                v-model="form[f.key]"
+                :label="f.label"
+                :hint="f.hint"
+                :unit="f.unit"
+                :min="f.min"
+                :max="f.max"
+            />
+            <SettingsText
+                v-model="form.managed_tag"
+                label="Tag of the managed torrents"
+                hint="Put in qBittorrent on the torrents the rotation started."
+                mono
+            />
+        </SettingsSection>
+        <SettingsSection title="Tracker checks and history">
+            <SettingsNumber
+                v-for="f in HISTORY"
+                :key="f.key"
+                v-model="form[f.key]"
+                :label="f.label"
+                :hint="f.hint"
+                :unit="f.unit"
+                :min="f.min"
+                :max="f.max"
+            />
+        </SettingsSection>
+    </template>
 </template>

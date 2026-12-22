@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { HomepageSection, SectionType } from '~/types/homepage';
+import type { HomepageSection, HomepageTab, SectionType } from '~/types/homepage';
 import { SECTION_TYPE_LABELS, SECTION_ICONS, SECTION_COLORS } from '~/types/homepage';
 
 const props = defineProps<{
     section: HomepageSection;
     isFirst: boolean;
     isLast: boolean;
+    otherTabs: HomepageTab[];
 }>();
 
 const emit = defineEmits<{
@@ -13,6 +14,7 @@ const emit = defineEmits<{
     delete: [sectionId: string];
     toggle: [sectionId: string];
     move: [sectionId: string, direction: 'up' | 'down'];
+    moveToTab: [sectionId: string, tabId: string];
 }>();
 
 const typeLabel = computed(
@@ -27,11 +29,23 @@ const typeColor = computed(
     () => SECTION_COLORS[props.section.type as SectionType] || 'text-dim bg-white/5',
 );
 
-const showDeleteConfirm = ref(false);
+const summary = computed(() => {
+    const { enabled, title, limit, sort } = props.section;
+    const order = sort
+        ?.replaceAll('_', ' ')
+        .replace(/ desc$/, ', descending')
+        .replace(/ asc$/, ', ascending');
+    return [
+        !enabled && 'Hidden',
+        typeLabel.value !== title && typeLabel.value,
+        `${limit} items`,
+        order,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+});
 
-function handleDelete() {
-    showDeleteConfirm.value = true;
-}
+const showDeleteConfirm = ref(false);
 
 function confirmDelete() {
     emit('delete', props.section.id);
@@ -41,154 +55,91 @@ function confirmDelete() {
 
 <template>
     <div
-        class="group flex items-center gap-4 px-5 py-4 transition-colors"
-        :class="section.enabled ? 'hover:bg-white/2' : 'opacity-50'"
+        class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 transition-colors sm:px-4"
+        :class="{ 'hover:bg-white/[0.02]': section.enabled }"
     >
-        <!-- Reorder Controls -->
-        <div class="flex flex-col gap-0.5">
-            <button
-                :disabled="isFirst"
-                class="text-dim -m-1 rounded p-1 transition-all hover:bg-white/10 hover:text-white
-                    disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-                title="Move up"
-                @click="emit('move', section.id, 'up')"
-            >
-                <Icon name="heroicons:chevron-up" size="14" />
-            </button>
-            <button
-                :disabled="isLast"
-                class="text-dim -m-1 rounded p-1 transition-all hover:bg-white/10 hover:text-white
-                    disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-                title="Move down"
-                @click="emit('move', section.id, 'down')"
-            >
-                <Icon name="heroicons:chevron-down" size="14" />
-            </button>
-        </div>
-
-        <!-- Type Icon -->
         <div
-            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-opacity"
-            :class="[typeColor, { 'opacity-50': !section.enabled }]"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+            :class="[typeColor, { 'opacity-40': !section.enabled }]"
         >
             <Icon :name="typeIcon" size="18" />
         </div>
 
-        <!-- Content -->
-        <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-                <span class="truncate text-sm font-medium text-white">
-                    {{ section.title }}
-                </span>
-                <span
-                    v-if="!section.enabled"
-                    class="text-dim shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px]
-                        font-medium"
-                >
-                    Hidden
-                </span>
-            </div>
-            <div class="text-dim mt-0.5 flex items-center gap-2 text-[11px]">
-                <span>{{ typeLabel }}</span>
-                <span class="text-border">&bull;</span>
-                <span>{{ section.limit }} items</span>
-                <template v-if="section.sort">
-                    <span class="text-border">&bull;</span>
-                    <span class="truncate">{{
-                        section.sort
-                            .replace('_', ' ')
-                            .replace('desc', 'descending')
-                            .replace('asc', 'ascending')
-                    }}</span>
-                </template>
-            </div>
-        </div>
+        <button
+            type="button"
+            class="min-w-0 flex-1 basis-40 text-left"
+            :class="{ 'opacity-50': !section.enabled }"
+            title="Edit the section"
+            @click="emit('edit', section)"
+        >
+            <span class="block truncate text-sm font-medium text-white">{{ section.title }}</span>
+            <span class="text-dim block truncate text-[13px]">
+                {{ summary }}
+            </span>
+        </button>
 
-        <!-- Actions -->
-        <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            <!-- Toggle Visibility -->
-            <button
-                class="text-dim flex items-center justify-center rounded-lg p-2 transition-all
-                    hover:bg-white/10 hover:text-white"
-                :title="section.enabled ? 'Hide section' : 'Show section'"
-                @click="emit('toggle', section.id)"
+        <div class="flex items-center max-sm:ml-auto">
+            <select
+                v-if="otherTabs.length"
+                class="settings-select mr-1 h-8 w-32 text-[13px]"
+                aria-label="Move to another tab"
+                :value="''"
+                @change="emit('moveToTab', section.id, ($event.target as HTMLSelectElement).value)"
             >
-                <Icon :name="section.enabled ? 'heroicons:eye' : 'heroicons:eye-slash'" size="16" />
-            </button>
-
-            <!-- Edit -->
+                <option value="" disabled>Move to…</option>
+                <option v-for="tab in otherTabs" :key="tab.id" :value="tab.id">
+                    {{ tab.name }}
+                </option>
+            </select>
             <button
-                class="text-dim flex items-center justify-center rounded-lg p-2 transition-all
-                    hover:bg-white/10 hover:text-white"
-                title="Edit section"
-                @click="emit('edit', section)"
+                type="button"
+                class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                    transition-colors hover:bg-white/8 hover:text-white disabled:pointer-events-none
+                    disabled:opacity-25"
+                :disabled="isFirst"
+                title="Move up"
+                @click="emit('move', section.id, 'up')"
             >
-                <Icon name="heroicons:pencil-square" size="16" />
+                <Icon name="heroicons:chevron-up" size="16" />
             </button>
-
-            <!-- Delete -->
             <button
-                class="hover:text-lava hover:bg-lava/10 text-dim flex items-center justify-center
-                    rounded-lg p-2 transition-all"
-                title="Delete section"
-                @click="handleDelete"
+                type="button"
+                class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                    transition-colors hover:bg-white/8 hover:text-white disabled:pointer-events-none
+                    disabled:opacity-25"
+                :disabled="isLast"
+                title="Move down"
+                @click="emit('move', section.id, 'down')"
+            >
+                <Icon name="heroicons:chevron-down" size="16" />
+            </button>
+            <button
+                type="button"
+                class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                    transition-colors hover:bg-white/8 hover:text-white disabled:pointer-events-none
+                    disabled:opacity-25"
+                title="Delete the section"
+                @click="showDeleteConfirm = true"
             >
                 <Icon name="heroicons:trash" size="16" />
             </button>
+            <UiToggle
+                class="ml-2"
+                :model-value="section.enabled"
+                :aria-label="`Show ${section.title}`"
+                @update:model-value="emit('toggle', section.id)"
+            />
         </div>
 
-        <!-- Delete Confirmation -->
-        <Teleport to="body">
-            <Transition
-                enter-active-class="transition-all duration-200"
-                enter-from-class="opacity-0"
-                leave-active-class="transition-all duration-150"
-                leave-to-class="opacity-0"
-            >
-                <div
-                    v-if="showDeleteConfirm"
-                    class="fixed inset-0 z-50 flex items-center justify-center p-4"
-                >
-                    <div
-                        class="bg-void/80 absolute inset-0 backdrop-blur-sm"
-                        @click="showDeleteConfirm = false"
-                    ></div>
-                    <div
-                        class="bg-surface border-border relative z-10 w-full max-w-sm rounded-xl
-                            border shadow-2xl"
-                    >
-                        <div class="p-5 text-center">
-                            <div
-                                class="bg-lava/10 mx-auto mb-4 flex h-12 w-12 items-center
-                                    justify-center rounded-full"
-                            >
-                                <Icon name="heroicons:trash" size="24" class="text-lava" />
-                            </div>
-                            <h3 class="mb-2 text-sm font-semibold text-white">Delete Section?</h3>
-                            <p class="text-dim text-xs">
-                                Are you sure you want to delete "{{ section.title }}"? This action
-                                cannot be undone.
-                            </p>
-                        </div>
-                        <div class="border-border flex gap-3 border-t p-4">
-                            <button
-                                class="border-border flex-1 rounded-lg border py-2.5 text-xs
-                                    font-medium text-white transition-colors hover:bg-white/5"
-                                @click="showDeleteConfirm = false"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                class="bg-lava hover:bg-lava-glow flex-1 rounded-lg py-2.5 text-xs
-                                    font-semibold text-white transition-all"
-                                @click="confirmDelete"
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </Transition>
-        </Teleport>
+        <UiConfirmModal
+            :visible="showDeleteConfirm"
+            title="Delete this section?"
+            confirm-label="Delete"
+            icon="heroicons:trash"
+            @close="showDeleteConfirm = false"
+            @confirm="confirmDelete"
+        >
+            <p>“{{ section.title }}” is removed from the tab when you save.</p>
+        </UiConfirmModal>
     </div>
 </template>

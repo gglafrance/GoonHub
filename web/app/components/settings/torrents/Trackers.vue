@@ -48,36 +48,28 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="space-y-5">
-        <div class="glass-panel p-4">
-            <h3 class="text-sm font-semibold text-white">Tracker accounts</h3>
-            <p class="text-dim mt-0.5 text-[11px] leading-relaxed">
-                Link your accounts on private trackers: GoonHub reads their torrent lists slowly
-                (one request every few seconds) into a local index you can search in Torrents >
-                Search, or searches the tracker live when the index of an account is off. It only
-                reads pages: it never posts, votes or changes a setting of the account, and never
-                downloads a .torrent until you press Add. Passwords and cookies stay on the server
-                and are never shown again.
+    <SettingsLoading v-if="loading" :rows="8" />
+    <div v-else class="space-y-9">
+        <SettingsNotice v-if="error" tone="error" :message="error" />
+        <SettingsNotice tone="warning">
+            <p>
+                A tracker can suspend an account for automated browsing. Check its rules, and keep
+                the pause between requests long.
             </p>
-        </div>
-        <div v-if="loading" class="text-dim py-8 text-center text-xs">Loading...</div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
-        <template v-if="!loading">
-            <SettingsTorrentsTrackersAccountCard
-                v-for="a in accounts"
-                :key="a.tracker"
-                :account="a"
-                :proxies="proxies"
-                @saved="onSaved"
-                @changed="loadAccounts"
-            />
-            <SettingsTorrentsTrackersProxies :proxies="proxies" @changed="loadProxies" />
-            <SettingsTorrentsTrackersExclusions :accounts="accounts" />
-        </template>
+            <p class="text-muted mt-1">
+                GoonHub only reads pages: it never posts, votes or changes a setting of the account,
+                and downloads a .torrent only when you press Add.
+            </p>
+        </SettingsNotice>
+        <SettingsTorrentsTrackersAccountCard
+            v-for="a in accounts"
+            :key="a.tracker"
+            :account="a"
+            :proxies="proxies"
+            @saved="onSaved"
+            @changed="loadAccounts"
+        />
+        <SettingsTorrentsTrackersProxies :proxies="proxies" @changed="loadProxies" />
+        <SettingsTorrentsTrackersExclusions :accounts="accounts" />
     </div>
 </template>

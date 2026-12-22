@@ -11,17 +11,11 @@ const nav = computed(() => buildMobileNav(resolveNavLayout(props.layout, perms.h
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="flex items-center gap-1.5">
-            <Icon name="heroicons:device-phone-mobile" size="14" class="text-lava" />
-            <h3 class="text-sm font-semibold text-white">On phones</h3>
-        </div>
-        <p class="text-dim mt-0.5 text-[11px]">
-            The bottom bar shows Home, the first {{ tabPages }} pages of this layout (pages outside
-            folders first), then Menu with everything else. Reorder the pages to choose your tabs;
-            hidden items stay hidden.
-        </p>
-        <div class="mt-3 flex flex-wrap items-center gap-4">
+    <SettingsSection
+        title="On phones"
+        :description="`The bottom bar shows Home, the first ${tabPages} pages of this layout, then Menu with the rest.`"
+    >
+        <div class="flex flex-wrap items-center gap-4 p-4 sm:px-5">
             <div
                 class="border-border bg-void/60 flex h-12 w-full max-w-[22rem] items-stretch
                     rounded-lg border"
@@ -35,14 +29,14 @@ const nav = computed(() => buildMobileNav(resolveNavLayout(props.layout, perms.h
                     ]"
                     :key="tab.id"
                     class="text-dim flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5
-                        text-[9px]"
+                        text-xs"
                     :class="{ 'text-lava': tab.id === 'home' }"
                 >
                     <Icon :name="tab.icon" size="16" />
                     <span class="max-w-full truncate px-0.5">{{ tab.label }}</span>
                 </div>
             </div>
-            <div v-if="nav.quick.length > 0" class="text-dim flex items-center gap-2 text-[11px]">
+            <div v-if="nav.quick.length > 0" class="text-dim flex items-center gap-2 text-xs">
                 Top bar:
                 <span
                     v-for="item in nav.quick"
@@ -54,5 +48,5 @@ const nav = computed(() => buildMobileNav(resolveNavLayout(props.layout, perms.h
                 </span>
             </div>
         </div>
-    </div>
+    </SettingsSection>
 </template>

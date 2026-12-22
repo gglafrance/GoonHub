@@ -57,7 +57,7 @@ const statusFilters = [
     { value: 'failed', label: 'Failed' },
     { value: 'completed', label: 'Completed' },
     { value: 'cancelled', label: 'Cancelled' },
-    { value: 'timed_out', label: 'Timed Out' },
+    { value: 'timed_out', label: 'Timed out' },
 ];
 
 const loadJobs = async (silent = false) => {
@@ -273,293 +273,235 @@ watch(liveJobsKey, (key, prev) => {
 </script>
 
 <template>
-    <div class="space-y-5">
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-9">
+        <SettingsNotice v-if="error" tone="error" :message="error" />
+        <SettingsNotice v-if="message" tone="success" :message="message" />
 
-        <div
-            v-if="message"
-            class="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs
-                text-emerald-400"
-        >
-            {{ message }}
-        </div>
-
-        <!-- Queue Status Panel (live via SSE) -->
+        <!-- Live via SSE -->
         <SettingsJobsQueueStatus :pool-config="poolConfig" @cancelled="handleBulkCancelled" />
 
-        <!-- Active Jobs -->
         <SettingsJobsActiveJobs :active-jobs="activeJobs" @reload="loadJobs(true)" />
 
-        <!-- Job History Table -->
-        <div class="glass-panel p-5">
-            <div class="mb-4 flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-white">History</h3>
-            </div>
-
-            <!-- Status Filter Pills -->
-            <div class="mb-4 flex flex-wrap items-center gap-1.5">
-                <button
-                    v-for="filter in statusFilters"
-                    :key="filter.value"
-                    :class="[
-                        'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                        statusFilter === filter.value
-                            ? filter.value === 'failed'
-                                ? 'border-lava/30 bg-lava/10 text-lava'
-                                : filter.value === 'completed'
-                                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                                  : filter.value === 'cancelled'
-                                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
-                                    : filter.value === 'timed_out'
-                                      ? 'border-orange-500/30 bg-orange-500/10 text-orange-400'
-                                      : 'border-white/20 bg-white/5 text-white'
-                            : 'text-dim border-white/5 hover:border-white/10 hover:text-white',
-                    ]"
-                    @click="changeFilter(filter.value)"
-                >
-                    {{ filter.label }}
-                </button>
-            </div>
-
-            <!-- Bulk Action Toolbar (only for failed filter) -->
-            <div
-                v-if="isFailedFilter && historyJobs.length > 0"
-                class="mb-4 flex flex-wrap items-center gap-2"
-            >
-                <button
-                    :disabled="bulkAction !== null"
-                    class="border-lava/20 text-lava hover:bg-lava/10 rounded border px-2.5 py-1
-                        text-[11px] font-medium transition-colors disabled:opacity-50"
-                    @click="handleRetryAll"
-                >
-                    {{ bulkAction === 'retry-all' ? 'Retrying...' : 'Retry All Failed' }}
-                </button>
-                <button
-                    :disabled="selectedJobIds.size === 0 || bulkAction !== null"
-                    class="rounded border border-emerald-500/20 px-2.5 py-1 text-[11px] font-medium
-                        text-emerald-400 transition-colors hover:bg-emerald-500/10
-                        disabled:opacity-50"
-                    @click="handleRetryBatch"
-                >
-                    {{
-                        bulkAction === 'retry-batch'
-                            ? 'Retrying...'
-                            : `Retry Selected (${selectedJobIds.size})`
-                    }}
-                </button>
-                <button
-                    :disabled="bulkAction !== null"
-                    class="rounded border border-white/10 px-2.5 py-1 text-[11px] font-medium
-                        transition-colors disabled:opacity-50"
-                    :class="
-                        confirmClear
-                            ? 'border-lava/40 bg-lava/10 text-lava'
-                            : 'text-dim hover:border-white/20 hover:text-white'
-                    "
-                    @click="handleClearFailed"
-                >
-                    {{
-                        bulkAction === 'clear'
-                            ? 'Clearing...'
-                            : confirmClear
-                              ? 'Confirm?'
-                              : 'Clear Failed'
-                    }}
-                </button>
-            </div>
-
-            <div v-if="loading" class="text-dim py-8 text-center text-xs">Loading...</div>
-            <div
-                v-else-if="historyJobs.length === 0 && activeJobs.length === 0"
-                class="text-dim py-8 text-center text-xs"
-            >
-                {{ statusFilter ? 'No jobs with this status' : 'No job history yet' }}
-            </div>
-            <div v-else-if="historyJobs.length > 0" class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead>
-                        <tr
-                            class="text-dim border-border border-b text-[11px] tracking-wider
-                                uppercase"
-                        >
-                            <th v-if="isFailedFilter" class="pr-2 pb-2">
-                                <input
-                                    type="checkbox"
-                                    :checked="allOnPageSelected"
-                                    class="accent-lava h-3 w-3 cursor-pointer"
-                                    @change="toggleSelectAll"
-                                />
-                            </th>
-                            <th class="pr-4 pb-2 font-medium">Scene</th>
-                            <th class="pr-4 pb-2 font-medium">Phase</th>
-                            <th class="pr-4 pb-2 font-medium">Status</th>
-                            <th class="pr-4 pb-2 font-medium">Retries</th>
-                            <th class="pr-4 pb-2 font-medium">Duration</th>
-                            <th class="pr-4 pb-2 font-medium">Started</th>
-                            <th class="pb-2 font-medium">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr
-                            v-for="job in historyJobs"
-                            :key="job.job_id"
-                            class="border-border/50 cursor-pointer border-b last:border-0
-                                hover:bg-white/2"
-                            :class="{ 'bg-white/3': selectedJobId === job.job_id }"
-                            @click="selectedJobId = job.job_id"
-                        >
-                            <td v-if="isFailedFilter" class="py-2.5 pr-2">
-                                <input
-                                    type="checkbox"
-                                    :checked="selectedJobIds.has(job.job_id)"
-                                    class="accent-lava h-3 w-3 cursor-pointer"
-                                    @click.stop="toggleSelect(job.job_id)"
-                                />
-                            </td>
-                            <td class="max-w-40 truncate py-2.5 pr-4 text-white">
-                                {{ job.scene_title || `Scene #${job.scene_id}` }}
-                            </td>
-                            <td class="text-dim py-2.5 pr-4">
-                                <span class="flex items-center gap-1.5">
-                                    <Icon :name="phaseIcon(job.phase)" size="11" />
-                                    {{ phaseLabel(job.phase) }}
-                                </span>
-                            </td>
-                            <td class="py-2.5 pr-4">
-                                <span
-                                    class="inline-block rounded-full border px-2 py-0.5 text-[10px]
-                                        font-medium"
-                                    :class="statusClass(job.status)"
-                                    :title="job.error_message || ''"
-                                >
-                                    {{ job.status }}
-                                </span>
-                            </td>
-                            <td class="py-2.5 pr-4">
-                                <span
-                                    v-if="job.max_retries > 0"
-                                    class="text-dim text-[11px]"
-                                    :class="{ 'text-lava': job.retry_count >= job.max_retries }"
-                                >
-                                    {{ job.retry_count }}/{{ job.max_retries }}
-                                </span>
-                                <span v-else class="text-dim text-[11px]">-</span>
-                            </td>
-                            <td class="text-dim py-2.5 pr-4 text-[11px]">
-                                {{ formatDuration(job.started_at, job.completed_at) }}
-                            </td>
-                            <td class="text-dim py-2.5 pr-4 text-[11px]">
-                                {{ formatTime(job.started_at) }}
-                            </td>
-                            <td class="py-2.5">
-                                <button
-                                    v-if="job.status === 'failed'"
-                                    :disabled="retryingJobId !== null"
-                                    class="rounded px-2 py-1 text-[10px] font-medium
-                                        text-emerald-400 transition-colors hover:bg-emerald-500/10
-                                        disabled:opacity-50"
-                                    @click.stop="handleRetry(job.job_id)"
-                                >
-                                    {{ retryingJobId === job.job_id ? 'Retrying...' : 'Retry' }}
-                                </button>
-                                <span v-else class="text-dim text-[10px]">-</span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <!-- Error Details Panel -->
+        <SettingsSection title="Latest jobs" plain>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <UiSegmented
+                    :model-value="statusFilter"
+                    :options="statusFilters"
+                    label="Status"
+                    @update:model-value="changeFilter"
+                />
                 <div
-                    v-if="selectedJob && selectedJob.error_message"
-                    class="border-border mt-4 border-t pt-4"
+                    v-if="isFailedFilter && historyJobs.length > 0"
+                    class="flex flex-wrap items-center gap-2"
                 >
-                    <div
-                        class="text-dim mb-2 flex items-center gap-2 text-[10px] font-medium
-                            tracking-wider uppercase"
+                    <button
+                        v-if="selectedJobIds.size > 0"
+                        type="button"
+                        :disabled="bulkAction !== null"
+                        class="settings-button"
+                        @click="handleRetryBatch"
                     >
-                        <span>
-                            Error Details
-                            <span class="text-white/30 normal-case">
-                                &mdash;
-                                {{ selectedJob.scene_title || `Scene #${selectedJob.scene_id}` }}
-                            </span>
-                        </span>
-                        <button
-                            class="text-lava hover:text-lava/80 ml-auto text-[10px] font-medium
-                                tracking-normal normal-case transition-colors"
-                            @click="navigateTo(`/watch/${selectedJob.scene_id}`)"
-                        >
-                            View Scene
-                        </button>
-                    </div>
-                    <div class="bg-surface rounded-lg border border-white/5 p-3">
-                        <code class="text-lava text-[11px] break-all">
-                            {{ selectedJob.error_message }}
-                        </code>
-                    </div>
-                    <div v-if="loadingScenePath" class="text-dim mt-2 text-[10px]">
-                        Loading file path...
-                    </div>
-                    <div v-else-if="selectedJobPath" class="mt-2">
-                        <div class="text-dim mb-1 text-[10px] font-medium tracking-wider uppercase">
-                            File Path
-                        </div>
-                        <code
-                            class="text-dim block rounded border border-white/5 bg-white/2 px-2
-                                py-1.5 text-[11px] break-all"
-                        >
-                            {{ selectedJobPath }}
-                        </code>
-                    </div>
+                        {{
+                            bulkAction === 'retry-batch'
+                                ? 'Retrying…'
+                                : `Retry the ${selectedJobIds.size} selected`
+                        }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="bulkAction !== null"
+                        class="settings-button"
+                        @click="handleRetryAll"
+                    >
+                        {{ bulkAction === 'retry-all' ? 'Retrying…' : 'Retry all failed' }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="bulkAction !== null"
+                        :class="confirmClear ? 'settings-button-danger' : 'settings-button'"
+                        @click="handleClearFailed"
+                    >
+                        {{
+                            bulkAction === 'clear'
+                                ? 'Clearing…'
+                                : confirmClear
+                                  ? 'Click again to clear'
+                                  : 'Clear failed'
+                        }}
+                    </button>
                 </div>
             </div>
 
-            <!-- Pagination -->
-            <div
+            <div class="settings-panel">
+                <p v-if="loading" class="text-dim py-10 text-center text-[13px]">Loading…</p>
+                <p
+                    v-else-if="historyJobs.length === 0"
+                    class="text-dim py-10 text-center text-[13px]"
+                >
+                    {{ statusFilter ? 'No job with this status.' : 'No job yet.' }}
+                </p>
+                <div v-else class="overflow-x-auto">
+                    <table class="w-full text-left text-[13px]">
+                        <thead>
+                            <tr class="text-dim border-border border-b whitespace-nowrap">
+                                <th v-if="isFailedFilter" class="w-8 py-2.5 pl-4">
+                                    <input
+                                        type="checkbox"
+                                        :checked="allOnPageSelected"
+                                        aria-label="Select the page"
+                                        class="accent-lava block h-4 w-4 cursor-pointer"
+                                        @change="toggleSelectAll"
+                                    />
+                                </th>
+                                <th class="px-4 py-2.5 font-medium">Video</th>
+                                <th class="py-2.5 pr-4 font-medium">Job</th>
+                                <th class="py-2.5 pr-4 font-medium">Status</th>
+                                <th class="py-2.5 pr-4 text-right font-medium">Retries</th>
+                                <th class="py-2.5 pr-4 text-right font-medium">Duration</th>
+                                <th class="py-2.5 pr-4 font-medium">Started</th>
+                                <th class="py-2.5 pr-4" />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template v-for="job in historyJobs" :key="job.job_id">
+                                <tr
+                                    class="border-border h-11 border-b last:border-0"
+                                    :class="[
+                                        job.error_message && 'cursor-pointer hover:bg-white/3',
+                                        selectedJobId === job.job_id && 'bg-white/3',
+                                    ]"
+                                    @click="
+                                        selectedJobId =
+                                            selectedJobId === job.job_id ? null : job.job_id
+                                    "
+                                >
+                                    <td v-if="isFailedFilter" class="pl-4">
+                                        <input
+                                            type="checkbox"
+                                            :checked="selectedJobIds.has(job.job_id)"
+                                            aria-label="Select the job"
+                                            class="accent-lava block h-4 w-4 cursor-pointer"
+                                            @click.stop="toggleSelect(job.job_id)"
+                                        />
+                                    </td>
+                                    <td class="max-w-64 min-w-40 truncate px-4 text-white">
+                                        {{ job.scene_title || `Scene #${job.scene_id}` }}
+                                    </td>
+                                    <td class="text-dim pr-4 whitespace-nowrap">
+                                        <span class="flex items-center gap-1.5">
+                                            <Icon :name="phaseIcon(job.phase)" size="15" />
+                                            {{ phaseLabel(job.phase) }}
+                                        </span>
+                                    </td>
+                                    <td class="pr-4 whitespace-nowrap">
+                                        <span
+                                            class="inline-block rounded-md border px-1.5 py-px
+                                                text-xs font-medium"
+                                            :class="statusClass(job.status)"
+                                            :title="job.error_message || ''"
+                                        >
+                                            {{ job.status.replace('_', ' ') }}
+                                        </span>
+                                    </td>
+                                    <td
+                                        class="pr-4 text-right tabular-nums"
+                                        :class="
+                                            job.max_retries > 0 &&
+                                            job.retry_count >= job.max_retries
+                                                ? 'text-lava'
+                                                : 'text-dim'
+                                        "
+                                    >
+                                        {{
+                                            job.max_retries > 0
+                                                ? `${job.retry_count}/${job.max_retries}`
+                                                : ''
+                                        }}
+                                    </td>
+                                    <td
+                                        class="text-dim pr-4 text-right whitespace-nowrap
+                                            tabular-nums"
+                                    >
+                                        {{
+                                            job.completed_at || job.status === 'running'
+                                                ? formatDuration(job.started_at, job.completed_at)
+                                                : ''
+                                        }}
+                                    </td>
+                                    <td class="text-dim pr-4 whitespace-nowrap tabular-nums">
+                                        {{ formatTime(job.started_at) }}
+                                    </td>
+                                    <td class="pr-3 text-right">
+                                        <button
+                                            v-if="job.status === 'failed'"
+                                            type="button"
+                                            :disabled="retryingJobId !== null"
+                                            class="settings-button h-7 px-2.5"
+                                            @click.stop="handleRetry(job.job_id)"
+                                        >
+                                            {{
+                                                retryingJobId === job.job_id ? 'Retrying…' : 'Retry'
+                                            }}
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr
+                                    v-if="selectedJobId === job.job_id && job.error_message"
+                                    class="border-border border-b bg-white/3 last:border-0"
+                                >
+                                    <td :colspan="isFailedFilter ? 8 : 7" class="px-4 pt-1 pb-4">
+                                        <code
+                                            class="text-lava block text-xs break-all
+                                                whitespace-pre-wrap"
+                                            >{{ job.error_message }}</code
+                                        >
+                                        <p class="text-dim mt-2 font-mono text-xs break-all">
+                                            {{
+                                                loadingScenePath
+                                                    ? 'Loading the file path…'
+                                                    : selectedJobPath
+                                            }}
+                                        </p>
+                                        <NuxtLink
+                                            :to="`/watch/${job.scene_id}`"
+                                            class="mt-2 inline-block text-white underline
+                                                underline-offset-2"
+                                        >
+                                            Open the video
+                                        </NuxtLink>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <SettingsJobsPager
                 v-if="total > 0"
-                class="border-border mt-4 flex items-center justify-between border-t pt-3"
+                class="mt-3"
+                :page="page"
+                :total-pages="totalPages"
+                :total="total"
+                @prev="prevPage"
+                @next="nextPage"
             >
-                <div class="flex items-center gap-1">
-                    <button
-                        v-for="size in pageSizes"
-                        :key="size"
-                        :class="[
-                            'rounded px-1.5 py-0.5 text-[11px] transition-colors',
-                            limit === size ? 'bg-white/10 text-white' : 'text-dim hover:text-white',
-                        ]"
-                        @click="changePageSize(size)"
+                <label class="flex items-center gap-2">
+                    <select
+                        :value="limit"
+                        aria-label="Jobs per page"
+                        class="settings-select"
+                        @change="changePageSize(Number(($event.target as HTMLSelectElement).value))"
                     >
-                        {{ size }}
-                    </button>
-                </div>
-                <div class="flex items-center gap-3">
-                    <button
-                        :disabled="page <= 1"
-                        class="text-dim disabled:hover:text-dim text-[11px] transition-colors
-                            hover:text-white disabled:opacity-30"
-                        @click="prevPage"
-                    >
-                        Previous
-                    </button>
-                    <span class="text-dim text-[11px]">{{ page }} / {{ totalPages }}</span>
-                    <button
-                        :disabled="page >= totalPages"
-                        class="text-dim disabled:hover:text-dim text-[11px] transition-colors
-                            hover:text-white disabled:opacity-30"
-                        @click="nextPage"
-                    >
-                        Next
-                    </button>
-                </div>
-            </div>
-        </div>
+                        <option v-for="size in pageSizes" :key="size" :value="size">
+                            {{ size }}
+                        </option>
+                    </select>
+                    of {{ total.toLocaleString() }}
+                </label>
+            </SettingsJobsPager>
+        </SettingsSection>
 
-        <!-- Retention and purge -->
         <SettingsJobsHistoryPurge @purged="handlePurged" />
     </div>
 </template>

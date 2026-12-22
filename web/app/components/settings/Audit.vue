@@ -82,109 +82,73 @@ onMounted(() => Promise.all([load(), loadFacets()]));
 </script>
 
 <template>
-    <div class="space-y-3">
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
+    <div class="space-y-4">
+        <SettingsNotice v-if="error" tone="error" :message="error" />
+        <SettingsNotice v-if="facets && !facets.enabled" tone="warning">
+            Nothing is recorded: <code class="font-mono text-xs">audit.enabled</code> is false in
+            the server config.
+        </SettingsNotice>
+
+        <SettingsAuditToolbar
+            :query="filters.q"
+            :filters-open="filtersOpen"
+            :filter-count="filterCount"
+            :failures-only="filters.failuresOnly"
+            @update:query="(q: string) => setFilters({ ...filters, q })"
+            @update:failures-only="(v: boolean) => setFilters({ ...filters, failuresOnly: v })"
+            @toggle-filters="filtersOpen = !filtersOpen"
+            @refresh="load"
         >
-            {{ error }}
-        </div>
+            <a
+                v-if="facets?.can_export"
+                :href="exportUrl"
+                download
+                class="settings-button"
+                title="The entries that match the filters"
+            >
+                <Icon name="heroicons:arrow-down-tray" size="16" />
+                Export CSV
+            </a>
+        </SettingsAuditToolbar>
+        <SettingsAuditFilters
+            v-if="filtersOpen"
+            :filters="filters"
+            :facets="facets"
+            @update:filters="setFilters"
+        />
 
-        <div class="glass-panel space-y-3 p-5">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h3 class="text-sm font-semibold text-white">Audit log</h3>
-                    <p class="text-dim mt-1 max-w-2xl text-[11px]">
-                        <template v-if="facets?.scope === 'own'">
-                            Your own actions and sign-ins.
-                        </template>
-                        <template v-else>
-                            Who did what: changes made through the app, sign-ins, and what the
-                            background workers deleted.
-                        </template>
-                        <template v-if="facets && facets.retention_days > 0">
-                            Entries are kept {{ facets.retention_days }} days.
-                        </template>
-                        <span v-if="facets && !facets.enabled" class="text-amber-400">
-                            Recording is turned off (audit.enabled).
-                        </span>
-                    </p>
-                </div>
-                <a
-                    v-if="facets?.can_export"
-                    :href="exportUrl"
-                    download
-                    class="border-border text-dim flex shrink-0 items-center gap-1.5 rounded-md
-                        border px-2.5 py-1.5 text-[11px] font-medium transition-colors
-                        hover:border-white/20 hover:text-white"
-                >
-                    <Icon name="heroicons:arrow-down-tray" size="13" />
-                    Export CSV
-                </a>
-            </div>
+        <SettingsLoading v-if="loading && entries.length === 0" />
+        <p
+            v-else-if="entries.length === 0"
+            class="settings-panel text-dim py-10 text-center text-[13px]"
+        >
+            {{
+                filterCount || filters.q ? 'No entry matches the filters.' : 'Nothing recorded yet.'
+            }}
+        </p>
+        <SettingsAuditTable
+            v-else
+            :entries="entries"
+            :class="{ 'opacity-60': loading }"
+            @select="(e: AuditEntry) => (selected = e)"
+        />
 
-            <SettingsAuditToolbar
-                :query="filters.q"
-                :filters-open="filtersOpen"
-                :filter-count="filterCount"
-                :failures-only="filters.failuresOnly"
-                @update:query="(q: string) => setFilters({ ...filters, q })"
-                @update:failures-only="(v: boolean) => setFilters({ ...filters, failuresOnly: v })"
-                @toggle-filters="filtersOpen = !filtersOpen"
-                @refresh="load"
-            />
-            <SettingsAuditFilters
-                v-if="filtersOpen"
-                :filters="filters"
-                :facets="facets"
-                @update:filters="setFilters"
-            />
+        <Pagination
+            v-model="page"
+            :total="total"
+            :limit="limit"
+            show-page-size-selector
+            :page-size-options="[25, 50, 100, 200]"
+            :max-limit="200"
+            @update:limit="setLimit"
+        />
 
-            <Pagination
-                v-model="page"
-                position="top"
-                :total="total"
-                :limit="limit"
-                show-page-size-selector
-                :page-size-options="[25, 50, 100, 200]"
-                :max-limit="200"
-                @update:limit="setLimit"
-            />
-
-            <div v-if="loading && entries.length === 0" class="text-dim py-8 text-center text-xs">
-                Loading...
-            </div>
-            <div v-else-if="entries.length === 0" class="py-8 text-center">
-                <Icon
-                    name="heroicons:clipboard-document-list"
-                    size="32"
-                    class="text-dim/50 mx-auto mb-2"
-                />
-                <p class="text-dim text-xs">
-                    {{
-                        filterCount || filters.q
-                            ? 'No entry matches the filters'
-                            : 'Nothing recorded yet'
-                    }}
-                </p>
-            </div>
-            <SettingsAuditTable
-                v-else
-                :entries="entries"
-                :class="{ 'opacity-60': loading }"
-                @select="(e: AuditEntry) => (selected = e)"
-            />
-
-            <Pagination
-                v-model="page"
-                :total="total"
-                :limit="limit"
-                show-page-size-selector
-                :page-size-options="[25, 50, 100, 200]"
-                :max-limit="200"
-                @update:limit="setLimit"
-            />
-        </div>
+        <p v-if="facets" class="text-dim text-[13px]">
+            <template v-if="facets.scope === 'own'">Only your own actions and sign-ins.</template>
+            <template v-if="facets.retention_days > 0">
+                Entries are kept {{ facets.retention_days }} days.
+            </template>
+        </p>
 
         <SettingsAuditDrawer
             :entry="selected"

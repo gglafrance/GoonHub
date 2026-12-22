@@ -1,13 +1,9 @@
 <script setup lang="ts">
-const settingsStore = useSettingsStore();
-// settings loaded this long ago are taken as fresh when the page opens
-const SETTINGS_FRESH_MS = 2000;
-const perms = useMyPermissions();
-const route = useRoute();
-const router = useRouter();
-
+// Settings (docs/SETTINGS.md): one sidebar with every section, the pages of the section as tabs,
+// one save bar for all of them. On phones, /settings is the list of the sections and a page
+// takes the whole screen.
+definePageMeta({ middleware: ['auth'] });
 useHead({ title: 'Settings' });
-
 useSeoMeta({
     title: 'Settings',
     ogTitle: 'Settings - GoonHub',
@@ -15,319 +11,188 @@ useSeoMeta({
     ogDescription: 'Configure your GoonHub preferences',
 });
 
-const destinations = computed(() => settingsDestinations(perms.has));
-type Entry = (typeof destinations.value)[number];
-const spaces = computed(() =>
-    Array.from(new Set(destinations.value.map((e) => e.space))).sort(
-        (a, b) => Object.keys(SETTINGS_SPACES).indexOf(a) - Object.keys(SETTINGS_SPACES).indexOf(b),
-    ),
+// Settings loaded this long ago are taken as fresh when the page opens
+const SETTINGS_FRESH_MS = 2000;
+// How long a page may take to load before the search gives up on showing one of its settings
+const JUMP_TIMEOUT_MS = 6000;
+
+const settingsStore = useSettingsStore();
+const perms = useMyPermissions();
+const route = useRoute();
+
+const sections = computed(() => visibleSettingsSections(perms.has));
+const found = computed(() => findSettingsPage(sections.value, route.query));
+const current = computed<SettingsLocation>(
+    () => found.value ?? { section: sections.value[0]!, page: sections.value[0]!.pages[0]! },
 );
-const active = computed(() => {
-    const { tab, subtab, scope } = route.query;
-    const list = destinations.value.filter((e) => e.tab === tab);
-    return (
-        list.find((e) => e.sub === subtab && (!scope || scope === e.space)) ??
-        list.find((e) => e.space === scope) ??
-        list.find((e) => e.sub === subtab) ??
-        list[0] ??
-        destinations.value[0]!
-    );
-});
-const activeTab = computed(() => active.value.tab);
-const activeSubTab = computed(() => active.value.sub);
-const search = ref('');
-const mobileOpen = ref(false);
-const main = ref<HTMLElement | null>(null);
-const matches = computed(() => {
-    const q = search.value.trim().toLowerCase();
-    return destinations.value.filter((e) =>
-        q
-            ? q
-                  .split(/\s+/)
-                  .every((word) =>
-                      [SETTINGS_SPACES[e.space], e.group, e.label, e.keywords]
-                          .join(' ')
-                          .toLowerCase()
-                          .includes(word),
-                  )
-            : e.space === active.value.space,
-    );
-});
-const groups = computed(() =>
-    Array.from(new Set(matches.value.map((e) => e.group))).map((group) => ({
-        group,
-        links: matches.value.filter((e) => e.group === group),
-    })),
-);
-function openEntry(entry?: Entry) {
-    if (!entry) return;
-    if (active.value.to === entry.to) {
-        mobileOpen.value = false;
-        search.value = '';
-        return;
-    }
-    router.push(entry.to);
-}
-watch(
-    () => active.value.to,
-    () => {
-        search.value = '';
-        mobileOpen.value = false;
-        saveMessage.value = '';
-        saveError.value = '';
-        if (main.value) main.value.scrollTop = 0;
-    },
-);
+const pageKey = computed(() => settingsPageKey(current.value.page));
+
+const forms = provideSettingsForms();
+const draftForm: SettingsForm = {
+    dirty: () => settingsStore.hasUnsavedChanges,
+    save: () => settingsStore.saveDraft(),
+    discard: () => settingsStore.discardDraft(),
+    keep: true,
+};
+forms.register(draftForm);
+
 onMounted(() => {
     if (Date.now() - settingsStore.loadedAt > SETTINGS_FRESH_MS) settingsStore.loadSettings();
 });
-const isSaving = ref(false);
-const saveMessage = ref('');
-const saveError = ref('');
 
-const settingsAppRef = ref<{
-    hasUnsavedAppSettings: boolean;
-    saveAppSettings: () => Promise<void>;
-} | null>(null);
-
-const personal = computed(() => active.value.space === 'personal');
-const dirty = computed(() =>
-    personal.value ? settingsStore.hasUnsavedChanges : settingsAppRef.value?.hasUnsavedAppSettings,
+// --- Setting opened from the search ---
+const content = ref<HTMLElement | null>(null);
+let jump = 0;
+async function showSetting() {
+    const anchor = String(route.query.setting ?? '');
+    const id = ++jump;
+    if (!anchor) return;
+    const until = Date.now() + JUMP_TIMEOUT_MS;
+    const selector = `[data-setting="${CSS.escape(anchor)}"]`;
+    let row = content.value?.querySelector<HTMLElement>(selector);
+    while (!row && Date.now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        if (id !== jump) return;
+        row = content.value?.querySelector<HTMLElement>(selector);
+    }
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    row.classList.remove('settings-found');
+    void row.offsetWidth; // restarts the animation
+    row.classList.add('settings-found');
+}
+onMounted(showSetting);
+watch(
+    () => [pageKey.value, !!found.value, route.query.setting],
+    async () => {
+        forms.saved.value = false;
+        await nextTick();
+        if (route.query.setting) void showSetting();
+        else window.scrollTo(0, 0);
+    },
 );
-const resetKey = ref(0);
-function discard() {
-    if (personal.value) settingsStore.discardDraft();
-    else resetKey.value++;
-    saveError.value = '';
+onBeforeUnmount(() => jump++);
+
+// --- Unsaved changes ---
+const leaving = ref<((go: boolean) => void) | null>(null);
+function askToLeave(): Promise<boolean> {
+    leaving.value?.(false);
+    return new Promise((resolve) => {
+        leaving.value = (go) => {
+            leaving.value = null;
+            resolve(go);
+        };
+    });
 }
-function confirmLeave() {
-    if (isSaving.value) return false;
-    return (
-        !settingsAppRef.value?.hasUnsavedAppSettings ||
-        window.confirm('Discard unsaved instance changes?')
-    );
+const leavingSettings = ref(false);
+async function saveAndLeave() {
+    if (await forms.save()) leaving.value?.(true);
 }
-onBeforeRouteLeave(confirmLeave);
-onBeforeRouteUpdate((to, from) => {
-    if (to.query.tab !== from.query.tab || to.query.subtab !== from.query.subtab)
-        return confirmLeave();
+function discardAndLeave() {
+    forms.discard(!leavingSettings.value);
+    leaving.value?.(true);
+}
+onBeforeRouteLeave((to) => {
+    leavingSettings.value = true;
+    // Signed out: nothing can be saved any more
+    return to.path === '/login' || !forms.dirty.value || askToLeave();
 });
-async function handleGlobalSave() {
-    saveMessage.value = '';
-    saveError.value = '';
-    isSaving.value = true;
-    try {
-        if (personal.value) await settingsStore.saveDraft();
-        else if (settingsAppRef.value?.hasUnsavedAppSettings) {
-            await settingsAppRef.value.saveAppSettings();
-        }
-        saveMessage.value = 'Settings saved successfully';
-        setTimeout(() => {
-            saveMessage.value = '';
-        }, 3000);
-    } catch (e: unknown) {
-        saveError.value = e instanceof Error ? e.message : 'Failed to save settings';
-    } finally {
-        isSaving.value = false;
+onBeforeRouteUpdate((to) => {
+    const next = findSettingsPage(sections.value, to.query)?.page;
+    if (!forms.dirtyHere.value || !next || settingsPageKey(next) === pageKey.value) return true;
+    leavingSettings.value = false;
+    return askToLeave();
+});
+
+function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (forms.dirty.value && !leaving.value) void forms.save();
     }
 }
-
-definePageMeta({ middleware: ['auth'] });
+function onUnload(e: BeforeUnloadEvent) {
+    if (forms.dirty.value) e.preventDefault();
+}
+onMounted(() => {
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('beforeunload', onUnload);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('beforeunload', onUnload);
+});
 </script>
+
 <template>
-    <div
-        class="mx-auto flex h-[calc(100dvh-var(--app-header-h)-var(--app-bottom-nav-h))]
-            max-w-[1500px] flex-col overflow-hidden lg:flex-row"
-    >
-        <button
-            class="border-border flex items-center justify-between border-b p-4 text-sm lg:hidden"
-            :aria-expanded="mobileOpen"
-            @click="mobileOpen = !mobileOpen"
-        >
-            <span>{{ SETTINGS_SPACES[active.space] }} / {{ active.label }}</span>
-            <Icon :name="mobileOpen ? 'heroicons:x-mark' : 'heroicons:chevron-down'" size="18" />
-        </button>
+    <div class="settings-page mx-auto flex max-w-[1360px] px-4 sm:px-6 lg:gap-10 xl:gap-14">
         <aside
-            class="border-border bg-surface/40 min-h-0 flex-col border-r lg:flex lg:w-80
-                lg:shrink-0"
-            :class="mobileOpen ? 'flex flex-1 lg:flex-none' : 'hidden'"
+            class="max-lg:w-full max-lg:pt-5 lg:sticky lg:top-[var(--app-header-h)] lg:flex
+                lg:h-[calc(100dvh-var(--app-header-h))] lg:w-56 lg:shrink-0 lg:flex-col lg:pt-8"
+            :class="{ 'max-lg:hidden': found }"
         >
-            <div class="space-y-4 p-4">
-                <h1 class="hidden text-xl font-bold text-white lg:block">Settings</h1>
-                <div v-if="spaces.length > 1" class="flex rounded-xl bg-black/40 p-1">
-                    <button
-                        v-for="space in spaces"
-                        :key="space"
-                        class="flex-1 rounded-lg py-2 text-xs font-semibold transition-colors"
-                        :aria-pressed="active.space === space"
-                        :class="
-                            active.space === space
-                                ? 'bg-lava text-white'
-                                : 'text-dim hover:text-white'
-                        "
-                        @click="openEntry(destinations.find((e) => e.space === space))"
-                    >
-                        {{ SETTINGS_SPACES[space] }}
-                    </button>
-                </div>
-                <label
-                    class="border-border text-dim focus-within:border-lava flex items-center gap-2
-                        rounded-xl border px-3"
-                >
-                    <Icon name="heroicons:magnifying-glass" size="16" />
-                    <input
-                        v-model="search"
-                        type="search"
-                        class="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-white outline-none"
-                        placeholder="Search all settings"
-                        aria-label="Search all settings"
-                        @keydown.esc="search = ''"
-                        @keydown.enter="openEntry(matches[0])"
-                    />
-                </label>
-            </div>
-            <nav aria-label="Settings" class="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-8">
-                <p v-if="!groups.length" class="text-dim text-sm">No matching settings</p>
-                <section v-for="section in groups" :key="section.group">
-                    <h2
-                        class="text-dim mb-1 px-3 text-[11px] font-semibold tracking-widest
-                            uppercase"
-                    >
-                        {{ section.group }}
-                    </h2>
-                    <NuxtLink
-                        v-for="link in section.links"
-                        :key="link.to"
-                        :to="link.to"
-                        :aria-current="active.to === link.to ? 'page' : undefined"
-                        class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm
-                            transition-colors"
-                        :class="
-                            active.to === link.to
-                                ? 'bg-lava/15 text-lava font-semibold'
-                                : 'text-white/75 hover:bg-white/5 hover:text-white'
-                        "
-                        @click="
-                            mobileOpen = false;
-                            search = '';
-                        "
-                    >
-                        <Icon :name="link.icon" size="17" /><span
-                            ><small v-if="search.trim()" class="text-dim block">{{
-                                SETTINGS_SPACES[link.space]
-                            }}</small
-                            >{{ link.label }}</span
-                        >
-                    </NuxtLink>
-                </section>
-            </nav>
+            <h1 class="mb-4 text-2xl font-semibold text-white lg:hidden">Settings</h1>
+            <SettingsShellNav
+                :sections="sections"
+                :active="found || !route.query.tab ? current.section.id : undefined"
+                @navigate="nextTick(showSetting)"
+            />
         </aside>
+
         <main
-            ref="main"
-            :class="{ 'hidden lg:block': mobileOpen }"
-            class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10"
+            ref="content"
+            class="min-w-0 flex-1 pt-5 pb-28 lg:pt-8"
+            :class="{ 'max-lg:hidden': !found }"
         >
-            <div
-                class="mx-auto"
-                :class="
-                    ['trash', 'audit', 'users', 'jobs'].includes(activeTab)
-                        ? 'max-w-6xl'
-                        : 'max-w-3xl'
-                "
+            <NuxtLink
+                to="/settings"
+                class="text-dim mb-3 -ml-1 inline-flex h-9 items-center gap-1 text-sm
+                    hover:text-white lg:hidden"
             >
-                <header class="mb-6">
-                    <p class="text-lava mb-2 text-xs font-semibold">
-                        {{ SETTINGS_SPACES[active.space] }} / {{ active.group }}
-                    </p>
-                    <h2 class="text-2xl font-bold tracking-tight text-white">{{ active.label }}</h2>
-                    <p class="text-dim mt-1 text-sm">
-                        {{
-                            personal
-                                ? 'Only your account'
-                                : active.space === 'operations'
-                                  ? 'Instance activity and maintenance'
-                                  : activeTab === 'appearance'
-                                    ? 'Applies to people using the default. Personal choices are preserved.'
-                                    : 'Shared instance settings'
-                        }}
-                    </p>
-                </header>
-                <div
-                    v-if="dirty"
-                    class="bg-surface/95 border-border sticky top-0 z-30 mb-5 flex flex-wrap
-                        items-center justify-end gap-3 rounded-xl border p-3 text-xs shadow-lg
-                        backdrop-blur-xl"
-                >
-                    <span class="mr-auto">Unsaved changes</span>
-                    <button :disabled="isSaving" class="text-dim hover:text-white" @click="discard">
-                        Discard
-                    </button>
-                    <button
-                        :disabled="isSaving"
-                        class="bg-lava rounded-lg px-4 py-2 font-semibold text-white"
-                        @click="handleGlobalSave"
-                    >
-                        {{
-                            isSaving
-                                ? 'Saving�'
-                                : personal
-                                  ? 'Save my changes'
-                                  : 'Save instance changes'
-                        }}
-                    </button>
-                </div>
+                <Icon name="heroicons:chevron-left" size="16" />
+                Settings
+            </NuxtLink>
+            <header :class="current.section.pages.length > 1 ? 'mb-7' : 'mb-6'">
+                <h1 class="text-2xl font-semibold tracking-tight text-white">
+                    {{ current.section.label }}
+                </h1>
+                <SettingsShellTabs
+                    v-if="current.section.pages.length > 1"
+                    :section="current.section"
+                    :page="current.page"
+                    class="mt-3"
+                />
                 <p
-                    v-if="saveError || saveMessage"
-                    role="status"
-                    class="mb-4 text-sm"
-                    :class="saveError ? 'text-lava' : 'text-emerald'"
+                    class="text-dim text-sm"
+                    :class="current.section.pages.length > 1 ? 'mt-4' : 'mt-1'"
                 >
-                    {{ saveError || saveMessage }}
+                    {{ current.page.description }}
                 </p>
-                <div :key="active.to + resetKey">
-                    <SettingsAccount v-if="activeTab === 'account'" />
-                    <SettingsPrivacy v-if="activeTab === 'privacy'" />
-                    <SettingsPlayer v-if="activeTab === 'player'" />
-                    <SettingsApp
-                        v-if="activeTab === 'app'"
-                        ref="settingsAppRef"
-                        :active-sub-tab="activeSubTab"
-                    />
-                    <SettingsAppearance
-                        :instance="active.space === 'instance'"
-                        v-if="activeTab === 'appearance'"
-                    />
-                    <SettingsHomepage v-if="activeTab === 'homepage'" />
-                    <SettingsNavigation v-if="activeTab === 'navigation'" />
-                    <SettingsTags
-                        :instance="active.space === 'instance'"
-                        v-if="activeTab === 'tags'"
-                    />
-                    <SettingsMarkerLabels v-if="activeTab === 'marker-labels'" />
-                    <SettingsParsingRules v-if="activeTab === 'parsing-rules'" />
-                    <SettingsUsers :section="activeSubTab" v-if="activeTab === 'users'" />
-                    <SettingsJobs v-if="activeTab === 'jobs'" :active-sub-tab="activeSubTab" />
-                    <SettingsStorage v-if="activeTab === 'storage'" />
-                    <SettingsWorkers v-if="activeTab === 'workers'" />
-                    <SettingsDuplicates v-if="activeTab === 'duplicates'" />
-                    <SettingsTracklists v-if="activeTab === 'tracklists'" />
-                    <SettingsHealth v-if="activeTab === 'health'" />
-                    <SettingsTrash v-if="activeTab === 'trash'" />
-                    <SettingsEmotes v-if="activeTab === 'emotes'" />
-                    <SettingsLibraryMap v-if="activeTab === 'library-map'" />
-                    <SettingsTv v-if="activeTab === 'tv'" :active-sub-tab="activeSubTab" />
-                    <SettingsTorrents
-                        v-if="activeTab === 'torrents'"
-                        :active-sub-tab="activeSubTab"
-                    />
-                    <SettingsAnnouncements v-if="activeTab === 'announcements'" />
-                    <SettingsSwipeMatch v-if="activeTab === 'swipe-match'" ref="settingsAppRef" />
-                    <SettingsAudit v-if="activeTab === 'audit'" />
-                    <SettingsWebhooks v-if="activeTab === 'webhooks'" />
-                    <SettingsPmv v-if="activeTab === 'pmv'" />
-                    <SettingsDuels v-if="activeTab === 'duels'" />
-                </div>
-            </div>
+            </header>
+            <SettingsShellPanel
+                :key="pageKey"
+                :page="pageKey"
+                class="settings-content"
+                :class="{ 'max-w-[760px]': !current.page.wide }"
+            />
         </main>
+
+        <SettingsShellSaveBar
+            :dirty="forms.dirty.value"
+            :saving="forms.saving.value"
+            :saved="forms.saved.value"
+            :invalid="forms.invalid.value"
+            :error="forms.error.value"
+            @save="forms.save()"
+            @discard="forms.discard()"
+        />
+        <SettingsShellLeaveModal
+            v-if="leaving"
+            :saving="forms.saving.value"
+            :invalid="forms.invalid.value"
+            :error="forms.error.value"
+            @stay="leaving(false)"
+            @discard="discardAndLeave"
+            @save="saveAndLeave"
+        />
     </div>
 </template>

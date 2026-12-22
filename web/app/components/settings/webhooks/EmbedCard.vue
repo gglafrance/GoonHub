@@ -59,8 +59,8 @@ const lines = computed(() => (props.embed.description ?? '').split('\n'));
                         :key="i"
                         :class="f.inline ? '' : 'col-span-3'"
                     >
-                        <div class="text-[11px] font-semibold text-white">{{ f.name }}</div>
-                        <div class="text-[11px] break-words text-[#dbdee1]">
+                        <div class="text-xs font-semibold text-white">{{ f.name }}</div>
+                        <div class="text-xs break-words text-[#dbdee1]">
                             {{ unescapeDiscord(f.value).replace(/`/g, '') }}
                         </div>
                     </div>
@@ -69,7 +69,7 @@ const lines = computed(() => (props.embed.description ?? '').split('\n'));
                     <div
                         v-if="isAttachedImage(embed.image.url)"
                         class="mt-1 flex aspect-video w-full items-center justify-center gap-1.5
-                            rounded bg-[#1e1f22] text-[10px] text-[#949ba4]"
+                            rounded bg-[#1e1f22] text-[11px] text-[#949ba4]"
                     >
                         <Icon name="heroicons:photo" size="16" />
                         Cover
@@ -83,7 +83,7 @@ const lines = computed(() => (props.embed.description ?? '').split('\n'));
                         @error="imageFailed = true"
                     />
                 </template>
-                <p v-if="embed.footer" class="pt-1 text-[10px] text-[#949ba4]">
+                <p v-if="embed.footer" class="pt-1 text-[11px] text-[#949ba4]">
                     {{ embed.footer.text }}
                     <template v-if="embed.timestamp">
                         · <UiFormattedDate :datetime="embed.timestamp" time />

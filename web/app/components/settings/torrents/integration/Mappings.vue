@@ -20,64 +20,58 @@ function remove(i: number) {
 function patch(i: number, p: Partial<TorrentPathMapping>) {
     mappings.value = mappings.value.map((m, j) => (j === i ? { ...m, ...p } : m));
 }
-
-const input =
-    'border-border bg-surface focus:border-lava/40 rounded-md border px-2.5 py-1.5 text-xs text-white outline-none';
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-3 flex items-center justify-between gap-3">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Path mappings</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    Where qBittorrent's save paths are in GoonHub, e.g. /downloads2 (qBittorrent) is
-                    storage path "data2". The longest matching path wins.
-                </p>
+    <SettingsSection
+        title="Path mappings"
+        description="Where the save paths of qBittorrent are in GoonHub. The longest matching path wins."
+    >
+        <template #actions>
+            <button type="button" class="settings-button" @click="add(storagePaths)">
+                <Icon name="heroicons:plus" size="15" />
+                Add mapping
+            </button>
+        </template>
+        <p v-if="mappings.length === 0" class="text-dim px-5 py-6 text-center text-[13px]">
+            No mapping: torrents cannot be added nor linked to the library.
+        </p>
+        <div v-for="(m, i) in mappings" :key="i" class="flex items-center gap-2 px-4 py-3 sm:px-5">
+            <div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                    :value="m.qbit_path"
+                    placeholder="/downloads"
+                    class="settings-input w-full min-w-0 font-mono sm:flex-1"
+                    aria-label="qBittorrent path"
+                    @input="patch(i, { qbit_path: ($event.target as HTMLInputElement).value })"
+                />
+                <span class="text-dim flex shrink-0 max-sm:hidden">
+                    <Icon name="heroicons:arrow-right" size="15" />
+                </span>
+                <select
+                    :value="m.storage_path_id"
+                    class="settings-select w-full min-w-0 sm:flex-1"
+                    aria-label="Storage path"
+                    @change="
+                        patch(i, {
+                            storage_path_id: Number(($event.target as HTMLSelectElement).value),
+                        })
+                    "
+                >
+                    <option v-for="p in storagePaths" :key="p.id" :value="p.id">
+                        {{ p.name }} ({{ p.path }}){{ p.read_only ? ' - read-only' : '' }}
+                    </option>
+                </select>
             </div>
             <button
                 type="button"
-                class="border-border text-muted hover:border-lava/30 shrink-0 rounded-md border px-3
-                    py-1 text-[11px] hover:text-white"
-                @click="add(storagePaths)"
-            >
-                Add mapping
-            </button>
-        </div>
-        <p v-if="mappings.length === 0" class="text-dim py-4 text-center text-xs">
-            No mapping: torrents cannot be added nor linked to the library.
-        </p>
-        <div v-for="(m, i) in mappings" :key="i" class="mb-2 flex flex-wrap items-center gap-2">
-            <input
-                :value="m.qbit_path"
-                placeholder="/downloads"
-                :class="[input, 'min-w-48 flex-1 font-mono']"
-                aria-label="qBittorrent path"
-                @input="patch(i, { qbit_path: ($event.target as HTMLInputElement).value })"
-            />
-            <Icon name="heroicons:arrow-right" size="14" class="text-dim" />
-            <select
-                :value="m.storage_path_id"
-                :class="[input, 'min-w-48 flex-1']"
-                aria-label="Storage path"
-                @change="
-                    patch(i, {
-                        storage_path_id: Number(($event.target as HTMLSelectElement).value),
-                    })
-                "
-            >
-                <option v-for="p in storagePaths" :key="p.id" :value="p.id">
-                    {{ p.name }} ({{ p.path }}){{ p.read_only ? ' - read-only' : '' }}
-                </option>
-            </select>
-            <button
-                type="button"
-                class="text-dim hover:text-lava p-1"
+                class="text-dim hover:text-lava shrink-0 p-2"
                 aria-label="Remove mapping"
+                title="Remove mapping"
                 @click="remove(i)"
             >
-                <Icon name="heroicons:trash" size="14" />
+                <Icon name="heroicons:trash" size="16" />
             </button>
         </div>
-    </div>
+    </SettingsSection>
 </template>

@@ -31,22 +31,18 @@ const specs = computed(() =>
 
 <template>
     <div
-        class="flex items-center gap-3 rounded-lg border p-2.5 transition-colors"
-        :class="
-            selected
-                ? 'border-lava/40 bg-lava/5'
-                : 'border-border/50 bg-surface/30 hover:border-white/15'
-        "
+        class="flex flex-wrap items-center gap-3 px-3 py-3 transition-colors sm:px-4"
+        :class="selected ? 'bg-lava/5' : 'hover:bg-white/2'"
     >
         <input
             type="checkbox"
-            class="accent-lava h-3.5 w-3.5 shrink-0 cursor-pointer"
+            class="accent-lava h-4 w-4 shrink-0 cursor-pointer"
             :checked="selected"
             :aria-label="`Select ${scene.title}`"
             @change="emit('toggle')"
         />
 
-        <div class="relative h-14 w-24 shrink-0 overflow-hidden rounded bg-black">
+        <div class="relative h-14 w-20 shrink-0 overflow-hidden rounded bg-black sm:w-24">
             <template v-if="scene.thumbnail_path && !thumbFailed">
                 <img
                     :src="`/thumbnails/${scene.id}`"
@@ -68,15 +64,15 @@ const specs = computed(() =>
             </div>
         </div>
 
-        <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-                <h4 class="truncate text-[13px] font-medium text-white" :title="scene.title">
+        <div class="min-w-0 flex-1 basis-40">
+            <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <h4 class="max-w-full truncate text-sm font-medium text-white" :title="scene.title">
                     {{ scene.title || `Scene #${scene.id}` }}
                 </h4>
                 <span
                     v-if="scene.source === 'duplicates'"
-                    class="shrink-0 rounded-full border border-white/10 bg-white/5 px-1.5
-                        text-[10px] text-white/70"
+                    class="shrink-0 rounded-full border border-white/10 bg-white/5 px-1.5 text-xs
+                        text-white/70"
                     :title="`Not kept when duplicate group #${scene.duplicate_group_id} was resolved`"
                 >
                     Duplicate
@@ -84,7 +80,7 @@ const specs = computed(() =>
                 <span
                     v-if="scene.kept_on_disk"
                     class="border-emerald/30 bg-emerald/10 text-emerald shrink-0 rounded-full border
-                        px-1.5 text-[10px]"
+                        px-1.5 text-xs"
                     title="Read-only storage path: a permanent deletion keeps the file on disk"
                 >
                     Kept on disk
@@ -92,19 +88,19 @@ const specs = computed(() =>
                 <span
                     v-if="scene.file_missing"
                     class="shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5
-                        text-[10px] text-amber-500"
+                        text-xs text-amber-500"
                     title="The last missing-file check did not find this file"
                 >
                     File missing
                 </span>
             </div>
-            <p class="text-dim mt-0.5 truncate font-mono text-[10px]" :title="scene.stored_path">
+            <p class="text-dim mt-0.5 truncate font-mono text-xs" :title="scene.stored_path">
                 <span v-if="scene.storage_path_name" class="text-white/60">
                     {{ scene.storage_path_name }}:
                 </span>
                 {{ scene.relative_path }}
             </p>
-            <p class="text-dim mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
+            <p class="text-dim mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px]">
                 <span class="font-medium text-white/80">{{
                     scene.size ? formatSize(scene.size) : 'Unknown size'
                 }}</span>
@@ -114,7 +110,7 @@ const specs = computed(() =>
         </div>
 
         <div
-            class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+            class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium max-sm:ml-7"
             :class="
                 purge.soon
                     ? 'border-amber-500/30 bg-amber-500/15 text-amber-500'
@@ -127,23 +123,26 @@ const specs = computed(() =>
             {{ purge.label }}
         </div>
 
-        <div class="flex shrink-0 gap-1">
+        <div class="flex shrink-0 gap-1 max-sm:ml-auto">
             <button
-                class="text-dim hover:text-emerald rounded p-1.5 transition-colors
-                    disabled:opacity-40"
+                class="text-dim hover:text-emerald flex h-8 w-8 items-center justify-center
+                    rounded-md transition-colors hover:bg-white/5 disabled:opacity-40"
                 title="Restore"
+                aria-label="Restore"
                 :disabled="busy"
                 @click="emit('restore')"
             >
-                <Icon name="heroicons:arrow-uturn-left" size="14" />
+                <Icon name="heroicons:arrow-uturn-left" size="16" />
             </button>
             <button
-                class="text-dim hover:text-lava rounded p-1.5 transition-colors disabled:opacity-40"
+                class="text-dim hover:text-lava flex h-8 w-8 items-center justify-center rounded-md
+                    transition-colors hover:bg-white/5 disabled:opacity-40"
                 title="Delete permanently"
+                aria-label="Delete permanently"
                 :disabled="busy"
                 @click="emit('delete')"
             >
-                <Icon name="heroicons:trash" size="14" />
+                <Icon name="heroicons:trash" size="16" />
             </button>
         </div>
     </div>

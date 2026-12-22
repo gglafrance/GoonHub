@@ -54,17 +54,15 @@ const setColor = (e: Event) => {
     draft.value.color = (e.target as HTMLInputElement).value;
 };
 
-const input =
-    'border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3 py-2 text-sm text-white placeholder-white/30 outline-none';
-const label = 'text-dim mb-1 block text-[11px] font-medium';
+const label = 'mb-1.5 block text-[13px] font-medium text-white';
 </script>
 
 <template>
-    <section class="glass-panel space-y-4 p-4">
+    <section class="settings-panel space-y-4 p-4 sm:p-5">
         <div class="grid gap-3 sm:grid-cols-[1fr_6rem]">
             <label>
                 <span :class="label">Name</span>
-                <input v-model="draft.name" maxlength="60" required :class="input" />
+                <input v-model="draft.name" maxlength="60" required class="settings-input w-full" />
             </label>
             <label>
                 <span :class="label">Number</span>
@@ -74,7 +72,7 @@ const label = 'text-dim mb-1 block text-[11px] font-medium';
                     min="1"
                     max="9999"
                     placeholder="Auto"
-                    :class="input"
+                    class="settings-input w-full"
                 />
             </label>
         </div>
@@ -84,7 +82,7 @@ const label = 'text-dim mb-1 block text-[11px] font-medium';
                 v-model="draft.description"
                 maxlength="500"
                 placeholder="Optional"
-                :class="input"
+                class="settings-input w-full"
             />
         </label>
 
@@ -121,7 +119,7 @@ const label = 'text-dim mb-1 block text-[11px] font-medium';
                 <button
                     v-if="draft.color"
                     type="button"
-                    class="text-dim text-[11px] hover:text-white"
+                    class="text-dim text-[13px] hover:text-white"
                     @click="draft.color = ''"
                 >
                     Use the theme colour
@@ -145,8 +143,7 @@ const label = 'text-dim mb-1 block text-[11px] font-medium';
                 />
                 <button
                     type="button"
-                    class="border-border hover:border-border-hover rounded-lg border px-2.5 py-1.5
-                        text-xs text-white disabled:opacity-40"
+                    class="settings-button"
                     :disabled="logoBusy"
                     @click="fileEl?.click()"
                 >
@@ -155,22 +152,22 @@ const label = 'text-dim mb-1 block text-[11px] font-medium';
                 <button
                     v-if="logo.logo_version"
                     type="button"
-                    class="text-dim text-xs hover:text-white disabled:opacity-40"
+                    class="text-dim text-[13px] hover:text-white disabled:opacity-40"
                     :disabled="logoBusy"
                     @click="removeLogo"
                 >
                     Remove
                 </button>
-                <span v-if="logoError" class="text-lava text-xs">{{ logoError }}</span>
+                <span v-if="logoError" class="text-lava text-[13px]">{{ logoError }}</span>
             </div>
-            <p v-else class="text-dim text-[11px]">
+            <p v-else class="text-dim text-[13px]">
                 An image can replace the icon once the channel is created.
             </p>
         </div>
 
         <div v-if="scope === 'instance'">
             <span :class="label">Who sees it</span>
-            <div class="flex flex-wrap gap-4 text-xs text-white">
+            <div class="flex flex-wrap gap-4 text-[13px] text-white">
                 <label class="flex items-center gap-1.5">
                     <input
                         v-model="draft.audience"
@@ -194,7 +191,7 @@ const label = 'text-dim mb-1 block text-[11px] font-medium';
                 <label
                     v-for="r in roles"
                     :key="r"
-                    class="flex items-center gap-1.5 text-xs text-white"
+                    class="flex items-center gap-1.5 text-[13px] text-white"
                 >
                     <input v-model="draft.roles" type="checkbox" :value="r" class="accent-lava" />
                     {{ r }}

@@ -17,80 +17,65 @@ const keys = computed(() => {
         .filter((k) => !CURATED_PREFERENCE_KEYS.has(k) && (!q || k.toLowerCase().includes(q)))
         .sort();
 });
-
-/** Parses a raw value of a JSON-typed key; keeps the text when it is not JSON. */
-function onJson(key: string, text: string) {
-    try {
-        emit('update', key, JSON.parse(text));
-    } catch {
-        // invalid JSON: not applied
-    }
-}
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <button
-            type="button"
-            class="flex w-full items-center justify-between text-sm font-semibold text-white"
-            @click="open = !open"
+    <div class="space-y-9">
+        <SettingsSection
+            v-if="secretKeys.length"
+            title="Secrets"
+            description="Never shown. Type a value to replace one."
         >
-            All other preferences
-            <Icon :name="open ? 'heroicons:chevron-up' : 'heroicons:chevron-down'" size="14" />
-        </button>
-        <div v-if="open" class="mt-3 space-y-2">
-            <input
-                v-model="search"
-                type="search"
-                placeholder="Search a key"
-                class="border-border bg-surface w-full rounded-md border px-2 py-1 text-xs
-                    text-white outline-none"
+            <SettingsText
+                v-for="k in secretKeys"
+                :key="k"
+                :model-value="secrets[k] ?? ''"
+                :label="k"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Unchanged"
+                :disabled="locked.has(k)"
+                @update:model-value="secrets = { ...secrets, [k]: $event }"
             />
-            <div v-for="k in keys" :key="k" class="flex items-center gap-2 text-xs">
-                <span class="text-muted w-64 shrink-0 truncate font-mono text-[11px]" :title="k">
-                    {{ k }}
-                </span>
+        </SettingsSection>
+        <SettingsSection
+            title="All other preferences"
+            description="Under the names qBittorrent gives them."
+        >
+            <template #actions>
+                <button
+                    type="button"
+                    class="settings-button"
+                    :aria-expanded="open"
+                    @click="open = !open"
+                >
+                    {{ open ? 'Hide' : 'Show' }}
+                </button>
+            </template>
+            <div class="px-4 py-3.5 sm:px-5">
+                <input
+                    v-model="search"
+                    type="search"
+                    placeholder="Search a key"
+                    aria-label="Search a key"
+                    class="settings-input w-full"
+                    @focus="open = true"
+                />
+            </div>
+            <template v-if="open">
                 <SettingsTorrentsQbittorrentField
-                    class="flex-1"
-                    :def="{ key: k, label: '' }"
+                    v-for="k in keys"
+                    :key="k"
+                    :def="{ key: k, label: k }"
                     :value="draft[k]"
                     :locked="locked.has(k)"
+                    json
                     @update="emit('update', k, $event)"
                 />
-                <input
-                    v-if="preferenceKind(draft[k]) === 'json' && !locked.has(k)"
-                    :value="JSON.stringify(draft[k])"
-                    class="border-border bg-surface w-48 rounded-md border px-2 py-1 font-mono
-                        text-[11px] text-white outline-none"
-                    aria-label="JSON value"
-                    @change="onJson(k, ($event.target as HTMLInputElement).value)"
-                />
-            </div>
-            <div v-if="secretKeys.length" class="border-border mt-3 border-t pt-3">
-                <p class="text-dim mb-2 text-[11px]">
-                    Secrets are never shown; type a value to replace one.
+                <p v-if="!keys.length" class="text-dim px-5 py-6 text-center text-[13px]">
+                    No key matches.
                 </p>
-                <div v-for="k in secretKeys" :key="k" class="mb-1.5 flex items-center gap-2">
-                    <span class="text-muted w-64 shrink-0 truncate font-mono text-[11px]">{{
-                        k
-                    }}</span>
-                    <input
-                        :value="secrets[k] ?? ''"
-                        type="password"
-                        autocomplete="new-password"
-                        placeholder="Unchanged"
-                        :disabled="locked.has(k)"
-                        class="border-border bg-surface flex-1 rounded-md border px-2 py-1 text-xs
-                            text-white outline-none"
-                        @input="
-                            secrets = {
-                                ...secrets,
-                                [k]: ($event.target as HTMLInputElement).value,
-                            }
-                        "
-                    />
-                </div>
-            </div>
-        </div>
+            </template>
+        </SettingsSection>
     </div>
 </template>

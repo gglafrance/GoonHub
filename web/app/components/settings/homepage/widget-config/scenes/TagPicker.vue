@@ -52,7 +52,7 @@ const remove = (name: string) => setTags(selected.value.filter((t) => t !== name
                 v-for="tag in selected"
                 :key="tag"
                 class="border-lava/30 bg-lava/10 text-lava flex items-center gap-1 rounded-md border
-                    px-1.5 py-0.5 text-[11px]"
+                    px-1.5 py-0.5 text-xs"
                 @click="remove(tag)"
             >
                 {{ tag }}
@@ -63,15 +63,14 @@ const remove = (name: string) => setTags(selected.value.filter((t) => t !== name
             v-model="query"
             type="text"
             placeholder="Search tags..."
-            class="border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3 py-2
-                text-xs text-white focus:outline-none"
+            class="settings-input w-full"
         />
         <div v-if="query || !selected.length" class="mt-1.5 flex flex-wrap gap-1">
             <button
                 v-for="tag in suggestions"
                 :key="tag.id"
                 class="border-border text-dim hover:border-lava/30 rounded-md border px-1.5 py-0.5
-                    text-[11px] transition-colors hover:text-white"
+                    text-xs transition-colors hover:text-white"
                 @click="add(tag.name)"
             >
                 {{ tag.name }}

@@ -23,7 +23,7 @@ const mode = computed({
             <button
                 v-for="m in modes"
                 :key="m.value"
-                class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-all"
+                class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                 :class="
                     mode === m.value
                         ? 'border-lava/40 bg-lava/10 text-lava'

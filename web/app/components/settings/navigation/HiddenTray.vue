@@ -4,8 +4,8 @@ const editor = useNavLayoutEditorContext();
 </script>
 
 <template>
-    <section>
-        <h4 class="text-dim mb-2 text-[11px] font-medium tracking-wider uppercase">Hidden</h4>
+    <section class="p-4 sm:px-5">
+        <h4 class="mb-2 text-[13px] font-medium text-white">Hidden</h4>
         <SettingsNavigationEntryList
             :loc="{ kind: 'hidden' }"
             :entries="editor.draft.value.hidden"

@@ -186,7 +186,7 @@ All under `/api/v1`, with `pmv:use` and `scenes:view`; `403 PMV_DISABLED` when o
 
 ## Configuration
 
-Settings > PMV (table `pmv_settings`, applied at once):
+Settings > Play > PMV (table `pmv_settings`, applied at once):
 
 | Setting | Default | |
 |---|---|---|

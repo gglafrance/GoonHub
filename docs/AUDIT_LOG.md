@@ -10,7 +10,7 @@ Code: `internal/core/audit_service.go` (service, writer, retention, export),
 (details), `internal/api/middleware/audit.go` (HTTP capture), `internal/api/audit_catalog.go`
 (route catalog and exclusions), `internal/api/v1/handler/audit.go` (API),
 `internal/data/audit_repository.go`, table `audit_log` (migration 122, `docs/DATABASE.md`).
-UI: Settings > Audit log (`web/app/components/settings/Audit.vue`, `settings/audit/`).
+UI: Settings > People > Audit log (`web/app/components/settings/Audit.vue`, `settings/audit/`).
 
 ## What is recorded
 

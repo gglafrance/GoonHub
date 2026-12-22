@@ -16,13 +16,13 @@ const zones = computed(() =>
 </script>
 
 <template>
-    <section>
-        <h4 class="text-dim mb-2 text-[11px] font-medium tracking-wider uppercase">
+    <section class="p-4 sm:px-5">
+        <h4 class="mb-2 text-[13px] font-medium text-white">
             {{ NAV_BAR_LABELS[bar] }}
         </h4>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div v-for="z in zones" :key="z.zone" class="min-w-0">
-                <div class="mb-1 text-[10px] text-white/40">{{ z.label }}</div>
+                <div class="text-dim mb-1 text-xs">{{ z.label }}</div>
                 <SettingsNavigationEntryList
                     :loc="z.loc"
                     :entries="z.entries"

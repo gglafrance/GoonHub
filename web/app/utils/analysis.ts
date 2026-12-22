@@ -117,7 +117,7 @@ export function loadFields<
 
 export const TRACKLIST_FIELDS: AnalysisFieldGroup<TracklistSettings>[] = [
     {
-        title: 'Tracklists',
+        title: 'General',
         fields: [
             toggle('enabled', 'Tracklists', 'Show tracklists on the watch page and analyze videos'),
             toggle(

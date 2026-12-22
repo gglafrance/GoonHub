@@ -35,13 +35,12 @@ async function run(action: TrackerCrawlAction) {
     }
 }
 
-const btn =
-    'border-border text-muted rounded-md border px-2.5 py-1 text-[11px] hover:text-white disabled:opacity-40';
+const btn = 'settings-button';
 const n = (v: number | undefined) => (v ?? 0).toLocaleString('en-US');
 </script>
 
 <template>
-    <div class="border-border space-y-3 border-t pt-4">
+    <div class="space-y-3 px-4 py-4 sm:px-5">
         <SettingsTorrentsTrackersCrawlProgress :account="account" />
 
         <div class="flex flex-wrap items-center gap-2">
@@ -71,15 +70,14 @@ const n = (v: number | undefined) => (v ?? 0).toLocaleString('en-US');
             </template>
             <button
                 type="button"
-                class="border-lava/30 text-lava hover:bg-lava/10 rounded-md border px-2.5 py-1
-                    text-[11px] disabled:opacity-40"
+                class="settings-button-danger"
                 :disabled="!!busy"
                 @click="confirmPurge = true"
             >
                 Purge index
             </button>
-            <span v-if="note" class="text-emerald text-[11px]">{{ note }}</span>
-            <span v-if="error" class="text-lava text-[11px]">{{ error }}</span>
+            <span v-if="note" class="text-emerald text-[13px]">{{ note }}</span>
+            <span v-if="error" class="text-lava text-[13px]">{{ error }}</span>
         </div>
 
         <UiConfirmModal

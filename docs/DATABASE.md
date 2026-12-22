@@ -2814,8 +2814,8 @@ Global application settings (singleton table).
 | `trash_retention_days` | INTEGER | NO | 7 | Days before trash auto-delete |
 | `serve_og_metadata` | BOOLEAN | NO | true | Serve OpenGraph tags to link preview crawlers |
 | `transcoding_enabled` | BOOLEAN | NO | true | Convert scenes browsers can't play (AVI, MKV, HEVC, ...) on the fly with ffmpeg (migration 076) |
-| `smart_playlist_max_items` | INTEGER | YES | NULL | Most scenes a smart playlist lists, set in Settings > App > Advanced; NULL: the config value `playlists.smart_max_items` (migration 124) |
-| `mosaic_max_per_user` | INTEGER | YES | NULL | Most mosaics per account, set in Settings > App > Advanced (0: no limit); NULL: the config value `mosaic.max_per_user` (migration 157) |
+| `smart_playlist_max_items` | INTEGER | YES | NULL | Most scenes a smart playlist lists, set in Settings > General > Playback & limits; NULL: the config value `playlists.smart_max_items` (migration 124) |
+| `mosaic_max_per_user` | INTEGER | YES | NULL | Most mosaics per account, set in Settings > General > Playback & limits (0: no limit); NULL: the config value `mosaic.max_per_user` (migration 157) |
 | `updated_at` | TIMESTAMPTZ | YES | NOW() | Last update timestamp |
 
 **Constraints:**

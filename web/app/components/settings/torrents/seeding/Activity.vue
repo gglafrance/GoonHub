@@ -28,27 +28,22 @@ const pages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 </script>
 
 <template>
-    <div class="space-y-2">
-        <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
-        <TorrentsTabsSeedingLog :entries="entries" show-names :title="`Activity (${total})`" />
-        <div v-if="pages > 1" class="flex items-center justify-end gap-2 text-[11px]">
-            <button
-                type="button"
-                class="text-dim hover:text-white disabled:opacity-40"
-                :disabled="page === 0"
-                @click="page--"
-            >
+    <SettingsSection title="Activity" :description="`${total} entries, newest first.`" plain>
+        <template v-if="pages > 1" #actions>
+            <button type="button" class="settings-button" :disabled="page === 0" @click="page--">
                 Newer
             </button>
-            <span class="text-dim tabular-nums">{{ page + 1 }} / {{ pages }}</span>
+            <span class="text-dim text-[13px] tabular-nums">{{ page + 1 }} / {{ pages }}</span>
             <button
                 type="button"
-                class="text-dim hover:text-white disabled:opacity-40"
+                class="settings-button"
                 :disabled="page + 1 >= pages"
                 @click="page++"
             >
                 Older
             </button>
-        </div>
-    </div>
+        </template>
+        <SettingsNotice v-if="error" tone="error" :message="error" />
+        <TorrentsTabsSeedingLog v-else :entries="entries" show-names title="Log" />
+    </SettingsSection>
 </template>

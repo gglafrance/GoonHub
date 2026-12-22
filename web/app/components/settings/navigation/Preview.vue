@@ -34,12 +34,10 @@ onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <h3 class="mb-1 text-sm font-semibold text-white">Preview</h3>
-        <p class="text-dim mb-3 text-[11px]">Your header with the changes below.</p>
+    <SettingsSection title="Preview" plain>
         <div
             ref="frame"
-            class="border-border bg-void overflow-hidden rounded-lg border"
+            class="settings-panel bg-void overflow-hidden"
             :style="height !== null ? { height: `${height}px` } : undefined"
         >
             <div
@@ -54,10 +52,10 @@ onBeforeUnmount(() => observer?.disconnect());
                 <div v-if="showNavRow" class="bg-void/60 px-4">
                     <HeaderLayoutBar bar="nav" :zones="resolved.nav" />
                 </div>
-                <div v-else class="text-dim px-4 py-2 text-[11px]">
+                <div v-else class="text-dim px-4 py-2 text-xs">
                     The nav row is empty: it is not shown.
                 </div>
             </div>
         </div>
-    </div>
+    </SettingsSection>
 </template>

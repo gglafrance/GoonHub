@@ -76,7 +76,7 @@ from anywhere (non-blocking, nil-safe).
    webhook) and updates the webhook's health (`last_success_at`, `last_failure_at`,
    `consecutive_failures`). After `webhooks.disable_after` consecutive failures ending with a
    `404`/`401`, the webhook is turned off with a visible reason (`disabled_reason`, shown in
-   red in Settings > Webhooks) and an audit entry `webhook.auto_disabled`. Enabling it again
+   red in Settings > Community > Webhooks) and an audit entry `webhook.auto_disabled`. Enabling it again
    (after pasting a new URL) clears the warning.
 
 Messages still queued or digests still open at shutdown are dropped.
@@ -137,7 +137,7 @@ with the `/api/webhooks/<id>/<token>` path are accepted, and redirects are not f
 
 | Permission | Gives | Default |
 |---|---|---|
-| `webhooks:view` | Settings > Webhooks: the webhooks (URLs masked), the event catalog, delivery logs, message preview | none |
+| `webhooks:view` | Settings > Community > Webhooks: the webhooks (URLs masked), the event catalog, delivery logs, message preview | none |
 | `webhooks:manage` | create, edit, enable, delete, send a test message | none |
 
 Both are administrator permissions (a superuser has them).

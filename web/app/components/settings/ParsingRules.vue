@@ -19,7 +19,6 @@ const localPresets = computed({
         if (settingsStore.draft?.parsing_rules) settingsStore.draft.parsing_rules.presets = val;
     },
 });
-const isLoading = ref(false);
 const showSaveModal = ref(false);
 const showNewPresetModal = ref(false);
 const showAddMenu = ref(false);
@@ -36,7 +35,6 @@ let clickTimeout: ReturnType<typeof setTimeout> | null = null;
 const ruleCategories = [
     {
         label: 'Removal',
-        icon: 'heroicons:x-circle',
         types: [
             'remove_brackets',
             'remove_numbers',
@@ -48,12 +46,10 @@ const ruleCategories = [
     },
     {
         label: 'Transform',
-        icon: 'heroicons:arrow-path',
         types: ['regex_remove', 'text_replace'] as ParsingRuleType[],
     },
     {
         label: 'Filter',
-        icon: 'heroicons:funnel',
         types: ['word_length_filter', 'case_normalize'] as ParsingRuleType[],
     },
 ];
@@ -63,6 +59,8 @@ const currentPreset = computed(() => {
     if (!selectedPresetId.value) return null;
     return localPresets.value.find((p) => p.id === selectedPresetId.value) || null;
 });
+
+const customPresets = computed(() => localPresets.value.filter((p) => !p.isBuiltIn));
 
 const previewOutput = computed(() => {
     if (!currentPreset.value || !previewInput.value) return previewInput.value;
@@ -83,9 +81,11 @@ const totalRulesCount = computed(() => {
 function updateDropdownPosition() {
     if (!addButtonRef.value) return;
     const rect = addButtonRef.value.getBoundingClientRect();
+    // Kept inside the window when the button is near its bottom
+    const height = addMenuRef.value?.offsetHeight ?? 0;
     dropdownStyle.value = {
-        top: `${rect.bottom + 8}px`,
-        left: `${rect.right - 224}px`, // 224px = w-56 (14rem)
+        top: `${Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - height - 8))}px`,
+        left: `${Math.max(8, rect.right - 256)}px`, // 256px = w-64
     };
 }
 
@@ -114,7 +114,7 @@ watch(
     () => showAddMenu.value,
     (open) => {
         if (open) {
-            updateDropdownPosition();
+            nextTick(updateDropdownPosition);
             clickTimeout = setTimeout(
                 () => document.addEventListener('click', handleClickOutside),
                 0,
@@ -301,259 +301,123 @@ function deletePreset() {
 </script>
 
 <template>
-    <div class="space-y-5">
-        <!-- Loading state -->
-        <div
-            v-if="isLoading && !settingsStore.draft?.parsing_rules"
-            class="flex justify-center py-16"
-        >
-            <div class="text-center">
-                <div class="relative mx-auto h-10 w-10">
-                    <div class="bg-lava/20 absolute inset-0 animate-ping rounded-full"></div>
-                    <div
-                        class="bg-lava/10 relative flex h-10 w-10 items-center justify-center
-                            rounded-full"
+    <div>
+        <SettingsLoading v-if="!settingsStore.draft?.parsing_rules" />
+        <div v-else class="space-y-9">
+            <SettingsSection>
+                <SettingsRow label="Preset" for="parsing-preset">
+                    <select
+                        id="parsing-preset"
+                        :value="selectedPresetId ?? ''"
+                        class="settings-select w-56 max-w-full"
+                        @change="selectPreset(($event.target as HTMLSelectElement).value || null)"
                     >
-                        <Icon name="heroicons:funnel" size="20" class="text-lava animate-pulse" />
-                    </div>
-                </div>
-                <p class="text-dim mt-4 text-xs">Loading parsing rules...</p>
-            </div>
-        </div>
-
-        <template v-else>
-            <!-- Header section with info -->
-            <div class="glass-panel overflow-hidden">
-                <div class="relative p-5">
-                    <!-- Decorative gradient -->
-                    <div
-                        class="bg-lava/5 absolute top-0 right-0 -mt-8 -mr-8 h-32 w-32 rounded-full
-                            blur-3xl"
-                    ></div>
-
-                    <div class="relative flex items-start gap-4">
-                        <div
-                            class="from-lava/20 to-lava/5 ring-lava/20 flex h-11 w-11 shrink-0
-                                items-center justify-center rounded-xl bg-linear-to-br ring-1"
-                        >
-                            <Icon name="heroicons:funnel" size="22" class="text-lava" />
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-semibold text-white">Filename Parsing Rules</h3>
-                            <p class="text-dim mt-1 max-w-lg text-xs leading-relaxed">
-                                Configure rules to clean video filenames before searching ThePornDB.
-                                Rules are applied in order from top to bottom.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Preset selector and controls -->
-            <div class="glass-panel p-5">
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div class="flex-1">
-                        <label
-                            class="text-dim mb-2 flex items-center gap-1.5 text-[11px] font-medium
-                                tracking-wider uppercase"
-                        >
-                            <Icon name="heroicons:bookmark" size="12" />
-                            Active Preset
-                        </label>
-                        <div class="relative">
-                            <select
-                                v-model="selectedPresetId"
-                                class="border-border bg-void/80 focus:border-lava/40
-                                    focus:ring-lava/20 w-full appearance-none rounded-lg border
-                                    py-2.5 pr-10 pl-4 text-sm text-white transition-all focus:ring-1
-                                    focus:outline-none"
-                                @change="selectPreset(selectedPresetId)"
+                        <option value="">No rules</option>
+                        <optgroup label="Built-in">
+                            <option
+                                v-for="preset in getBuiltInPresets()"
+                                :key="preset.id"
+                                :value="preset.id"
                             >
-                                <option :value="null">No parsing rules</option>
-                                <optgroup label="Built-in Presets">
-                                    <option
-                                        v-for="preset in getBuiltInPresets()"
-                                        :key="preset.id"
-                                        :value="preset.id"
-                                    >
-                                        {{ preset.name }}
-                                    </option>
-                                </optgroup>
-                                <optgroup
-                                    v-if="localPresets.filter((p) => !p.isBuiltIn).length > 0"
-                                    label="Custom Presets"
-                                >
-                                    <option
-                                        v-for="preset in localPresets.filter((p) => !p.isBuiltIn)"
-                                        :key="preset.id"
-                                        :value="preset.id"
-                                    >
-                                        {{ preset.name }}
-                                    </option>
-                                </optgroup>
-                            </select>
-                            <Icon
-                                name="heroicons:chevron-up-down"
-                                size="16"
-                                class="text-dim pointer-events-none absolute top-1/2 right-3
-                                    -translate-y-1/2"
-                            />
-                        </div>
-                    </div>
-
-                    <div class="flex gap-2">
-                        <button
-                            class="group border-border hover:border-lava/40 hover:bg-lava/5 flex
-                                items-center gap-1.5 rounded-lg border px-3.5 py-3 text-xs
-                                font-medium text-white transition-all"
-                            @click="showNewPresetModal = true"
-                        >
-                            <Icon
-                                name="heroicons:plus"
-                                size="14"
-                                class="text-dim group-hover:text-lava transition-colors"
-                            />
-                            <span class="hidden sm:inline">New Preset</span>
-                        </button>
-                        <button
-                            :disabled="!currentPreset"
-                            class="border-border hover:border-lava/40 hover:bg-lava/5
-                                disabled:hover:border-border flex items-center gap-1.5 rounded-lg
-                                border px-3.5 py-3 text-xs font-medium text-white transition-all
-                                disabled:cursor-not-allowed disabled:opacity-40
-                                disabled:hover:bg-transparent"
-                            @click="showSaveModal = true"
-                        >
-                            <Icon name="heroicons:document-duplicate" size="14" class="text-dim" />
-                            <span class="hidden sm:inline">Save As</span>
-                        </button>
-                        <button
-                            v-if="currentPreset && !currentPreset.isBuiltIn"
-                            class="border-border flex items-center gap-1.5 rounded-lg border px-3.5
-                                py-3 text-xs font-medium text-white transition-all
-                                hover:border-red-500/40 hover:bg-red-500/5 hover:text-red-400"
-                            @click="deletePreset"
-                        >
-                            <Icon name="heroicons:trash" size="14" />
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Rules list -->
-            <div v-if="currentPreset" class="glass-panel overflow-hidden">
-                <!-- Rules header -->
-                <div class="border-border flex items-center justify-between border-b px-5 py-3">
-                    <div class="flex items-center gap-3">
-                        <h4 class="text-sm font-semibold text-white">Rules Pipeline</h4>
-                        <div v-if="totalRulesCount > 0" class="flex items-center gap-1.5">
-                            <span
-                                class="bg-lava/10 text-lava rounded-full px-2 py-0.5 text-[10px]
-                                    font-medium"
+                                {{ preset.name }}
+                            </option>
+                        </optgroup>
+                        <optgroup v-if="customPresets.length" label="Yours">
+                            <option
+                                v-for="preset in customPresets"
+                                :key="preset.id"
+                                :value="preset.id"
                             >
-                                {{ enabledRulesCount }} / {{ totalRulesCount }} active
-                            </span>
-                        </div>
-                    </div>
+                                {{ preset.name }}
+                            </option>
+                        </optgroup>
+                    </select>
+                </SettingsRow>
+                <div class="flex flex-wrap justify-end gap-2 px-4 py-3 sm:px-5">
                     <button
-                        ref="addButtonRef"
-                        class="group border-lava/30 bg-lava/5 text-lava hover:border-lava/50
-                            hover:bg-lava/10 flex items-center gap-1.5 rounded-lg border px-3 py-1.5
-                            text-xs font-medium transition-all"
-                        @click="toggleAddMenu"
+                        v-if="currentPreset && !currentPreset.isBuiltIn"
+                        type="button"
+                        class="settings-button-danger mr-auto"
+                        @click="deletePreset"
                     >
-                        <Icon name="heroicons:plus" size="14" />
-                        Add Rule
-                        <Icon
-                            name="heroicons:chevron-down"
-                            size="12"
-                            class="transition-transform duration-200"
-                            :class="showAddMenu ? 'rotate-180' : ''"
-                        />
+                        <Icon name="heroicons:trash" size="15" />
+                        Delete
                     </button>
-
-                    <!-- Add menu dropdown (teleported to body) -->
-                    <Teleport to="body">
-                        <Transition
-                            enter-active-class="transition-all duration-200 ease-out"
-                            enter-from-class="opacity-0 scale-95 -translate-y-1"
-                            enter-to-class="opacity-100 scale-100 translate-y-0"
-                            leave-active-class="transition-all duration-150 ease-in"
-                            leave-from-class="opacity-100 scale-100 translate-y-0"
-                            leave-to-class="opacity-0 scale-95 -translate-y-1"
-                        >
-                            <div
-                                v-if="showAddMenu"
-                                ref="addMenuRef"
-                                class="border-border bg-panel fixed z-9999 w-56 origin-top-right
-                                    rounded-xl border p-1.5 shadow-2xl"
-                                :style="dropdownStyle"
-                            >
-                                <div
-                                    v-for="category in ruleCategories"
-                                    :key="category.label"
-                                    class="mb-1 last:mb-0"
-                                >
-                                    <div
-                                        class="text-dim flex items-center gap-1.5 px-2 py-1.5
-                                            text-[10px] font-medium tracking-wider uppercase"
-                                    >
-                                        <Icon :name="category.icon" size="11" />
-                                        {{ category.label }}
-                                    </div>
-                                    <button
-                                        v-for="type in category.types"
-                                        :key="type"
-                                        class="group hover:bg-lava/10 flex w-full items-center
-                                            justify-between rounded-lg px-2.5 py-2 text-left text-xs
-                                            transition-all"
-                                        @click="addRule(type)"
-                                    >
-                                        <span class="text-white/80 group-hover:text-white">
-                                            {{ RULE_TYPE_INFO[type].label }}
-                                        </span>
-                                        <Icon
-                                            name="heroicons:plus-circle"
-                                            size="14"
-                                            class="text-dim group-hover:text-lava opacity-0
-                                                transition-all group-hover:opacity-100"
-                                        />
-                                    </button>
-                                </div>
-                            </div>
-                        </Transition>
-                    </Teleport>
+                    <button
+                        v-if="currentPreset"
+                        type="button"
+                        class="settings-button"
+                        @click="showSaveModal = true"
+                    >
+                        <Icon name="heroicons:document-duplicate" size="15" />
+                        Duplicate
+                    </button>
+                    <button
+                        type="button"
+                        class="settings-button"
+                        @click="showNewPresetModal = true"
+                    >
+                        <Icon name="heroicons:plus" size="15" />
+                        New preset
+                    </button>
                 </div>
+            </SettingsSection>
 
-                <!-- Empty state -->
-                <div
-                    v-if="currentPreset.rules.length === 0"
-                    class="flex flex-col items-center justify-center py-16"
-                >
-                    <div class="relative">
-                        <div
-                            class="bg-lava/10 absolute inset-0 animate-pulse rounded-full blur-xl"
-                        ></div>
-                        <div
-                            class="bg-void/50 relative flex h-16 w-16 items-center justify-center
-                                rounded-2xl border border-dashed border-white/10"
-                        >
-                            <Icon name="heroicons:funnel" size="28" class="text-dim" />
+            <template v-if="currentPreset">
+                <SettingsSection title="Try it">
+                    <div class="space-y-4 p-4 sm:p-5">
+                        <label class="block">
+                            <span class="mb-1.5 block text-sm font-medium text-white">
+                                File name
+                            </span>
+                            <input
+                                v-model="previewInput"
+                                type="text"
+                                class="settings-input w-full font-mono text-[13px]"
+                            />
+                        </label>
+                        <div>
+                            <div class="mb-1.5 text-sm font-medium text-white">Result</div>
+                            <code
+                                class="border-emerald/25 bg-emerald/8 text-emerald block rounded-lg
+                                    border px-3 py-2 font-mono text-[13px] break-words"
+                            >
+                                {{ previewOutput || '(nothing left)' }}
+                            </code>
                         </div>
                     </div>
-                    <p class="text-dim mt-4 text-sm font-medium">No rules configured</p>
-                    <p class="text-dim/60 mt-1 text-xs">
-                        Click "Add Rule" to start building your pipeline
-                    </p>
-                </div>
+                </SettingsSection>
 
-                <!-- Rules list -->
-                <div v-else class="divide-border/50 divide-y">
+                <SettingsSection
+                    title="Rules"
+                    :description="
+                        totalRulesCount
+                            ? `Applied from top to bottom, ${enabledRulesCount} of ${totalRulesCount} on. Drag to reorder.`
+                            : undefined
+                    "
+                >
+                    <template #actions>
+                        <button
+                            ref="addButtonRef"
+                            type="button"
+                            class="settings-button"
+                            :aria-expanded="showAddMenu"
+                            @click="toggleAddMenu"
+                        >
+                            <Icon name="heroicons:plus" size="15" />
+                            Add a rule
+                        </button>
+                    </template>
+                    <p
+                        v-if="!currentPreset.rules.length"
+                        class="text-dim px-5 py-8 text-center text-[13px]"
+                    >
+                        No rule yet: file names are used as they are.
+                    </p>
                     <div
                         v-for="(rule, index) in currentPreset.rules"
                         :key="rule.id"
                         draggable="true"
-                        class="rule-item"
                         @dragstart="handleDragStart(index)"
                         @dragover="(e) => handleDragOver(e, index)"
                         @dragend="handleDragEnd"
@@ -567,108 +431,46 @@ function deletePreset() {
                             @toggle="toggleRule(rule.id)"
                         />
                     </div>
+                </SettingsSection>
+            </template>
+        </div>
+
+        <!-- Rule types -->
+        <Teleport to="body">
+            <div
+                v-if="showAddMenu"
+                ref="addMenuRef"
+                class="settings-page border-border-hover bg-elevated fixed z-50 max-h-[60vh] w-64
+                    overflow-y-auto rounded-xl border p-1.5 shadow-2xl"
+                :style="dropdownStyle"
+            >
+                <div
+                    v-for="category in ruleCategories"
+                    :key="category.label"
+                    class="mb-1 last:mb-0"
+                >
+                    <div class="text-dim px-3 pt-2 pb-1 text-xs font-medium">
+                        {{ category.label }}
+                    </div>
+                    <button
+                        v-for="type in category.types"
+                        :key="type"
+                        type="button"
+                        class="block w-full rounded-lg px-3 py-1.5 text-left text-sm text-white
+                            transition-colors hover:bg-white/8"
+                        @click="addRule(type)"
+                    >
+                        {{ RULE_TYPE_INFO[type].label }}
+                    </button>
                 </div>
             </div>
-
-            <!-- Preview panel -->
-            <div v-if="currentPreset" class="glass-panel overflow-hidden">
-                <div class="border-border border-b px-5 py-3">
-                    <div class="flex items-center gap-2">
-                        <Icon name="heroicons:eye" size="16" class="text-lava" />
-                        <h4 class="text-sm font-semibold text-white">Live Preview</h4>
-                    </div>
-                </div>
-                <div class="p-5">
-                    <div class="space-y-4">
-                        <!-- Input -->
-                        <div>
-                            <label
-                                class="text-dim mb-2 flex items-center gap-1.5 text-[11px]
-                                    font-medium tracking-wider uppercase"
-                            >
-                                <Icon name="heroicons:arrow-right-circle" size="12" />
-                                Input Filename
-                            </label>
-                            <input
-                                v-model="previewInput"
-                                type="text"
-                                placeholder="Enter a filename to test..."
-                                class="border-border bg-void/80 placeholder:text-dim/50
-                                    focus:border-lava/40 focus:ring-lava/20 w-full rounded-lg border
-                                    px-4 py-3 font-mono text-xs text-white transition-all
-                                    focus:ring-1 focus:outline-none"
-                            />
-                        </div>
-
-                        <!-- Transformation indicator -->
-                        <div class="flex items-center justify-center gap-2 py-1">
-                            <div
-                                class="via-border h-px flex-1 bg-linear-to-r from-transparent
-                                    to-transparent"
-                            ></div>
-                            <div
-                                class="bg-lava/10 flex items-center gap-1.5 rounded-full px-3 py-1"
-                            >
-                                <Icon name="heroicons:arrow-down" size="12" class="text-lava" />
-                                <span class="text-lava text-[10px] font-medium">
-                                    {{ enabledRulesCount }} rule{{
-                                        enabledRulesCount !== 1 ? 's' : ''
-                                    }}
-                                    applied
-                                </span>
-                            </div>
-                            <div
-                                class="via-border h-px flex-1 bg-linear-to-r from-transparent
-                                    to-transparent"
-                            ></div>
-                        </div>
-
-                        <!-- Output -->
-                        <div>
-                            <label
-                                class="text-dim mb-2 flex items-center gap-1.5 text-[11px]
-                                    font-medium tracking-wider uppercase"
-                            >
-                                <Icon
-                                    name="heroicons:check-circle"
-                                    size="12"
-                                    class="text-emerald-400"
-                                />
-                                Cleaned Output
-                            </label>
-                            <div
-                                class="relative overflow-hidden rounded-lg border
-                                    border-emerald-500/20 bg-emerald-500/5 px-4 py-3"
-                            >
-                                <code class="block font-mono text-xs text-emerald-400">
-                                    {{ previewOutput || '(empty result)' }}
-                                </code>
-                                <!-- Success indicator -->
-                                <div
-                                    v-if="
-                                        previewOutput &&
-                                        previewOutput !== previewInput.replace(/\.[^/.]+$/, '')
-                                    "
-                                    class="absolute top-3 right-3"
-                                >
-                                    <Icon
-                                        name="heroicons:sparkles"
-                                        size="14"
-                                        class="text-emerald-400/50"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </template>
+        </Teleport>
 
         <!-- Save As modal -->
         <SettingsParsingRulesPresetSaveModal
             :visible="showSaveModal"
-            title="Duplicate Preset"
-            description="Create a copy of the current preset with a new name."
+            title="Duplicate the preset"
+            description="The copy has the same rules, under another name."
             @close="showSaveModal = false"
             @save="handleSaveAsPreset"
         />
@@ -676,12 +478,10 @@ function deletePreset() {
         <!-- New Preset modal -->
         <SettingsParsingRulesPresetSaveModal
             :visible="showNewPresetModal"
-            title="Create New Preset"
-            description="Start fresh with an empty preset."
+            title="New preset"
+            description="It starts without any rule."
             @close="showNewPresetModal = false"
             @save="handleCreateNewPreset"
         />
     </div>
 </template>
-
-<style scoped></style>

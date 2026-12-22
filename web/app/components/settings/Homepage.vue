@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HomepageSection, HomepageTab } from '~/types/homepage';
+import type { HomepageOpenOn, HomepageSection, HomepageTab } from '~/types/homepage';
 
 const settingsStore = useSettingsStore();
 
@@ -93,144 +93,79 @@ const otherTabs = computed(() =>
     (config.value?.tabs ?? []).filter((t) => t.id !== currentTab.value?.id),
 );
 const enabledCount = computed(() => sections.value.filter((s) => s.enabled).length);
-const totalCount = computed(() => sections.value.length);
+const openOn = computed({
+    get: () => config.value?.open_on ?? 'last',
+    set: (v: HomepageOpenOn) => {
+        if (config.value) config.value.open_on = v;
+    },
+});
+const openOnOptions: { value: HomepageOpenOn; label: string }[] = [
+    { value: 'last', label: 'Last visited' },
+    { value: 'default', label: 'Default tab' },
+];
 </script>
 
 <template>
-    <div class="space-y-6">
-        <template v-if="config">
-            <!-- General Settings -->
-            <div class="glass-panel overflow-hidden">
-                <div class="border-border flex items-center gap-3 border-b px-5 py-4">
-                    <div class="bg-lava/10 flex h-8 w-8 items-center justify-center rounded-lg">
-                        <Icon name="heroicons:cog-6-tooth" size="16" class="text-lava" />
-                    </div>
-                    <div>
-                        <h3 class="text-sm font-semibold text-white">General Settings</h3>
-                        <p class="text-dim text-[11px]">Configure homepage behavior</p>
-                    </div>
-                </div>
-                <div class="p-5">
-                    <label class="flex cursor-pointer items-center justify-between">
-                        <div class="flex items-center gap-3">
-                            <Icon name="heroicons:cloud-arrow-up" size="18" class="text-dim" />
-                            <div>
-                                <span class="block text-xs font-medium text-white"
-                                    >Upload Section</span
-                                >
-                                <span class="text-dim text-[11px]"
-                                    >Show quick upload area on homepage</span
-                                >
-                            </div>
-                        </div>
-                        <UiToggle v-model="config.show_upload" />
-                    </label>
-                </div>
-            </div>
-
-            <!-- Tabs -->
+    <div>
+        <SettingsLoading v-if="!config" />
+        <div v-else class="space-y-9">
             <SettingsHomepageTabsEditor v-model:selected="selectedTabId" :config="config" />
 
-            <!-- Sections -->
-            <div class="glass-panel overflow-hidden">
-                <div class="border-border flex items-center justify-between border-b px-5 py-4">
-                    <div class="flex items-center gap-3">
-                        <div class="bg-lava/10 flex h-8 w-8 items-center justify-center rounded-lg">
-                            <Icon name="heroicons:squares-2x2" size="16" class="text-lava" />
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-semibold text-white">
-                                Sections
-                                <span v-if="currentTab" class="text-lava">
-                                    · {{ currentTab.name }}
-                                </span>
-                            </h3>
-                            <p class="text-dim text-[11px]">
-                                <span v-if="totalCount > 0">
-                                    {{ enabledCount }} of {{ totalCount }} sections enabled
-                                </span>
-                                <span v-else>Organize your homepage content</span>
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        class="bg-lava hover:bg-lava-glow flex items-center gap-1.5 rounded-lg px-3
-                            py-2 text-xs font-medium text-white transition-all hover:scale-[1.02]
-                            active:scale-[0.98]"
-                        @click="handleAddSection"
-                    >
-                        <Icon name="heroicons:plus" size="14" />
-                        Add Section
+            <SettingsSection
+                :title="currentTab ? `Sections of ${currentTab.name}` : 'Sections'"
+                :description="
+                    sections.length
+                        ? `${enabledCount} of ${sections.length} shown, from top to bottom.`
+                        : undefined
+                "
+            >
+                <template v-if="sections.length" #actions>
+                    <button type="button" class="settings-button" @click="handleAddSection">
+                        <Icon name="heroicons:plus" size="15" />
+                        Add a section
                     </button>
-                </div>
-
-                <!-- Empty State -->
-                <div
-                    v-if="sections.length === 0"
-                    class="flex flex-col items-center justify-center py-12"
-                >
-                    <div
-                        class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl
-                            bg-white/5"
-                    >
-                        <Icon name="heroicons:rectangle-stack" size="28" class="text-dim" />
-                    </div>
-                    <h4 class="mb-1 text-sm font-medium text-white">No sections yet</h4>
-                    <p class="text-dim mb-4 max-w-xs text-center text-xs">
-                        Add sections to customize what content appears on your homepage
+                </template>
+                <div v-if="!sections.length" class="px-5 py-10 text-center">
+                    <p class="text-sm font-medium text-white">This tab is empty</p>
+                    <p class="text-dim mt-1 mb-4 text-[13px]">
+                        A section is a row of videos, actors or a widget.
                     </p>
-                    <button
-                        class="border-border hover:border-lava/30 hover:bg-lava/5 flex items-center
-                            gap-2 rounded-lg border px-4 py-2 text-xs font-medium text-white
-                            transition-all"
-                        @click="handleAddSection"
-                    >
-                        <Icon name="heroicons:plus" size="14" class="text-lava" />
-                        Create your first section
+                    <button type="button" class="settings-button" @click="handleAddSection">
+                        <Icon name="heroicons:plus" size="15" />
+                        Add a section
                     </button>
                 </div>
+                <TransitionGroup v-else name="list" tag="div" class="divide-border divide-y">
+                    <SettingsHomepageSectionItem
+                        v-for="(section, index) in sections"
+                        :key="section.id"
+                        :section="section"
+                        :is-first="index === 0"
+                        :is-last="index === sections.length - 1"
+                        :other-tabs="otherTabs"
+                        @edit="handleEditSection"
+                        @delete="handleDeleteSection"
+                        @toggle="handleToggleSection"
+                        @move="handleMoveSection"
+                        @move-to-tab="handleMoveToTab"
+                    />
+                </TransitionGroup>
+            </SettingsSection>
 
-                <!-- Section List -->
-                <div v-else class="divide-border divide-y">
-                    <TransitionGroup name="list" tag="div" class="divide-border divide-y">
-                        <div
-                            v-for="(section, index) in sections"
-                            :key="section.id"
-                            class="flex items-center"
-                        >
-                            <SettingsHomepageSectionItem
-                                class="min-w-0 flex-1"
-                                :section="section"
-                                :is-first="index === 0"
-                                :is-last="index === sections.length - 1"
-                                @edit="handleEditSection"
-                                @delete="handleDeleteSection"
-                                @toggle="handleToggleSection"
-                                @move="handleMoveSection"
-                            />
-                            <select
-                                v-if="otherTabs.length"
-                                class="border-border bg-panel text-dim mr-4 w-28 shrink-0 rounded-md
-                                    border px-1.5 py-1 text-[10px]"
-                                title="Move to another tab"
-                                :value="''"
-                                @change="
-                                    handleMoveToTab(
-                                        section.id,
-                                        ($event.target as HTMLSelectElement).value,
-                                    )
-                                "
-                            >
-                                <option value="" disabled>Move to...</option>
-                                <option v-for="tab in otherTabs" :key="tab.id" :value="tab.id">
-                                    {{ tab.name }}
-                                </option>
-                            </select>
-                        </div>
-                    </TransitionGroup>
-                </div>
-            </div>
-        </template>
+            <SettingsSection title="Behavior">
+                <SettingsChoice
+                    v-model="openOn"
+                    label="Open on"
+                    hint="The tab shown when you open the homepage."
+                    :options="openOnOptions"
+                />
+                <SettingsSwitch
+                    v-model="config.show_upload"
+                    label="Upload area"
+                    hint="Drop videos on the homepage to add them."
+                />
+            </SettingsSection>
+        </div>
 
         <!-- Section Modal -->
         <SettingsHomepageSectionModal

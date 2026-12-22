@@ -30,28 +30,20 @@ const toggleDay = (index: number, day: number) => {
 };
 const text = (e: Event) => (e.target as HTMLInputElement).value;
 
-const input =
-    'border-border bg-surface focus:border-lava/40 rounded-md border px-2 py-1 text-xs text-white outline-none';
+const input = 'settings-input';
 </script>
 
 <template>
-    <section class="glass-panel space-y-3 p-4">
+    <section class="settings-panel space-y-4 p-4 sm:p-5">
         <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-                <h4 class="text-xs font-semibold text-white">Time slots</h4>
-                <p class="text-dim text-[11px]">
+                <h4 class="text-sm font-semibold text-white">Time slots</h4>
+                <p class="text-dim text-[13px]">
                     Other videos at some hours, in the time zone of the TV ({{ timeZone }}). When
                     two slots overlap, the first one wins.
                 </p>
             </div>
-            <button
-                type="button"
-                class="border-border hover:border-border-hover shrink-0 rounded-lg border px-2.5
-                    py-1 text-xs font-medium text-white"
-                @click="add"
-            >
-                Add a slot
-            </button>
+            <button type="button" class="settings-button shrink-0" @click="add">Add a slot</button>
         </div>
 
         <div
@@ -77,7 +69,7 @@ const input =
                     :class="input"
                     @change="set(i, { start: text($event) })"
                 />
-                <span class="text-dim text-xs">to</span>
+                <span class="text-dim text-[13px]">to</span>
                 <input
                     type="time"
                     required
@@ -86,7 +78,7 @@ const input =
                     :class="input"
                     @change="set(i, { end: text($event) })"
                 />
-                <span v-if="slot.end <= slot.start" class="text-dim text-[11px]">next day</span>
+                <span v-if="slot.end <= slot.start" class="text-dim text-[13px]">next day</span>
                 <button
                     type="button"
                     class="text-dim ml-auto hover:text-white"
@@ -102,7 +94,7 @@ const input =
                     v-for="d in TV_WEEKDAYS"
                     :key="d.value"
                     type="button"
-                    class="rounded-md border px-2 py-1 text-[11px] transition-colors"
+                    class="rounded-md border px-2 py-1 text-[13px] transition-colors"
                     :class="
                         slot.days.includes(d.value)
                             ? 'border-lava/40 bg-lava/15 text-white'

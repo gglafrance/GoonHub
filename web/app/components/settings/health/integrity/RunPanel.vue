@@ -61,32 +61,25 @@ const start = () => {
 </script>
 
 <template>
-    <div class="border-border rounded-lg border bg-white/2 p-3">
+    <div class="settings-panel px-4 py-4 sm:px-5">
         <div class="flex flex-wrap items-center gap-2">
             <SettingsHealthIntegrityModeToggle v-model="mode" />
-            <select
-                v-model="scope"
-                aria-label="Scenes to check"
-                class="border-border bg-surface rounded-lg border px-2 py-1.5 text-[11px] text-white
-                    focus:border-white/20 focus:outline-none"
-            >
+            <select v-model="scope" aria-label="Scenes to check" class="settings-select">
                 <option v-for="s in INTEGRITY_SCOPES" :key="s.value" :value="s.value">
                     {{ s.label }}
                 </option>
             </select>
             <button
                 :disabled="busy || scopeCount === 0"
-                class="bg-lava/80 hover:bg-lava disabled:bg-lava/30 ml-auto flex items-center
-                    gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white
-                    transition-colors disabled:cursor-not-allowed"
+                class="settings-button-primary ml-auto"
                 @click="start"
             >
-                <Icon name="heroicons:shield-check" size="13" />
-                {{ busy ? 'Queuing...' : `Check ${scopeCount.toLocaleString()}` }}
+                <Icon name="heroicons:shield-check" size="15" />
+                {{ busy ? 'Queuing...' : `Check ${scopeCount.toLocaleString()} videos` }}
             </button>
         </div>
-        <p class="text-dim mt-2 text-[10px]">
-            {{ scopeHint }}. Files are only read; corrupt files are listed, never removed.
+        <p class="text-dim mt-2.5 text-[13px]">
+            {{ scopeHint }}. Corrupt files are listed, never removed.
         </p>
 
         <UiConfirmModal

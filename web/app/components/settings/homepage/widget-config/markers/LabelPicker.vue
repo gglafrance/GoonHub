@@ -60,7 +60,7 @@ const remove = (value: string) => {
                 v-for="value in selected"
                 :key="value"
                 class="bg-lava/10 text-lava flex items-center gap-1 rounded-full px-2 py-0.5
-                    text-[11px]"
+                    text-xs"
             >
                 {{ value }}
                 <button
@@ -78,30 +78,29 @@ const remove = (value: string) => {
             :placeholder="
                 placeholder ?? (source === 'tags' ? 'Search tags...' : 'Search labels...')
             "
-            class="border-border bg-void/80 focus:border-lava/40 w-full rounded-lg border px-3 py-2
-                text-xs text-white focus:outline-none"
+            class="settings-input w-full"
         />
         <div
             v-if="query || filtered.length"
             class="border-border mt-1 max-h-36 overflow-y-auto rounded-lg border p-1"
         >
-            <div v-if="loading" class="text-dim px-2 py-1 text-[11px]">Loading...</div>
-            <div v-else-if="filtered.length === 0" class="text-dim px-2 py-1 text-[11px]">
+            <div v-if="loading" class="text-dim px-2 py-1 text-xs">Loading...</div>
+            <div v-else-if="filtered.length === 0" class="text-dim px-2 py-1 text-xs">
                 No matches
             </div>
             <button
                 v-for="option in filtered.slice(0, 50)"
                 :key="option.value"
                 class="text-dim flex w-full items-center justify-between rounded px-2 py-1 text-left
-                    text-[11px] transition-colors hover:bg-white/5 hover:text-white"
+                    text-xs transition-colors hover:bg-white/5 hover:text-white"
                 @click="add(option.value)"
             >
                 <span class="truncate">{{ option.value }}</span>
-                <span v-if="option.count !== undefined" class="font-mono text-[10px] opacity-50">
+                <span v-if="option.count !== undefined" class="font-mono text-xs opacity-50">
                     {{ option.count }}
                 </span>
             </button>
         </div>
-        <p class="text-dim mt-1 text-[10px]">Leave empty to include all.</p>
+        <p class="text-dim mt-1 text-xs">Leave empty to include all.</p>
     </div>
 </template>

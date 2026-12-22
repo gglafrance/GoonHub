@@ -40,18 +40,15 @@ const visibleActions = computed(() => {
 
 const typesText = ref((filter.value.types ?? []).join(', '));
 watch(typesText, (t) => set('types', splitList(t)));
-
-const inputClass = `border-border bg-void/80 rounded-md border px-2 py-1 text-[11px] text-white
-    focus:border-white/20 focus:outline-none`;
 </script>
 
 <template>
-    <div class="space-y-2 text-[11px]">
+    <div class="space-y-2 text-[13px]">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <label v-if="has('only_failures')" class="flex items-center gap-1.5 text-white/80">
                 <input
                     type="checkbox"
-                    class="accent-lava h-3 w-3"
+                    class="accent-lava h-4 w-4"
                     :checked="!!filter.only_failures"
                     @change="set('only_failures', ($event.target as HTMLInputElement).checked)"
                 />
@@ -62,8 +59,7 @@ const inputClass = `border-border bg-void/80 rounded-md border px-2 py-1 text-[1
                 <input
                     type="number"
                     min="0"
-                    :class="inputClass"
-                    class="w-20"
+                    class="settings-input w-20"
                     :value="filter.min_count ?? 0"
                     @change="
                         set(
@@ -77,7 +73,7 @@ const inputClass = `border-border bg-void/80 rounded-md border px-2 py-1 text-[1
             <label v-if="has('min_severity')" class="flex items-center gap-1.5 text-white/80">
                 Minimum severity
                 <select
-                    :class="inputClass"
+                    class="settings-select"
                     :value="filter.min_severity ?? ''"
                     @change="
                         set(
@@ -96,13 +92,13 @@ const inputClass = `border-border bg-void/80 rounded-md border px-2 py-1 text-[1
         </div>
 
         <div v-if="has('categories')">
-            <span class="text-dim mb-1 block text-[10px]">Categories</span>
+            <span class="text-dim mb-1 block text-xs">Categories</span>
             <div class="flex flex-wrap gap-1">
                 <button
                     v-for="c in auditCategories"
                     :key="c.key"
                     type="button"
-                    class="rounded-full border px-2 py-0.5 text-[10px] transition-colors"
+                    class="rounded-full border px-2 py-0.5 text-xs transition-colors"
                     :class="
                         filter.categories?.includes(c.key)
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -117,16 +113,15 @@ const inputClass = `border-border bg-void/80 rounded-md border px-2 py-1 text-[1
 
         <div v-if="has('actions')">
             <div class="mb-1 flex flex-wrap items-center gap-2">
-                <span class="text-dim text-[10px]">
+                <span class="text-dim text-xs">
                     Actions ({{ filter.actions?.length ?? 0 }} picked)
                 </span>
                 <input
                     v-model="actionQuery"
-                    :class="inputClass"
-                    class="min-w-0 flex-1"
+                    class="settings-input min-w-0 flex-1"
                     placeholder="Search actions"
                 />
-                <select v-model="actionCategory" :class="inputClass">
+                <select v-model="actionCategory" class="settings-select">
                     <option value="">All categories</option>
                     <option v-for="c in auditCategories" :key="c.key" :value="c.key">
                         {{ c.label }}
@@ -142,21 +137,21 @@ const inputClass = `border-border bg-void/80 rounded-md border px-2 py-1 text-[1
                 >
                     <input
                         type="checkbox"
-                        class="accent-lava h-3 w-3"
+                        class="accent-lava h-4 w-4"
                         :checked="filter.actions?.includes(a.key)"
                         @change="toggleIn('actions', a.key)"
                     />
                     <span class="min-w-0 flex-1 truncate text-white/80">{{ a.label }}</span>
-                    <code class="text-dim shrink-0 text-[9px]">{{ a.key }}</code>
+                    <code class="text-dim shrink-0 text-xs">{{ a.key }}</code>
                 </label>
             </div>
         </div>
 
         <label v-if="has('types')" class="block">
-            <span class="text-dim mb-1 block text-[10px]">
+            <span class="text-dim mb-1 block text-xs">
                 Event types, comma separated ("scene:trashed", "scan:*")
             </span>
-            <input v-model="typesText" :class="inputClass" class="w-full font-mono" />
+            <input v-model="typesText" class="settings-input w-full font-mono" />
         </label>
     </div>
 </template>

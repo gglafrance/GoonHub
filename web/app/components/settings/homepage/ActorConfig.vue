@@ -59,9 +59,7 @@ const actorOptions = computed(() =>
 
 <template>
     <div>
-        <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-            Actor
-        </label>
+        <label class="mb-1.5 block text-[13px] font-medium text-white"> Actor </label>
         <div v-if="loading" class="text-dim text-xs">Loading actors...</div>
         <div v-else-if="actors.length === 0" class="text-dim text-xs">No actors found</div>
         <UiSelectMenu v-else v-model="selectedActorUUID" :options="actorOptions" searchable />

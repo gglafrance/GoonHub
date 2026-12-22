@@ -61,50 +61,38 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-                <div class="flex items-center gap-2">
-                    <Icon name="heroicons:shield-check" size="16" class="text-lava" />
-                    <h3 class="text-sm font-semibold text-white">Corrupt files</h3>
-                </div>
-                <p class="text-dim mt-1 text-[11px]">
-                    Integrity checks decode the video files to find truncated or broken ones. They
-                    only read the files and never run on their own.
-                </p>
-            </div>
-            <div v-if="summary" class="text-dim text-right text-[10px]">
-                <div>
-                    {{ coverage }}% of {{ summary.total_scenes.toLocaleString() }} scenes checked
-                </div>
-                <div v-if="summary.last_checked_at">
-                    last check <NuxtTime :datetime="summary.last_checked_at" relative />
-                </div>
-            </div>
-        </div>
+    <SettingsSection
+        title="Corrupt files"
+        description="Decodes the videos to find truncated or broken ones. It only reads the files, and never runs on its own."
+        plain
+    >
+        <template v-if="summary" #actions>
+            <p class="text-dim text-[13px]">
+                {{ coverage }}% of {{ summary.total_scenes.toLocaleString() }} scenes
+                checked<template v-if="summary.last_checked_at"
+                    >, last <NuxtTime :datetime="summary.last_checked_at" relative
+                /></template>
+            </p>
+        </template>
 
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald mb-3 rounded-lg border px-3 py-2
-                text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+        <SettingsNotice v-if="message" tone="success" :message="message" class="mb-3" />
+        <SettingsNotice v-if="error" tone="error" :message="error" class="mb-3" />
 
-        <div v-if="loading" class="text-dim py-6 text-center text-xs">Loading...</div>
+        <div v-if="loading" class="settings-panel"><SettingsLoading :rows="3" /></div>
         <template v-else-if="summary">
-            <div class="mb-4 flex flex-wrap gap-1.5">
+            <SettingsHealthIntegrityRunPanel
+                v-if="canRun"
+                :summary="summary"
+                @queued="onQueued"
+                @failed="onFailed"
+            />
+
+            <div class="my-3 flex flex-wrap gap-2">
                 <button
                     v-for="chip in chips"
                     :key="chip.filter"
                     :class="[
-                        `flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px]
+                        `flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px]
                         font-medium transition-all`,
                         chip.cls,
                         filter === chip.filter
@@ -115,11 +103,11 @@ onUnmounted(() => {
                     @click="filter = chip.filter"
                 >
                     {{ chip.label }}
-                    <span class="font-mono">{{ chip.count.toLocaleString() }}</span>
+                    <span class="tabular-nums">{{ chip.count.toLocaleString() }}</span>
                 </button>
                 <button
                     :class="[
-                        `rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px]
+                        `rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-[13px]
                         font-medium transition-all`,
                         filter === 'non_ok'
                             ? 'text-white ring-1 ring-white/40'
@@ -132,14 +120,6 @@ onUnmounted(() => {
                 </button>
             </div>
 
-            <SettingsHealthIntegrityRunPanel
-                v-if="canRun"
-                :summary="summary"
-                class="mb-4"
-                @queued="onQueued"
-                @failed="onFailed"
-            />
-
             <SettingsHealthIntegrityList
                 ref="listRef"
                 :filter="filter"
@@ -148,5 +128,5 @@ onUnmounted(() => {
                 @failed="onFailed"
             />
         </template>
-    </div>
+    </SettingsSection>
 </template>

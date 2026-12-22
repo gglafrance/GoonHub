@@ -52,50 +52,44 @@ const confirmDelete = async () => {
 </script>
 
 <template>
-    <div class="space-y-3">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
+    <div class="space-y-9">
+        <div v-if="message || error" class="space-y-3">
+            <SettingsNotice v-if="message" tone="success" :message="message" />
+            <SettingsNotice v-if="error" tone="error" :message="error" />
         </div>
 
-        <div class="glass-panel space-y-3 p-5">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Emotes</h3>
-                <p class="text-dim mt-0.5 text-xs">
-                    Custom emotes of the Together chat and reactions: type
-                    <span class="font-mono text-white/80">:name:</span> in a message.
-                </p>
-            </div>
-            <SettingsEmotesUploadForm @uploaded="onUploaded" @error="setError($event)" />
-        </div>
+        <SettingsSection title="New emote">
+            <template #description>
+                Type <span class="font-mono text-white/80">:name:</span> in a chat message to use
+                it.
+            </template>
+            <SettingsEmotesUploadForm
+                class="p-4 sm:p-5"
+                @uploaded="onUploaded"
+                @error="setError($event)"
+            />
+        </SettingsSection>
 
-        <div class="glass-panel space-y-3 p-5">
-            <div class="flex items-center gap-3">
-                <h3 class="text-sm font-semibold text-white">Server emotes</h3>
-                <span class="text-dim font-mono text-[11px]">{{ emotes.length }}</span>
+        <SettingsSection
+            title="Server emotes"
+            :description="`${emotes.length} emote${emotes.length === 1 ? '' : 's'}`"
+        >
+            <template v-if="emotes.length" #actions>
                 <input
                     v-model="query"
                     type="text"
                     placeholder="Filter"
-                    class="border-border bg-surface focus:border-lava/40 ml-auto w-40 rounded-md
-                        border px-2 py-1 text-xs text-white outline-none"
+                    aria-label="Filter the emotes"
+                    class="settings-input w-44"
                 />
-            </div>
-            <div v-if="loading" class="flex justify-center py-6">
+            </template>
+            <div v-if="loading" class="flex justify-center py-8">
                 <LoadingSpinner />
             </div>
-            <p v-else-if="filtered.length === 0" class="text-dim py-6 text-center text-xs">
-                No emote yet.
+            <p v-else-if="filtered.length === 0" class="text-dim px-5 py-8 text-center text-[13px]">
+                {{ emotes.length ? 'No emote matches.' : 'No emote yet.' }}
             </p>
-            <div v-else class="divide-border divide-y">
+            <template v-else>
                 <SettingsEmotesRow
                     v-for="e in filtered"
                     :key="e.id"
@@ -103,8 +97,8 @@ const confirmDelete = async () => {
                     @rename="onRename(e, $event)"
                     @delete="deleting = e"
                 />
-            </div>
-        </div>
+            </template>
+        </SettingsSection>
 
         <UiConfirmModal
             :visible="!!deleting"

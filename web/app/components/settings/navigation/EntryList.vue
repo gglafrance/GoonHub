@@ -99,10 +99,7 @@ function onDrop(e: DragEvent) {
             class="bg-lava h-6 w-0.5 rounded-full
                 shadow-[0_0_6px_color-mix(in_srgb,var(--color-lava)_60%,transparent)]"
         />
-        <span
-            v-if="entries.length === 0 && overIndex === null"
-            class="px-1 text-[10px] text-white/30"
-        >
+        <span v-if="entries.length === 0 && overIndex === null" class="text-dim px-1 text-xs">
             {{ emptyLabel ?? 'Empty' }}
         </span>
     </div>

@@ -29,52 +29,45 @@ function reset() {
 </script>
 
 <template>
-    <div class="glass-panel space-y-3 p-5">
-        <div class="flex items-center justify-between gap-3">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Auto-import on completion</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    When a torrent completes, its files with these extensions that are not in the
-                    library yet are imported as scenes, in place (nothing is copied or moved).
-                </p>
-            </div>
-            <UiToggle v-model="enabled" />
-        </div>
-        <div :class="enabled ? '' : 'opacity-50'">
-            <div class="flex flex-wrap items-center gap-1.5">
+    <SettingsSection title="Auto-import">
+        <SettingsSwitch
+            v-model="enabled"
+            label="Import completed torrents"
+            hint="The files of a completed torrent that are not in the library yet become scenes, in place: nothing is copied or moved."
+        />
+        <SettingsRow
+            label="Imported extensions"
+            :hint="extensions.length ? '' : 'No extension: nothing is imported.'"
+            stack
+            :disabled="!enabled"
+        >
+            <div class="flex flex-wrap items-center gap-2">
                 <span
                     v-for="ext in extensions"
                     :key="ext"
-                    class="border-border flex items-center gap-1 rounded-full border bg-white/5
-                        py-px pr-1 pl-2 font-mono text-[11px] text-white"
+                    class="border-border-hover flex h-8 items-center gap-1 rounded-full border
+                        bg-white/3 pr-1.5 pl-3 font-mono text-[13px] text-white"
                 >
                     {{ ext }}
                     <button
                         type="button"
-                        class="text-dim hover:text-lava"
+                        class="text-dim hover:text-lava p-0.5"
                         :aria-label="`Remove ${ext}`"
                         @click="remove(ext)"
                     >
-                        <Icon name="heroicons:x-mark" size="11" />
+                        <Icon name="heroicons:x-mark" size="14" />
                     </button>
                 </span>
-                <span v-if="extensions.length === 0" class="text-dim text-[11px]">
-                    No extension: nothing is imported.
-                </span>
-            </div>
-            <div class="mt-2 flex flex-wrap items-center gap-2">
                 <input
                     v-model="draft"
                     placeholder=".mp4, .mkv"
                     aria-label="Extensions to add"
-                    class="border-border bg-surface focus:border-lava/40 w-40 rounded-md border px-2
-                        py-1 text-xs text-white outline-none"
+                    class="settings-input w-36"
                     @keydown.enter.prevent="add"
                 />
                 <button
                     type="button"
-                    class="border-border text-muted hover:border-lava/30 rounded-md border px-2 py-1
-                        text-[11px] hover:text-white disabled:opacity-40"
+                    class="settings-button"
                     :disabled="!draft.trim()"
                     @click="add"
                 >
@@ -83,12 +76,12 @@ function reset() {
                 <button
                     v-if="defaults.length && !isDefault"
                     type="button"
-                    class="text-lava text-[11px] hover:underline"
+                    class="settings-button"
                     @click="reset"
                 >
-                    Reset to defaults
+                    Default values
                 </button>
             </div>
-        </div>
-    </div>
+        </SettingsRow>
+    </SettingsSection>
 </template>

@@ -18,28 +18,25 @@ onMounted(() => {
 
 <template>
     <div>
-        <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-            Timezone
-        </label>
+        <label class="mb-1.5 block text-[13px] font-medium text-white"> Timezone </label>
         <div class="flex gap-2">
             <input
                 v-model.trim="tz"
                 type="text"
                 maxlength="64"
                 placeholder="Europe/Paris"
-                class="border-border bg-void/80 focus:border-lava/40 flex-1 rounded-lg border px-3
-                    py-2 font-mono text-xs text-white focus:outline-none"
+                class="settings-input flex-1 font-mono"
             />
             <button
                 v-if="browserTz && tz !== browserTz"
-                class="border-border text-dim rounded-lg border px-2.5 text-[11px] transition-colors
+                class="border-border text-dim rounded-lg border px-2.5 text-xs transition-colors
                     hover:text-white"
                 @click="tz = browserTz"
             >
                 Use browser ({{ browserTz }})
             </button>
         </div>
-        <p class="text-dim mt-1 text-[10px]">
+        <p class="text-dim mt-1 text-xs">
             IANA name used for hours and days (empty: server timezone).
         </p>
     </div>

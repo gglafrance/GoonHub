@@ -11,116 +11,78 @@ const timezones = computed<string[]>(() => {
     return list.includes('UTC') ? list : ['UTC', ...list];
 });
 
-const clamp = (val: number, min: number, max: number) =>
-    Math.max(min, Math.min(max, Number.isFinite(val) ? Math.round(val) : min));
-
 const crossesMidnight = computed(
     () => config.value.quiet_hours_end < config.value.quiet_hours_start,
 );
-
-const inputClass =
-    'border-border bg-surface rounded-lg border px-2 py-1.5 text-xs text-white [color-scheme:dark] focus:border-white/20 focus:outline-none';
 </script>
 
 <template>
-    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <!-- Timezone -->
-        <div>
-            <label class="mb-1 flex items-center gap-1.5 text-xs font-medium text-white">
-                <Icon name="heroicons:globe-alt" size="13" class="text-dim" />
-                Timezone
-            </label>
-            <p class="text-dim mb-2 text-[10px]">Time windows and quiet hours use this clock.</p>
-            <div class="flex items-center gap-2">
-                <input
-                    v-model.trim="config.timezone"
-                    list="job-schedule-timezones"
-                    :class="[inputClass, 'w-56']"
-                    placeholder="UTC"
-                />
-                <datalist id="job-schedule-timezones">
-                    <option v-for="tz in timezones" :key="tz" :value="tz" />
-                </datalist>
+    <SettingsSection title="When jobs run">
+        <SettingsRow
+            label="Time zone"
+            hint="The clock of the quiet hours and of the time windows."
+            for="job-schedule-timezone"
+        >
+            <div class="flex max-w-full flex-wrap items-center gap-2 sm:justify-end">
                 <button
                     v-if="browserTimezone && config.timezone !== browserTimezone"
                     type="button"
-                    class="rounded-lg bg-white/5 px-2.5 py-1.5 text-[11px] text-white
-                        transition-colors hover:bg-white/10"
+                    class="settings-button"
                     @click="config.timezone = browserTimezone"
                 >
                     Use {{ browserTimezone }}
                 </button>
-            </div>
-        </div>
-
-        <!-- Quiet hours -->
-        <div>
-            <label class="mb-1 flex items-center gap-1.5 text-xs font-medium text-white">
-                <Icon name="heroicons:moon" size="13" class="text-dim" />
-                Quiet Hours
-            </label>
-            <p class="text-dim mb-2 text-[10px]">
-                When the quiet hours worker counts below apply.
-                <template v-if="crossesMidnight">Crosses midnight.</template>
-            </p>
-            <div class="flex items-center gap-2">
-                <input v-model="config.quiet_hours_start" type="time" :class="inputClass" />
-                <span class="text-dim text-xs">to</span>
-                <input v-model="config.quiet_hours_end" type="time" :class="inputClass" />
-            </div>
-        </div>
-
-        <!-- Global cap -->
-        <div>
-            <label class="mb-1 flex items-center gap-1.5 text-xs font-medium text-white">
-                <Icon name="heroicons:cpu-chip" size="13" class="text-dim" />
-                Global Limit
-            </label>
-            <p class="text-dim mb-2 text-[10px]">
-                Maximum jobs running at once across all phases. 0 = no limit.
-            </p>
-            <input
-                v-model.number="config.max_concurrent_jobs"
-                type="number"
-                min="0"
-                max="256"
-                :class="[inputClass, 'w-20 text-center']"
-                @change="config.max_concurrent_jobs = clamp(config.max_concurrent_jobs, 0, 256)"
-            />
-        </div>
-
-        <!-- New scenes first -->
-        <div>
-            <div class="mb-1 flex items-center justify-between gap-3">
-                <label class="flex items-center gap-1.5 text-xs font-medium text-white">
-                    <Icon name="heroicons:sparkles" size="13" class="text-dim" />
-                    New Scenes First
-                </label>
-                <UiToggle v-model="config.new_scenes_first" />
-            </div>
-            <p class="text-dim mb-2 text-[10px]">
-                Jobs of scenes added recently go before the older jobs of the same phase. Imported
-                scenes count from the creation date they were imported with.
-            </p>
-            <div class="flex items-center gap-2">
-                <span class="text-dim text-[11px]">Added in the last</span>
                 <input
-                    v-model.number="config.new_scenes_window_hours"
-                    type="number"
-                    min="1"
-                    max="720"
-                    :disabled="!config.new_scenes_first"
-                    :class="[inputClass, 'w-20 text-center disabled:opacity-50']"
-                    @change="
-                        config.new_scenes_window_hours = clamp(
-                            config.new_scenes_window_hours,
-                            1,
-                            720,
-                        )
-                    "
+                    id="job-schedule-timezone"
+                    v-model.trim="config.timezone"
+                    list="job-schedule-timezones"
+                    placeholder="UTC"
+                    class="settings-input w-56 max-w-full"
                 />
-                <span class="text-dim text-[11px]">hours</span>
+                <datalist id="job-schedule-timezones">
+                    <option v-for="tz in timezones" :key="tz" :value="tz" />
+                </datalist>
             </div>
-        </div>
-    </div>
+        </SettingsRow>
+        <SettingsRow
+            label="Quiet hours"
+            :hint="`When nobody watches: each kind of job can use more workers then.${crossesMidnight ? ' Ends the next day.' : ''}`"
+        >
+            <input
+                v-model="config.quiet_hours_start"
+                type="time"
+                aria-label="Start of the quiet hours"
+                class="settings-input"
+            />
+            <span class="text-dim text-[13px]">to</span>
+            <input
+                v-model="config.quiet_hours_end"
+                type="time"
+                aria-label="End of the quiet hours"
+                class="settings-input"
+            />
+        </SettingsRow>
+        <SettingsNumber
+            v-model="config.max_concurrent_jobs"
+            label="Jobs at once"
+            hint="All kinds together. Then the highest priority gets the next free place. 0 is no limit."
+            :min="0"
+            :max="256"
+            unit="jobs"
+        />
+        <SettingsSwitch
+            v-model="config.new_scenes_first"
+            label="New videos first"
+            hint="Their jobs go before the older ones of the same kind."
+        />
+        <SettingsNumber
+            v-if="config.new_scenes_first"
+            v-model="config.new_scenes_window_hours"
+            label="A video is new for"
+            hint="Counted from the date it was created, also for the imported ones."
+            :min="1"
+            :max="720"
+            unit="hours"
+        />
+    </SettingsSection>
 </template>

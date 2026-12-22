@@ -107,43 +107,35 @@ async function save() {
 </script>
 
 <template>
-    <div class="space-y-4">
-        <div class="flex items-center justify-between gap-3">
-            <div>
-                <p class="text-xs text-white">Enabled</p>
-                <p class="text-dim text-[11px]">Off: no crawl and no search on this tracker.</p>
-            </div>
-            <UiToggle v-model="enabled" />
-        </div>
+    <div class="divide-border divide-y">
+        <SettingsSwitch
+            v-model="enabled"
+            label="Use this account"
+            hint="Off, there is no crawl and no search on this tracker."
+        />
         <SettingsTorrentsTrackersSignInFields
             :form="signIn"
             :account="account"
             :proxies="proxies"
         />
         <SettingsTorrentsTrackersIndexFields :form="index" />
-        <SettingsTorrentsTrackersTestResult v-if="testResult" :result="testResult" />
-
-        <div class="flex flex-wrap items-center justify-end gap-3">
-            <span v-if="message" class="text-emerald text-[11px]">{{ message }}</span>
-            <span v-if="error" class="text-lava text-[11px]">{{ error }}</span>
-            <button
-                type="button"
-                class="border-border text-muted rounded-lg border px-4 py-1.5 text-xs
-                    hover:text-white disabled:opacity-40"
-                :disabled="testing"
-                @click="test"
-            >
-                {{ testing ? 'Testing...' : 'Test' }}
-            </button>
-            <button
-                type="button"
-                class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs font-semibold
-                    text-white disabled:opacity-40"
-                :disabled="saving"
-                @click="save"
-            >
-                {{ saving ? 'Saving...' : 'Save' }}
-            </button>
+        <div class="space-y-3 px-4 py-3.5 sm:px-5">
+            <SettingsTorrentsTrackersTestResult v-if="testResult" :result="testResult" />
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <span v-if="message" class="text-emerald text-[13px]">{{ message }}</span>
+                <span v-if="error" class="text-lava text-[13px]">{{ error }}</span>
+                <button type="button" class="settings-button" :disabled="testing" @click="test">
+                    {{ testing ? 'Testing...' : 'Test' }}
+                </button>
+                <button
+                    type="button"
+                    class="settings-button-primary"
+                    :disabled="saving"
+                    @click="save"
+                >
+                    {{ saving ? 'Saving...' : 'Save account' }}
+                </button>
+            </div>
         </div>
     </div>
 </template>

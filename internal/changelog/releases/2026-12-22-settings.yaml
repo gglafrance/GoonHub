@@ -1,0 +1,16 @@
+# New settings page. How to add a release or an entry: docs/WHATS_NEW.md
+id: 2026-12-settings
+date: 2026-12-22
+title: Settings you can find
+entries:
+  - id: settings-redesign
+    category: improved
+    icon: heroicons:adjustments-horizontal
+    title: The settings, rebuilt
+    description: >-
+      Every section is now in one list, with its pages as tabs. **Find a setting** looks inside
+      the pages: type "autoplay" or "quiet hours" and it takes you straight to the row, from the
+      settings or with **Ctrl+K**. Changes are saved the same way everywhere: a bar appears at
+      the bottom, and **Ctrl+S** works too.
+    link: /settings
+    link_label: Open the settings

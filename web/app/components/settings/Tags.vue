@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import type { Tag, TagDuplicateGroup, TagMergeResult } from '~/types/tag';
-import type { TagSort } from '~/types/settings';
 import type ManageList from '~/components/settings/tags/ManageList.vue';
 
 const { fetchTags, deleteTag, updateTagColor, fetchDuplicateTags } = useApiTags();
 const { message, error, clearMessages } = useSettingsMessage();
-const settingsStore = useSettingsStore();
-// Everyone sets the default sort; the tag management needs tags:manage
-const props = defineProps<{ instance: boolean }>();
-const perms = useMyPermissions();
-const canManage = computed(() => props.instance && perms.has('tags:manage'));
+// Settings > Tags & labels > Tags (tags:manage): the shared tags of the library
 
 const tags = ref<Tag[]>([]);
 const duplicates = ref<TagDuplicateGroup[]>([]);
@@ -20,22 +15,7 @@ const merge = ref<{ candidateIds: number[]; targetId: number | null } | null>(nu
 // tags selected for a bulk delete
 const deleteMany = ref<Tag[] | null>(null);
 
-const selectedTagSort = computed({
-    get: () => (settingsStore.draft?.default_tag_sort ?? 'az') as TagSort,
-    set: (v: TagSort) => {
-        if (settingsStore.draft) settingsStore.draft.default_tag_sort = v;
-    },
-});
-
-const tagSortOptions: { value: TagSort; label: string }[] = [
-    { value: 'az', label: 'A-Z' },
-    { value: 'za', label: 'Z-A' },
-    { value: 'most', label: 'Most used' },
-    { value: 'least', label: 'Least used' },
-];
-
 onMounted(async () => {
-    if (!canManage.value) return;
     loading.value = true;
     await loadTags();
     loading.value = false;
@@ -139,72 +119,40 @@ async function onMerged(res: TagMergeResult) {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-9">
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
-        <!-- Default sort -->
-        <div v-if="!instance" class="glass-panel p-5">
-            <h3 class="mb-5 text-sm font-semibold text-white">Preferences</h3>
-            <div>
-                <label
-                    class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase"
-                >
-                    Default Sort
-                </label>
-                <UiSelectMenu
-                    v-model="selectedTagSort"
-                    :options="tagSortOptions"
-                    class="max-w-48"
-                />
-                <p class="text-dim mt-1.5 text-[10px]">
-                    Default sort order when opening the tag picker
-                </p>
-            </div>
-        </div>
+        <SettingsTagsCreateForm @created="onCreated" @error="onCreateError" />
 
-        <template v-if="canManage">
-            <SettingsTagsCreateForm @created="onCreated" @error="onCreateError" />
+        <SettingsTagsDuplicatesPanel :groups="duplicates" @merge="openGroupMerge" />
 
-            <SettingsTagsDuplicatesPanel :groups="duplicates" @merge="openGroupMerge" />
+        <SettingsTagsManageList
+            ref="list"
+            :tags="tags"
+            :loading="loading"
+            @delete="handleDelete"
+            @color="handleColor"
+            @merge="openMerge"
+            @delete-many="openDeleteMany"
+            @renamed="onRenamed"
+            @merge-into="(source, target) => openMerge([source.id, target.id], target.id)"
+        />
 
-            <SettingsTagsManageList
-                ref="list"
-                :tags="tags"
-                :loading="loading"
-                @delete="handleDelete"
-                @color="handleColor"
-                @merge="openMerge"
-                @delete-many="openDeleteMany"
-                @renamed="onRenamed"
-                @merge-into="(source, target) => openMerge([source.id, target.id], target.id)"
-            />
+        <SettingsTagsDeleteManyModal
+            :visible="deleteMany !== null"
+            :tags="deleteMany ?? []"
+            @close="deleteMany = null"
+            @deleted="onDeletedMany"
+        />
 
-            <SettingsTagsDeleteManyModal
-                :visible="deleteMany !== null"
-                :tags="deleteMany ?? []"
-                @close="deleteMany = null"
-                @deleted="onDeletedMany"
-            />
-
-            <SettingsTagsMergeModal
-                :visible="merge !== null"
-                :tags="tags"
-                :candidate-ids="merge?.candidateIds ?? []"
-                :initial-target-id="merge?.targetId ?? null"
-                @close="merge = null"
-                @merged="onMerged"
-            />
-        </template>
+        <SettingsTagsMergeModal
+            :visible="merge !== null"
+            :tags="tags"
+            :candidate-ids="merge?.candidateIds ?? []"
+            :initial-target-id="merge?.targetId ?? null"
+            @close="merge = null"
+            @merged="onMerged"
+        />
     </div>
 </template>

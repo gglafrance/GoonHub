@@ -148,7 +148,7 @@ Somebody who is not in a session gets the same `404` as for a session that does 
 
 ## Settings
 
-**Settings > Swipe Match** (`swipe:configure`), applied at once:
+**Settings > Play > Swipe Match** (`swipe:configure`), applied at once:
 
 | Setting | Default |
 |---|---|

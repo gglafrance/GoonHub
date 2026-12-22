@@ -29,14 +29,12 @@ const kinds = [
 <template>
     <div class="space-y-3">
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-                Show
-            </label>
+            <label class="mb-1.5 block text-[13px] font-medium text-white"> Show </label>
             <div class="flex gap-1.5">
                 <button
                     v-for="option in kinds"
                     :key="option.value"
-                    class="rounded-md border px-2.5 py-1 text-[11px] font-medium transition-all"
+                    class="h-8 rounded-lg border px-3 text-[13px] font-medium transition-all"
                     :class="
                         kind === option.value
                             ? 'border-lava/40 bg-lava/10 text-lava'
@@ -50,46 +48,37 @@ const kinds = [
         </div>
         <div class="grid grid-cols-3 gap-3">
             <div>
-                <label class="text-dim mb-1.5 block text-[10px] tracking-wider uppercase">
-                    Recent days
-                </label>
+                <label class="mb-1.5 block text-[13px] text-white"> Recent days </label>
                 <input
                     v-model.number="recentDays"
                     type="number"
                     min="1"
                     max="365"
-                    class="border-border bg-void/80 w-full rounded-md border px-2.5 py-1.5 text-xs
-                        text-white"
+                    class="settings-input w-full"
                 />
             </div>
             <div>
-                <label class="text-dim mb-1.5 block text-[10px] tracking-wider uppercase">
-                    Compared to (days)
-                </label>
+                <label class="mb-1.5 block text-[13px] text-white"> Compared to (days) </label>
                 <input
                     v-model.number="baselineDays"
                     type="number"
                     min="1"
                     max="1825"
-                    class="border-border bg-void/80 w-full rounded-md border px-2.5 py-1.5 text-xs
-                        text-white"
+                    class="settings-input w-full"
                 />
             </div>
             <div>
-                <label class="text-dim mb-1.5 block text-[10px] tracking-wider uppercase">
-                    Min. recent views
-                </label>
+                <label class="mb-1.5 block text-[13px] text-white"> Min. recent views </label>
                 <input
                     v-model.number="minViews"
                     type="number"
                     min="1"
                     max="1000"
-                    class="border-border bg-void/80 w-full rounded-md border px-2.5 py-1.5 text-xs
-                        text-white"
+                    class="settings-input w-full"
                 />
             </div>
         </div>
-        <p class="text-dim text-[10px]">
+        <p class="text-dim text-xs">
             Ranks tags and actors by how much their share of your views grew over the recent days,
             compared to the period just before.
         </p>

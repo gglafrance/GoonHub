@@ -2,7 +2,7 @@
 import type { TvEditorScope } from '~/composables/api/useApiTv';
 import type { TvEditorChannel } from '~/types/tv';
 
-// Channels of the TV (docs/TV_CHANNELS.md): those of the instance (Settings > TV > Channels) or
+// Channels of the TV (docs/TV_CHANNELS.md): those of the instance (Settings > Play > TV channels) or
 // the user's own (/tv/channels). The list, or the form of the channel being edited.
 const props = defineProps<{ scope: TvEditorScope }>();
 
@@ -24,14 +24,12 @@ const confirmDelete = () => {
     deleting.value = null;
     if (channel) void editor.remove(channel.id);
 };
-const button =
-    'border-border hover:border-border-hover rounded-lg border px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40';
 </script>
 
 <template>
     <div class="space-y-4">
         <ErrorAlert v-if="error" :message="error" />
-        <p v-if="!data && !error" class="text-dim text-xs">Loading...</p>
+        <p v-if="!data && !error" class="text-dim text-[13px]">Loading...</p>
 
         <TvManageForm
             v-else-if="data && editing"
@@ -47,20 +45,19 @@ const button =
         <template v-else-if="data">
             <p
                 v-if="scope === 'instance' && tv.status && !tv.status.enabled"
-                class="border-border text-muted rounded-lg border px-3 py-2 text-xs"
+                class="border-border text-muted rounded-lg border px-3.5 py-2.5 text-[13px]"
             >
                 The TV is off: channels can be prepared here, and start once it is turned on in
-                Settings &gt; TV &gt; General.
+                Settings &gt; TV.
             </p>
             <div class="flex flex-wrap items-center gap-2">
-                <p class="text-dim text-xs">
+                <p class="text-dim text-[13px]">
                     {{ channels.length }} of {{ data.max_channels }} channels
                 </p>
                 <button
                     v-if="channels.length > 1"
                     type="button"
-                    class="ml-auto"
-                    :class="button"
+                    class="settings-button ml-auto"
                     :disabled="busy !== null"
                     title="Numbers the channels in the order of the list"
                     @click="editor.renumber()"
@@ -69,8 +66,7 @@ const button =
                 </button>
                 <button
                     type="button"
-                    class="bg-lava hover:bg-lava-glow text-on-lava rounded-lg px-3 py-1.5 text-xs
-                        font-semibold disabled:opacity-40"
+                    class="settings-button-primary"
                     :class="{ 'ml-auto': channels.length < 2 }"
                     :disabled="full"
                     @click="editing = 'new'"
@@ -105,7 +101,7 @@ const button =
                     />
                 </li>
             </ul>
-            <p v-else class="text-dim py-4 text-center text-xs">
+            <p v-else class="text-dim py-4 text-center text-[13px]">
                 No channel yet. Add one of those below, or make your own.
             </p>
 

@@ -6,14 +6,14 @@ const open = ref(false);
 </script>
 
 <template>
-    <div class="text-dim text-[11px] leading-relaxed">
+    <div class="text-dim text-[13px] leading-relaxed">
         <button
             type="button"
             class="flex items-center gap-1 hover:text-white"
             :aria-expanded="open"
             @click="open = !open"
         >
-            <Icon name="heroicons:question-mark-circle" size="13" />
+            <Icon name="heroicons:question-mark-circle" size="15" />
             How to get the cookies
         </button>
         <div v-if="open" class="mt-1.5 space-y-1.5">

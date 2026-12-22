@@ -18,7 +18,7 @@ length; the more scenes it holds, the larger it is.
   thumbnails of watched scenes under a fog that leaves its explored share open; a zone fully
   explored has no fog and a check mark. The first time a zone is seen after it lit up, the fog
   recedes from where it was (last shares kept in `localStorage`, none with reduced motion).
-- **Names** (eye button, or Settings > App > Display): show the names of what was never watched.
+- **Names** (eye button, or Settings > Browsing > Layout): show the names of what was never watched.
   Per account (`user_settings.library_map_show_names`), off by default. This is a game, not an
   access rule: the API always sends the names.
 - **Opening a zone**: a tag opens into its actors, an actor into its tags, a studio into its
@@ -90,7 +90,7 @@ of the library, number of tags and actors entered. It names no zone.
 
 ## Settings
 
-Settings > Library map (`library_map:manage`), one JSON object in `library_map_settings`
+Settings > Play > Library map (`library_map:manage`), one JSON object in `library_map_settings`
 (migration 152); a missing key keeps its default.
 
 | Key | Default | Range | |

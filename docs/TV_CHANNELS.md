@@ -5,7 +5,7 @@ A channel is a **schedule** kept by the server (which scene plays from when to w
 running stream: a client that tunes in plays the normal stream of the scene at the live position,
 and nothing is read nor encoded while nobody watches.
 
-Off by default (Settings > TV): no page content, no nav entry, no widget, no generation.
+Off by default (Settings > Play > TV): no page content, no nav entry, no widget, no generation.
 
 ## Pages
 
@@ -13,7 +13,7 @@ Off by default (Settings > TV): no page content, no nav entry, no widget, no gen
   video shown (like, O, Watch later, its page), and the guide. `?ch=<number>` opens a channel;
   without it the last one watched by this browser, else the first.
 - `/tv/channels` (`tv:personal`, while the instance allows personal channels): the user's own.
-- Settings > TV: General (`tv:manage_settings`) and Channels (`tv:manage_channels`).
+- Settings > Play > TV: General (`tv:manage_settings`) and Channels (`tv:manage_channels`).
 - Homepage widget `on_tv_now`, nav item `tv`, command palette entry: hidden while the TV is off.
 
 Keyboard on `/tv` (listed with `?`): up and down change channel, digits go to a number, Backspace

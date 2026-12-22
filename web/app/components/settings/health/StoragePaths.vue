@@ -9,44 +9,31 @@ const { formatSize } = useFormatter();
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-4">
-            <h3 class="text-sm font-semibold text-white">Storage Paths</h3>
-            <p class="text-dim mt-1 text-[11px]">
-                Scenes and their total size as recorded in the database, next to the usage of the
-                filesystem holding each path.
-            </p>
-        </div>
-
-        <div v-if="paths.length === 0" class="text-dim py-4 text-center text-xs">
-            No storage paths configured
-        </div>
-        <div v-else class="space-y-3">
-            <div
-                v-for="path in paths"
-                :key="path.id ?? 'none'"
-                class="border-border rounded-lg border bg-white/2 p-3"
-            >
+    <SettingsSection
+        title="Folders"
+        description="Size of the scenes known by GoonHub, and space left on each disk."
+    >
+        <p v-if="paths.length === 0" class="text-dim px-5 py-6 text-center text-sm">
+            No folder yet
+        </p>
+        <template v-else>
+            <div v-for="path in paths" :key="path.id ?? 'none'" class="px-4 py-4 sm:px-5">
                 <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0">
-                        <div class="text-xs font-medium text-white">{{ path.name }}</div>
-                        <code
-                            v-if="path.path"
-                            class="text-dim bg-void/50 mt-1 inline-block max-w-full truncate rounded
-                                px-1.5 py-0.5 text-[11px]"
-                        >
+                        <div class="text-sm font-medium text-white">{{ path.name }}</div>
+                        <code v-if="path.path" class="text-dim mt-0.5 block text-[13px] break-all">
                             {{ path.path }}
                         </code>
-                        <p v-else class="text-dim mt-1 text-[11px]">
-                            Scenes not attached to any configured storage path
+                        <p v-else class="text-dim mt-1 text-[13px]">
+                            Scenes outside the folders above
                         </p>
                     </div>
-                    <div class="shrink-0 text-right text-[11px]">
+                    <div class="shrink-0 text-right text-[13px]">
                         <div class="text-white tabular-nums">
                             {{ path.scene_count.toLocaleString() }} scenes
                         </div>
                         <div class="text-dim tabular-nums">
-                            {{ formatSize(path.total_size) }} in DB
+                            {{ formatSize(path.total_size) }}
                         </div>
                     </div>
                 </div>
@@ -59,17 +46,17 @@ const { formatSize } = useFormatter();
                             :style="{ width: `${Math.min(path.disk_usage.used_pct, 100)}%` }"
                         />
                     </div>
-                    <span class="text-dim text-[10px] whitespace-nowrap tabular-nums">
+                    <span class="text-dim text-xs whitespace-nowrap tabular-nums">
                         {{ formatSize(path.disk_usage.free_bytes) }} free of
                         {{ formatSize(path.disk_usage.total_bytes) }} ({{
                             path.disk_usage.used_pct.toFixed(1)
                         }}% used)
                     </span>
                 </div>
-                <p v-else-if="path.id !== null" class="text-lava/80 mt-2 text-[10px]">
+                <p v-else-if="path.id !== null" class="text-lava/80 mt-2 text-xs">
                     Disk usage unavailable: the path could not be read
                 </p>
             </div>
-        </div>
-    </div>
+        </template>
+    </SettingsSection>
 </template>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ConnectionMode, CreatedWorker, RemotePhase, RemoteWorker } from '~/types/workers';
 
+const { phaseLabel } = useJobFormatting();
+
 const props = defineProps<{
     visible: boolean;
     // null = create a worker
@@ -74,105 +76,64 @@ async function submit() {
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
+                backdrop-blur-sm"
             @click.self="emit('close')"
         >
-            <div class="glass-panel border-border w-full max-w-md border p-6">
-                <h3 class="mb-4 text-sm font-semibold text-white">
+            <div class="border-border bg-panel w-full max-w-md rounded-xl border p-5 shadow-2xl">
+                <h3 class="mb-4 text-base font-semibold text-white">
                     {{ isEdit ? 'Edit worker' : 'Add worker' }}
                 </h3>
 
-                <div
-                    v-if="error"
-                    class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2
-                        text-xs"
-                >
-                    {{ error }}
-                </div>
+                <SettingsNotice v-if="error" tone="error" :message="error" class="mb-4" />
 
                 <form class="space-y-4" @submit.prevent="submit">
                     <div>
-                        <label
-                            class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                                uppercase"
-                        >
-                            Name
-                        </label>
+                        <label class="mb-1.5 block text-[13px] text-white/80"> Name </label>
                         <input
                             v-model="name"
                             type="text"
                             maxlength="100"
-                            class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                                focus:ring-lava/20 w-full rounded-lg border px-3.5 py-2.5 text-sm
-                                text-white transition-all focus:ring-1 focus:outline-none"
+                            class="settings-input w-full"
                             placeholder="e.g. gaming-pc, mac-mini"
                         />
                     </div>
 
                     <div>
-                        <label
-                            class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                                uppercase"
-                        >
-                            Connection
-                        </label>
-                        <div class="border-border bg-void/60 inline-flex rounded-lg border p-0.5">
-                            <button
-                                v-for="m in ['pull', 'push'] as const"
-                                :key="m"
-                                type="button"
-                                class="rounded-md px-3 py-1 text-[11px] font-medium transition-all"
-                                :class="
-                                    mode === m
-                                        ? 'bg-lava/15 text-lava border-lava/30 border'
-                                        : 'text-dim border border-transparent hover:text-white'
-                                "
-                                @click="mode = m"
-                            >
-                                {{
-                                    m === 'pull'
-                                        ? 'Pull (worker connects)'
-                                        : 'Push (server assigns)'
-                                }}
-                            </button>
-                        </div>
-                        <p class="text-dim mt-1 text-[10px]">
+                        <label class="mb-1.5 block text-[13px] text-white/80"> Connection </label>
+                        <UiSegmented
+                            v-model="mode"
+                            :options="[
+                                { value: 'pull', label: 'Pull (worker connects)' },
+                                { value: 'push', label: 'Push (server assigns)' },
+                            ]"
+                            label="Connection"
+                        />
+                        <p class="text-dim mt-1 text-[13px]">
                             The worker reports its mode when it registers; push workers also send
                             their URL.
                         </p>
                     </div>
 
                     <div v-if="mode === 'push'">
-                        <label
-                            class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                                uppercase"
-                        >
-                            Push URL
-                        </label>
+                        <label class="mb-1.5 block text-[13px] text-white/80"> Push URL </label>
                         <input
                             v-model="pushUrl"
                             type="text"
-                            class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                                focus:ring-lava/20 w-full rounded-lg border px-3.5 py-2.5 font-mono
-                                text-sm text-white transition-all focus:ring-1 focus:outline-none"
+                            class="settings-input w-full font-mono"
                             placeholder="http://worker-1.tailnet.ts.net:9090"
                         />
                     </div>
 
                     <div>
-                        <label
-                            class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                                uppercase"
-                        >
-                            Allowed phases
-                        </label>
+                        <label class="mb-1.5 block text-[13px] text-white/80"> Kinds of job </label>
                         <div class="flex flex-wrap gap-2">
                             <button
                                 v-for="p in REMOTE_PHASES"
                                 :key="p.id"
                                 type="button"
                                 class="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5
-                                    text-[11px] transition-all"
+                                    text-[13px] transition-all"
                                 :class="
                                     phases.includes(p.id)
                                         ? 'border-lava/30 bg-lava/10 text-white'
@@ -181,17 +142,16 @@ async function submit() {
                                 @click="togglePhase(p.id)"
                             >
                                 <Icon :name="p.icon" size="13" />
-                                {{ p.label }}
+                                {{ phaseLabel(p.id) }}
                             </button>
                         </div>
                     </div>
 
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-4">
                         <div>
-                            <label class="text-xs font-medium text-white">Max concurrency</label>
-                            <p class="text-dim text-[10px]">
-                                Jobs run at once, all phases. Replaces the worker's own limits
-                                within a heartbeat (0 = the worker's config)
+                            <label class="text-sm font-medium text-white">Jobs at once</label>
+                            <p class="text-dim text-[13px]">
+                                All kinds together. 0 follows the worker's own config.
                             </p>
                         </div>
                         <input
@@ -199,29 +159,20 @@ async function submit() {
                             type="number"
                             min="0"
                             max="64"
-                            class="border-border bg-surface w-16 rounded-lg border px-2 py-1.5
-                                text-center text-xs text-white focus:border-white/20
-                                focus:outline-none"
+                            class="settings-input w-20 shrink-0 text-center"
                         />
                     </div>
 
                     <div class="flex justify-end gap-2 pt-2">
-                        <button
-                            type="button"
-                            class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                                hover:text-white"
-                            @click="emit('close')"
-                        >
+                        <button type="button" class="settings-button" @click="emit('close')">
                             Cancel
                         </button>
                         <button
                             type="submit"
                             :disabled="loading || !name.trim()"
-                            class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs
-                                font-semibold text-white transition-all disabled:cursor-not-allowed
-                                disabled:opacity-40"
+                            class="settings-button-primary"
                         >
-                            {{ loading ? 'Saving...' : isEdit ? 'Update' : 'Create' }}
+                            {{ loading ? 'Saving…' : isEdit ? 'Update' : 'Create' }}
                         </button>
                     </div>
                 </form>

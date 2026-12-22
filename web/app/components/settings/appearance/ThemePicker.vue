@@ -36,13 +36,13 @@ function swatch(theme: ThemeDefinition) {
 </script>
 
 <template>
-    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <button
             v-for="opt in options"
             :key="opt.id || 'default'"
             type="button"
-            class="group rounded-lg border p-2 text-left transition-all disabled:cursor-not-allowed
-                disabled:opacity-50"
+            class="group bg-panel rounded-xl border p-2.5 text-left transition-all
+                disabled:cursor-not-allowed disabled:opacity-50"
             :class="
                 modelValue === opt.id
                     ? 'border-lava/60 bg-lava/5 ring-lava/30 ring-1'
@@ -89,15 +89,17 @@ function swatch(theme: ThemeDefinition) {
                 </div>
             </div>
             <div class="flex items-center gap-1.5">
-                <span class="truncate text-xs font-medium text-white">{{ opt.label }}</span>
+                <span class="truncate text-sm font-medium text-white">{{ opt.label }}</span>
                 <Icon
                     v-if="modelValue === opt.id"
                     name="heroicons:check-circle-solid"
                     class="text-lava h-3.5 w-3.5 shrink-0"
                 />
             </div>
-            <div class="text-dim truncate text-[10px]">
-                {{ opt.isDefault ? `Instance default: ${opt.theme.name}` : opt.theme.description }}
+            <div class="text-dim line-clamp-2 text-xs">
+                {{
+                    opt.isDefault ? `Follows the server: ${opt.theme.name}` : opt.theme.description
+                }}
             </div>
         </button>
     </div>

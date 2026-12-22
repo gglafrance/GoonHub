@@ -87,7 +87,7 @@ With `marker_labels:manage`:
 
 ## UI
 
-- Settings > Marker Labels (shown with `marker_labels:manage`): create, list with search,
+- Settings > Tags & labels > Marker labels (shown with `marker_labels:manage`): create, list with search,
   inline rename (a `409` offers "Merge into"), recolor, description, default tags, usage counts,
   merge of a selection, delete (one or a selection).
 - Marker label inputs (Markers tab of the watch page, quick marker M): existing labels only; a
@@ -117,6 +117,6 @@ Lost: the spelling variants (markers keep the canonical name), the label colors 
 descriptions, the labels without markers and their default tags; the marker tags added by
 the union stay.
 
-After deployment: look at Settings > Marker Labels for near-duplicates the case-insensitive
+After deployment: look at Settings > Tags & labels > Marker labels for near-duplicates the case-insensitive
 merge did not catch (e.g. "Blow job" / "Blowjob") and merge them; check the default tags of
 the merged labels (union of every user's).

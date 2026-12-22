@@ -4,6 +4,7 @@
 const model = defineModel<string | undefined>({ required: true });
 const props = defineProps<{
     label: string;
+    hint?: string;
     saved: boolean;
     multiline?: boolean;
     plain?: boolean;
@@ -18,15 +19,12 @@ const text = computed({
     get: () => model.value ?? '',
     set: (v: string) => (model.value = v === '' && props.saved ? undefined : v),
 });
-
-const input =
-    'border-border bg-surface focus:border-lava/40 w-full rounded-md border px-2.5 py-1.5 text-xs text-white outline-none';
 </script>
 
 <template>
-    <div class="text-dim space-y-1 text-[11px]">
+    <div class="text-dim space-y-1.5 text-[13px]">
         <div class="flex items-center justify-between gap-2">
-            <span>{{ label }}</span>
+            <span class="text-sm font-medium text-white">{{ label }}</span>
             <span class="flex items-center gap-2">
                 <button
                     v-if="model !== undefined"
@@ -46,23 +44,26 @@ const input =
                 </button>
             </span>
         </div>
+        <p v-if="hint">{{ hint }}</p>
         <textarea
             v-if="multiline"
             v-model="text"
+            :aria-label="label"
             rows="3"
             spellcheck="false"
             autocomplete="off"
             :placeholder="placeholder"
-            :class="[input, 'font-mono']"
+            class="settings-input h-auto w-full py-2 font-mono"
         />
         <input
             v-else
             v-model="text"
+            :aria-label="label"
             :type="plain ? 'text' : 'password'"
             spellcheck="false"
             :autocomplete="autocomplete ?? (plain ? 'off' : 'new-password')"
             :placeholder="placeholder"
-            :class="input"
+            class="settings-input w-full"
         />
     </div>
 </template>

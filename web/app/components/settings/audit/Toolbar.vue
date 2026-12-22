@@ -37,58 +37,37 @@ onBeforeUnmount(() => clearTimeout(timer));
         <div class="relative min-w-48 flex-1">
             <Icon
                 name="heroicons:magnifying-glass"
-                size="14"
-                class="text-dim pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
+                size="16"
+                class="text-dim pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
             />
             <input
                 v-model="text"
                 type="search"
-                placeholder="Search user, action, resource, IP"
-                class="border-border bg-surface w-full rounded-md border py-1.5 pr-2 pl-8 text-xs
-                    text-white placeholder:text-white/30 focus:border-white/20 focus:outline-none"
+                placeholder="User, action, resource or IP"
+                aria-label="Search the audit log"
+                class="settings-input w-full pl-9"
             />
         </div>
         <button
-            class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium
-                transition-all"
-            :class="
-                failuresOnly
-                    ? 'border-lava/40 text-lava bg-lava/5'
-                    : 'border-border text-dim hover:text-white'
-            "
+            type="button"
+            class="settings-button"
+            :class="failuresOnly && 'border-white/30 bg-white/10'"
             :aria-pressed="failuresOnly"
             @click="emit('update:failuresOnly', !failuresOnly)"
         >
-            <Icon name="heroicons:exclamation-triangle" size="13" />
-            Failures
+            Failures only
         </button>
         <button
-            class="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[11px] font-medium
-                transition-all"
-            :class="
-                filtersOpen || filterCount
-                    ? 'border-lava/40 text-lava bg-lava/5'
-                    : 'border-border text-dim hover:text-white'
-            "
+            type="button"
+            class="settings-button"
+            :class="(filtersOpen || filterCount) && 'border-white/30 bg-white/10'"
+            :aria-expanded="filtersOpen"
             @click="emit('toggleFilters')"
         >
-            <Icon name="heroicons:funnel" size="13" />
-            Filters
-            <span
-                v-if="filterCount"
-                class="bg-lava/20 text-lava rounded-full px-1.5 text-[10px] font-semibold"
-            >
-                {{ filterCount }}
-            </span>
+            <Icon name="heroicons:funnel" size="16" />
+            Filters{{ filterCount ? ` (${filterCount})` : '' }}
         </button>
-        <button
-            class="border-border text-dim rounded-md border p-1.5 transition-colors
-                hover:text-white"
-            title="Refresh"
-            aria-label="Refresh"
-            @click="emit('refresh')"
-        >
-            <Icon name="heroicons:arrow-path" size="14" />
-        </button>
+        <button type="button" class="settings-button" @click="emit('refresh')">Refresh</button>
+        <slot />
     </div>
 </template>

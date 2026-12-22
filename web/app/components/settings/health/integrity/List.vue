@@ -123,12 +123,12 @@ defineExpose({ reload: load });
 </script>
 
 <template>
-    <div>
+    <div class="settings-panel p-4 sm:p-5">
         <div class="mb-3 flex flex-wrap items-center gap-2">
             <div class="relative min-w-40 flex-1">
                 <Icon
                     name="heroicons:magnifying-glass"
-                    size="13"
+                    size="15"
                     class="text-dim absolute top-1/2 left-2.5 -translate-y-1/2"
                 />
                 <input
@@ -136,24 +136,21 @@ defineExpose({ reload: load });
                     type="search"
                     placeholder="Filter by title"
                     aria-label="Filter by title"
-                    class="border-border bg-surface w-full rounded-lg border py-1.5 pr-2 pl-8
-                        text-[11px] text-white placeholder:text-white/30 focus:border-white/20
-                        focus:outline-none"
+                    class="settings-input w-full pr-2 pl-8"
                 />
             </div>
-            <span class="text-dim text-[11px]">{{ total.toLocaleString() }} scenes</span>
+            <span class="text-dim text-[13px]">{{ total.toLocaleString() }} scenes</span>
             <template v-if="canRun && selected.size > 0">
                 <SettingsHealthIntegrityModeToggle v-model="bulkMode" />
                 <button
                     :disabled="bulkBusy"
-                    class="border-lava/30 bg-lava/10 text-lava hover:bg-lava/20 rounded-lg border
-                        px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50"
+                    class="settings-button-danger"
                     @click="recheckSelected"
                 >
                     {{ bulkBusy ? 'Queuing...' : `Re-check ${selected.size}` }}
                 </button>
                 <button
-                    class="text-dim text-[11px] transition-colors hover:text-white"
+                    class="text-dim text-[13px] transition-colors hover:text-white"
                     @click="selected = new Set()"
                 >
                     Clear
@@ -161,19 +158,21 @@ defineExpose({ reload: load });
             </template>
         </div>
 
-        <div v-if="error" class="text-lava py-4 text-center text-xs">{{ error }}</div>
-        <div v-else-if="loading && rows.length === 0" class="text-dim py-6 text-center text-xs">
+        <div v-if="error" class="text-lava py-4 text-center text-[13px]">{{ error }}</div>
+        <div v-else-if="loading && rows.length === 0" class="text-dim py-6 text-center text-[13px]">
             Loading...
         </div>
-        <div v-else-if="rows.length === 0" class="text-dim py-6 text-center text-xs">No scenes</div>
+        <div v-else-if="rows.length === 0" class="text-dim py-6 text-center text-[13px]">
+            No scenes
+        </div>
         <div v-else class="overflow-x-auto" :class="{ 'opacity-60': loading }">
-            <table class="w-full min-w-[560px] table-fixed text-left text-xs">
+            <table class="w-full min-w-[560px] table-fixed text-left text-[13px]">
                 <thead>
-                    <tr class="text-dim border-border border-b text-[10px] uppercase">
+                    <tr class="text-dim border-border border-b text-xs">
                         <th v-if="canRun" class="w-7 pb-2">
                             <input
                                 type="checkbox"
-                                class="accent-lava h-3 w-3 cursor-pointer"
+                                class="accent-lava h-4 w-4 cursor-pointer"
                                 :checked="allSelected"
                                 aria-label="Select the page"
                                 @change="togglePage"
@@ -213,16 +212,16 @@ defineExpose({ reload: load });
         >
             <button
                 :disabled="page <= 1 || loading"
-                class="text-dim disabled:hover:text-dim text-[11px] transition-colors
+                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
                     hover:text-white disabled:opacity-30"
                 @click="goTo(page - 1)"
             >
                 Previous
             </button>
-            <span class="text-dim text-[11px]">{{ page }} / {{ totalPages }}</span>
+            <span class="text-dim text-[13px]">{{ page }} / {{ totalPages }}</span>
             <button
                 :disabled="page >= totalPages || loading"
-                class="text-dim disabled:hover:text-dim text-[11px] transition-colors
+                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
                     hover:text-white disabled:opacity-30"
                 @click="goTo(page + 1)"
             >

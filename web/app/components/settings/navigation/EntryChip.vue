@@ -28,12 +28,12 @@ function onDragend() {
         v-if="item"
         type="button"
         draggable="true"
-        class="flex cursor-grab items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]
+        class="flex h-8 cursor-grab items-center gap-1.5 rounded-lg border px-3 text-[13px]
             font-medium transition-all active:cursor-grabbing"
         :class="[
             selected
                 ? 'border-lava/50 bg-lava/10 text-lava'
-                : 'border-border bg-panel/60 text-white/80 hover:border-white/25 hover:text-white',
+                : 'border-border bg-elevated text-white/90 hover:border-white/25 hover:text-white',
             dragged ? 'opacity-40' : '',
         ]"
         :aria-pressed="selected"
@@ -42,12 +42,12 @@ function onDragend() {
         @dragstart="onDragstart"
         @dragend="onDragend"
     >
-        <Icon :name="item.icon" size="13" class="shrink-0" />
+        <Icon :name="item.icon" size="15" class="shrink-0" />
         <span class="whitespace-nowrap">{{ item.label }}</span>
         <Icon
             v-if="item.required"
             name="heroicons:lock-closed"
-            size="10"
+            size="12"
             class="shrink-0 text-white/30"
         />
     </button>

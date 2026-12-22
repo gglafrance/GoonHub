@@ -13,14 +13,14 @@ const n = (v: number | undefined) => (v ?? 0).toLocaleString('en-US');
 
 <template>
     <div class="space-y-3">
-        <div v-if="!account.index_enabled" class="text-dim text-[11px]">
+        <div v-if="!account.index_enabled" class="text-dim text-[13px]">
             The local index is off: searches go live to the tracker.
             <template v-if="stats && stats.torrents > 0">
                 {{ n(stats.torrents) }} torrents are still in the index.
             </template>
         </div>
         <template v-else>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                 <span class="flex items-center gap-1.5 text-white">
                     <span
                         class="h-1.5 w-1.5 rounded-full"
@@ -45,7 +45,7 @@ const n = (v: number | undefined) => (v ?? 0).toLocaleString('en-US');
                 </span>
             </div>
             <div class="space-y-1">
-                <div class="text-dim flex justify-between text-[11px]">
+                <div class="text-dim flex justify-between text-[13px]">
                     <span>
                         {{ crawl?.backfill_done ? 'Full read done' : 'Full read' }}:
                         {{ n(progress.indexed) }}
@@ -63,13 +63,13 @@ const n = (v: number | undefined) => (v ?? 0).toLocaleString('en-US');
                         :style="{ width: `${progress.percent ?? 0}%` }"
                     />
                 </div>
-                <p class="text-dim text-[11px]">
+                <p class="text-dim text-[13px]">
                     {{ n(stats?.with_details) }} with details ·
                     {{ n(stats?.details_queued) }} details queued ·
                     {{ n(stats?.excluded) }} excluded
                 </p>
             </div>
-            <p v-if="crawl?.last_error" class="text-lava text-[11px]">
+            <p v-if="crawl?.last_error" class="text-lava text-[13px]">
                 {{ crawl.last_error }}
                 <template v-if="crawl.last_error_at">
                     (<NuxtTime :datetime="crawl.last_error_at" relative />)

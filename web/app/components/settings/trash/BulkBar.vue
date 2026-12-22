@@ -22,9 +22,9 @@ const { formatSize } = useFormatter();
 <template>
     <div
         class="border-border bg-panel/80 sticky top-[var(--app-header-h)] z-30 flex flex-wrap
-            items-center justify-between gap-2 rounded-lg border px-3 py-2 backdrop-blur-md"
+            items-center justify-between gap-2 rounded-lg border px-4 py-2.5 backdrop-blur-md"
     >
-        <div class="flex flex-wrap items-center gap-3 text-[11px]">
+        <div class="flex flex-wrap items-center gap-3 text-[13px]">
             <span class="text-white">
                 <span class="text-lava font-semibold">{{ selectedCount }}</span>
                 selected
@@ -53,25 +53,22 @@ const { formatSize } = useFormatter();
                 Clear
             </button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <button
-                class="border-border text-dim hover:border-emerald/40 hover:text-emerald flex
-                    items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium
-                    transition-all disabled:opacity-40"
+                class="settings-button"
                 :disabled="selectedCount === 0 || busy"
                 @click="emit('restore')"
             >
-                <Icon name="heroicons:arrow-uturn-left" size="12" />
-                Restore selected
+                <Icon name="heroicons:arrow-uturn-left" size="14" />
+                Restore
             </button>
             <button
-                class="flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-[11px]
-                    font-medium text-white transition-all hover:bg-red-500 disabled:opacity-40"
+                class="settings-button-danger"
                 :disabled="selectedCount === 0 || busy"
                 @click="emit('delete')"
             >
-                <Icon v-if="busy" name="svg-spinners:ring-resize" size="12" />
-                <Icon v-else name="heroicons:trash" size="12" />
+                <Icon v-if="busy" name="svg-spinners:ring-resize" size="14" />
+                <Icon v-else name="heroicons:trash" size="14" />
                 Delete permanently
             </button>
         </div>

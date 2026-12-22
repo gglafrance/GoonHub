@@ -33,7 +33,7 @@ const detail = computed(() => {
         <td v-if="canRun" class="py-2">
             <input
                 type="checkbox"
-                class="accent-lava h-3 w-3 cursor-pointer"
+                class="accent-lava h-4 w-4 cursor-pointer"
                 :checked="selected"
                 :aria-label="`Select ${row.title}`"
                 @change="emit('toggleSelect')"
@@ -47,29 +47,28 @@ const detail = computed(() => {
             >
                 {{ row.title || `Scene ${row.scene_id}` }}
             </NuxtLink>
-            <span class="text-dim text-[10px]">
+            <span class="text-dim text-xs">
                 {{ row.duration ? formatDuration(row.duration) : 'no duration' }}
             </span>
         </td>
         <td class="py-2 pr-3">
             <span
                 :class="[
-                    `inline-flex items-center gap-1 rounded border px-1.5 py-px text-[10px]
-                    font-medium`,
+                    'inline-flex items-center gap-1 rounded border px-1.5 py-px text-xs font-medium',
                     state.cls,
                 ]"
                 :title="state.label"
             >
-                <Icon :name="state.icon" size="11" />
+                <Icon :name="state.icon" size="14" />
                 {{ integrityStatusLabel(row.status) }}
             </span>
-            <span v-if="row.mode" class="text-dim ml-1 text-[10px]">{{ row.mode }}</span>
-            <div v-if="state.stale" class="text-[10px] text-amber-400">file changed</div>
-            <div v-else-if="row.suspect && !row.status" class="text-[10px] text-amber-300">
+            <span v-if="row.mode" class="text-dim ml-1 text-xs">{{ row.mode }}</span>
+            <div v-if="state.stale" class="text-xs text-amber-400">file changed</div>
+            <div v-else-if="row.suspect && !row.status" class="text-xs text-amber-300">
                 suspect, not checked yet
             </div>
         </td>
-        <td class="text-dim py-2 pr-3 text-[11px]">
+        <td class="text-dim py-2 pr-3 text-[13px]">
             <button
                 v-if="detail"
                 class="block w-full truncate text-left transition-colors hover:text-white"
@@ -83,7 +82,7 @@ const detail = computed(() => {
                 {{ row.error_count }} decode errors
             </span>
         </td>
-        <td class="text-dim py-2 pr-3 text-[10px]">
+        <td class="text-dim py-2 pr-3 text-xs">
             <template v-if="row.checked_at">
                 <NuxtTime :datetime="row.checked_at" relative />
                 <div v-if="row.check_duration_ms">
@@ -95,7 +94,7 @@ const detail = computed(() => {
         <td v-if="canRun" class="py-2 text-right whitespace-nowrap">
             <button
                 :disabled="busy"
-                class="text-dim rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors
+                class="text-dim rounded px-1.5 py-0.5 text-xs font-medium transition-colors
                     hover:bg-white/10 hover:text-white disabled:opacity-40"
                 title="Quick check"
                 @click="emit('recheck', 'quick')"
@@ -104,7 +103,7 @@ const detail = computed(() => {
             </button>
             <button
                 :disabled="busy"
-                class="text-dim rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors
+                class="text-dim rounded px-1.5 py-0.5 text-xs font-medium transition-colors
                     hover:bg-white/10 hover:text-white disabled:opacity-40"
                 title="Full check (decodes the whole file)"
                 @click="emit('recheck', 'full')"
@@ -115,7 +114,7 @@ const detail = computed(() => {
     </tr>
     <tr v-if="expanded" class="border-border/50 border-b">
         <td :colspan="canRun ? 6 : 4" class="pb-3">
-            <p v-if="row.decoded_seconds" class="text-dim mb-1 text-[10px]">
+            <p v-if="row.decoded_seconds" class="text-dim mb-1 text-xs">
                 Decoded {{ formatDuration(Math.round(row.decoded_seconds)) }}
                 <template v-if="row.expected_seconds">
                     of {{ formatDuration(Math.round(row.expected_seconds)) }}
@@ -127,11 +126,11 @@ const detail = computed(() => {
             </p>
             <pre
                 v-if="row.error_excerpt"
-                class="bg-void/60 text-dim max-h-48 overflow-auto rounded-lg p-2 font-mono
-                    text-[10px] whitespace-pre-wrap"
+                class="bg-void/60 text-dim max-h-48 overflow-auto rounded-lg p-2 font-mono text-xs
+                    whitespace-pre-wrap"
                 >{{ row.error_excerpt }}</pre
             >
-            <p v-else-if="row.suspect_error" class="text-dim text-[10px]">
+            <p v-else-if="row.suspect_error" class="text-dim text-xs">
                 Processing error: {{ row.suspect_error }}
             </p>
         </td>

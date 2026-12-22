@@ -62,7 +62,9 @@ const lockScroll = (on: boolean) => {
                 @keydown.esc.stop="emit('close')"
             >
                 <div class="border-border flex items-center gap-3 border-b px-4 py-2.5 sm:px-5">
-                    <h2 class="truncate text-sm font-semibold text-white">Videos of the channel</h2>
+                    <h2 class="truncate text-[15px] font-semibold text-white">
+                        Videos of the channel
+                    </h2>
                     <button
                         type="button"
                         class="text-dim ml-auto flex h-8 w-8 items-center justify-center rounded-lg
@@ -75,11 +77,11 @@ const lockScroll = (on: boolean) => {
                     </button>
                 </div>
                 <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
-                    <p class="text-dim text-xs">
+                    <p class="text-dim text-[13px]">
                         Every video that matches can air, for everyone who may see it. Without any
                         criterion, the whole library does.
                     </p>
-                    <label v-if="saved.length" class="text-dim flex items-center gap-2 text-xs">
+                    <label v-if="saved.length" class="text-dim flex items-center gap-2 text-[13px]">
                         Start from a saved search
                         <UiSelectMenu
                             class="w-56"
@@ -91,7 +93,7 @@ const lockScroll = (on: boolean) => {
                             @update:model-value="startFrom"
                         />
                     </label>
-                    <p v-if="dropped" class="text-muted text-[11px]">
+                    <p v-if="dropped" class="text-muted text-[13px]">
                         The criteria about your own activity, or the size of the files, were left
                         out: a channel is the same for everyone.
                     </p>
@@ -102,24 +104,19 @@ const lockScroll = (on: boolean) => {
                 <div class="border-border flex justify-end gap-2 border-t px-4 py-3 sm:px-5">
                     <button
                         type="button"
-                        class="text-dim mr-auto text-xs hover:text-white"
+                        class="text-dim mr-auto text-[13px] hover:text-white"
                         @click="store.resetFilters()"
                     >
                         Clear
                     </button>
                     <button
                         type="button"
-                        class="text-dim px-3 text-xs hover:text-white"
+                        class="text-dim px-3 text-[13px] hover:text-white"
                         @click="emit('close')"
                     >
                         Cancel
                     </button>
-                    <button
-                        type="button"
-                        class="bg-lava hover:bg-lava-glow text-on-lava rounded-lg px-4 py-1.5
-                            text-xs font-semibold"
-                        @click="save"
-                    >
+                    <button type="button" class="settings-button-primary" @click="save">
                         Use these videos
                     </button>
                 </div>

@@ -101,7 +101,7 @@ const save = async () => {
             >
                 <Icon name="heroicons:arrow-left" size="18" />
             </button>
-            <h3 class="text-sm font-semibold text-white">
+            <h3 class="text-[15px] font-semibold text-white">
                 {{ channel ? channel.name : 'New channel' }}
             </h3>
         </div>
@@ -114,10 +114,10 @@ const save = async () => {
             @changed="emit('changed', $event)"
         />
 
-        <section class="glass-panel space-y-3 p-4">
+        <section class="settings-panel space-y-4 p-4 sm:p-5">
             <div>
-                <h4 class="text-xs font-semibold text-white">What it airs</h4>
-                <p class="text-dim text-[11px]">
+                <h4 class="text-sm font-semibold text-white">What it airs</h4>
+                <p class="text-dim text-[13px]">
                     {{
                         draft.slots.length
                             ? 'Outside the time slots below.'
@@ -131,16 +131,16 @@ const save = async () => {
 
         <TvManageSlots v-model="draft.slots" :time-zone="info.defaults.time_zone" />
 
-        <section class="glass-panel space-y-2 p-4">
+        <section class="settings-panel space-y-3 p-4 sm:p-5">
             <div>
-                <h4 class="text-xs font-semibold text-white">While watching</h4>
-                <p class="text-dim text-[11px]">Only while the settings of the TV allow them.</p>
+                <h4 class="text-sm font-semibold text-white">While watching</h4>
+                <p class="text-dim text-[13px]">Only while the settings of the TV allow them.</p>
             </div>
-            <label class="flex items-center gap-2 text-xs text-white">
+            <label class="flex items-center gap-2 text-[13px] text-white">
                 <input v-model="draft.chat_enabled" type="checkbox" class="accent-lava" />
                 Live chat
             </label>
-            <label class="flex items-center gap-2 text-xs text-white">
+            <label class="flex items-center gap-2 text-[13px] text-white">
                 <input v-model="draft.reactions_enabled" type="checkbox" class="accent-lava" />
                 Live reactions over the video
             </label>
@@ -161,17 +161,12 @@ const save = async () => {
         >
             <button
                 type="button"
-                class="text-dim px-3 text-xs hover:text-white"
+                class="text-dim px-3 text-[13px] hover:text-white"
                 @click="emit('close')"
             >
                 Cancel
             </button>
-            <button
-                type="submit"
-                class="bg-lava hover:bg-lava-glow text-on-lava rounded-lg px-4 py-1.5 text-xs
-                    font-semibold disabled:opacity-40"
-                :disabled="saving"
-            >
+            <button type="submit" class="settings-button-primary" :disabled="saving">
                 {{ saving ? 'Saving...' : channel ? 'Save' : 'Create the channel' }}
             </button>
         </div>

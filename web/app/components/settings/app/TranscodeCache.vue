@@ -19,7 +19,7 @@ const usedPercent = computed(() => {
 
 const maxAgeLabel = computed(() => {
     const seconds = stats.value?.max_age_seconds ?? 0;
-    if (seconds >= 86400 && seconds % 86400 === 0) return `${seconds / 86400} d`;
+    if (seconds >= 86400 && seconds % 86400 === 0) return plural(seconds / 86400, 'day');
     if (seconds >= 3600) return `${Math.round(seconds / 3600)} h`;
     return `${Math.round(seconds / 60)} min`;
 });
@@ -55,78 +55,68 @@ onMounted(load);
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <div class="mb-2 flex items-center justify-between">
-            <h3 class="text-sm font-semibold text-white">Transcode Cache</h3>
+    <SettingsSection
+        title="Conversion cache"
+        description="Converted videos are kept so that playing them again or seeking back is instant. The oldest go first when it is full."
+    >
+        <template #actions>
             <button
-                class="text-dim transition-colors hover:text-white disabled:opacity-40"
+                type="button"
+                class="settings-button"
                 :disabled="loading"
+                aria-label="Refresh"
                 title="Refresh"
                 @click="load"
             >
-                <Icon name="heroicons:arrow-path" size="14" :class="{ 'animate-spin': loading }" />
+                <Icon name="heroicons:arrow-path" size="15" :class="{ 'animate-spin': loading }" />
             </button>
-        </div>
-        <p class="text-dim mb-4 text-xs">
-            What on-the-fly conversions produced is kept, so that replays, seeks back and other
-            viewers of the same part don't run ffmpeg again. Least recently used conversions are
-            removed above the size limit or after the max age.
-        </p>
+        </template>
 
-        <div v-if="stats && !stats.enabled" class="text-dim text-xs">
-            The cache is turned off in the server configuration (<code class="text-white"
+        <p v-if="stats && !stats.enabled" class="text-dim px-5 py-4 text-[13px]">
+            Turned off in the server configuration (<code class="text-white"
                 >streaming.transcode.cache.enabled</code
             >).
-        </div>
-
-        <div v-else-if="stats" class="space-y-3">
-            <div class="grid grid-cols-3 gap-3">
-                <div class="border-border rounded-lg border bg-white/2 px-3 py-2">
-                    <div class="text-dim text-[11px] tracking-wide uppercase">Size</div>
-                    <div class="text-sm font-semibold text-white">
+        </p>
+        <template v-else-if="stats">
+            <div class="space-y-2.5 px-4 py-4 sm:px-5">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                    <span class="font-medium text-white">
                         {{ formatSize(stats.size_bytes) }}
-                        <span class="text-dim text-xs font-normal">
-                            / {{ formatSize(stats.max_size_bytes) }}
+                        <span class="text-dim font-normal">
+                            of {{ formatSize(stats.max_size_bytes) }}
                         </span>
-                    </div>
+                    </span>
+                    <span class="text-dim text-[13px]">
+                        {{ stats.entries.toLocaleString() }}
+                        conversion{{ stats.entries === 1 ? '' : 's'
+                        }}<template v-if="stats.in_progress"
+                            >, {{ stats.in_progress }} running</template
+                        >, kept {{ maxAgeLabel }}
+                    </span>
                 </div>
-                <div class="border-border rounded-lg border bg-white/2 px-3 py-2">
-                    <div class="text-dim text-[11px] tracking-wide uppercase">Conversions</div>
-                    <div class="text-sm font-semibold text-white">
-                        {{ stats.entries }}
-                        <span v-if="stats.in_progress" class="text-xs font-normal text-emerald-400">
-                            {{ stats.in_progress }} running
-                        </span>
-                    </div>
-                </div>
-                <div class="border-border rounded-lg border bg-white/2 px-3 py-2">
-                    <div class="text-dim text-[11px] tracking-wide uppercase">Max age</div>
-                    <div class="text-sm font-semibold text-white">{{ maxAgeLabel }}</div>
+                <div class="h-1.5 overflow-hidden rounded-full bg-white/8">
+                    <div
+                        class="bg-lava h-full rounded-full transition-all"
+                        :style="{ width: `${usedPercent}%` }"
+                    />
                 </div>
             </div>
-
-            <div class="h-1 overflow-hidden rounded-full bg-white/5">
-                <div class="bg-lava h-full transition-all" :style="{ width: `${usedPercent}%` }" />
-            </div>
-
-            <div class="flex items-center justify-between gap-3">
-                <p class="text-xs">
-                    <span v-if="message" class="text-emerald-400">{{ message }}</span>
-                    <span v-else-if="error" class="text-red-400">{{ error }}</span>
-                </p>
+            <SettingsRow
+                label="Clear the conversion cache"
+                hint="The original videos are not touched."
+            >
                 <button
+                    type="button"
+                    class="settings-button-danger"
                     :disabled="stats.entries === 0"
-                    class="border-border text-dim rounded-lg border px-3 py-1.5 text-xs
-                        transition-colors hover:border-red-500/50 hover:text-red-400
-                        disabled:cursor-not-allowed disabled:opacity-40"
                     @click="showConfirm = true"
                 >
-                    Clear cache
+                    Clear
                 </button>
-            </div>
-        </div>
-
-        <p v-else-if="error" class="text-xs text-red-400">{{ error }}</p>
+            </SettingsRow>
+        </template>
+        <p v-if="message" role="status" class="text-emerald px-5 py-3 text-[13px]">{{ message }}</p>
+        <p v-if="error" role="alert" class="text-lava px-5 py-3 text-[13px]">{{ error }}</p>
 
         <SettingsAppTranscodeCacheClearModal
             :visible="showConfirm"
@@ -136,5 +126,5 @@ onMounted(load);
             @close="showConfirm = false"
             @confirm="clear"
         />
-    </div>
+    </SettingsSection>
 </template>

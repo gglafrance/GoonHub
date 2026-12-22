@@ -6,12 +6,12 @@ const perms = useMyPermissions();
 </script>
 
 <template>
-    <div class="space-y-6">
+    <div class="space-y-9">
         <SettingsAnalysisPanel
             v-if="perms.has('analysis:manage')"
             kind="tracklists"
             title="Analysis"
-            description="Finds the passages shared by the videos by comparing the fingerprints already stored. No video file is read."
+            description="Compares the fingerprints already stored to find the parts videos have in common. No video file is read."
             :groups="TRACKLIST_FIELDS"
             :facts="
                 (_: TracklistSettings, s: TracklistStatus) => [

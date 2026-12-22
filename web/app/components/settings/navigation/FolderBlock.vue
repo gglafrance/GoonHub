@@ -37,7 +37,7 @@ function onDragend() {
         <button
             type="button"
             draggable="true"
-            class="flex cursor-grab items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px]
+            class="flex cursor-grab items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px]
                 font-semibold transition-colors active:cursor-grabbing"
             :class="selected ? 'text-lava' : 'hover:text-lava text-white'"
             :aria-pressed="selected"
@@ -46,9 +46,9 @@ function onDragend() {
             @dragstart="onDragstart"
             @dragend="onDragend"
         >
-            <Icon :name="folder.icon || 'heroicons:folder'" size="13" class="shrink-0" />
+            <Icon :name="folder.icon || 'heroicons:folder'" size="15" class="shrink-0" />
             <span class="truncate">{{ folder.name }}</span>
-            <Icon name="heroicons:chevron-down" size="10" class="shrink-0 text-white/40" />
+            <Icon name="heroicons:chevron-down" size="12" class="shrink-0 text-white/40" />
         </button>
         <SettingsNavigationEntryList
             :loc="{ kind: 'folder', folderId: folder.id }"

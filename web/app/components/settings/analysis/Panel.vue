@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 
 const api = useApiAnalysis<Settings, Status>(props.kind);
-const { message, error, setMessage, setError } = useSettingsMessage();
+const { error, setError } = useSettingsMessage();
 
 const settings = shallowRef<Settings | null>(null);
 const status = shallowRef<Status | null>(null);
@@ -37,14 +37,10 @@ const load = async () => {
     }
 };
 
+/** Called by the save bar, which shows the error when it throws */
 const save = async (changes: Partial<Settings>) => {
-    try {
-        settings.value = await api.saveSettings(changes);
-        setMessage('Settings saved');
-        await loadStatus();
-    } catch (e: unknown) {
-        setError(e, 'Failed to save the settings');
-    }
+    settings.value = await api.saveSettings(changes);
+    await loadStatus();
 };
 
 const act = async (action: () => Promise<unknown>) => {
@@ -69,37 +65,22 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <p
-            v-if="message"
-            role="status"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </p>
-        <p
-            v-if="error"
-            role="alert"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </p>
+    <div class="space-y-9">
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
-        <div class="glass-panel p-5">
-            <h3 class="mb-2 text-sm font-semibold text-white">{{ title }}</h3>
-            <p class="text-dim mb-4 text-xs">{{ description }}</p>
-            <ul v-if="settings && status" class="mb-4 text-xs text-white/80">
-                <li v-for="fact in facts(settings, status)" :key="fact">{{ fact }}</li>
-            </ul>
-            <SettingsAnalysisRunPanel
-                v-if="status"
-                :status="status"
-                @start="(scope) => act(() => api.startRun(scope))"
-                @change="(action) => act(() => api.changeRun(action))"
-            />
-            <LoadingSpinner v-else-if="!error" />
-        </div>
+        <SettingsSection :title="title" :description="description">
+            <div class="px-4 py-4 sm:px-5">
+                <SettingsAnalysisRunPanel
+                    v-if="status"
+                    :status="status"
+                    :facts="settings ? facts(settings, status) : []"
+                    @start="(scope) => act(() => api.startRun(scope))"
+                    @change="(action) => act(() => api.changeRun(action))"
+                />
+                <LoadingSpinner v-else-if="!error" />
+            </div>
+        </SettingsSection>
 
-        <SettingsAnalysisForm v-if="settings" :groups="groups" :settings="settings" @save="save" />
+        <SettingsAnalysisForm v-if="settings" :groups="groups" :settings="settings" :save="save" />
     </div>
 </template>

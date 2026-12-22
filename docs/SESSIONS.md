@@ -110,7 +110,7 @@ Env: `GOONHUB_AUTH_SESSIONS_<KEY>` (e.g. `GOONHUB_AUTH_SESSIONS_RETENTION=90d`).
 |---|---|---|
 | `sessions:view_own` | Settings > Account > Sessions: one's own devices | `user`, `moderator`, from `scenes:view` |
 | `sessions:revoke_own` | Sign out one of one's devices, "Sign out all other sessions" | `user`, `moderator`, from `scenes:view` |
-| `sessions:view_all` | Every user's sessions (with their IP addresses): Settings > Users > Active Sessions, and the Sessions button of a user | none (admin) |
+| `sessions:view_all` | Every user's sessions (with their IP addresses): Settings > People > Active Sessions, and the Sessions button of a user | none (admin) |
 | `sessions:revoke_all` | Sign out a session of any user, or all of a user's sessions | none (admin) |
 | `sessions:revoke_everyone` | "Sign out everyone", confirmed | none (admin) |
 

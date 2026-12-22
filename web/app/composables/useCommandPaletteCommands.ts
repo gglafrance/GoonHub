@@ -255,19 +255,19 @@ export function useCommandPaletteCommands() {
             }
         }
 
-        // Settings tabs and sub-tabs
-        for (const entry of settingsDestinations(perms.has)) {
-            const scope = SETTINGS_SPACES[entry.space];
-            items.push({
-                id: 'page:' + entry.to,
-                group: 'pages',
-                label: scope + ' � ' + entry.label,
-                sublabel: entry.group,
-                icon: entry.icon,
-                to: entry.to,
-                keywords: ['Settings', entry.keywords, entry.group, scope],
-                hint: scope,
-            });
+        for (const section of settingsSections.value) {
+            for (const page of section.pages) {
+                items.push({
+                    id: 'page:' + settingsPageLink(page),
+                    group: 'pages',
+                    label: page.label,
+                    sublabel: section.pages.length > 1 ? section.label : undefined,
+                    icon: section.icon,
+                    to: settingsPageLink(page),
+                    keywords: ['Settings', section.label, page.keywords ?? ''],
+                    hint: 'Settings',
+                });
+            }
         }
 
         // Duels and tier lists can be turned off for the instance (docs/DUELS.md)
@@ -277,6 +277,25 @@ export function useCommandPaletteCommands() {
         ]);
         return items.filter((item) => allowed(item) && !off.has(item.id));
     });
+
+    const settingsSections = computed(() => visibleSettingsSections(perms.has));
+
+    /** Settings inside the settings pages matching the typed text (docs/SETTINGS.md). */
+    const findSettings = (query: string, limit: number): PaletteItem[] =>
+        searchSettings(settingsSections.value, query, Infinity)
+            // Found by its own name, not only by the name of its page
+            .filter((m) => m.setting && m.score >= 3)
+            .slice(0, limit)
+            .map(({ section, page, setting, to }) => ({
+                id: 'setting:' + to,
+                group: 'settings',
+                label: setting,
+                sublabel:
+                    section.pages.length > 1 ? `${section.label} › ${page.label}` : section.label,
+                icon: section.icon,
+                to,
+                hint: 'Settings',
+            }));
 
     const corePages = computed(() => pages.value.filter((p) => CORE_PAGE_IDS.has(p.id)));
 
@@ -426,6 +445,7 @@ export function useCommandPaletteCommands() {
     return {
         pages,
         corePages,
+        findSettings,
         actions,
         context,
         loadContext,

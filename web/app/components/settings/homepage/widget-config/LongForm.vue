@@ -27,7 +27,7 @@ const includeUnwatched = computed({
             label="Unwatched"
             description="Long scenes you have never watched"
         />
-        <p v-if="!includeInProgress && !includeUnwatched" class="text-lava text-[11px]">
+        <p v-if="!includeInProgress && !includeUnwatched" class="text-lava text-xs">
             Enable at least one of them.
         </p>
         <SettingsHomepageWidgetConfigScenesTagPicker v-model="config" />

@@ -96,36 +96,41 @@ function dissolve() {
     editor.select(null);
 }
 
-const buttonClass = `border-border text-dim hover:border-lava/30 flex h-7 items-center gap-1
-    rounded-md border px-2 text-[11px] font-medium transition-all hover:text-white
-    disabled:pointer-events-none disabled:opacity-30`;
+const buttonClass = 'settings-button h-8 px-3';
 </script>
 
 <template>
-    <div v-if="entry && (item || folder)" class="glass-panel space-y-3 p-4">
+    <!-- Floats above the save bar: the selected item can be far from the end of the page -->
+    <div
+        v-if="entry && (item || folder)"
+        class="settings-panel bg-elevated fixed inset-x-3 z-30 mx-auto max-h-[45dvh] max-w-2xl
+            space-y-4 overflow-y-auto border-white/25 p-4 shadow-2xl shadow-black/60"
+        :style="{ bottom: 'calc(var(--app-bottom-clear, 0px) + 5rem)' }"
+    >
         <div class="flex items-center justify-between gap-2">
-            <div class="flex min-w-0 items-center gap-2 text-xs font-semibold text-white">
+            <div class="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
                 <Icon
                     :name="folder ? folder.icon || 'heroicons:folder' : item!.icon"
-                    size="14"
+                    size="16"
                     class="text-lava shrink-0"
                 />
                 <span class="truncate">{{ folder ? `Folder ${folder.name}` : item!.label }}</span>
                 <span
                     v-if="item?.required"
-                    class="text-dim rounded-full border border-white/10 px-1.5 py-px text-[9px]
-                        font-medium tracking-wider uppercase"
+                    class="text-dim rounded-full border border-white/10 px-2 py-px text-xs
+                        font-medium"
                 >
                     Always shown
                 </span>
             </div>
             <button
                 type="button"
-                class="text-dim hover:text-white"
+                class="text-dim flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+                    hover:bg-white/8 hover:text-white"
                 aria-label="Close the selection"
                 @click="editor.select(null)"
             >
-                <Icon name="heroicons:x-mark" size="14" />
+                <Icon name="heroicons:x-mark" size="16" />
             </button>
         </div>
 
@@ -137,7 +142,7 @@ const buttonClass = `border-border text-dim hover:border-lava/30 flex h-7 items-
                 aria-label="Move left"
                 @click="shift(-1)"
             >
-                <Icon name="heroicons:arrow-left" size="12" />
+                <Icon name="heroicons:arrow-left" size="15" />
                 Left
             </button>
             <button
@@ -148,34 +153,20 @@ const buttonClass = `border-border text-dim hover:border-lava/30 flex h-7 items-
                 @click="shift(1)"
             >
                 Right
-                <Icon name="heroicons:arrow-right" size="12" />
+                <Icon name="heroicons:arrow-right" size="15" />
             </button>
-            <div class="relative w-56">
-                <select
-                    :value="currentKey"
-                    aria-label="Move to"
-                    class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 h-7
-                        w-full appearance-none rounded-md border pr-8 pl-2.5 text-[11px] text-white
-                        transition-all focus:ring-1 focus:outline-none"
-                    @change="moveTo(($event.target as HTMLSelectElement).value)"
-                >
-                    <option
-                        v-for="opt in moveOptions"
-                        :key="opt.value"
-                        :value="opt.value"
-                        class="bg-panel"
-                    >
-                        {{ opt.label }}
-                    </option>
-                </select>
-                <Icon
-                    name="heroicons:chevron-down"
-                    size="12"
-                    class="text-dim pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2"
-                />
-            </div>
+            <select
+                :value="currentKey"
+                aria-label="Move to"
+                class="settings-select h-8 w-60 max-w-full text-[13px]"
+                @change="moveTo(($event.target as HTMLSelectElement).value)"
+            >
+                <option v-for="opt in moveOptions" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                </option>
+            </select>
             <button v-if="isHidden" type="button" :class="buttonClass" @click="show">
-                <Icon name="heroicons:eye" size="12" />
+                <Icon name="heroicons:eye" size="15" />
                 Show again
             </button>
         </div>
@@ -183,24 +174,23 @@ const buttonClass = `border-border text-dim hover:border-lava/30 flex h-7 items-
         <div v-if="folder" class="border-border space-y-3 border-t pt-3">
             <div class="flex flex-wrap items-end gap-2">
                 <label class="flex flex-col gap-1">
-                    <span class="text-dim text-[10px]">Name</span>
+                    <span class="text-[13px] font-medium text-white">Name</span>
                     <input
                         v-model="name"
                         type="text"
                         :maxlength="MAX_NAV_FOLDER_NAME_LENGTH"
-                        class="border-border bg-void/80 focus:border-lava/40 w-56 rounded-lg border
-                            px-3 py-1.5 text-xs text-white focus:outline-none"
+                        class="settings-input w-56"
                         :class="{ '!border-lava/60': !nameValid }"
                         @input="rename"
                     />
                 </label>
                 <button type="button" :class="buttonClass" @click="dissolve">
-                    <Icon name="heroicons:arrows-pointing-out" size="12" />
+                    <Icon name="heroicons:arrows-pointing-out" size="15" />
                     Dissolve folder
                 </button>
             </div>
             <div>
-                <div class="text-dim mb-1 text-[10px]">Icon</div>
+                <div class="mb-1.5 text-[13px] font-medium text-white">Icon</div>
                 <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="Folder icon">
                     <button
                         v-for="icon in NAV_FOLDER_ICONS"
@@ -209,7 +199,7 @@ const buttonClass = `border-border text-dim hover:border-lava/30 flex h-7 items-
                         role="radio"
                         :aria-checked="(folder.icon || 'heroicons:folder') === icon"
                         :aria-label="icon.replace('heroicons:', '')"
-                        class="flex h-7 w-7 items-center justify-center rounded-md border
+                        class="flex h-9 w-9 items-center justify-center rounded-md border
                             transition-all"
                         :class="
                             (folder.icon || 'heroicons:folder') === icon
@@ -218,13 +208,13 @@ const buttonClass = `border-border text-dim hover:border-lava/30 flex h-7 items-
                         "
                         @click="setIcon(icon)"
                     >
-                        <Icon :name="icon" size="14" />
+                        <Icon :name="icon" size="16" />
                     </button>
                 </div>
             </div>
         </div>
-        <p v-else-if="item && !item.folderable" class="text-dim text-[10px]">
-            This item opens a panel under its button: it stays in a bar (not in a folder).
+        <p v-else-if="item && !item.folderable" class="text-dim text-[13px]">
+            This item opens a panel: it cannot go into a folder.
         </p>
     </div>
 </template>

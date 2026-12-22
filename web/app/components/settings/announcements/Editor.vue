@@ -56,20 +56,17 @@ function reset() {
     preview.value = false;
 }
 defineExpose({ reset });
-
-const inputClass = `border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-full
-    rounded-lg border px-3 py-2 text-sm text-white transition-all focus:ring-1 focus:outline-none`;
 </script>
 
 <template>
-    <form class="space-y-3" @submit.prevent="submit">
+    <form class="space-y-4" @submit.prevent="submit">
         <div>
-            <div class="mb-1 flex items-center justify-between">
-                <label for="announcement-title" class="text-dim text-[11px] font-medium">
+            <div class="mb-1.5 flex items-center justify-between">
+                <label for="announcement-title" class="text-sm font-medium text-white">
                     Title
                 </label>
                 <span
-                    class="font-mono text-[10px]"
+                    class="text-xs tabular-nums"
                     :class="titleLength > MAX_ANNOUNCEMENT_TITLE_LENGTH ? 'text-lava' : 'text-dim'"
                 >
                     {{ titleLength }}/{{ MAX_ANNOUNCEMENT_TITLE_LENGTH }}
@@ -79,42 +76,32 @@ const inputClass = `border-border bg-void/80 focus:border-lava/40 focus:ring-lav
                 id="announcement-title"
                 v-model="title"
                 type="text"
-                :class="inputClass"
+                class="settings-input w-full"
                 placeholder="Maintenance tonight"
                 autocomplete="off"
             />
         </div>
 
         <div>
-            <div class="mb-1 flex items-center justify-between gap-2">
-                <label for="announcement-body" class="text-dim text-[11px] font-medium">
-                    Text
-                </label>
+            <div class="mb-1.5 flex items-center justify-between gap-2">
+                <label for="announcement-body" class="text-sm font-medium text-white"> Text </label>
                 <div class="flex items-center gap-2">
                     <span
-                        class="font-mono text-[10px]"
+                        class="text-xs tabular-nums"
                         :class="
                             bodyLength > MAX_ANNOUNCEMENT_BODY_LENGTH ? 'text-lava' : 'text-dim'
                         "
                     >
                         {{ bodyLength }}/{{ MAX_ANNOUNCEMENT_BODY_LENGTH }}
                     </span>
-                    <div class="border-border bg-void/50 flex rounded-md border p-0.5">
-                        <button
-                            v-for="mode in [false, true]"
-                            :key="String(mode)"
-                            type="button"
-                            class="rounded px-2 py-0.5 text-[10px] font-medium transition-all"
-                            :class="
-                                preview === mode
-                                    ? 'bg-lava/15 text-lava'
-                                    : 'text-dim hover:text-white'
-                            "
-                            @click="preview = mode"
-                        >
-                            {{ mode ? 'Preview' : 'Write' }}
-                        </button>
-                    </div>
+                    <UiSegmented
+                        v-model="preview"
+                        label="Write or preview"
+                        :options="[
+                            { value: false, label: 'Write' },
+                            { value: true, label: 'Preview' },
+                        ]"
+                    />
                 </div>
             </div>
             <textarea
@@ -122,13 +109,13 @@ const inputClass = `border-border bg-void/80 focus:border-lava/40 focus:ring-lav
                 id="announcement-body"
                 v-model="body"
                 rows="6"
-                :class="[inputClass, 'min-h-28 resize-y font-mono text-xs leading-relaxed']"
+                class="settings-input h-auto min-h-28 w-full resize-y py-2 leading-relaxed"
                 placeholder="**Bold**, *italic*, `code`, [a link](/playlists) and - lists"
             />
             <div v-if="preview">
                 <WhatsNewAnnouncement :announcement="previewAnnouncement" />
             </div>
-            <p class="text-dim mt-1 text-[11px]">
+            <p class="text-dim mt-1 text-[13px]">
                 Supports **bold**, *italic*, `code`, [links](/path) and lists starting with "- ".
                 HTML is shown as text.
             </p>
@@ -138,18 +125,12 @@ const inputClass = `border-border bg-void/80 focus:border-lava/40 focus:ring-lav
             <button
                 v-if="announcement"
                 type="button"
-                class="border-border hover:bg-surface-hover rounded-lg border px-3 py-1.5 text-xs
-                    text-white transition-colors"
+                class="settings-button"
                 @click="emit('cancel')"
             >
                 Cancel
             </button>
-            <button
-                type="submit"
-                :disabled="!valid || saving"
-                class="bg-lava hover:bg-lava-glow rounded-lg px-3 py-1.5 text-xs font-semibold
-                    text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-            >
+            <button type="submit" :disabled="!valid || saving" class="settings-button-primary">
                 {{ announcement ? 'Save' : 'Publish to everyone' }}
             </button>
         </div>

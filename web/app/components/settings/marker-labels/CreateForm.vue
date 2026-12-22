@@ -43,79 +43,55 @@ async function handleCreate() {
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <h3 class="mb-1 text-sm font-semibold text-white">Create Label</h3>
-        <p class="text-dim mb-5 text-[11px]">
-            Marker labels are shared by every user: they pick one of these when they add a marker.
-        </p>
-        <div class="space-y-4">
-            <div class="flex flex-wrap gap-4">
-                <div>
-                    <label
-                        class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                            uppercase"
-                    >
-                        Name
-                    </label>
-                    <input
-                        v-model="name"
-                        type="text"
-                        placeholder="Label name"
-                        :maxlength="MARKER_LABEL_MAX"
-                        class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-64
-                            rounded-lg border px-3.5 py-2.5 text-sm text-white transition-all
-                            focus:ring-1 focus:outline-none"
-                        @keydown.enter="handleCreate"
-                    />
-                </div>
-                <div class="min-w-64 flex-1">
-                    <label
-                        class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                            uppercase"
-                    >
-                        Description
-                    </label>
-                    <input
-                        v-model="description"
-                        type="text"
-                        placeholder="Optional"
-                        maxlength="500"
-                        class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20
-                            w-full rounded-lg border px-3.5 py-2.5 text-sm text-white transition-all
-                            focus:ring-1 focus:outline-none"
-                        @keydown.enter="handleCreate"
-                    />
-                </div>
-            </div>
-            <div>
-                <label
-                    class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase"
-                >
-                    Color
-                </label>
-                <div class="flex items-center gap-2">
-                    <button
-                        v-for="preset in TAG_COLOR_PRESETS"
-                        :key="preset"
-                        class="h-6 w-6 rounded-full border-2 transition-all"
-                        :class="
-                            color === preset
-                                ? 'scale-110 border-white'
-                                : 'border-transparent hover:scale-110'
-                        "
-                        :style="{ backgroundColor: preset }"
-                        @click="color = preset"
-                    />
-                </div>
+    <SettingsSection
+        title="New label"
+        description="Everyone picks from the same labels when they add a marker."
+    >
+        <form
+            class="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 sm:px-5"
+            @submit.prevent="handleCreate"
+        >
+            <input
+                v-model="name"
+                type="text"
+                placeholder="Label name"
+                aria-label="Label name"
+                :maxlength="MARKER_LABEL_MAX"
+                class="settings-input min-w-0 flex-1 basis-52"
+            />
+            <input
+                v-model="description"
+                type="text"
+                placeholder="Description (optional)"
+                aria-label="Description"
+                maxlength="500"
+                class="settings-input min-w-0 flex-2 basis-72"
+            />
+            <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Color">
+                <button
+                    v-for="preset in TAG_COLOR_PRESETS"
+                    :key="preset"
+                    type="button"
+                    role="radio"
+                    :aria-checked="color === preset"
+                    :aria-label="`Color ${preset}`"
+                    class="h-6 w-6 rounded-full border-2 transition-all"
+                    :class="
+                        color === preset
+                            ? 'scale-110 border-white'
+                            : 'border-transparent hover:scale-110'
+                    "
+                    :style="{ backgroundColor: preset }"
+                    @click="color = preset"
+                />
             </div>
             <button
+                type="submit"
                 :disabled="!name.trim() || creating"
-                class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-2 text-xs font-semibold
-                    text-white transition-all disabled:cursor-not-allowed disabled:opacity-40"
-                @click="handleCreate"
+                class="settings-button-primary ml-auto"
             >
-                Create Label
+                Create label
             </button>
-        </div>
-    </div>
+        </form>
+    </SettingsSection>
 </template>

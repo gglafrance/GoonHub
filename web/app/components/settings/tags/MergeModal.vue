@@ -99,12 +99,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70
+                p-4"
             @click.self="close"
         >
-            <div class="glass-panel border-border w-full max-w-md border p-6">
-                <h3 class="mb-1 text-sm font-semibold text-white">Merge Tags</h3>
-                <p class="text-dim mb-4 text-xs">
+            <div class="settings-panel w-full max-w-md overflow-visible p-6">
+                <h3 class="mb-1 text-[15px] font-semibold text-white">Merge tags</h3>
+                <p class="text-dim mb-4 text-[13px]">
                     Every scene, marker and playlist tagged with a merged tag gets the kept tag
                     instead, and the merged tags are deleted.
                 </p>
@@ -118,7 +119,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 
                 <div
                     v-if="target && sources.length > 0"
-                    class="bg-surface/50 border-border mt-4 space-y-2 rounded-lg border p-3 text-xs"
+                    class="bg-surface/50 border-border mt-4 space-y-2 rounded-lg border p-3
+                        text-[13px]"
                 >
                     <p class="text-muted">
                         Merge
@@ -166,32 +168,23 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
                         </li>
                     </ul>
                 </div>
-                <p v-else-if="candidates.length === 1 && !target" class="text-dim mt-4 text-xs">
+                <p v-else-if="candidates.length === 1 && !target" class="text-dim mt-4 text-[13px]">
                     Search for the tag to merge "{{ candidates[0]?.name }}" into.
                 </p>
 
-                <div
-                    v-if="error"
-                    class="border-lava/20 bg-lava/5 text-lava mt-4 rounded-lg border px-3 py-2
-                        text-xs"
-                >
-                    {{ error }}
-                </div>
+                <SettingsNotice v-if="error" tone="error" :message="error" class="mt-4" />
 
                 <div class="mt-5 flex justify-end gap-2">
                     <button
                         :disabled="merging"
-                        class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                            hover:text-white disabled:opacity-40"
+                        class="settings-button border-transparent"
                         @click="close"
                     >
                         Cancel
                     </button>
                     <button
                         :disabled="merging || !preview || sources.length === 0"
-                        class="rounded-lg bg-red-600 px-4 py-1.5 text-xs font-semibold text-white
-                            transition-all hover:bg-red-500 disabled:cursor-not-allowed
-                            disabled:opacity-40"
+                        class="settings-button-primary bg-red-600 text-white hover:bg-red-500"
                         @click="confirm"
                     >
                         {{ merging ? 'Merging...' : `Merge ${plural(sources.length, 'tag')}` }}

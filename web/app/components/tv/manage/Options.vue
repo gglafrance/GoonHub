@@ -19,9 +19,8 @@ const shortOptions = computed(() => {
     ];
 });
 
-const input =
-    'border-border bg-surface focus:border-lava/40 w-20 rounded-md border px-2 py-1 text-xs text-white outline-none';
-const label = 'text-dim flex flex-col gap-1 text-[11px]';
+const input = 'settings-input w-20';
+const label = 'text-dim flex flex-col gap-1 text-[13px]';
 </script>
 
 <template>

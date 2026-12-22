@@ -29,9 +29,7 @@ const removeLink = (index: number) => setLinks(links.value.filter((_, i) => i !=
 <template>
     <div class="space-y-3">
         <div>
-            <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-                Text
-            </label>
+            <label class="mb-1.5 block text-[13px] font-medium text-white"> Text </label>
             <textarea
                 v-model="markdown"
                 rows="5"
@@ -43,10 +41,8 @@ const removeLink = (index: number) => setLinks(links.value.filter((_, i) => i !=
         </div>
         <div>
             <div class="mb-1.5 flex items-center justify-between">
-                <label class="text-dim text-[11px] font-medium tracking-wider uppercase">
-                    Links
-                </label>
-                <button class="text-lava text-[11px] hover:underline" @click="addLink">
+                <label class="text-[13px] font-medium text-white"> Links </label>
+                <button class="text-lava text-xs hover:underline" @click="addLink">
                     + Add link
                 </button>
             </div>
@@ -54,15 +50,13 @@ const removeLink = (index: number) => setLinks(links.value.filter((_, i) => i !=
                 <input
                     :value="link.label"
                     placeholder="Label"
-                    class="border-border bg-void/80 w-1/3 rounded-md border px-2 py-1 text-xs
-                        text-white"
+                    class="settings-input w-1/3"
                     @input="updateLink(index, 'label', ($event.target as HTMLInputElement).value)"
                 />
                 <input
                     :value="link.url"
                     placeholder="/search?tags=... or https://..."
-                    class="border-border bg-void/80 flex-1 rounded-md border px-2 py-1 font-mono
-                        text-xs text-white"
+                    class="settings-input flex-1 font-mono"
                     @input="updateLink(index, 'url', ($event.target as HTMLInputElement).value)"
                 />
                 <button class="text-dim hover:text-lava px-1" @click="removeLink(index)">

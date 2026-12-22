@@ -15,8 +15,8 @@ scene from some homepage sections): the two are independent.
 The check is a job phase, `integrity`, of the DB-backed job system, with its own worker pool
 (1 worker by default) like the other phases:
 
-- Settings > Jobs > Workers: pool size (`pool_config.integrity_workers`, 1-10);
-- Settings > Jobs > Triggers: **`manual` by default**. It is never queued at startup nor on
+- Settings > Processing > Worker pools: pool size (`pool_config.integrity_workers`, 1-10);
+- Settings > Processing > Triggers: **`manual` by default**. It is never queued at startup nor on
   deploy. An admin may set `after_job` (e.g. after metadata, so new imports are checked) or
   `scheduled` (cron, then a "missing" run: unchecked or changed files only);
 - Settings > Jobs > Schedule: priority 5 (lowest: checks only take the slots the other phases
@@ -66,7 +66,7 @@ flagged "file changed"). A stale scene counts as unchecked.
 
 ## Where to see and launch it
 
-- **Settings > Health > Corrupt files** (`integrity:view`): counts per status (ok, warning,
+- **Settings > Library > Health > Corrupt files** (`integrity:view`): counts per status (ok, warning,
   corrupt, unreadable, unchecked, changed, suspect), the list (title, status, mode, short
   error, checked date, filter by status or title, paginated), per row: open the scene,
   re-check quick or full (`integrity:run`); select rows and re-check them together. Launch a
@@ -110,7 +110,7 @@ progress goes through the usual job events (`jobs:*`, `jobs:view_status`).
 
 | Key | Default | |
 |---|---|---|
-| `workers` | 1 | Pool size until it is saved in Settings > Jobs > Workers |
+| `workers` | 1 | Pool size until it is saved in Settings > Processing > Worker pools |
 | `timeout` | 10m | Quick check; least time given to a full check |
 | `full_timeout_per_video_second` | 1.5s | Full check: time allowed per second of video |
 | `threads` | 2 | Decoding threads of one check (0 = all cores) |
@@ -159,7 +159,7 @@ Recommended: a **quick** run on the whole library (scope `missing`), then **full
 - A file rewritten with exactly the same size is only seen as changed where it is stat'ed
   (list pages, the watch page), not by the counts nor the "missing" runs.
 - No search filter on the integrity status (it would need the Meilisearch index); use the
-  list of Settings > Health.
+  list of Settings > Library > Health.
 - Some damage the decoder conceals silently is not reported (ffmpeg prints nothing).
 - An automatic retry of a failed integrity job (timeout, system error) is queued without the
   mode, so it runs in quick mode (the retry scheduler does not carry `force_target`; same for

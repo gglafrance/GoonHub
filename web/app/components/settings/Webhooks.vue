@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings > Webhooks (docs/WEBHOOKS.md): the Discord webhooks, their health and delivery log,
+// Settings > Community > Webhooks (docs/WEBHOOKS.md): the Discord webhooks, their health and delivery log,
 // test messages, and the editor (event picker by category, per-event filters, live embed
 // preview). webhooks:view reads, webhooks:manage edits.
 import type { Webhook, WebhookListResponse } from '~/types/webhooks';
@@ -82,58 +82,45 @@ onMounted(() => load());
 </script>
 
 <template>
-    <div class="space-y-3">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-6">
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
-        <div class="glass-panel space-y-4 p-5">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h3 class="text-sm font-semibold text-white">Discord webhooks</h3>
-                    <p class="text-dim mt-1 max-w-2xl text-[11px]">
-                        Post events to Discord channels: new scenes, scans, failed jobs, automatic
-                        deletions, sign-in failures, audit log actions... Each webhook picks its
-                        events and filters. The webhook URL is a secret: it is never shown again
-                        once saved.
-                    </p>
-                    <p v-if="state && !state.enabled" class="mt-1 text-[11px] text-amber-400">
-                        Sending is turned off on this server (webhooks.enabled).
-                    </p>
-                    <p v-else-if="state && !state.links_enabled" class="text-dim mt-1 text-[11px]">
-                        Messages carry no links: set webhooks.public_base_url to link them to
-                        GoonHub.
-                    </p>
-                </div>
+        <SettingsNotice
+            v-if="state && !state.enabled"
+            tone="warning"
+            message="Sending is turned off on this server (webhooks.enabled)."
+        />
+        <SettingsNotice
+            v-else-if="state && !state.links_enabled"
+            message="Messages carry no links: set webhooks.public_base_url to link them to GoonHub."
+        />
+
+        <SettingsSection
+            title="Webhooks"
+            description="Each one posts the events it picks to a Discord channel. Its URL is a secret, never shown again once saved."
+        >
+            <template v-if="state?.can_manage" #actions>
                 <button
-                    v-if="state?.can_manage"
+                    type="button"
                     :disabled="atLimit"
                     :title="atLimit ? `At most ${state.max_webhooks} webhooks` : undefined"
-                    class="bg-lava hover:bg-lava-glow flex shrink-0 items-center gap-1.5 rounded-lg
-                        px-3 py-1.5 text-[11px] font-semibold text-white transition-all
-                        disabled:cursor-not-allowed disabled:opacity-40"
+                    class="settings-button-primary"
                     @click="openCreate"
                 >
-                    <Icon name="heroicons:plus" size="14" />
+                    <Icon name="heroicons:plus" size="15" />
                     Add webhook
                 </button>
-            </div>
+            </template>
 
-            <div v-if="loading" class="text-dim py-6 text-center text-xs">Loading...</div>
-            <div v-else-if="!state?.webhooks.length" class="py-6 text-center">
-                <Icon name="heroicons:bell-alert" size="32" class="text-dim/50 mx-auto mb-2" />
-                <p class="text-dim text-xs">No webhook yet</p>
-            </div>
-            <div v-else class="space-y-2">
+            <div v-if="loading" class="flex justify-center py-8"><LoadingSpinner /></div>
+            <p
+                v-else-if="!state?.webhooks.length"
+                class="text-dim px-5 py-8 text-center text-[13px]"
+            >
+                No webhook yet.
+            </p>
+            <template v-else>
                 <SettingsWebhooksCard
                     v-for="w in state.webhooks"
                     :key="w.id"
@@ -145,8 +132,8 @@ onMounted(() => load());
                     @test="runTest(w)"
                     @delete="deleting = w"
                 />
-            </div>
-        </div>
+            </template>
+        </SettingsSection>
 
         <SettingsWebhooksEditor
             v-if="state"

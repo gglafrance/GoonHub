@@ -94,20 +94,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70
+                p-4"
             @click.self="close"
         >
-            <div class="glass-panel border-border w-full max-w-md border p-6">
-                <h3 class="mb-1 text-sm font-semibold text-white">Merge Marker Labels</h3>
-                <p class="text-dim mb-4 text-xs">
+            <div class="settings-panel border-border w-full max-w-md border p-6">
+                <h3 class="mb-1 text-[15px] font-semibold text-white">Merge marker labels</h3>
+                <p class="text-dim mb-4 text-[13px]">
                     Every marker of a merged label (of every user) gets the kept label, which also
                     gets their default tags. The merged labels are deleted.
                 </p>
 
-                <p class="text-dim mb-1.5 text-[11px] font-medium tracking-wider uppercase">
-                    Keep this label
-                </p>
-                <div class="space-y-1">
+                <p class="text-dim mb-1.5 text-[13px] font-medium">Keep this label</p>
+                <div class="max-h-60 space-y-1 overflow-y-auto">
                     <label
                         v-for="label in candidates"
                         :key="label.id"
@@ -120,24 +119,25 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
                             type="radio"
                             :value="label.id"
                             :disabled="merging"
-                            class="accent-lava h-3.5 w-3.5"
+                            class="accent-lava h-4 w-4"
                         />
                         <span
                             class="h-2.5 w-2.5 rounded-full"
                             :style="{ backgroundColor: label.color }"
                         />
-                        <span class="flex-1 truncate text-xs whitespace-pre text-white">{{
+                        <span class="flex-1 truncate text-[13px] whitespace-pre text-white">{{
                             label.name
                         }}</span>
-                        <span class="text-dim text-[11px]">{{
+                        <span class="text-dim text-[13px]">{{
                             plural(label.marker_count, 'marker')
                         }}</span>
                     </label>
                 </div>
 
                 <div
-                    v-if="target && sources.length > 0"
-                    class="bg-surface/50 border-border mt-4 space-y-2 rounded-lg border p-3 text-xs"
+                    v-if="target && sources.length > 0 && (previewLoading || preview)"
+                    class="bg-surface/50 border-border mt-4 space-y-2 rounded-lg border p-3
+                        text-[13px]"
                 >
                     <div v-if="previewLoading" class="text-dim flex items-center gap-2">
                         <LoadingSpinner /> Counting...
@@ -168,28 +168,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
                     </ul>
                 </div>
 
-                <div
-                    v-if="error"
-                    class="border-lava/20 bg-lava/5 text-lava mt-4 rounded-lg border px-3 py-2
-                        text-xs"
-                >
-                    {{ error }}
-                </div>
+                <SettingsNotice v-if="error" tone="error" :message="error" class="mt-4" />
 
                 <div class="mt-5 flex justify-end gap-2">
                     <button
                         :disabled="merging"
-                        class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                            hover:text-white disabled:opacity-40"
+                        class="settings-button border-transparent"
                         @click="close"
                     >
                         Cancel
                     </button>
                     <button
                         :disabled="merging || !preview || sources.length === 0"
-                        class="rounded-lg bg-red-600 px-4 py-1.5 text-xs font-semibold text-white
-                            transition-all hover:bg-red-500 disabled:cursor-not-allowed
-                            disabled:opacity-40"
+                        class="settings-button-primary bg-red-600 text-white hover:bg-red-500"
                         @click="confirm"
                     >
                         {{ merging ? 'Merging...' : `Merge ${plural(sources.length, 'label')}` }}

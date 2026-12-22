@@ -31,18 +31,8 @@ const onRolesChanged = () => {
 
 <template>
     <div class="space-y-6">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error || loadError"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error || loadError }}
-        </div>
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error || loadError" tone="error" :message="error || loadError" />
 
         <SettingsUsersUserTable
             v-if="canManageUsers && section === 'members'"

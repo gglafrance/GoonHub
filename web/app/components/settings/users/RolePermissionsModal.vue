@@ -76,19 +76,20 @@ const handleChange = async (permissionId: number, choice: PermissionChoice) => {
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
                 backdrop-blur-sm"
             @click.self="emit('close')"
         >
             <div
-                class="glass-panel border-border flex max-h-[90vh] w-full max-w-2xl flex-col border"
+                class="border-border bg-panel flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl
+                    border shadow-2xl"
             >
                 <div class="border-border flex items-start justify-between border-b px-5 py-4">
                     <div>
-                        <h3 class="text-sm font-semibold text-white">
+                        <h3 class="text-base font-semibold text-white">
                             Permissions of {{ role?.name }}
                         </h3>
-                        <p class="text-dim mt-1 text-[11px]">
+                        <p class="text-dim mt-1 text-[13px]">
                             Inherit takes the parents' value; Allow and Deny override it. Changes
                             are saved right away.
                         </p>
@@ -100,20 +101,11 @@ const handleChange = async (permissionId: number, choice: PermissionChoice) => {
                     />
                 </div>
                 <div class="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-                    <div
-                        v-if="error"
-                        class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2
-                            text-xs"
+                    <SettingsNotice v-if="error" tone="error" :message="error" />
+                    <SettingsNotice v-if="superuser" tone="info"
+                        >Superuser role: every permission is granted and none can be
+                        denied.</SettingsNotice
                     >
-                        {{ error }}
-                    </div>
-                    <div
-                        v-if="superuser"
-                        class="border-border rounded-lg border bg-white/5 px-3 py-2 text-[11px]
-                            text-white/80"
-                    >
-                        Superuser role: every permission is granted and none can be denied.
-                    </div>
                     <SettingsUsersPermissionMatrix
                         :catalog="catalog"
                         :settings="settings"
@@ -124,12 +116,7 @@ const handleChange = async (permissionId: number, choice: PermissionChoice) => {
                     />
                 </div>
                 <div class="border-border flex justify-end border-t px-5 py-3">
-                    <button
-                        type="button"
-                        class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                            hover:text-white"
-                        @click="emit('close')"
-                    >
+                    <button type="button" class="settings-button" @click="emit('close')">
                         Close
                     </button>
                 </div>

@@ -19,7 +19,7 @@ const empty = computed(() => props.candidates.length === 0);
 
 <template>
     <div class="border-border bg-void/60 max-h-40 overflow-y-auto rounded-lg border p-1">
-        <div v-if="empty" class="text-dim px-2 py-1.5 text-[11px]">No other role</div>
+        <div v-if="empty" class="text-dim px-2 py-1.5 text-[13px]">No other role</div>
         <label
             v-for="role in candidates"
             :key="role.id"
@@ -29,12 +29,12 @@ const empty = computed(() => props.candidates.length === 0);
             <input
                 type="checkbox"
                 :checked="model.includes(role.id)"
-                class="accent-lava h-3 w-3 rounded"
+                class="accent-lava h-4 w-4"
                 @change="toggle(role.id)"
             />
-            <span class="text-[11px] text-white">{{ role.name }}</span>
-            <span v-if="role.is_superuser" class="text-lava text-[9px] uppercase">superuser</span>
-            <span v-if="role.description" class="text-dim truncate text-[10px]">
+            <span class="text-[13px] text-white">{{ role.name }}</span>
+            <span v-if="role.is_superuser" class="text-lava text-xs">superuser</span>
+            <span v-if="role.description" class="text-dim truncate text-xs">
                 {{ role.description }}
             </span>
         </label>

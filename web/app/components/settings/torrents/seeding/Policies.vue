@@ -53,74 +53,62 @@ async function confirmRemove() {
 </script>
 
 <template>
-    <div class="glass-panel space-y-3 p-5">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-                <h3 class="text-sm font-semibold text-white">Policies per tracker</h3>
-                <p class="text-dim mt-0.5 text-[11px]">
-                    Hit-and-run rule (minimum seeding time), target ratio, caps, priority order and
-                    exclusions. Trackers without their own policy use the default one.
+    <SettingsSection
+        title="Policies per tracker"
+        description="Hit-and-run rule, target ratio, caps, priority order and exclusions. A tracker without its own policy uses the default one."
+    >
+        <template #actions>
+            <button
+                v-for="h in freeTrackers"
+                :key="h"
+                type="button"
+                class="settings-button"
+                @click="add(h)"
+            >
+                <Icon name="heroicons:plus" size="15" />
+                {{ h }}
+            </button>
+            <button type="button" class="settings-button" @click="add()">
+                <Icon name="heroicons:plus" size="15" />
+                Other tracker
+            </button>
+        </template>
+        <p v-if="error" class="text-lava px-4 py-3 text-[13px] sm:px-5">{{ error }}</p>
+        <div
+            v-for="p in policies"
+            :key="p.id"
+            class="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5"
+        >
+            <div class="min-w-0 flex-1 basis-52">
+                <p class="text-sm font-medium text-white">
+                    {{ p.tracker_host || 'Default policy' }}
+                    <span v-if="!p.enabled" class="text-dim font-normal">(rotation off)</span>
+                </p>
+                <p class="text-dim mt-0.5 text-[13px]">
+                    Minimum {{ formatMinutes(p.min_seeding_minutes) }} · ratio
+                    {{ p.target_ratio || 'none' }}
+                    <template v-if="p.max_seeding_minutes">
+                        · stop after {{ formatMinutes(p.max_seeding_minutes) }}
+                    </template>
+                    <template v-if="p.max_active"> · at most {{ p.max_active }}</template>
+                    <template v-if="p.idle_minutes">
+                        · idle rotation {{ formatMinutes(p.idle_minutes) }}
+                    </template>
+                    · {{ p.priority_order.map(criterionLabel).join(', ') || 'no criteria' }}
                 </p>
             </div>
-            <div class="flex flex-wrap gap-1.5">
-                <button
-                    v-for="h in freeTrackers"
-                    :key="h"
-                    type="button"
-                    class="border-border text-muted hover:border-lava/30 rounded-md border px-2 py-1
-                        text-[11px] hover:text-white"
-                    @click="add(h)"
-                >
-                    + {{ h }}
-                </button>
-                <button
-                    type="button"
-                    class="border-border text-muted hover:border-lava/30 rounded-md border px-2 py-1
-                        text-[11px] hover:text-white"
-                    @click="add()"
-                >
-                    + Other tracker
-                </button>
-            </div>
-        </div>
-        <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
-        <ul class="divide-border/50 divide-y">
-            <li v-for="p in policies" :key="p.id" class="flex flex-wrap items-center gap-3 py-2">
-                <div class="min-w-0 flex-1">
-                    <p class="text-xs font-medium text-white">
-                        {{ p.tracker_host || 'Default policy' }}
-                        <span v-if="!p.enabled" class="text-dim font-normal">(rotation off)</span>
-                    </p>
-                    <p class="text-dim text-[11px]">
-                        minimum {{ formatMinutes(p.min_seeding_minutes) }} . ratio
-                        {{ p.target_ratio || 'none' }}
-                        <template v-if="p.max_seeding_minutes">
-                            . stop after {{ formatMinutes(p.max_seeding_minutes) }}
-                        </template>
-                        <template v-if="p.max_active"> . at most {{ p.max_active }}</template>
-                        <template v-if="p.idle_minutes">
-                            . idle rotation {{ formatMinutes(p.idle_minutes) }}
-                        </template>
-                        . {{ p.priority_order.map(criterionLabel).join(', ') || 'no criteria' }}
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    class="text-dim text-[11px] hover:text-white"
-                    @click="edit(p)"
-                >
-                    Edit
-                </button>
+            <div class="flex gap-2">
+                <button type="button" class="settings-button" @click="edit(p)">Edit</button>
                 <button
                     v-if="p.tracker_host"
                     type="button"
-                    class="text-dim hover:text-lava text-[11px]"
+                    class="settings-button-danger"
                     @click="removing = p"
                 >
                     Remove
                 </button>
-            </li>
-        </ul>
+            </div>
+        </div>
         <SettingsTorrentsSeedingPolicyEditor
             v-if="editing"
             :policy-id="editing.id"
@@ -142,5 +130,5 @@ async function confirmRemove() {
         >
             <p>{{ removing?.tracker_host }} will use the default policy.</p>
         </UiConfirmModal>
-    </div>
+    </SettingsSection>
 </template>

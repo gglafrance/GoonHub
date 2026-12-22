@@ -144,7 +144,7 @@ and moved to `playlists:like`, granted at startup to every role holding `playlis
 
 **Behavior change:** a regular user (role `user`) cannot make a playlist public to the whole
 instance anymore (`403 PLAYLIST_PUBLISH_FORBIDDEN`); they share with friends, mutuals or
-followers. Give `playlists:publish` to the `user` role (Settings > Users > roles) to keep the
+followers. Give `playlists:publish` to the `user` role (Settings > People > roles) to keep the
 old behavior.
 
 ## Profile
@@ -175,7 +175,7 @@ marker and smart playlists alike (`utils/playlistView.ts`, tests in
 Which view a playlist opens in: the `?view=` of the link (written when the user picks a view, so
 it survives Back, a reload and a shared link), else the last view used on that playlist in this
 browser (localStorage `goonhub:playlist-views`, the 200 most recent playlists), else the
-default of the account (`user_settings.playlist_view`, Settings > App > Display, "Playlist
+default of the account (`user_settings.playlist_view`, Settings > Browsing > Layout, "Playlist
 Page"; migration 124), else `player`. The view switcher (`playlist/ViewSwitcher.vue`) is a
 radio group: arrow keys, Home and End move between the views; on phones only the icons show.
 

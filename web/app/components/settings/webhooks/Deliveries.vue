@@ -25,29 +25,27 @@ onMounted(load);
 </script>
 
 <template>
-    <div class="border-border/50 rounded-md border bg-black/20">
+    <div class="border-border rounded-lg border">
         <div class="flex items-center justify-between border-b border-white/5 px-2.5 py-1.5">
-            <span class="text-dim text-[10px] font-semibold tracking-wider uppercase">
-                Last deliveries
-            </span>
+            <span class="text-dim text-xs font-semibold"> Last deliveries </span>
             <button
                 class="text-dim transition-colors hover:text-white"
                 aria-label="Refresh"
                 @click="load"
             >
-                <Icon name="heroicons:arrow-path" size="12" />
+                <Icon name="heroicons:arrow-path" size="15" />
             </button>
         </div>
-        <p v-if="error" class="text-lava px-2.5 py-2 text-[11px]">{{ error }}</p>
-        <p v-else-if="loading" class="text-dim px-2.5 py-2 text-[11px]">Loading...</p>
-        <p v-else-if="!deliveries.length" class="text-dim px-2.5 py-2 text-[11px]">
+        <p v-if="error" class="text-lava px-2.5 py-2 text-[13px]">{{ error }}</p>
+        <p v-else-if="loading" class="text-dim px-2.5 py-2 text-[13px]">Loading...</p>
+        <p v-else-if="!deliveries.length" class="text-dim px-2.5 py-2 text-[13px]">
             Nothing sent yet
         </p>
         <ul v-else class="max-h-64 divide-y divide-white/5 overflow-y-auto">
             <li
                 v-for="d in deliveries"
                 :key="d.id"
-                class="flex flex-col gap-0.5 px-2.5 py-1.5 text-[11px] sm:flex-row sm:items-center
+                class="flex flex-col gap-0.5 px-2.5 py-1.5 text-[13px] sm:flex-row sm:items-center
                     sm:gap-3"
             >
                 <span class="flex items-center gap-1.5 sm:w-36 sm:shrink-0">

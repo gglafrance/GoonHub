@@ -28,21 +28,18 @@ const showActors = computed(() => props.facets?.scope === 'all');
 
 const reset = () => emit('update:filters', { ...emptyAuditFilters(), q: props.filters.q });
 
-const inputClass = `border-border bg-surface w-full rounded-md border px-2 py-1.5 text-xs
-    text-white focus:border-white/20 focus:outline-none`;
-const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide uppercase';
+const inputClass = 'settings-input w-full min-w-0';
+const selectClass = 'settings-select w-full';
+const labelClass = 'text-dim mb-1.5 block text-[13px]';
 </script>
 
 <template>
-    <div
-        class="border-border grid gap-3 rounded-lg border bg-white/2 p-3 sm:grid-cols-2
-            lg:grid-cols-4"
-    >
+    <div class="settings-panel grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <label v-if="showActors">
             <span :class="labelClass">User</span>
             <select
                 :value="filters.actorId"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('actorId', textFrom($event))"
             >
                 <option value="">Anyone</option>
@@ -56,10 +53,10 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             </select>
         </label>
         <label v-if="showActors">
-            <span :class="labelClass">Actor kind</span>
+            <span :class="labelClass">Done by</span>
             <select
                 :value="filters.actorKind"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('actorKind', textFrom($event))"
             >
                 <option value="">Any</option>
@@ -72,7 +69,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             <span :class="labelClass">Category</span>
             <select
                 :value="filters.category"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('category', textFrom($event))"
             >
                 <option value="">Any</option>
@@ -85,7 +82,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             <span :class="labelClass">Action</span>
             <select
                 :value="filters.action"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('action', textFrom($event))"
             >
                 <option value="">Any</option>
@@ -98,7 +95,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             <span :class="labelClass">Severity</span>
             <select
                 :value="filters.severity"
-                :class="inputClass"
+                :class="selectClass"
                 @change="set('severity', textFrom($event) as AuditFilterState['severity'])"
             >
                 <option value="">Any</option>
@@ -114,7 +111,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
                 <input
                     :value="filters.resourceType"
                     :class="inputClass"
-                    placeholder="type"
+                    placeholder="Type"
                     @change="set('resourceType', textFrom($event).trim())"
                 />
                 <input
@@ -144,9 +141,7 @@ const labelClass = 'text-dim mb-1 block text-[10px] font-medium tracking-wide up
             />
         </label>
         <div class="flex items-end sm:col-span-2 lg:col-span-4">
-            <button class="text-dim text-[11px] transition-colors hover:text-white" @click="reset">
-                Reset filters
-            </button>
+            <button type="button" class="settings-button" @click="reset">Reset filters</button>
         </div>
     </div>
 </template>

@@ -78,5 +78,5 @@ entries:
       On a compilation, the **Tracklist** tab tells which videos of the library each part comes
       from, and opens the original at the right time. On an original, it lists the compilations it
       appears in. Parts can be turned into markers or into a playlist. An administrator starts the
-      analysis in Settings > Tracklists.
+      analysis in Settings > Library > Tracklists.
     permissions: [tracklist:view]

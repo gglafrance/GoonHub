@@ -92,40 +92,31 @@ const handleClose = () => {
     <Teleport to="body">
         <div
             v-if="visible"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4
                 backdrop-blur-sm"
             @click.self="handleClose"
         >
             <div
-                class="glass-panel border-border flex max-h-[90vh] w-full max-w-2xl flex-col border"
+                class="border-border bg-panel flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl
+                    border shadow-2xl"
             >
                 <div class="border-border border-b px-5 py-4">
-                    <h3 class="text-sm font-semibold text-white">
+                    <h3 class="text-base font-semibold text-white">
                         Permissions of {{ user?.username }}
                     </h3>
-                    <p class="text-dim mt-1 text-[11px]">
+                    <p class="text-dim mt-1 text-[13px]">
                         Role <span class="text-white">{{ roleName || user?.role }}</span
                         >. An override replaces the role's value for this user only.
                     </p>
                 </div>
                 <div class="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-                    <div
-                        v-if="error"
-                        class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2
-                            text-xs"
+                    <SettingsNotice v-if="error" tone="error" :message="error" />
+                    <SettingsNotice v-if="superuser" tone="info"
+                        >This user's role is a superuser role: every permission is granted and
+                        overrides have no effect.</SettingsNotice
                     >
-                        {{ error }}
-                    </div>
-                    <div
-                        v-if="superuser"
-                        class="border-border rounded-lg border bg-white/5 px-3 py-2 text-[11px]
-                            text-white/80"
-                    >
-                        This user's role is a superuser role: every permission is granted and
-                        overrides have no effect.
-                    </div>
-                    <div v-if="loading && effective.length === 0" class="text-dim py-6 text-xs">
-                        Loading...
+                    <div v-if="loading && effective.length === 0" class="text-dim py-6 text-[13px]">
+                        Loading…
                     </div>
                     <SettingsUsersPermissionMatrix
                         v-else
@@ -139,27 +130,20 @@ const handleClose = () => {
                     />
                 </div>
                 <div class="border-border flex items-center justify-end gap-2 border-t px-5 py-3">
-                    <span v-if="savedNote && !dirty" class="text-emerald mr-auto text-[11px]">
+                    <span v-if="savedNote && !dirty" class="text-emerald mr-auto text-[13px]">
                         Saved
                     </span>
-                    <span v-else-if="dirty" class="text-dim mr-auto text-[11px]">
+                    <span v-else-if="dirty" class="text-dim mr-auto text-[13px]">
                         Unsaved changes
                     </span>
-                    <button
-                        type="button"
-                        class="text-dim rounded-lg px-3 py-1.5 text-xs transition-colors
-                            hover:text-white"
-                        @click="handleClose"
-                    >
+                    <button type="button" class="settings-button" @click="handleClose">
                         Close
                     </button>
                     <button
                         v-if="!superuser"
                         type="button"
                         :disabled="saving || !dirty"
-                        class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-1.5 text-xs
-                            font-semibold text-white transition-all disabled:cursor-not-allowed
-                            disabled:opacity-40"
+                        class="settings-button-primary"
                         @click="handleSave"
                     >
                         Save

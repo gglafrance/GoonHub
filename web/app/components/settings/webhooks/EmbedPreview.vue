@@ -74,11 +74,10 @@ watch(
 <template>
     <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-            <span class="text-dim text-[10px] font-medium tracking-wider uppercase">Preview</span>
+            <span class="text-[13px] font-medium text-white">Preview</span>
             <select
                 :value="eventType"
-                class="border-border bg-void/80 min-w-0 rounded-md border px-2 py-1 text-[11px]
-                    text-white"
+                class="settings-select min-w-0"
                 aria-label="Previewed event"
                 @change="chosen = ($event.target as HTMLSelectElement).value"
             >
@@ -86,7 +85,7 @@ watch(
             </select>
         </div>
 
-        <p v-if="error" class="text-lava text-[11px]">{{ error }}</p>
+        <p v-if="error" class="text-lava text-xs">{{ error }}</p>
 
         <!-- Discord look: its own dark grey, not the app's palette -->
         <div
@@ -114,7 +113,9 @@ watch(
                         <span class="font-medium text-white">
                             {{ payload.username || 'Webhook' }}
                         </span>
-                        <span class="rounded bg-[#5865f2] px-1 text-[9px] font-semibold text-white">
+                        <span
+                            class="rounded bg-[#5865f2] px-1 text-[11px] font-semibold text-white"
+                        >
                             APP
                         </span>
                     </div>
@@ -133,7 +134,7 @@ watch(
                 </div>
             </div>
         </div>
-        <p class="text-dim text-[10px]">
+        <p class="text-dim text-xs">
             Sample data. Digest events gather what happens over the window into one message.
         </p>
     </div>

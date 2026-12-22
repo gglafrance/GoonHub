@@ -2,6 +2,7 @@ import type { PaletteGroup, PaletteItem } from '~/types/command-palette';
 
 const PAGE_LIMIT = 8;
 const ACTION_LIMIT = 6;
+const SETTING_LIMIT = 5;
 // Lowest score of a word-prefix match: static entries this good are listed before entities
 const STRONG_MATCH = 500;
 
@@ -110,7 +111,12 @@ export function useCommandPaletteResults(query: Ref<string>) {
         const trailing: PaletteGroup[] = hasScenes
             ? []
             : [{ id: 'scenes', label: 'Scenes', items: [searchAll] }];
-        return [...strong, ...entityGroups, ...weak, ...trailing]
+        const settings: PaletteGroup = {
+            id: 'settings',
+            label: 'Settings',
+            items: commands.findSettings(q, SETTING_LIMIT),
+        };
+        return [...strong, ...entityGroups, ...weak, settings, ...trailing]
             .map(({ id, label, items }): PaletteGroup => ({ id, label, items }))
             .filter((g) => g.items.length > 0);
     });
