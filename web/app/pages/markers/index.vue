@@ -92,6 +92,9 @@ const applySavedFilter = async (values: SavedMarkerFilterValues) => {
 };
 const showFilters = ref(filterCount.value > 0);
 
+// "Make a PMV" (docs/PMV.md): the markers the filters leave
+const pmvSource = computed(() => markersPmvSource(filtersEnabled.value ? filterSnapshot() : {}));
+
 const toggleFilters = () => {
     showFilters.value = !showFilters.value;
     if (showFilters.value) loadFilterOptions();
@@ -311,6 +314,14 @@ definePageMeta({
                         v-if="filtersEnabled"
                         :snapshot="savedFilterSnapshot"
                         @apply="applySavedFilter"
+                    />
+                    <PmvMakeButton
+                        v-if="total > 0"
+                        :source="pmvSource"
+                        button-class="border-border bg-panel text-dim hover:border-lava/30 flex
+                            items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium
+                            transition-all hover:text-white"
+                        compact-label
                     />
                     <MarkersPlaylistAddButton
                         v-if="viewMode === 'all' && allTotal > 0"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { NavFeature } from '~/utils/navRegistry';
+
 // The header, laid out from the user's layout (docs/NAVIGATION.md, stores/navLayout).
 // From md: the top bar (by default the logo, then the search and account icons on the right)
 // and the nav row (by default the user pages, then the Manage folder). Below md: a compact top
@@ -14,12 +16,16 @@ const setShortcutsVisible = (value: boolean) => {
 };
 
 // Items of a feature turned off server side are hidden (Torrents while the integration is off,
-// Swipe Match when disabled)
+// Swipe Match and PMV while the instance turned them off)
 const torrentsStore = useTorrentsStore();
 const swipeStore = useSwipeStore();
-const navHas = navPermissionCheck(perms.has, (feature) =>
-    feature === 'torrents' ? torrentsStore.enabled : swipeStore.enabled,
-);
+const pmvStore = usePmvStore();
+const navFeatures: Record<NavFeature, () => boolean> = {
+    torrents: () => torrentsStore.enabled,
+    swipe: () => swipeStore.enabled,
+    pmv: () => pmvStore.enabled,
+};
+const navHas = navPermissionCheck(perms.has, (feature) => navFeatures[feature]());
 const resolved = computed(() => resolveNavLayout(navLayoutStore.layout, navHas));
 const showNavRow = computed(() => !isNavBarEmpty(resolved.value.nav));
 const mobileNav = computed(() => buildMobileNav(resolved.value));

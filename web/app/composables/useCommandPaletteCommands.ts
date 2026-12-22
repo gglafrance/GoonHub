@@ -116,6 +116,15 @@ export function useCommandPaletteCommands() {
                 permissions: ['mosaic:use'],
             },
             {
+                id: 'page:/pmv',
+                group: 'pages',
+                label: 'PMV',
+                icon: 'heroicons:musical-note',
+                to: '/pmv',
+                keywords: ['music video', 'beat', 'generator', 'compilation', 'edit'],
+                permissions: ['pmv:use'],
+            },
+            {
                 id: 'page:/markers',
                 group: 'pages',
                 label: 'Markers',

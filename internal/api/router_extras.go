@@ -34,6 +34,8 @@ type RouterExtras struct {
 	// SwipeHandler serves /swipe and /admin/swipe-settings, Swipe Match (docs/SWIPE_MATCH.md);
 	// nil: no routes
 	SwipeHandler *handler.SwipeHandler
+	// PMVHandler serves /pmv and /admin/pmv, the PMV generator (docs/PMV.md); nil: no routes
+	PMVHandler *handler.PMVHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

@@ -26,6 +26,7 @@ type Config struct {
 	Playlists     PlaylistsConfig     `mapstructure:"playlists"`
 	WatchLater    WatchLaterConfig    `mapstructure:"watch_later"`
 	Mosaic        MosaicConfig        `mapstructure:"mosaic"`
+	PMV           PMVConfig           `mapstructure:"pmv"`
 	Sharing       SharingConfig       `mapstructure:"sharing"`
 	Duplication   DuplicationConfig   `mapstructure:"duplication"`
 	ClickHouse    ClickHouseConfig    `mapstructure:"clickhouse"`
@@ -339,6 +340,13 @@ type MosaicConfig struct {
 	MaxPerUser int `mapstructure:"max_per_user"`
 }
 
+// PMVConfig configures the PMV generator (docs/PMV.md). Its limits are instance settings
+// (Settings > PMV).
+type PMVConfig struct {
+	// MusicDir holds the uploaded music, GoonHub's own data: never a media directory.
+	MusicDir string `mapstructure:"music_dir"`
+}
+
 // WatchLaterConfig configures the watch later queues (docs/WATCH_LATER.md).
 type WatchLaterConfig struct {
 	// MaxItems is the most items (scenes and markers) a user's queue holds (0 = no limit).
@@ -638,6 +646,7 @@ func Load(path string) (*Config, error) {
 	v.SetDefault("playlists.max_collaborators", 50)
 	v.SetDefault("watch_later.max_items", 1000)
 	v.SetDefault("mosaic.max_per_user", 20)
+	v.SetDefault("pmv.music_dir", "./data/pmv-music")
 	v.SetDefault("sharing.base_url", "")
 	v.SetDefault("sharing.port", "")
 

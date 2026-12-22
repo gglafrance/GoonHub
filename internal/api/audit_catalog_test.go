@@ -38,6 +38,8 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		// Saved mosaics (docs/MOSAIC.md)
 		MosaicHandler: &handler.MosaicHandler{},
 		SwipeHandler:  &handler.SwipeHandler{},
+		// PMV generator (docs/PMV.md)
+		PMVHandler: &handler.PMVHandler{},
 	}
 	// 32 handlers up to libraryHealthHandler, then the optional ones (non-nil: their routes
 	// are registered)
