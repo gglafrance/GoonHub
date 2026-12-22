@@ -65,13 +65,14 @@ const TODAY_NAV = [
     'swipe_match',
     'mosaic',
     'pmv',
+    'library_map',
     'feed',
     'history',
     'actors',
     'studios',
 ];
 // Items of the nav row gated by a permission
-const GATED_NAV = new Set(['watch_later', 'together', 'swipe_match', 'mosaic', 'pmv', 'feed']);
+const GATED_NAV = new Set(['watch_later', 'together', 'swipe_match', 'mosaic', 'pmv', 'library_map', 'feed']);
 
 describe('default layout', () => {
     test("is today's header for a user with every permission", () => {

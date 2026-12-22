@@ -196,6 +196,14 @@ export const NAV_REGISTRY: readonly NavItemDef[] = [
         ...navLeft,
     },
     {
+        id: 'library_map',
+        label: 'Map',
+        icon: 'heroicons:map',
+        to: '/map',
+        permission: 'library_map:use',
+        ...navLeft,
+    },
+    {
         id: 'feed',
         label: 'Feed',
         icon: 'heroicons:rss',
@@ -273,7 +281,7 @@ export function navItemAllowed(
 }
 
 /** Features that can be turned off server side, hiding the items of their permission. */
-export type NavFeature = 'torrents' | 'swipe' | 'pmv';
+export type NavFeature = 'torrents' | 'swipe' | 'pmv' | 'library_map';
 
 /** The feature of a permission, when its items are hidden while that feature is off. */
 export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>> = {
@@ -283,6 +291,8 @@ export const NAV_FEATURE_PERMISSIONS: Partial<Record<PermissionName, NavFeature>
     'swipe:use': 'swipe',
     // the PMV entry while PMVs are turned off (docs/PMV.md)
     'pmv:use': 'pmv',
+    // the library map turned off for the instance (docs/LIBRARY_MAP.md)
+    'library_map:use': 'library_map',
 };
 
 /**

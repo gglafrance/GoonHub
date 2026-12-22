@@ -49,6 +49,15 @@ const appCardWatchProgress = computed({
     },
 });
 
+// Library map (docs/LIBRARY_MAP.md)
+const libraryMap = useLibraryMapStore();
+const appMapShowNames = computed({
+    get: () => settingsStore.draft?.library_map_show_names ?? false,
+    set: (v: boolean) => {
+        if (settingsStore.draft) settingsStore.draft.library_map_show_names = v;
+    },
+});
+
 const pages: { id: SceneListPage; label: string; hint: string }[] = [
     { id: 'search', label: 'Search', hint: 'Search results' },
     { id: 'actor', label: 'Actor', hint: 'Scenes of an actor' },
@@ -194,6 +203,19 @@ const toggleColumn = (id: SceneTableColumn) => {
                         </p>
                     </div>
                     <UiToggle v-model="appCardWatchProgress" />
+                </div>
+
+                <!-- Names on the library map -->
+                <div v-if="libraryMap.canUse" class="flex items-center justify-between gap-4">
+                    <div>
+                        <label class="text-sm font-medium text-white">
+                            Names on the Library Map
+                        </label>
+                        <p class="text-dim mt-0.5 text-xs">
+                            Name the zones and scenes you never watched, instead of showing "???"
+                        </p>
+                    </div>
+                    <UiToggle v-model="appMapShowNames" />
                 </div>
             </div>
         </div>

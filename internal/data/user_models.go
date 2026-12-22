@@ -148,6 +148,9 @@ type UserSettings struct {
 	// MiniPlayer: leaving the watch page while the video plays keeps it playing in a small
 	// floating player (docs/MINI_PLAYER.md). On by default, no gorm default (like AmbientGlow).
 	MiniPlayer bool `gorm:"not null" json:"mini_player"`
+	// LibraryMapShowNames: the library map names the zones and scenes never watched ("???"
+	// otherwise, docs/LIBRARY_MAP.md)
+	LibraryMapShowNames bool `gorm:"not null;default:false" json:"library_map_show_names"`
 	// ContentWidth: maximum width of the scene list pages, default (today's width), wide or full
 	// (edge to edge); the grids get more columns when it is wider
 	// WatchLaterAutoRemove: an item leaves the watch later queue once watched to the end (on by

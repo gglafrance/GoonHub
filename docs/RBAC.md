@@ -140,6 +140,10 @@ grant (superuser roles never get a grant row).
 | `pmv:publish` | PMV | Publish one's PMVs, music included, to every user | `moderator` |
 | `pmv:moderate` | PMV | Take another user's public PMV back to private | `moderator` |
 | `pmv:manage` | PMV | Settings > PMV: on or off, limits of the music, storage, projects and cuts | from `settings:manage` |
+| `library_map:use` | Library map | The library map (`/map`, its nav entry, the exploration homepage widget; `docs/LIBRARY_MAP.md`): the library as zones that light up as one watches them. Reading also needs `scenes:view`; the folder zones also need `files:view_paths` and `explorer:access` | `user`, from `scenes:view` |
+| `library_map:expedition` | Library map | Expeditions: draw scenes never watched from the map and play them in a row (with `library_map:use`) | `user`, from `library_map:use` |
+| `library_map:compare` | Library map | Compare one's map with the people who share their exploration (rough levels per zone), and explore together (which also needs `goon2gether:host`) | `user`, from `library_map:use` |
+| `library_map:manage` | Library map | Instance settings of the library map (Settings > Library map): on or off, when a scene counts as watched, limits | none, from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
 | `goon2gether:roulette_veto` | Goon2gether | Veto the scene the roulette drew (it is drawn again) | `user`, `moderator`, from `goon2gether:use` |
 | `appearance:customize` | Appearance | Choose one's own theme and a preset accent color, reset them to the instance default (`PUT`/`PATCH /settings` fields `theme`, `accent_color`). Without it the user gets the instance default whatever is stored; see `docs/THEMES.md` | `user`, from `scenes:view` |
@@ -272,6 +276,11 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   included. The payload is resolved for the viewer: scenes they cannot play have no id, markers
   they do not see have no id, the labels and the sources are only sent to the owner, and there is no
   file information. The generator only draws from what the user sees.
+- Library map (`docs/LIBRARY_MAP.md`): trashed scenes count in no zone, total nor share; the scenes
+  are redacted like every scene payload. Folder names are paths: grouping by folder, or any
+  request zoomed into one, is refused without `files:view_paths` and `explorer:access`. A user
+  only reads their own exploration; someone else's needs their `exploration` privacy item and is
+  only ever a rough level per zone, none for a small zone.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added
@@ -364,7 +373,7 @@ names are never sent). Announcements carry no file information.
 
 The per-account header layout (`docs/NAVIGATION.md`) adds no permission either, and follows the
 existing ones: an item gated by a permission (`jobs:view_status` for the job status,
-`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `swipe:use` for Swipe Match, `pmv:use` for PMV, `explorer:access` for Explorer, `duplicates:manage` for
+`goon2gether:use` for Together, `watch_later:use` for Watch later, `mosaic:use` for Mosaic, `swipe:use` for Swipe Match, `pmv:use` for PMV, `library_map:use` for Map (also hidden while the map is turned off), `explorer:access` for Explorer, `duplicates:manage` for
 Duplicates, `torrents:view` for Torrents, also hidden while the integration is disabled) is left
 out of `GET /settings/navigation`, stripped from a saved layout, never offered
 in the editor and never shown, wherever the user put it.

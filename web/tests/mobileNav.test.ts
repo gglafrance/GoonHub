@@ -32,6 +32,7 @@ describe('buildMobileNav', () => {
             'swipe_match',
             'mosaic',
             'pmv',
+            'library_map',
             'feed',
             'history',
             'actors',
@@ -105,6 +106,7 @@ describe('buildMobileNav', () => {
             'swipe_match',
             'mosaic',
             'pmv',
+            'library_map',
             'feed',
             'history',
         ];
@@ -133,6 +135,7 @@ describe('buildMobileNav', () => {
             'swipe_match',
             'mosaic',
             'pmv',
+            'library_map',
             'feed',
             'history',
             'actors',

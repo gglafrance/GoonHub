@@ -68,6 +68,8 @@ export function navOriginLabel(fullPath: string): string {
         [/^\/torrents\/\d+/, 'Torrent'],
         [/^\/torrents/, 'Torrents'],
         [/^\/triage/, 'Triage'],
+        [/^\/map\/expedition/, 'Expedition'],
+        [/^\/map/, 'Map'],
         [/^\/settings/, 'Settings'],
     ];
     return labels.find(([re]) => re.test(path))?.[1] ?? 'Previous page';

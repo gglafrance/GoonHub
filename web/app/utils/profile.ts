@@ -136,6 +136,7 @@ export const PROFILE_BLOCK_ICONS: Record<string, string> = {
     jizz: 'fluent-emoji-high-contrast:sweat-droplets',
     activity_calendar: 'heroicons:calendar-days',
     playlists: 'heroicons:queue-list',
+    exploration: 'heroicons:map',
     friends: 'heroicons:user-group',
     custom_list: 'heroicons:queue-list',
 };

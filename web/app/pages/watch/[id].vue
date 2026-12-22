@@ -29,7 +29,12 @@ const playlistShuffleSeed = computed(() => {
 });
 // Watch later mode (?queue=watch-later, docs/WATCH_LATER.md): the queue plays like a playlist
 const isWatchLaterMode = computed(() => isWatchLaterQuery(route.query));
-const isPlaylistMode = computed(() => !!playlistUuid.value || isWatchLaterMode.value);
+// Expedition mode (?queue=expedition, docs/LIBRARY_MAP.md): scenes drawn in the dark part of the
+// library, then what they uncovered
+const isExpeditionMode = computed(() => isExpeditionQuery(route.query));
+const isPlaylistMode = computed(
+    () => !!playlistUuid.value || isWatchLaterMode.value || isExpeditionMode.value,
+);
 const playlistPlayer = usePlaylistPlayer();
 const watchLater = useWatchLaterStore();
 
@@ -223,6 +228,8 @@ async function loadPage() {
         playlistPlayer.header.value?.to !== WATCH_LATER_HEADER.to
     ) {
         await loadWatchLaterQueue();
+    } else if (isExpeditionMode.value && playlistPlayer.header.value?.to !== EXPEDITION_PATH) {
+        loadExpeditionQueue();
     }
 
     // Check for timestamp query parameter (e.g., ?t=120)
@@ -255,12 +262,26 @@ async function loadWatchLaterQueue() {
     }
 }
 
+// The expedition kept in this browser (without it, the scene plays on its own)
+function loadExpeditionQueue() {
+    const expedition = useExpedition().load();
+    if (!expedition) return;
+    playlistPlayer.loadQueue(
+        { header: expeditionHeader(expedition), items: expedition.items },
+        playlistPos.value,
+    );
+    if (playlistShuffleSeed.value) {
+        playlistPlayer.shuffleWithSeed(playlistShuffleSeed.value, playlistPos.value);
+    }
+}
+
 // Playlist navigation helpers: a scene plays from its start, a marker from its start time
 const playlistItemRoute = (entry: PlaylistQueueItem, index: number) => {
     const seed = playlistPlayer.shuffleSeed.value;
     let query: Record<string, string>;
     if (playlistUuid.value) query = playlistItemQuery(playlistUuid.value, entry, index, seed);
     else if (isWatchLaterMode.value) query = watchLaterItemQuery(entry, index, seed);
+    else if (isExpeditionMode.value) query = expeditionItemQuery(index, seed);
     else return null;
     return { path: `/watch/${entry.sceneId}`, query };
 };
@@ -318,6 +339,14 @@ const advancePlaylist = () => {
         !playlistPlayer.showCountdown.value
     ) {
         playerRef.value?.player?.pause();
+    } else if (
+        isExpeditionMode.value &&
+        playlistPlayer.hasQueue.value &&
+        !playlistPlayer.hasNext.value
+    ) {
+        // Last scene of the expedition: what it uncovered
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        router.push(EXPEDITION_PATH);
     }
 };
 
@@ -388,6 +417,7 @@ const { origin: navOrigin, goBack: goBackToOrigin } = useNavOrigin();
 const backLabel = computed(() => {
     if (navOrigin.value) return navOriginLabel(navOrigin.value.fullPath);
     if (isWatchLaterMode.value) return 'Watch later';
+    if (isExpeditionMode.value) return 'Expedition';
     return isPlaylistMode.value ? 'Playlist' : 'Library';
 });
 const goBack = () =>
@@ -396,7 +426,9 @@ const goBack = () =>
             ? `/playlists/${playlistUuid.value}`
             : isWatchLaterMode.value
               ? WATCH_LATER_PATH
-              : '/',
+              : isExpeditionMode.value
+                ? EXPEDITION_PATH
+                : '/',
     );
 
 // Tab state for DetailTabs (allows switching tabs from keyboard shortcuts)

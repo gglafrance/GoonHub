@@ -152,6 +152,8 @@ type UpdateAllSettingsRequest struct {
 	// MiniPlayer: keep a playing video going in a floating mini-player when leaving the watch
 	// page, nil keeps the current value
 	MiniPlayer *bool `json:"mini_player"`
+	// LibraryMapShowNames: name the unexplored zones of the library map (docs/LIBRARY_MAP.md)
+	LibraryMapShowNames *bool `json:"library_map_show_names"`
 	// ContentWidth: default, wide or full, nil keeps the current value
 	ContentWidth *string `json:"content_width"`
 	// Watch later queue (docs/WATCH_LATER.md): remove an item once watched to the end, and

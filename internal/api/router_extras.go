@@ -36,6 +36,8 @@ type RouterExtras struct {
 	SwipeHandler *handler.SwipeHandler
 	// PMVHandler serves /pmv and /admin/pmv, the PMV generator (docs/PMV.md); nil: no routes
 	PMVHandler *handler.PMVHandler
+	// LibraryMapHandler serves /library-map (docs/LIBRARY_MAP.md); nil: no routes
+	LibraryMapHandler *handler.LibraryMapHandler
 }
 
 func (e RouterExtras) auditEnabled() bool {

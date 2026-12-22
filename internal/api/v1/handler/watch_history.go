@@ -26,6 +26,8 @@ type WatchHistoryHandler struct {
 	ActorRepo       data.ActorRepository
 	// WatchLater, when set, hears of the scenes watched to the end (docs/WATCH_LATER.md)
 	WatchLater *core.WatchLaterService
+	// LibraryMap, when set, hears of every recorded watch (docs/LIBRARY_MAP.md)
+	LibraryMap *core.LibraryMapService
 }
 
 func NewWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *core.ReplayHeatmapService) *WatchHistoryHandler {
@@ -61,6 +63,7 @@ func (h *WatchHistoryHandler) RecordWatch(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to record watch"})
 		return
 	}
+	h.LibraryMap.OnWatched(payload.UserID)
 	// Watched to the end: its watch later item is removed or marked watched (not for the
 	// Goon2gether lobbies, which keep the resume position)
 	if req.Completed && !req.KeepResume && h.WatchLater != nil {

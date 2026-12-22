@@ -163,6 +163,7 @@ const WIDGET_LINKS: Partial<Record<string, WidgetLink>> = {
         return id > 0 ? { path: `/explorer/${id}`, permission: 'explorer:access' } : null;
     },
     watch_later: () => ({ path: '/watch-later', permission: 'watch_later:use' }),
+    library_map: () => ({ path: '/map', permission: 'library_map:use' }),
     friends_activity: () => ({ path: '/feed', permission: 'feed:view' }),
     moments: (cfg) => markersLink(cfg, cfgString(cfg, 'order', 'random')),
     marker_compilation: (cfg) => markersLink(cfg, cfgString(cfg, 'order', 'random')),

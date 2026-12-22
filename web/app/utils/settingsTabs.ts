@@ -23,6 +23,7 @@ export type SettingsTabId =
     | 'health'
     | 'trash'
     | 'emotes'
+    | 'library-map'
     | 'torrents'
     | 'pmv'
     | 'announcements'
@@ -197,6 +198,14 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
         icon: 'heroicons:face-smile',
         admin: true,
         permissions: ['emotes:manage'],
+    },
+    {
+        // Watched threshold, zones and expeditions of the library map (docs/LIBRARY_MAP.md)
+        id: 'library-map',
+        label: 'Library map',
+        icon: 'heroicons:map',
+        admin: true,
+        permissions: ['library_map:manage'],
     },
     {
         // qBittorrent integration (docs/TORRENTS.md); features add their settings as their own
