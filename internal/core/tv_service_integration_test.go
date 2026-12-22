@@ -293,11 +293,17 @@ func TestTVSchedule_Repair(t *testing.T) {
 	l.addScenes("fix", 20, 30, 45, 61, 70, 90, 110)
 	l.set(`{"enabled": true, "short_mode": "mix"}`)
 	ch := l.create(TVChannelInput{})
-	l.wait(100 * time.Second)
 	before := l.schedule(ch.ID, 0)
-	gone := map[uint]bool{*before[0].SceneID: true, *before[5].SceneID: true, *before[9].SceneID: true}
-	l.db.Exec("UPDATE scenes SET trashed_at = NOW() WHERE id IN ?", []uint{*before[0].SceneID, *before[5].SceneID})
-	l.db.Exec("DELETE FROM scenes WHERE id = ?", *before[9].SceneID)
+	// In a long programme, with enough of it left to be worth replacing
+	on := 0
+	for before[on].EndsAt.Sub(before[on].StartsAt) < 400*time.Second {
+		on++
+	}
+	l.wait(before[on].StartsAt.Sub(l.clock) + 100*time.Second)
+	current, later, deleted := *before[on].SceneID, *before[on+5].SceneID, *before[on+9].SceneID
+	gone := map[uint]bool{current: true, later: true, deleted: true}
+	l.db.Exec("UPDATE scenes SET trashed_at = NOW() WHERE id IN ?", []uint{current, later})
+	l.db.Exec("DELETE FROM scenes WHERE id = ?", deleted)
 	l.service.Tick(ctx)
 	after := l.schedule(ch.ID, 20) // seconds left at the end of a filled hole
 	starts := tvStarts(after)
@@ -320,11 +326,11 @@ func TestTVSchedule_Repair(t *testing.T) {
 		t.Fatalf("the scene on air was not replaced now: %+v, %v", on, err)
 	}
 
-	// A missing file about to air
+	// A file gone before its programme is about to air: each file is checked once, then
 	upcoming := l.schedule(ch.ID, 20)
 	var next data.TVProgrammeRow
 	for _, row := range upcoming {
-		if row.StartsAt.After(l.clock) {
+		if row.StartsAt.After(l.clock.Add(tvFileLookahead)) {
 			next = row
 			break
 		}
@@ -334,7 +340,7 @@ func TestTVSchedule_Repair(t *testing.T) {
 			l.missing[scene.StoredPath] = true
 		}
 	}
-	l.wait(20 * time.Second)
+	l.wait(next.StartsAt.Sub(l.clock) - tvFileLookahead/2)
 	l.service.Tick(ctx)
 	for _, row := range l.schedule(ch.ID, 40) {
 		if row.EndsAt.After(l.clock) && *row.SceneID == *next.SceneID && row.StartsAt.Before(l.clock.Add(tvFileLookahead)) {
