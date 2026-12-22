@@ -1,4 +1,5 @@
 // TV channels (docs/TV_CHANNELS.md): the API shapes of /api/v1/tv and /api/v1/admin/tv.
+import type { MessageReaction } from './messages';
 import type { SavedSearchFilters } from './saved_search';
 
 export interface TvStatus {
@@ -14,6 +15,33 @@ export interface TvStatus {
     horizon_hours: number;
     allow_restart: boolean;
     personal_enabled: boolean;
+    /** Live side, for the channels that have it too */
+    chat_enabled: boolean;
+    reactions_enabled: boolean;
+    chat_max_length: number;
+    /** Quick bar: emoji, or `:name:` of a server emote */
+    reaction_emojis: string[];
+    /** Caps of the reactions on one message */
+    chat_reaction_limits: { max_kinds: number; max_per_user: number };
+}
+
+/** A message of the chat of a channel; `rev` grows when its reactions change. */
+export interface TvChatMessage {
+    id: number;
+    rev: number;
+    user: { id: number; username: string; display_name: string; avatar_version: number };
+    text: string;
+    /** Unix milliseconds */
+    at: number;
+    reactions: MessageReaction[];
+}
+
+/** Answer to the heartbeat of a tab. */
+export interface TvPulse {
+    /** null: the instance does not show it */
+    viewers: number | null;
+    /** Revision of the chat, 0 when nothing was said */
+    chat_rev: number;
 }
 
 export interface TvChannel {
@@ -27,6 +55,9 @@ export interface TvChannel {
     personal: boolean;
     /** 0: no logo */
     logo_version: number;
+    /** The channel has them on (the instance must too) */
+    chat_enabled: boolean;
+    reactions_enabled: boolean;
 }
 
 /** unavailable: a video that is gone, about to be replaced (only its times are known) */
@@ -171,6 +202,8 @@ export interface TvChannelBody {
     icon?: string;
     color?: string;
     enabled?: boolean;
+    chat_enabled?: boolean;
+    reactions_enabled?: boolean;
     audience?: TvAudience;
     roles?: string[];
     rules?: TvRules;
@@ -217,4 +250,11 @@ export interface TvSettings {
     max_channels: number;
     personal_enabled: boolean;
     max_personal_per_user: number;
+    chat_enabled: boolean;
+    chat_history: number;
+    chat_max_length: number;
+    chat_rate_limit: number;
+    reactions_enabled: boolean;
+    reaction_rate_limit: number;
+    reaction_emojis: string[];
 }

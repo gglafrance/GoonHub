@@ -204,6 +204,7 @@ func (s *TVService) OnNow(viewer *UserAccess) ([]TVChannelNow, error) {
 		return nil, fmt.Errorf("failed to list the channels: %w", err)
 	}
 	now := s.now()
+	audiences := s.viewers.rooms(now)
 	rows, err := tvCached(&s.views, "now", now, tvNowTTL, func() (map[uint][]data.TVProgrammeRow, error) {
 		rows, err := s.repo.NextProgrammes(tvChannelIDs(channels), now, tvNowRows)
 		return tvRowsByChannel(rows), err
@@ -232,7 +233,7 @@ func (s *TVService) OnNow(viewer *UserAccess) ([]TVChannelNow, error) {
 			item.Next = &entries[0]
 		}
 		if cfg.ShowViewers {
-			n := s.viewers.count(ch.ID, now)
+			n := audiences[ch.ID].visible()
 			item.Viewers = &n
 		}
 		out = append(out, item)
@@ -472,22 +473,40 @@ func (s *TVService) RecordWatch(viewer *UserAccess, channelID, sceneID uint, dur
 	return true, s.history.RecordWatchKeepResume(viewer.UserID, sceneID, min(duration, int(tvWatchSlack.Seconds())))
 }
 
-// Heartbeat says that a tab of the viewer is on a channel, and returns how many people watch it
-// (nil when the instance does not show it).
-func (s *TVService) Heartbeat(ctx context.Context, viewer *UserAccess, channelID uint, tabID string) (*int, error) {
-	if _, err := s.watchable(viewer, channelID); err != nil {
+// TVPulse answers a heartbeat: how many people watch the channel (nil when the instance does not
+// show it) and the revision of its chat (0: none), for a client that missed an event.
+type TVPulse struct {
+	Viewers *int  `json:"viewers"`
+	ChatRev int64 `json:"chat_rev"`
+}
+
+// Heartbeat says that a tab of the viewer is on a channel: it is counted, and gets the events of
+// the channel.
+func (s *TVService) Heartbeat(ctx context.Context, viewer *UserAccess, channelID uint, tabID string) (*TVPulse, error) {
+	ch, err := s.watchable(viewer, channelID)
+	if err != nil {
 		return nil, err
 	}
-	if !s.Settings().ShowViewers {
-		return nil, nil
+	now, cfg, pulse := s.now(), s.Settings(), &TVPulse{}
+	if s.viewers.beat(ctx, viewer.UserID, tabID, channelID, now) {
+		s.flushSoon()
 	}
-	now := s.now()
-	s.viewers.beat(ctx, viewer.UserID, tabID, channelID, now)
-	n := s.viewers.count(channelID, now)
-	return &n, nil
+	if cfg.ShowViewers {
+		n := s.viewers.count(channelID, now)
+		pulse.Viewers = &n
+	}
+	if cfg.ChatEnabled && ch.ChatEnabled {
+		s.live.mu.Lock()
+		if room := s.live.rooms[channelID]; room != nil {
+			pulse.ChatRev = room.rev
+		}
+		s.live.mu.Unlock()
+	}
+	return pulse, nil
 }
 
 // Leave says that a tab does not watch the TV anymore.
 func (s *TVService) Leave(viewer *UserAccess, tabID string) {
 	s.viewers.leave(viewer.UserID, tabID)
+	s.flushSoon()
 }

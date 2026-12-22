@@ -55,6 +55,11 @@ var SSE_EVENT_TYPES = [
     'playlist:invitations_changed',
     // TV channels, schedules or settings changed (broadcast, see app/utils/tv.ts)
     'tv:changed',
+    // viewers, chat and reactions of the channel watched (targeted, see app/utils/tv.ts)
+    'tv:viewers',
+    'tv:chat',
+    'tv:chat_deleted',
+    'tv:reactions',
     // saved mosaics created, changed or deleted (targeted, see app/utils/mosaicCollections.ts)
     'mosaic:changed',
     // Swipe Match: invitations, matches, progress (targeted, see app/utils/swipe.ts)

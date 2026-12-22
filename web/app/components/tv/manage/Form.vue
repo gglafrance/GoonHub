@@ -30,6 +30,8 @@ const draft = ref<Draft>({
     icon: c?.icon ?? 'heroicons:tv',
     color: c?.color ?? '',
     enabled: c?.enabled ?? true,
+    chat_enabled: c?.chat_enabled ?? true,
+    reactions_enabled: c?.reactions_enabled ?? true,
     audience: c?.audience ?? 'everyone',
     roles: [...(c?.roles ?? [])],
     rules: copy(c?.rules ?? { filters: {}, order: 'random' }),
@@ -128,6 +130,21 @@ const save = async () => {
         </section>
 
         <TvManageSlots v-model="draft.slots" :time-zone="info.defaults.time_zone" />
+
+        <section class="glass-panel space-y-2 p-4">
+            <div>
+                <h4 class="text-xs font-semibold text-white">While watching</h4>
+                <p class="text-dim text-[11px]">Only while the settings of the TV allow them.</p>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-white">
+                <input v-model="draft.chat_enabled" type="checkbox" class="accent-lava" />
+                Live chat
+            </label>
+            <label class="flex items-center gap-2 text-xs text-white">
+                <input v-model="draft.reactions_enabled" type="checkbox" class="accent-lava" />
+                Live reactions over the video
+            </label>
+        </section>
 
         <TvManagePreview
             :preview="preview"

@@ -197,7 +197,9 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	auditService := provideAuditService(auditRepository, configConfig, eventBus, logger)
 	duplicateService := provideDuplicateService(duplicateGroupRepository, sceneRepository, tagRepository, actorRepository, markerRepository, interactionRepository, sceneService, duplicationConfigRepository, markerService, auditService, logger)
 	tvRepository := provideTVRepository(db)
-	tvService := provideTVService(tvRepository, searchService, tagRepository, eventBus, watchHistoryService, presenceService, logger)
+	emoteRepository := provideEmoteRepository(db)
+	emoteService := provideEmoteService(emoteRepository, configConfig, logger)
+	tvService := provideTVService(tvRepository, searchService, tagRepository, eventBus, watchHistoryService, presenceService, rbacService, socialRepository, emoteService, configConfig, logger)
 	homepageService := provideHomepageService(settingsService, searchService, savedSearchService, playlistService, watchHistoryRepository, interactionRepository, sceneRepository, tagRepository, actorRepository, studioRepository, db, markerRepository, relatedScenesService, jobHistoryRepository, duplicateService, storagePathRepository, libraryMapService, rbacService, tvService, logger)
 	homepageHandler := provideHomepageHandler(homepageService)
 	markerHandler := provideMarkerHandler(markerService, markerLabelRepository, tagRepository, db, configConfig, logger)
@@ -223,8 +225,6 @@ func InitializeServer(cfgPath string) (*server.Server, error) {
 	workerHandler := provideWorkerHandler(service, logger)
 	lobbyRepository := provideLobbyRepository(db)
 	rouletteRepository := provideRouletteRepository(db)
-	emoteRepository := provideEmoteRepository(db)
-	emoteService := provideEmoteService(emoteRepository, configConfig, logger)
 	hub := provideTogetherHub(configConfig, lobbyRepository, sceneRepository, rouletteRepository, rbacService, emoteService, eventBus, logger)
 	togetherHandler := provideTogetherHandler(configConfig, hub, emoteService, sessionService, logger)
 	socialHandler := provideSocialHandler(socialService, privacyService, configConfig)
@@ -1158,10 +1158,16 @@ func provideTVRepository(db *gorm.DB) data.TVRepository {
 	return data.NewTVRepository(db)
 }
 
-func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, logger *logging.Logger) *core.TVService {
-	return core.NewTVService(core.TVServiceDeps{
-		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence, Logger: logger.Logger,
-	})
+func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, rbacService *core.RBACService, socialRepo data.SocialRepository, emotes *together.EmoteService, cfg *config.Config, logger *logging.Logger) *core.TVService {
+	deps := core.TVServiceDeps{
+		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence,
+		Access: rbacService, Users: socialRepo, Logger: logger.Logger,
+	}
+
+	if cfg.Goon2gether.Enabled && emotes != nil {
+		deps.Emotes = emotes
+	}
+	return core.NewTVService(deps)
 }
 
 func provideTVHandler(service *core.TVService) *handler.TVHandler {

@@ -22,17 +22,24 @@ type TVStatusResponse struct {
 	HorizonHours    int       `json:"horizon_hours"`
 	AllowRestart    bool      `json:"allow_restart"`
 	PersonalEnabled bool      `json:"personal_enabled"`
+	// Live side, for the channels that have it (TVChannelResponse.Chat and Reactions)
+	ChatEnabled      bool `json:"chat_enabled"`
+	ReactionsEnabled bool `json:"reactions_enabled"`
+	ChatMaxLength int               `json:"chat_max_length"`
+	Reactions     []string          `json:"reaction_emojis"`
+	Limits        core.TVChatLimits `json:"chat_reaction_limits"`
 }
 
 // NewTVStatus maps the settings a viewer needs.
 func NewTVStatus(cfg core.TVSettings, now time.Time) TVStatusResponse {
 	if !cfg.Enabled {
-		return TVStatusResponse{ServerTime: now}
+		return TVStatusResponse{ServerTime: now, Reactions: []string{}}
 	}
 	return TVStatusResponse{
 		Enabled: true, ServerTime: now, Bumper: cfg.Bumper, CountViews: cfg.CountViews, CountAfter: cfg.CountAfterSeconds,
 		ShareActivity: cfg.ShareActivity, ShowViewers: cfg.ShowViewers, GuideEnabled: cfg.GuideEnabled, GuideHours: cfg.GuideHours,
 		HorizonHours: cfg.HorizonHours, AllowRestart: cfg.AllowRestart, PersonalEnabled: cfg.PersonalEnabled,
+		ChatEnabled: cfg.ChatEnabled, ReactionsEnabled: cfg.ReactionsEnabled, ChatMaxLength: cfg.ChatMaxLength, Reactions: cfg.ReactionEmojis, Limits: core.TVChatReactionLimits(),
 	}
 }
 
@@ -47,10 +54,14 @@ type TVChannelResponse struct {
 	Personal    bool   `json:"personal"`
 	// LogoVersion changes with the logo (0: none), for the cache of GET /tv/channels/:id/logo
 	LogoVersion int64 `json:"logo_version"`
+	// Chat and Reactions: the channel has them on (they also need the switch of the instance)
+	Chat      bool `json:"chat_enabled"`
+	Reactions bool `json:"reactions_enabled"`
 }
 
 func newTVChannel(ch *data.TVChannel) TVChannelResponse {
-	out := TVChannelResponse{ID: ch.ID, Number: ch.Number, Name: ch.Name, Description: ch.Description, Icon: ch.Icon, Color: ch.Color, Personal: ch.OwnerUserID != nil}
+	out := TVChannelResponse{ID: ch.ID, Number: ch.Number, Name: ch.Name, Description: ch.Description, Icon: ch.Icon, Color: ch.Color, Personal: ch.OwnerUserID != nil,
+		Chat: ch.ChatEnabled, Reactions: ch.ReactionsEnabled}
 	if ch.LogoUpdatedAt != nil {
 		out.LogoVersion = ch.LogoUpdatedAt.UnixMilli()
 	}

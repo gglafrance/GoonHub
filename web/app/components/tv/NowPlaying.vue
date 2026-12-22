@@ -10,6 +10,8 @@ defineProps<{
     /** Position in the video, seconds */
     time: number;
     live: boolean;
+    /** People on the channel, null: not shown */
+    viewers: number | null;
 }>();
 </script>
 
@@ -20,11 +22,16 @@ defineProps<{
                 {{ channel.number }} {{ channel.name }}
                 <template v-if="entry">, {{ entryTimes(entry) }}</template>
                 <template v-if="!live"> (not live)</template>
+                <span v-if="viewers !== null" class="ml-2 whitespace-nowrap tabular-nums">
+                    <Icon name="heroicons:eye" size="12" class="align-[-2px]" />
+                    {{ viewers }} watching
+                </span>
             </p>
             <h1 class="truncate text-base font-semibold text-white">
                 {{ scene?.title || entryTitle(entry) }}
             </h1>
         </div>
+        <slot />
         <TvProgrammeActions v-if="scene" :scene-id="scene.id" :at="time" />
     </div>
 </template>

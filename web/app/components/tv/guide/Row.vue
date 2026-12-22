@@ -14,6 +14,8 @@ const props = defineProps<{
     /** The channel being watched */
     current: boolean;
     selected: TvEntry | null;
+    /** People watching, none to show: null or 0 */
+    viewers: number | null;
 }>();
 
 const emit = defineEmits<{ tune: []; select: [entry: TvEntry] }>();
@@ -45,7 +47,17 @@ const airing = (entry: TvEntry, ends: number) =>
         >
             <TvChannelLogo :channel="channel" :size="32" />
             <span class="hidden min-w-0 sm:block">
-                <span class="text-dim block font-mono text-[10px]">{{ channel.number }}</span>
+                <span class="text-dim flex items-center gap-2 font-mono text-[10px]">
+                    {{ channel.number }}
+                    <span
+                        v-if="viewers"
+                        class="flex items-center gap-0.5"
+                        :title="`${viewers} watching`"
+                    >
+                        <Icon name="heroicons:eye" size="10" />
+                        {{ viewers }}
+                    </span>
+                </span>
                 <span
                     class="block truncate text-xs font-medium"
                     :class="current ? 'text-lava' : 'text-white'"

@@ -268,6 +268,7 @@ var auditActionList = []AuditAction{
 	{"tv.channel_order", "tv", "Reordered the TV channels", sevInfo},
 	{"tv.channel_rebuild", "tv", "Rebuilt the schedule of a TV channel", sevInfo},
 	{"tv.channel_logo", "tv", "Changed the logo of a TV channel", sevInfo},
+	{"tv.chat_moderate", "tv", "Deleted a message in the chat of a TV channel", sevNotice},
 	{"share.create", "share", "Created a share link", sevNotice},
 	{"share.delete", "share", "Deleted a share link", sevInfo},
 

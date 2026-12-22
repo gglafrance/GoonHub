@@ -47,7 +47,13 @@ export const useTvPlayer = (
     const scene = shallowRef<Scene | null>(null);
     const screen = ref<TvScreen>('idle');
     const live = ref(true);
-    const viewers = ref<number | null>(null);
+    const viewers = computed(
+        () => tv.channels.find((c) => c.id === channel.value?.id)?.viewers ?? null,
+    );
+    /** The server knows this tab is on the channel (its id): it sends its chat and reactions */
+    const joined = ref<number | null>(null);
+    /** Revision of the chat, told by each heartbeat */
+    const chatRev = ref(0);
     /** How far back the programme can be seen: 0, or where it was joined (allow_restart off) */
     const earliest = ref(0);
 
@@ -313,10 +319,13 @@ export const useTvPlayer = (
     const beat = async () => {
         const id = channel.value?.id;
         report();
-        if (!id || !tv.status?.show_viewers) return;
+        if (!id) return;
         try {
-            const n = await api.sendTvHeartbeat(id, presence.tabId);
-            if (channel.value?.id === id) viewers.value = n;
+            const pulse = await api.sendTvHeartbeat(id, presence.tabId);
+            if (pulse.viewers !== null) tv.noteViewers({ [id]: pulse.viewers });
+            if (channel.value?.id !== id) return;
+            chatRev.value = pulse.chat_rev;
+            joined.value = id;
         } catch {
             // not critical
         }
@@ -329,7 +338,8 @@ export const useTvPlayer = (
         record();
         channel.value = target;
         tv.lastChannel = target.id;
-        viewers.value = null;
+        joined.value = null;
+        chatRev.value = 0;
         live.value = true;
         finished = null;
         entry.value = null;
@@ -353,6 +363,7 @@ export const useTvPlayer = (
         clearBoundary();
         stopVideo();
         clearReport();
+        joined.value = null;
         channel.value = null;
         entry.value = null;
         next.value = null;
@@ -465,6 +476,8 @@ export const useTvPlayer = (
         screen,
         live,
         viewers,
+        joined,
+        chatRev,
         earliest,
         time,
         paused,

@@ -77,6 +77,7 @@ const LISTENER_EVENT_TYPES: readonly string[] = [
     ...TORRENT_SSE_EVENTS,
     INTEGRITY_SSE_EVENT,
     TV_SSE_EVENT,
+    ...TV_LIVE_SSE_EVENTS,
 ];
 
 export interface SSEListenerEvent {

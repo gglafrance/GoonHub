@@ -15,6 +15,9 @@ defineProps<{
     allowRestart: boolean;
     audio: MosaicAudio;
     fullscreen: boolean;
+    /** Whether the chat is shown, null when there is none to show */
+    chat: boolean | null;
+    unread: number;
 }>();
 
 const emit = defineEmits<{
@@ -25,6 +28,7 @@ const emit = defineEmits<{
     step: [by: number];
     'update:audio': [audio: MosaicAudio];
     fullscreen: [];
+    chat: [];
 }>();
 
 const button =
@@ -86,6 +90,22 @@ const button =
                 Back to live
             </button>
             <div class="ml-auto flex items-center gap-1">
+                <button
+                    v-if="chat !== null"
+                    type="button"
+                    :class="[button, { 'text-lava': chat }]"
+                    class="relative"
+                    :title="chat ? 'Hide the chat' : 'Show the chat'"
+                    :aria-label="chat ? 'Hide the chat' : 'Show the chat'"
+                    :aria-pressed="chat"
+                    @click="emit('chat')"
+                >
+                    <Icon name="heroicons:chat-bubble-left-right" size="18" />
+                    <span
+                        v-if="unread && !chat"
+                        class="bg-lava absolute top-1.5 right-1.5 h-2 w-2 rounded-full"
+                    />
+                </button>
                 <button
                     type="button"
                     :class="button"

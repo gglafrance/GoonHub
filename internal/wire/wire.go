@@ -1348,10 +1348,16 @@ func provideTVRepository(db *gorm.DB) data.TVRepository {
 	return data.NewTVRepository(db)
 }
 
-func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, logger *logging.Logger) *core.TVService {
-	return core.NewTVService(core.TVServiceDeps{
-		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence, Logger: logger.Logger,
-	})
+func provideTVService(repo data.TVRepository, search *core.SearchService, tagRepo data.TagRepository, eventBus *core.EventBus, history *core.WatchHistoryService, presence *core.PresenceService, rbacService *core.RBACService, socialRepo data.SocialRepository, emotes *together.EmoteService, cfg *config.Config, logger *logging.Logger) *core.TVService {
+	deps := core.TVServiceDeps{
+		Repo: repo, Search: search, Tags: tagRepo, EventBus: eventBus, History: history, Presence: presence,
+		Access: rbacService, Users: socialRepo, Logger: logger.Logger,
+	}
+	// The emotes belong to Goon2gether, as in the messages
+	if cfg.Goon2gether.Enabled && emotes != nil {
+		deps.Emotes = emotes
+	}
+	return core.NewTVService(deps)
 }
 
 func provideTVHandler(service *core.TVService) *handler.TVHandler {

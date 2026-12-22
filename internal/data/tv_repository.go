@@ -282,7 +282,7 @@ func (r *TVRepositoryImpl) UpdateChannel(id uint, fn func(ch *TVChannel) error) 
 		ch.UpdatedAt = time.Now()
 		if err := tx.Model(&TVChannel{}).Where("id = ?", id).Updates(map[string]any{
 			"number": ch.Number, "name": ch.Name, "description": ch.Description, "icon": ch.Icon,
-			"color": ch.Color, "enabled": ch.Enabled, "audience": ch.Audience, "rules": ch.Rules,
+			"color": ch.Color, "enabled": ch.Enabled, "chat_enabled": ch.ChatEnabled, "reactions_enabled": ch.ReactionsEnabled, "audience": ch.Audience, "rules": ch.Rules,
 			"slots": ch.Slots, "options": ch.Options, "seed": ch.Seed, "version": ch.Version, "outdated": ch.Outdated,
 			"updated_at": ch.UpdatedAt,
 		}).Error; err != nil {

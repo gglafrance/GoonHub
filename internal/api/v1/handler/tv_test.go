@@ -44,6 +44,7 @@ func TestTVHandler_Off(t *testing.T) {
 	for _, call := range [][3]string{
 		{http.MethodGet, "/tv/channels", ""}, {http.MethodGet, "/tv/channels/1", ""}, {http.MethodGet, "/tv/guide", ""},
 		{http.MethodPost, "/tv/channels/1/heartbeat", `{"tab_id":"x"}`}, {http.MethodPost, "/tv/channels/1/watch", `{"scene_id":1}`},
+		{http.MethodGet, "/tv/channels/1/chat", ""},
 		{http.MethodGet, "/tv/personal/channels", ""}, {http.MethodPost, "/tv/personal/channels", `{"name":"x"}`},
 	} {
 		if w := tvCall(r, call[0], call[1], call[2]); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "TV_DISABLED") {
@@ -97,5 +98,47 @@ func TestTVHandler_Redaction(t *testing.T) {
 	repo.EXPECT().GetChannel(uint(2)).Return(&hidden, nil).AnyTimes()
 	if w := tvCall(r, http.MethodGet, "/tv/channels/2/logo", ""); w.Code == http.StatusOK {
 		t.Fatal("the logo of a channel for others was served")
+	}
+}
+
+func TestTVHandler_Chat(t *testing.T) {
+	channel := data.TVChannel{ID: 1, Name: "One", Enabled: true, Audience: data.TVAudienceEveryone, ChatEnabled: true, ReactionsEnabled: true}
+	hidden := data.TVChannel{ID: 2, Name: "Hidden", Enabled: true, Audience: data.TVAudienceRoles, Roles: []string{"moderator"}, ChatEnabled: true}
+	router := func(perms ...string) *gin.Engine {
+		r, repo := tvRouter(t, `{"enabled": true}`, core.NewUserAccess(5, "user", false, append(perms, core.PermTVWatch, core.PermScenesView)...))
+		repo.EXPECT().ListAllChannels().Return([]data.TVChannel{channel, hidden}, nil).AnyTimes()
+		return r
+	}
+	// Reading needs nothing more than watching; writing, reacting and moderating do
+	r := router()
+	if w := tvCall(r, http.MethodGet, "/tv/channels/1/chat", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"messages":[]`) {
+		t.Fatalf("chat = %d %s", w.Code, w.Body)
+	}
+	for _, call := range [][2]string{
+		{http.MethodPost, "/tv/channels/1/chat"}, {http.MethodPost, "/tv/channels/1/reactions"},
+		{http.MethodPost, "/tv/channels/1/chat/1/reactions"}, {http.MethodDelete, "/admin/tv/channels/1/chat/1"},
+	} {
+		if w := tvCall(r, call[0], call[1], `{"text":"x","emoji":"🔥"}`); w.Code != http.StatusForbidden {
+			t.Errorf("%s %s = %d", call[0], call[1], w.Code)
+		}
+	}
+	r = router(core.PermTVChat, core.PermTVReact, core.PermTVModerateChat)
+	for _, call := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodPost, "/tv/channels/1/chat", `{"text":"hello"}`, http.StatusCreated},
+		{http.MethodPost, "/tv/channels/1/chat", `{"text":" "}`, http.StatusBadRequest},
+		{http.MethodPost, "/tv/channels/1/reactions", `{"emoji":"🔥"}`, http.StatusNoContent},
+		{http.MethodPost, "/tv/channels/1/reactions", `{"emoji":"<b>"}`, http.StatusBadRequest},
+		{http.MethodDelete, "/tv/channels/1/chat/12", "", http.StatusNotFound},
+		{http.MethodDelete, "/tv/channels/1/chat/x", "", http.StatusNotFound},
+		{http.MethodGet, "/tv/channels/2/chat", "", http.StatusNotFound},
+		{http.MethodPost, "/tv/channels/2/chat", `{"text":"hello"}`, http.StatusNotFound},
+		{http.MethodDelete, "/admin/tv/channels/2/chat/1", "", http.StatusNotFound},
+	} {
+		if w := tvCall(r, call.method, call.path, call.body); w.Code != call.want {
+			t.Errorf("%s %s %s = %d %s", call.method, call.path, call.body, w.Code, w.Body)
+		}
 	}
 }

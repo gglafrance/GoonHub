@@ -118,6 +118,9 @@ export type PermissionName =
     // TV channels (docs/TV_CHANNELS.md)
     | 'tv:watch'
     | 'tv:personal'
+    | 'tv:chat'
+    | 'tv:react'
+    | 'tv:moderate_chat'
     | 'tv:manage_channels'
     | 'tv:manage_settings'
     // qBittorrent integration (docs/TORRENTS.md)

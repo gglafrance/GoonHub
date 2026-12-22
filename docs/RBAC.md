@@ -152,6 +152,9 @@ grant (superuser roles never get a grant row).
 | `tier_lists:moderate` | Duels & tier lists | Make other users' **public** lists private; gives no access to the others | moderator |
 | `tv:watch` | TV | Watch the TV channels: the `/tv` page and its guide, the nav entry and the homepage widget (`/tv` routes, with `scenes:view`), while the TV is turned on (`docs/TV_CHANNELS.md`). A channel can be kept to some roles | `user`, from `scenes:view` |
 | `tv:personal` | TV | Make personal TV channels, seen by their owner only (`/tv/channels`, `/tv/personal/channels` routes, with `tv:watch`), while the instance allows them | `user`, from `tv:watch` |
+| `tv:chat` | TV | Write in the live chat of the channels one may watch, while it is on (reading it comes with `tv:watch`) | `user`, from `tv:watch` |
+| `tv:react` | TV | Send live reactions over a channel, and react to the messages of its chat | `user`, from `tv:watch` |
+| `tv:moderate_chat` | TV | Delete anyone's messages in the chat of the channels one may watch (never a personal channel of somebody else) | `moderator`, from `tv:manage_channels` |
 | `tv:manage_channels` | TV | Create, edit, order, duplicate and delete the channels of the instance, choose who sees them, preview and rebuild their schedules (Settings > TV > Channels, with `scenes:view`) | from `settings:manage` |
 | `tv:manage_settings` | TV | Turn the TV on or off, change its settings and make every schedule again (Settings > TV > General) | from `settings:manage` |
 | `goon2gether:roulette_spin` | Goon2gether | Spin the roulette of a lobby: a random scene from the shared tastes of the members present (also needs control of the lobby; `docs/GOON2GETHER.md`, "Roulette") | `user`, `moderator`, from `goon2gether:use` |
@@ -303,7 +306,8 @@ refuses the matching parameters (`403`); the UI hides the matching blocks.
   routes. The programmes carry no file information, a scene that is gone is sent with its times
   only, a channel kept to some roles is not found (404) for the others (a superuser sees them
   all), and a personal channel is never seen by anyone but its owner. `tv:changed` has no data
-  and goes to the holders of `tv:watch`.
+  and goes to the holders of `tv:watch`. The other `tv:` events (chat, reactions, viewers) are
+  targeted, and the access of each recipient is checked again for each event.
 - Marker playlists carry no file information (no size, path nor technical field): a viewer
   of a public marker playlist gets its markers (also those of users who do not share theirs)
   with only what playing needs. Only markers the owner sees can be added

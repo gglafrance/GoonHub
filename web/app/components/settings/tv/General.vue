@@ -63,6 +63,32 @@ const VIEWING: Section[] = [
         ],
     },
     {
+        title: 'Chat and reactions',
+        hint: 'Live, on each channel; a channel can turn them off. The last messages are kept in memory, until the server restarts. Who may write, react and moderate is set with the permissions tv:chat, tv:react and tv:moderate_chat.',
+        toggles: [
+            { key: 'chat_enabled', label: 'Live chat' },
+            { key: 'reactions_enabled', label: 'Live reactions over the video' },
+        ],
+        numbers: [
+            { key: 'chat_history', label: 'Messages kept', unit: '', min: 10, max: 500 },
+            { key: 'chat_max_length', label: 'Longest message', unit: '', min: 20, max: 2000 },
+            {
+                key: 'chat_rate_limit',
+                label: 'Messages per user',
+                unit: '/ 10 s',
+                min: 1,
+                max: 100,
+            },
+            {
+                key: 'reaction_rate_limit',
+                label: 'Reactions per user',
+                unit: '/ 10 s',
+                min: 1,
+                max: 200,
+            },
+        ],
+    },
+    {
         title: 'Guide',
         hint: '',
         toggles: [{ key: 'guide_enabled', label: 'Show the TV guide' }],
@@ -235,7 +261,12 @@ const input =
                 </datalist>
             </section>
 
-            <SettingsTvSection v-for="s in VIEWING" :key="s.title" v-model="form" :section="s" />
+            <SettingsTvSection v-for="s in VIEWING" :key="s.title" v-model="form" :section="s">
+                <SettingsTvReactions
+                    v-if="s.title === 'Chat and reactions'"
+                    v-model="form.reaction_emojis"
+                />
+            </SettingsTvSection>
 
             <div class="flex flex-wrap items-center gap-3">
                 <button

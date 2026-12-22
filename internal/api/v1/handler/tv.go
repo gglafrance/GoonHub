@@ -42,12 +42,19 @@ func (h *TVHandler) RegisterRoutes(protected *gin.RouterGroup) {
 		watch.POST("/channels/:id/heartbeat", h.Heartbeat)
 		watch.POST("/channels/:id/watch", h.Watch)
 		watch.POST("/leave", h.Leave)
+		watch.GET("/channels/:id/chat", h.Chat)
+		watch.POST("/channels/:id/chat", perm(core.PermTVChat), h.SendChat)
+		watch.DELETE("/channels/:id/chat/:messageId", h.DeleteOwnChat)
+		watch.POST("/channels/:id/chat/:messageId/reactions", perm(core.PermTVReact), h.AddChatReaction)
+		watch.DELETE("/channels/:id/chat/:messageId/reactions", h.RemoveChatReaction)
+		watch.POST("/channels/:id/reactions", perm(core.PermTVReact), h.React)
 	}
 	// The editors of the channels show the logos too: checked by the service
 	protected.GET("/tv/channels/:id/logo", middleware.RequireAnyPermission(core.PermTVWatch, core.PermTVManageChannels), h.Logo)
 
 	h.registerEditor(protected.Group("/tv/personal/channels", perm(core.PermTVWatch), perm(core.PermScenesView), perm(core.PermTVPersonal)), true)
 	h.registerEditor(protected.Group("/admin/tv/channels", perm(core.PermTVManageChannels), perm(core.PermScenesView)), false)
+	protected.DELETE("/admin/tv/channels/:id/chat/:messageId", perm(core.PermTVWatch), perm(core.PermScenesView), perm(core.PermTVModerateChat), h.ModerateChat)
 	settings := protected.Group("/admin/tv", perm(core.PermTVManageSettings))
 	{
 		settings.GET("/settings", h.Settings)
@@ -167,7 +174,8 @@ func (h *TVHandler) Guide(c *gin.Context) {
 	response.OK(c, response.NewTVGuide(start, end, guide, h.Service.Now()))
 }
 
-// Heartbeat is POST /tv/channels/:id/heartbeat {tab_id}: {viewers} (null: not shown).
+// Heartbeat is POST /tv/channels/:id/heartbeat {tab_id}: {viewers, chat_rev} (viewers null: not
+// shown).
 func (h *TVHandler) Heartbeat(c *gin.Context) {
 	viewer, id, ok := tvTarget(c)
 	if !ok {
@@ -181,12 +189,12 @@ func (h *TVHandler) Heartbeat(c *gin.Context) {
 		response.Error(c, apperrors.NewValidationErrorWithField("tab_id", "invalid tab_id"))
 		return
 	}
-	viewers, err := h.Service.Heartbeat(c.Request.Context(), viewer, id, req.TabID)
+	pulse, err := h.Service.Heartbeat(c.Request.Context(), viewer, id, req.TabID)
 	if err != nil {
 		response.Error(c, err)
 		return
 	}
-	response.OK(c, gin.H{"viewers": viewers})
+	response.OK(c, pulse)
 }
 
 // Leave is POST /tv/leave {tab_id}.

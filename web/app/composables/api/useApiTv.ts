@@ -1,11 +1,13 @@
 import type {
     TvChannelBody,
     TvChannelsResponse,
+    TvChatMessage,
     TvEditorChannel,
     TvEditorResponse,
     TvEntry,
     TvGuideResponse,
     TvPreview,
+    TvPulse,
     TvSettings,
     TvStatus,
     TvTuneResponse,
@@ -52,13 +54,9 @@ export const useApiTv = () => {
         return timed<TvGuideResponse>(`${base}/guide?${query}`);
     };
 
-    /** This tab is on a channel; the answer is how many people watch it (null: not shown). */
-    const sendTvHeartbeat = async (id: number, tabId: string): Promise<number | null> => {
-        const res = await handleResponse(
-            await send('POST', `${base}/channels/${id}/heartbeat`, { tab_id: tabId }),
-        );
-        return (res as { viewers: number | null }).viewers;
-    };
+    /** This tab is on a channel: it is counted and gets its chat and reactions. */
+    const sendTvHeartbeat = async (id: number, tabId: string): Promise<TvPulse> =>
+        handleResponse(await send('POST', `${base}/channels/${id}/heartbeat`, { tab_id: tabId }));
 
     /** keepalive: also sent while the page closes. */
     const leaveTv = async (tabId: string): Promise<void> =>
@@ -76,6 +74,41 @@ export const useApiTv = () => {
             ),
         );
     };
+
+    // Chat and reactions
+
+    const chat = (id: number, rest = '') => `${base}/channels/${id}/chat${rest}`;
+
+    const fetchTvChat = async (id: number): Promise<{ messages: TvChatMessage[]; rev: number }> =>
+        handleResponse(await send('GET', chat(id)));
+
+    const sendTvChat = async (id: number, text: string): Promise<TvChatMessage> =>
+        handleResponse(await send('POST', chat(id), { text }));
+
+    /** One's own message, or anyone's as a moderator (tv:moderate_chat). */
+    const deleteTvChat = async (id: number, messageId: number, moderate: boolean): Promise<void> =>
+        handleResponseWithNoContent(
+            await send(
+                'DELETE',
+                moderate ? `${admin}/channels/${id}/chat/${messageId}` : chat(id, `/${messageId}`),
+            ),
+        );
+
+    const reactToTvChat = async (
+        id: number,
+        messageId: number,
+        emoji: string,
+        add: boolean,
+    ): Promise<TvChatMessage> =>
+        handleResponse(
+            await send(add ? 'POST' : 'DELETE', chat(id, `/${messageId}/reactions`), { emoji }),
+        );
+
+    /** Floats over the video of everyone on the channel. */
+    const sendTvReaction = async (id: number, emoji: string): Promise<void> =>
+        handleResponseWithNoContent(
+            await send('POST', `${base}/channels/${id}/reactions`, { emoji }),
+        );
 
     // Settings
 
@@ -146,6 +179,11 @@ export const useApiTv = () => {
         sendTvHeartbeat,
         leaveTv,
         recordTvWatch,
+        fetchTvChat,
+        sendTvChat,
+        deleteTvChat,
+        reactToTvChat,
+        sendTvReaction,
         fetchTvSettings,
         updateTvSettings,
         regenerateAllTv,

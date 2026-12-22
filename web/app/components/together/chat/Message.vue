@@ -12,6 +12,8 @@ const props = defineProps<{
     pills: ReactionPill[];
     // connected: may react (and remove my reactions)
     canReact: boolean;
+    // may remove my reactions without being allowed new ones
+    canUnreact?: boolean;
     reactionLimits: ReactionLimits;
 }>();
 
@@ -49,6 +51,7 @@ const longPress = useLongPress((el) => openPicker(el));
         v-on="longPress"
     >
         <div class="flex items-baseline gap-1.5">
+            <span v-if="$slots.avatar" class="self-center"><slot name="avatar" /></span>
             <span
                 class="flex shrink-0 items-center gap-1 text-[11px] font-semibold"
                 :class="[mine ? 'text-lava' : 'text-white', { italic: anonymousAlias }]"
@@ -77,7 +80,7 @@ const longPress = useLongPress((el) => openPicker(el));
             ref="reactionsEl"
             :pills="pills"
             :can-react="canReact"
-            :can-remove="canReact"
+            :can-remove="canReact || canUnreact"
             :limits="reactionLimits"
             @toggle="(key, add) => emit('react', message.id, key, add)"
         />

@@ -178,12 +178,12 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/tier-lists/:uuid/playlist":     {Action: "tier_list.playlist", Resource: "tier_list", IDParam: "uuid", Fields: []string{"name", "tiers"}},
 	"POST " + v1 + "/tier-lists/:uuid/unpublish":    {Action: "tier_list.unpublish", Resource: "tier_list", IDParam: "uuid"},
 	// TV channels (docs/TV_CHANNELS.md): those of the instance, and the personal ones
-	"PUT " + v1 + "/admin/tv/settings":                    {Action: "tv.settings_change", Fields: []string{"enabled", "personal_enabled", "count_views", "time_zone"}},
+	"PUT " + v1 + "/admin/tv/settings":                    {Action: "tv.settings_change", Fields: []string{"enabled", "personal_enabled", "count_views", "time_zone", "chat_enabled", "reactions_enabled"}},
 	"POST " + v1 + "/admin/tv/regenerate":                 {Action: "tv.schedules_rebuild"},
 	"POST " + v1 + "/admin/tv/channels":                   {Action: "tv.channel_create", Fields: []string{"name", "number", "enabled", "audience", "roles"}},
 	"POST " + v1 + "/admin/tv/channels/from-template":     {Action: "tv.channel_create", Fields: []string{"template"}},
 	"PUT " + v1 + "/admin/tv/channels/order":              {Action: "tv.channel_order", Fields: []string{"ids", "renumber"}},
-	"PUT " + v1 + "/admin/tv/channels/:id":                {Action: "tv.channel_update", Resource: "tv_channel", IDParam: "id", Fields: []string{"name", "number", "enabled", "audience", "roles"}},
+	"PUT " + v1 + "/admin/tv/channels/:id":                {Action: "tv.channel_update", Resource: "tv_channel", IDParam: "id", Fields: []string{"name", "number", "enabled", "audience", "roles", "chat_enabled", "reactions_enabled"}},
 	"DELETE " + v1 + "/admin/tv/channels/:id":             {Action: "tv.channel_delete", Resource: "tv_channel", IDParam: "id"},
 	"POST " + v1 + "/admin/tv/channels/:id/duplicate":     {Action: "tv.channel_duplicate", Resource: "tv_channel", IDParam: "id"},
 	"POST " + v1 + "/admin/tv/channels/:id/regenerate":    {Action: "tv.channel_rebuild", Resource: "tv_channel", IDParam: "id"},
@@ -198,6 +198,9 @@ var auditRoutes = map[string]auditRoute{
 	"POST " + v1 + "/tv/personal/channels/:id/regenerate": {Action: "tv.channel_rebuild", Resource: "tv_channel", IDParam: "id"},
 	"POST " + v1 + "/tv/personal/channels/:id/logo":       {Action: "tv.channel_logo", Resource: "tv_channel", IDParam: "id"},
 	"DELETE " + v1 + "/tv/personal/channels/:id/logo":     {Action: "tv.channel_logo", Resource: "tv_channel", IDParam: "id"},
+
+	// The channel only: what the message said never goes to the audit log
+	"DELETE " + v1 + "/admin/tv/channels/:id/chat/:messageId": {Action: "tv.chat_moderate", Resource: "tv_channel", IDParam: "id"},
 	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
 	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
 	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
@@ -415,6 +418,12 @@ var auditExcludedRoutes = []string{
 	"POST " + v1 + "/tv/channels/:id/heartbeat",
 	"POST " + v1 + "/tv/channels/:id/watch",
 	"POST " + v1 + "/tv/leave",
+	// TV: the live chat and the reactions (the deletions by a moderator are recorded)
+	"POST " + v1 + "/tv/channels/:id/chat",
+	"DELETE " + v1 + "/tv/channels/:id/chat/:messageId",
+	"POST " + v1 + "/tv/channels/:id/chat/:messageId/reactions",
+	"DELETE " + v1 + "/tv/channels/:id/chat/:messageId/reactions",
+	"POST " + v1 + "/tv/channels/:id/reactions",
 	"POST " + v1 + "/admin/tv/channels/preview",
 	"POST " + v1 + "/admin/tv/channels/:id/preview",
 	"POST " + v1 + "/tv/personal/channels/preview",

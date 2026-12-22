@@ -18,8 +18,8 @@ Off by default (Settings > TV): no page content, no nav entry, no widget, no gen
 
 Keyboard on `/tv` (listed with `?`): up and down change channel, digits go to a number, Backspace
 goes back to the channel watched before, Space pauses, left and right seek, L goes back to live, R
-starts from the beginning, M and +/- for the sound, W for Watch later, I shows what is on, F for
-fullscreen. On a touch screen, swipe up or down on the video to zap, tap for the controls. The
+starts from the beginning, M and +/- for the sound, W for Watch later, I shows what is on, C
+shows or hides the chat, F for fullscreen. On a touch screen, swipe up or down on the video to zap, tap for the controls. The
 sound is one volume for every channel, remembered by the browser. The mini-player stays away from
 `/tv` (`docs/MINI_PLAYER.md`).
 
@@ -40,6 +40,37 @@ sound is one volume for every channel, remembered by the browser. The mini-playe
 - The next scene is read ahead, so that it starts at once.
 - A change of the schedules or the settings is announced by the SSE event `tv:changed` (no data,
   only to users with `tv:watch`): clients read again, spread over a second or so.
+
+## Chat, reactions and viewers
+
+`core/tv_live.go`; client `composables/useTvLive.ts`, `utils/tvLive.ts`, `components/tv/ChatPanel.vue`,
+and the shared `components/chat/` (`ReactionBar`, `FloatingReactions`, `Reactions`) and
+`components/together/chat/` (`Message`, `Input`).
+
+- **Chat** of the channel watched, zapping switches it: beside the screen on large windows (toggle
+  with C, remembered by the browser; under 1536 px it takes the place of the channel list), a tab on
+  small ones, inside the screen in fullscreen. Emotes, reactions on the messages (same caps as the
+  messages between users: 20 kinds, 10 per user), deletion of one's own messages (`tv:moderate_chat`:
+  anyone's, recorded in the audit log without the text).
+- **Live reactions**: the quick bar (`reaction_emojis`) and the picker (emoji and server emotes, which
+  need `goon2gether:use` to be listed). They are gathered for 200 ms and sent as numbers without
+  names; a client floats at most 12 per event and 30 at once, and only fades them with
+  `prefers-reduced-motion`.
+- **Viewers**: `tv:viewers` tells everybody on the TV the counts that changed, within 200 ms of a tab
+  coming, zapping or leaving; a tab that vanishes without a word is dropped after 75 s. A number,
+  never names. A user in the invisible mode is not counted, and nothing is sent when they come or
+  go; their name does show on what they write and on their reactions to messages (said next to the
+  input).
+- **Transport**: requests one way, SSE the other, always targeted (`PublishToUser`): `tv:chat`
+  `{channel_id, message}` (new, or its reactions changed), `tv:chat_deleted` `{channel_id, id, rev}`,
+  `tv:reactions` `{channel_id, reactions: {key: count}}`, `tv:viewers` `{viewers: {channel: number}}`.
+  The recipients are the users whose tab sent a heartbeat for the channel; their current access is
+  checked again for **every** event, so a lost role or a personal channel leaks nothing.
+- Ids and revisions (`rev`) only grow. The heartbeat gives the revision of the chat: a client that
+  missed an event reads the chat again, as after a cut of the stream.
+- **In memory, in one process**, bounded: `chat_history` messages per channel, gone when the server
+  restarts or the channel is off or deleted; at most 30 kinds per reactions event; rate limits per
+  user, over 10 s. Nothing is stored in the database.
 
 ## Schedule
 
@@ -113,6 +144,10 @@ One JSON object in `tv_settings`, a missing key has its default (`core/tv_settin
 | `count_views`, `count_after_seconds` | `true`, 10 | , 1 to 600 |
 | `share_activity`, `show_viewers`, `allow_restart` | `true` | |
 | `guide_enabled`, `guide_hours` | `true`, 12 | , 2 to 48 |
+| `chat_enabled`, `reactions_enabled` | `true` | the instance switches, on top of those of each channel |
+| `chat_history`, `chat_max_length` | 100, 500 | 10 to 500, 20 to 2000 |
+| `chat_rate_limit`, `reaction_rate_limit` | 5, 20 (per user, per 10 s) | 1 to 100, 1 to 200 |
+| `reaction_emojis` | 8 emoji | up to 24 emoji or `:emote:` |
 | `max_channels` | 20 | 1 to 100 |
 | `personal_enabled`, `max_personal_per_user` | `false`, 2 | , 1 to 20 |
 
@@ -145,7 +180,12 @@ Under `/api/v1/tv` (`tv:watch` and `scenes:view`):
 | `GET /channels` | Channels with now, next and viewers |
 | `GET /channels/:id` | The programme on air and the following ones, one by one |
 | `GET /guide?from=&hours=` | The guide |
-| `POST /channels/:id/heartbeat`, `POST /leave` | `{tab_id}`; viewers |
+| `POST /channels/:id/heartbeat`, `POST /leave` | `{tab_id}`; `{viewers, chat_rev}` |
+| `GET /channels/:id/chat` | `{messages, rev}`, oldest first |
+| `POST /channels/:id/chat` | `{text}` (`tv:chat`); 429 `MESSAGE_RATE_LIMITED` |
+| `DELETE /channels/:id/chat/:message` | One's own message |
+| `POST\|DELETE /channels/:id/chat/:message/reactions` | `{emoji}` (adding: `tv:react`) |
+| `POST /channels/:id/reactions` | `{emoji}` (`tv:react`), floats over the video |
 | `POST /channels/:id/watch` | `{scene_id, duration}` |
 | `GET /channels/:id/logo` | JPEG, 256 px |
 
@@ -153,6 +193,9 @@ Editors, the same routes under `/api/v1/admin/tv/channels` (`tv:manage_channels`
 `/api/v1/tv/personal/channels` (`tv:personal`): `GET`, `POST`, `POST /from-template`,
 `POST /preview`, `PUT /order` (`{ids, renumber}`), `GET|PUT|DELETE /:id`, `POST /:id/duplicate`,
 `/:id/preview`, `/:id/regenerate`, `GET /:id/schedule?hours=`, `POST|DELETE /:id/logo`.
+
+`DELETE /api/v1/admin/tv/channels/:id/chat/:message` (`tv:moderate_chat`, on a channel one may watch):
+anyone's message.
 
 `GET|PUT /api/v1/admin/tv/settings` and `POST /api/v1/admin/tv/regenerate` (`tv:manage_settings`).
 
