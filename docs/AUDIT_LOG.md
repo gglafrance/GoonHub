@@ -83,7 +83,8 @@ The noisy and the private routes are excluded (`auditExcludedRoutes`): playback 
 heatmaps, ratings, likes and "jizzed" toggles (also the bulk O of the mosaic and its undo), playlist progress, personal preferences saved
 as one goes (`PUT`/`PATCH /settings`, navigation layout, saved searches and marker filters),
 the read-only `POST` (explorer searches, path validation, import summary, torrent and RSS
-article inspection, RSS rule preview, qBittorrent connection test), Goon2gether
+article inspection, RSS rule preview, qBittorrent connection test), the PMV editor (autosave,
+rhythm corrections, generator), Goon2gether
 membership (join, leave, queue, invite code) and everything social: follows, friends,
 privacy, presence and messages. Those are private to the users (`docs/SOCIAL.md`: privacy has
 no administrator bypass) and must not be readable by an administrator through the log.

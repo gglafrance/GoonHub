@@ -95,6 +95,11 @@ const buttonClass = `border-border bg-surface/80 text-dim hover:border-border-ho
         </button>
 
         <MosaicOpenButton :sources="mosaicSources" :button-class="buttonClass" compact-label />
+        <PmvMakeButton
+            :source="{ kind: 'playlist', playlist_uuid: playlist.uuid, name: playlist.name }"
+            :button-class="buttonClass"
+            compact-label
+        />
 
         <ShareButton
             v-if="canSend"

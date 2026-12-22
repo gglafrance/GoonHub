@@ -321,6 +321,7 @@ definePageMeta({ middleware: ['auth'] });
                     <SettingsSwipeMatch v-if="activeTab === 'swipe-match'" ref="settingsAppRef" />
                     <SettingsAudit v-if="activeTab === 'audit'" />
                     <SettingsWebhooks v-if="activeTab === 'webhooks'" />
+                    <SettingsPmv v-if="activeTab === 'pmv'" />
                 </div>
             </div>
         </main>

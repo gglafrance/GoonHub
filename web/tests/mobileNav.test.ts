@@ -31,6 +31,7 @@ describe('buildMobileNav', () => {
             'together',
             'swipe_match',
             'mosaic',
+            'pmv',
             'feed',
             'history',
             'actors',
@@ -103,6 +104,7 @@ describe('buildMobileNav', () => {
             'together',
             'swipe_match',
             'mosaic',
+            'pmv',
             'feed',
             'history',
         ];
@@ -130,6 +132,7 @@ describe('buildMobileNav', () => {
             'together',
             'swipe_match',
             'mosaic',
+            'pmv',
             'feed',
             'history',
             'actors',

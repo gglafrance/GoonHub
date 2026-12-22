@@ -640,6 +640,17 @@ definePageMeta({
                                     :actor-id="actor.id"
                                     :actor-name="actor.name"
                                 />
+                                <PmvMakeButton
+                                    v-if="(actor.scene_count ?? 0) > 0"
+                                    :source="{
+                                        kind: 'actor',
+                                        actor_id: actor.id,
+                                        name: actor.name,
+                                    }"
+                                    button-class="border-border bg-panel text-dim hover:text-lava
+                                        hover:border-lava/50 mt-2 inline-flex items-center gap-1
+                                        rounded-lg border px-2.5 py-1 text-xs transition-colors"
+                                />
                             </div>
 
                             <!-- Desktop: Full admin buttons -->

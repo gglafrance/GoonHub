@@ -132,6 +132,9 @@ watch_later:
 mosaic:
   max_per_user: 20 # saved mosaics a user keeps (docs/MOSAIC.md; 0 = no limit)
 
+pmv:
+  music_dir: "/app/data/pmv-music" # music uploaded for the PMVs (docs/PMV.md; GoonHub data, never a media directory)
+
 social:                       # docs/SOCIAL.md (0 = unlimited)
   friend_requests_per_hour: 30  # friend requests a user can send per hour
   follows_per_hour: 60          # follows a user can make per hour

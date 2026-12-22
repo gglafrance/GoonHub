@@ -477,6 +477,37 @@ func RegisterRoutes(r *gin.Engine, sceneHandler *handler.SceneHandler, authHandl
 					extras.SwipeHandler.RegisterSwipeRoutes(protected, perm)
 				}
 
+				// PMV generator (docs/PMV.md): pmv:use, and scenes:view since it plays scenes. The
+				// owner and the audience of a project are checked by the service. Everything but
+				// the configuration answers 403 PMV_DISABLED while the feature is off.
+				if ph := extras.PMVHandler; ph != nil {
+					pmv := protected.Group("/pmv", perm(core.PermPMVUse), perm(core.PermScenesView))
+					pmv.GET("/config", ph.Config)
+					on := pmv.Group("", ph.RequireEnabled)
+					{
+						on.GET("/tracks", ph.Tracks)
+						on.POST("/tracks", perm(core.PermPMVUploadMusic), ph.UploadTrack)
+						on.GET("/tracks/:uuid", ph.Track)
+						on.PUT("/tracks/:uuid", ph.UpdateTrack)
+						on.DELETE("/tracks/:uuid", ph.DeleteTrack)
+						on.GET("/tracks/:uuid/audio", ph.TrackAudio)
+						on.GET("/projects", ph.Projects)
+						on.POST("/projects", ph.CreateProject)
+						on.GET("/projects/:uuid", ph.Project)
+						on.PUT("/projects/:uuid", ph.UpdateProject)
+						on.DELETE("/projects/:uuid", ph.DeleteProject)
+						on.GET("/projects/:uuid/audio", ph.ProjectAudio)
+						on.POST("/projects/:uuid/duplicate", ph.DuplicateProject)
+						on.PUT("/projects/:uuid/visibility", ph.SetVisibility)
+						on.POST("/projects/:uuid/unpublish", perm(core.PermPMVModerate), ph.Unpublish)
+						on.POST("/generate", ph.Generate)
+						on.POST("/alternatives", ph.Alternatives)
+						on.POST("/resolve", ph.Resolve)
+					}
+					protected.GET("/admin/pmv/settings", perm(core.PermPMVManage), ph.Settings)
+					protected.PUT("/admin/pmv/settings", perm(core.PermPMVManage), ph.UpdateSettings)
+				}
+
 				// qBittorrent integration (docs/TORRENTS.md)
 				if extras.TorrentHandler != nil {
 					extras.TorrentHandler.RegisterTorrentRoutes(protected)

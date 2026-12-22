@@ -148,6 +148,16 @@ var auditRoutes = map[string]auditRoute{
 	"DELETE " + v1 + "/swipe/sessions/:id":   {Action: "swipe.delete", Resource: "swipe_session", IDParam: "id"},
 	"PUT " + v1 + "/admin/swipe-settings": {Action: "swipe.settings_update", Fields: []string{"enabled", "max_participants", "max_deck_size", "default_deck_size",
 		"default_min_duration", "session_lifetime_hours", "max_active_sessions", "retention_days"}},
+	// PMV generator (docs/PMV.md); the autosave, the rhythm corrections and the generator are
+	// excluded below
+	"POST " + v1 + "/pmv/projects":                 {Action: "pmv.create", Fields: []string{"name"}},
+	"DELETE " + v1 + "/pmv/projects/:uuid":         {Action: "pmv.delete", Resource: "pmv", IDParam: "uuid"},
+	"POST " + v1 + "/pmv/projects/:uuid/duplicate": {Action: "pmv.duplicate", Resource: "pmv", IDParam: "uuid"},
+	"PUT " + v1 + "/pmv/projects/:uuid/visibility": {Action: "pmv.visibility", Resource: "pmv", IDParam: "uuid", Fields: []string{"visibility"}},
+	"POST " + v1 + "/pmv/projects/:uuid/unpublish": {Action: "pmv.unpublish", Resource: "pmv", IDParam: "uuid"},
+	"POST " + v1 + "/pmv/tracks":                   {Action: "pmv.track_upload"},
+	"DELETE " + v1 + "/pmv/tracks/:uuid":           {Action: "pmv.track_delete", Resource: "pmv_track", IDParam: "uuid"},
+	"PUT " + v1 + "/admin/pmv/settings":            {Action: "pmv.settings_update", Fields: []string{"enabled", "max_track_mb", "max_track_minutes", "max_projects_per_user", "max_storage_mb_per_user", "max_cuts_per_project"}},
 	// Collaborative playlists (docs/COLLABORATIVE_PLAYLISTS.md)
 	"POST " + v1 + "/playlists/:uuid/collaborators":           {Action: "playlist.collaborator_invite", Resource: "playlist", IDParam: "uuid", Fields: []string{"user_id", "role"}},
 	"PATCH " + v1 + "/playlists/:uuid/collaborators/:userId":  {Action: "playlist.collaborator_role_change", Resource: "playlist", IDParam: "uuid", Fields: []string{"role"}},
@@ -333,6 +343,12 @@ var auditExcludedRoutes = []string{
 	"DELETE " + v1 + "/swipe/sessions/:id/participants/:userId",
 	"POST " + v1 + "/swipe/sessions/:id/room",
 	"POST " + v1 + "/swipe/sessions/:id/room/join",
+	// PMV: the autosave of the editor, the music corrections, and the generator (nothing saved)
+	"PUT " + v1 + "/pmv/projects/:uuid",
+	"PUT " + v1 + "/pmv/tracks/:uuid",
+	"POST " + v1 + "/pmv/generate",
+	"POST " + v1 + "/pmv/alternatives",
+	"POST " + v1 + "/pmv/resolve",
 	// Personal preferences saved as the user goes (volume, layout...)
 	"PATCH " + v1 + "/settings",
 	"PUT " + v1 + "/settings",

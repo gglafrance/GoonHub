@@ -24,6 +24,9 @@ const mosaics = useMosaicsStore();
 // Swipe Match: invitations (badge, toasts) and match toasts (docs/SWIPE_MATCH.md)
 const swipeStore = useSwipeStore();
 
+// Whether PMVs are turned on (docs/PMV.md)
+const pmv = usePmvStore();
+
 const canTogether = computed(() => perms.has('goon2gether:use'));
 // qBittorrent integration state: the Torrents entry is hidden while it is disabled
 const canTorrents = computed(() => perms.has('torrents:view'));
@@ -90,6 +93,15 @@ watch(
     (can) => {
         if (can) playlistInvites.start();
         else playlistInvites.stop();
+    },
+    { immediate: true },
+);
+
+// PMV: the entry is hidden while the instance turned the feature off
+watch(
+    () => pmv.canUse,
+    (can) => {
+        if (can) void pmv.refresh();
     },
     { immediate: true },
 );
