@@ -2,6 +2,7 @@
 // The selected items and where to send them: the way to move items without dragging.
 const editor = useTierListEditorContext();
 const { selected, tiers, items } = editor;
+const viewer = useTierViewerContext();
 
 const ids = computed(() => [...selected.value]);
 const single = computed(() =>
@@ -10,7 +11,11 @@ const single = computed(() =>
 const pinned = computed(() =>
     items.value.some((i) => selected.value.has(i.id) && i.manual && i.tier !== ''),
 );
-const inOrder = () => items.value.filter((i) => selected.value.has(i.id)).map((i) => i.id);
+const chosen = computed(() =>
+    tierOrder(tiers.value, items.value, true).filter((i) => selected.value.has(i.id)),
+);
+const inOrder = () => chosen.value.map((i) => i.id);
+const sources = computed(() => tierItemSources(chosen.value));
 
 function send(tier: string) {
     editor.move(inOrder(), tier);
@@ -42,7 +47,15 @@ const small = `text-dim hover:text-white flex h-8 shrink-0 items-center gap-1 ro
             {{ t.name }}
         </button>
         <button type="button" :class="small" @click="send('')">Not placed</button>
-        <span class="ml-auto flex">
+        <span class="ml-auto flex items-center">
+            <button type="button" :class="small" @click="viewer.playItems(inOrder())">
+                <Icon name="heroicons:play-solid" size="13" /> Play
+            </button>
+            <MosaicAddMenu
+                v-if="sources.length && sources.length <= MOSAIC_MAX_TILES"
+                :sources="sources"
+                variant="row"
+            />
             <NuxtLink
                 v-if="single"
                 :to="rankedItemLink(single)"

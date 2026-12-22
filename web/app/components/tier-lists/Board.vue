@@ -2,19 +2,25 @@
 import type { TierDirection } from '~/utils/tierLists';
 
 // The tiers and, for the owner, the items not placed yet (docs/TIER_LISTS.md, "Editor").
-// Keys on an item: arrows go from one to the next, Shift+arrows move it, 1-9 send it to a tier,
-// 0 back to the tray, Space selects, Delete removes, Escape clears the selection.
+// Keys on an item: arrows go from one to the next, Enter opens the viewer. Editing: Shift+arrows
+// move it, 1-9 or the letter of a tier send it there, 0 back to the tray, Space selects, Delete
+// removes, Escape clears the selection.
 const editor = useTierListEditorContext();
-const { list, items, tiers, groups, canEdit, selected, drag, announcement } = editor;
+const { list, items, tiers, groups, canEdit, selecting, drag, announcement } = editor;
+const viewer = useTierViewerContext();
+const prefs = useTierListPrefs();
+// Height of a landscape picture; everything else follows (tierCardBox)
+const SIZES = {
+    sm: '[--tier-h:52px] sm:[--tier-h:84px]',
+    md: '[--tier-h:74px] sm:[--tier-h:132px]',
+    lg: '[--tier-h:170px] sm:[--tier-h:208px]',
+};
 const root = ref<HTMLElement | null>(null);
 
 const tray = computed(() => groups.value.get('') ?? []);
 // One item takes the focus of the Tab key; the arrows move it
 const focusedId = ref(0);
-const ordered = computed(() => [
-    ...tiers.value.flatMap((t) => groups.value.get(t.key) ?? []),
-    ...tray.value,
-]);
+const ordered = computed(() => tierOrder(tiers.value, items.value, true));
 const focusId = computed(() =>
     items.value.some((i) => i.id === focusedId.value)
         ? focusedId.value
@@ -26,6 +32,7 @@ async function focusItem(id: number) {
     await nextTick();
     root.value?.querySelector<HTMLElement>(`[data-tier-item="${id}"]`)?.focus();
 }
+defineExpose({ focusItem });
 
 const DIRECTIONS: Record<string, TierDirection> = {
     ArrowLeft: 'left',
@@ -56,24 +63,28 @@ function goTo(id: number, direction: TierDirection) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-    if (!canEdit.value || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tier-item]');
     const id = Number(el?.dataset.tierItem ?? 0);
     if (!id) return;
     const direction = DIRECTIONS[e.key];
-    const tier = tierOfDigit(tiers.value, e.key);
-    if (direction && e.shiftKey) {
+    const tier = canEdit.value ? tierOfKey(tiers.value, e.key) : undefined;
+    if (direction && !e.shiftKey) {
+        goTo(id, direction);
+    } else if (e.key === 'Enter') {
+        viewer.open(id);
+    } else if (!canEdit.value) {
+        return;
+    } else if (direction) {
         const to = keyboardMove(tiers.value, items.value, id, direction);
         if (to) {
             editor.move([id], to.tier, to.beforeId);
             void focusItem(id);
         }
-    } else if (direction) {
-        goTo(id, direction);
     } else if (tier !== undefined) {
         editor.move(editor.movedWith(id), tier);
         void focusItem(id);
-    } else if (e.key === ' ' || e.key === 'Enter') {
+    } else if (e.key === ' ') {
         editor.toggle(id);
     } else if (e.key === 'Delete') {
         const at = ordered.value.findIndex((i) => i.id === id);
@@ -81,7 +92,7 @@ function onKeydown(e: KeyboardEvent) {
         const next = ordered.value.slice(at + 1).find((i) => !ids.includes(i.id));
         editor.remove(ids);
         if (next) void focusItem(next.id);
-    } else if (e.key === 'Escape' && selected.value.size > 0) {
+    } else if (e.key === 'Escape' && selecting.value) {
         editor.clearSelection();
     } else {
         return;
@@ -96,7 +107,13 @@ const onFocusin = (e: FocusEvent) => {
 </script>
 
 <template>
-    <div ref="root" class="space-y-5" @keydown="onKeydown" @focusin="onFocusin">
+    <div
+        ref="root"
+        class="space-y-5"
+        :class="SIZES[prefs.size]"
+        @keydown="onKeydown"
+        @focusin="onFocusin"
+    >
         <div class="border-border bg-panel/60 overflow-hidden rounded-xl border">
             <TierListsRow
                 v-for="t in tiers"
@@ -127,11 +144,12 @@ const onFocusin = (e: FocusEvent) => {
                 </TierListsRow>
             </div>
             <p class="text-dim mt-2 hidden text-[11px] md:block">
-                Drag, or click to select several. Keys: 1-9 for a tier, 0 to take back, Shift and
-                arrows to move one, Delete to remove it.
+                Drag to place, click to watch. Select several with their checkbox, or Ctrl and Shift
+                with a click. Keys: 1-9 or the letter of a tier, 0 to take back, Shift and arrows to
+                move one, Space to select, Enter to watch, Delete to remove.
             </p>
             <p class="text-dim mt-2 text-[11px] md:hidden">
-                Tap to select, then choose a tier or drag.
+                Tap to watch. Hold to select, then drag or choose a tier.
             </p>
         </section>
 

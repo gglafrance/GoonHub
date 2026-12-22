@@ -457,8 +457,14 @@ func TestTierListAccess(t *testing.T) {
 	if err != nil || len(v.Items) != 1 || v.Items[0].ItemID != friendMarker || v.Mine || v.Pool != nil || v.PoolLabel != "" || v.Items[0].Manual || v.Unavailable != 0 {
 		t.Fatalf("seen by the friend: %+v, %v", v, err)
 	}
+	// With their own stars and like, not those of the owner
+	f.exec(t, `INSERT INTO user_scene_ratings (user_id, scene_id, rating) VALUES (?, ?, 5), (?, ?, 2)`, owner.UserID, scene.ID, friend.UserID, scene.ID)
+	f.exec(t, `INSERT INTO user_scene_likes (user_id, scene_id) VALUES (?, ?)`, owner.UserID, scene.ID)
+	if v, err := f.lists.Get(friend, id); err != nil || v.Items[0].Details.Stars != 2 || v.Items[0].Details.Liked {
+		t.Fatalf("details for the friend: %+v, %v", v, err)
+	}
 	cards, total, err := f.lists.List(friend, data.TierListQuery{OwnerID: owner.UserID, Limit: 10}, 1)
-	if err != nil || total != 1 || cards[0].Count != 1 || cards[0].Pool != nil {
+	if err != nil || total != 1 || cards[0].Count != 1 || len(cards[0].TierCounts) != 1 || cards[0].TierCounts["s"] != 1 || cards[0].Pool != nil {
 		t.Fatalf("listed for the friend: %+v, %v", cards, err)
 	}
 	// They change nothing, and only the owner's friends get in

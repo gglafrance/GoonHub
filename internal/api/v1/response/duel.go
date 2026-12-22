@@ -307,6 +307,14 @@ type TierListItemResponse struct {
 	Rating   int    `json:"rating,omitempty"`
 	Duels    int    `json:"duels"`
 	Reliable bool   `json:"reliable"`
+	// Stars and Liked are the reader's own (of the scene, for a marker); Views, Studio and
+	// Actors those of the scene, SceneCount that of an actor or studio. Not given in the listings.
+	Stars      float64  `json:"stars,omitempty"`
+	Liked      bool     `json:"liked,omitempty"`
+	Views      int64    `json:"views,omitempty"`
+	Studio     string   `json:"studio,omitempty"`
+	Actors     []string `json:"actors,omitempty"`
+	SceneCount int64    `json:"scene_count,omitempty"`
 }
 
 // TierListResponse is GET /tier-lists/:uuid, the items tier after tier, in order.
@@ -323,7 +331,8 @@ func NewTierList(v *core.TierListView) TierListResponse {
 	out := TierListResponse{TierListInfoResponse: newTierListInfo(v.TierListRow, v.Mine), Items: make([]TierListItemResponse, len(v.Items)),
 		Unavailable: v.Unavailable, MaxItems: v.MaxItems, PoolLabel: v.PoolLabel}
 	for i, e := range v.Items {
-		item := TierListItemResponse{RankedItemResponse: NewRankedItem(v.ItemType, e.Card), Tier: e.Tier(), Manual: e.Manual, Reliable: e.Reliable}
+		item := TierListItemResponse{RankedItemResponse: NewRankedItem(v.ItemType, e.Card), Tier: e.Tier(), Manual: e.Manual, Reliable: e.Reliable,
+			Stars: e.Details.Stars, Liked: e.Details.Liked, Views: e.Details.Views, Studio: e.Details.Studio, Actors: e.Details.Actors, SceneCount: e.Details.SceneCount}
 		if e.Rating != nil {
 			item.Rating, item.Duels = int(math.Round(e.Rating.Rating)), e.Rating.Duels
 		}
@@ -335,8 +344,10 @@ func NewTierList(v *core.TierListView) TierListResponse {
 // TierListCardResponse is a list of a listing: its first items, best tier first.
 type TierListCardResponse struct {
 	TierListInfoResponse
-	ItemCount int64                  `json:"item_count"`
-	Preview   []TierListItemResponse `json:"preview"`
+	ItemCount int64 `json:"item_count"`
+	// TierCounts are the items by tier ("" = tray, in one's own lists)
+	TierCounts map[string]int64       `json:"tier_counts"`
+	Preview    []TierListItemResponse `json:"preview"`
 }
 
 // TierListsResponse is GET /tier-lists.
@@ -351,7 +362,7 @@ type TierListsResponse struct {
 func NewTierLists(cards []core.TierListCard, total int64, maxPerUser int) TierListsResponse {
 	out := TierListsResponse{Lists: make([]TierListCardResponse, len(cards)), Total: total, MaxPerUser: maxPerUser}
 	for i, c := range cards {
-		card := TierListCardResponse{TierListInfoResponse: newTierListInfo(c.TierListRow, c.Mine), ItemCount: c.Count, Preview: make([]TierListItemResponse, len(c.Items))}
+		card := TierListCardResponse{TierListInfoResponse: newTierListInfo(c.TierListRow, c.Mine), ItemCount: c.Count, TierCounts: c.TierCounts, Preview: make([]TierListItemResponse, len(c.Items))}
 		for j, it := range c.Items {
 			card.Preview[j] = TierListItemResponse{RankedItemResponse: NewRankedItem(c.ItemType, it), Tier: c.ItemTiers[j]}
 		}

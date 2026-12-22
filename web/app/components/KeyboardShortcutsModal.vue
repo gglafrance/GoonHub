@@ -41,6 +41,12 @@ const duelSection = computed(() => ({
     items: DUEL_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
 }));
 
+// Shortcuts of a tier list and its viewer, listed first while on it (docs/TIER_LISTS.md)
+const tierListSection = computed(() => ({
+    category: 'Tier list',
+    items: TIER_LIST_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
 const tvSection = computed(() => ({
     category: 'TV',
     items: TV_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
@@ -51,6 +57,8 @@ const shortcuts = computed(() => {
     if (isSwipePath(route.path)) return [swipeSection, ...player, triageSection.value];
     if (route.path.startsWith('/duels/'))
         return [duelSection.value, ...player, triageSection.value];
+    if (route.path.startsWith('/tier-lists/'))
+        return [tierListSection.value, ...player, triageSection.value];
     if (route.path === TV_PATH) return [tvSection.value, ...player, triageSection.value];
     if (isMosaicPlayerPath(route.path))
         return [mosaicSection.value, ...player, triageSection.value];

@@ -114,6 +114,21 @@ func (mr *MockTierListRepositoryMockRecorder) Get(id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockTierListRepository)(nil).Get), id)
 }
 
+// ItemDetails mocks base method.
+func (m *MockTierListRepository) ItemDetails(userID uint, itemType string, ids []uint) (map[uint]data.TierItemDetails, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ItemDetails", userID, itemType, ids)
+	ret0, _ := ret[0].(map[uint]data.TierItemDetails)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ItemDetails indicates an expected call of ItemDetails.
+func (mr *MockTierListRepositoryMockRecorder) ItemDetails(userID, itemType, ids any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ItemDetails", reflect.TypeOf((*MockTierListRepository)(nil).ItemDetails), userID, itemType, ids)
+}
+
 // Items mocks base method.
 func (m *MockTierListRepository) Items(listID uint) ([]data.TierListItem, error) {
 	m.ctrl.T.Helper()

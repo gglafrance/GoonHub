@@ -135,6 +135,17 @@ export function tierOfDigit(tiers: readonly Tier[], key: string): string | undef
     return /^[1-9]$/.test(key) ? tiers[Number(key) - 1]?.key : undefined;
 }
 
+/**
+ * The tier of a key press: a digit (tierOfDigit), or the letter of a tier whose name is that one
+ * letter (S, A, B...). Undefined for none.
+ */
+export function tierOfKey(tiers: readonly Tier[], key: string): string | undefined {
+    if (/^\d$/.test(key)) return tierOfDigit(tiers, key);
+    if ([...key].length !== 1 || !key.trim()) return undefined;
+    const letter = key.toUpperCase();
+    return tiers.find((t) => t.name.trim().toUpperCase() === letter)?.key;
+}
+
 /** A new tier, after the given ones: the server gives it a key. */
 export function newTier(tiers: readonly Tier[]): Tier {
     const letters = 'SABCDEFGHIJKLMNOPQRTUVWXYZ';
