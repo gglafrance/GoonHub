@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 	_ "time/tzdata" // the instance time zone must load whatever the host or image has
 
@@ -48,6 +49,17 @@ type TVSettings struct {
 	GuideHours        int  `json:"guide_hours"`
 	AllowRestart      bool `json:"allow_restart"`
 
+	// Live side (tv_live.go), each channel may turn it off: messages kept per channel, their
+	// longest length, and what a user may send per 10 seconds. ReactionEmojis is the quick bar:
+	// emoji, or :name: of the emotes of the server
+	ChatEnabled       bool     `json:"chat_enabled"`
+	ChatHistory       int      `json:"chat_history"`
+	ChatMaxLength     int      `json:"chat_max_length"`
+	ChatRateLimit     int      `json:"chat_rate_limit"`
+	ReactionsEnabled  bool     `json:"reactions_enabled"`
+	ReactionRateLimit int      `json:"reaction_rate_limit"`
+	ReactionEmojis    []string `json:"reaction_emojis"`
+
 	MaxChannels int `json:"max_channels"`
 	// Personal channels: made by the users holding tv:personal, seen by their owner only
 	PersonalEnabled    bool `json:"personal_enabled"`
@@ -62,9 +74,14 @@ func DefaultTVSettings() TVSettings {
 		GapSeconds: 3, Bumper: true, OverrunMinutes: 15,
 		CountViews: true, CountAfterSeconds: 10, ShareActivity: true, ShowViewers: true,
 		GuideEnabled: true, GuideHours: 12, AllowRestart: true,
+		ChatEnabled: true, ChatHistory: 100, ChatMaxLength: 500, ChatRateLimit: 5,
+		ReactionsEnabled: true, ReactionRateLimit: 20, ReactionEmojis: []string{"🔥", "😂", "😍", "😱", "👀", "💦", "👍", "❤️"},
 		MaxChannels: 20, MaxPersonalPerUser: 2,
 	}
 }
+
+// tvMaxQuickReactions bounds the quick bar.
+const tvMaxQuickReactions = 24
 
 // tvBounds are the limits of a number setting.
 type tvBounds struct{ min, max int }
@@ -104,6 +121,10 @@ func (c TVSettings) Validate() error {
 		{"overrun_minutes", c.OverrunMinutes, tvBounds{0, 240}},
 		{"count_after_seconds", c.CountAfterSeconds, tvBounds{1, 600}},
 		{"guide_hours", c.GuideHours, tvBounds{2, 48}},
+		{"chat_history", c.ChatHistory, tvBounds{10, 500}},
+		{"chat_max_length", c.ChatMaxLength, tvBounds{20, 2000}},
+		{"chat_rate_limit", c.ChatRateLimit, tvBounds{1, 100}},
+		{"reaction_rate_limit", c.ReactionRateLimit, tvBounds{1, 200}},
 		{"max_channels", c.MaxChannels, tvBounds{1, 100}},
 		{"max_personal_per_user", c.MaxPersonalPerUser, tvBounds{1, 20}},
 	} {
@@ -116,6 +137,14 @@ func (c TVSettings) Validate() error {
 	}
 	if !validTVShortMode(c.ShortMode) {
 		return apperrors.NewValidationErrorWithField("short_mode", "short_mode must be mix, block or skip")
+	}
+	if len(c.ReactionEmojis) > tvMaxQuickReactions {
+		return apperrors.NewValidationErrorWithField("reaction_emojis", fmt.Sprintf("at most %d reactions in the bar", tvMaxQuickReactions))
+	}
+	for i, key := range c.ReactionEmojis {
+		if _, emote := EmoteName(key); (!emote && !ValidEmoji(key)) || slices.Contains(c.ReactionEmojis[:i], key) {
+			return apperrors.NewValidationErrorWithField("reaction_emojis", fmt.Sprintf("%q is not an emoji or an emote, or is there twice", key))
+		}
 	}
 	if _, err := time.LoadLocation(c.TimeZone); err != nil || len(c.TimeZone) > 64 {
 		return apperrors.NewValidationErrorWithField("time_zone", "unknown time zone")
@@ -195,8 +224,12 @@ type TVSettingsUpdate struct {
 func (s *TVService) UpdateSettings(patch []byte, userID uint) (*TVSettingsUpdate, error) {
 	old := s.Settings()
 	next := old
+	next.ReactionEmojis = slices.Clone(old.ReactionEmojis) // decoding writes in the slice it finds
 	if err := json.Unmarshal(patch, &next); err != nil {
 		return nil, apperrors.NewValidationError("invalid settings")
+	}
+	if next.ReactionEmojis == nil {
+		next.ReactionEmojis = []string{}
 	}
 	if err := next.Validate(); err != nil {
 		return nil, err

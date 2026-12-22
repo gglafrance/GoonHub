@@ -19,6 +19,7 @@ const error = ref('');
 const from = ref<number | null>(null);
 const selected = shallowRef<{ channel: TvChannel; entry: TvEntry } | null>(null);
 
+const viewers = computed(() => new Map(tv.channels.map((c) => [c.id, c.viewers ?? null])));
 const hours = computed(() => tv.status?.guide_hours ?? 12);
 const start = computed(() => (guide.value ? new Date(guide.value.from).getTime() : 0));
 const end = computed(() => (guide.value ? new Date(guide.value.to).getTime() : 0));
@@ -189,6 +190,7 @@ const day = computed(() =>
                     :view="view"
                     :now="tv.time"
                     :current="c.id === currentId"
+                    :viewers="viewers.get(c.id) ?? null"
                     :selected="selected?.channel.id === c.id ? selected.entry : null"
                     @tune="emit('tune', c)"
                     @select="selected = { channel: c, entry: $event }"

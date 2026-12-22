@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The emoji and emote picker of the chats as a popover anchored to an element, teleported to
 // the body so that the scrolling message lists do not clip it. open(anchor) shows it next to
-// the anchor (above, or below when there is no room); a pick closes it and emits the key.
+// the anchor (above, or below when there is no room); a pick closes it and emits the key. In
+// fullscreen it goes into the fullscreen element, the only one shown.
 const emit = defineEmits<{ pick: [key: string] }>();
 
 // size of TogetherChatEmojiPicker (w-72), for the placement
@@ -12,6 +13,7 @@ const MARGIN = 8;
 const visible = ref(false);
 const pos = ref({ top: 0, left: 0 });
 const panel = ref<HTMLElement | null>(null);
+const host = shallowRef<Element | 'body'>('body');
 let anchorEl: HTMLElement | null = null;
 
 const place = () => {
@@ -57,6 +59,7 @@ function close() {
 const open = (anchor: HTMLElement) => {
     if (!visible.value) listen(true);
     anchorEl = anchor;
+    host.value = document.fullscreenElement ?? 'body';
     place();
     visible.value = true;
 };
@@ -77,7 +80,7 @@ defineExpose({ open, close, toggle });
 </script>
 
 <template>
-    <Teleport to="body">
+    <Teleport :to="host">
         <div
             v-if="visible"
             ref="panel"

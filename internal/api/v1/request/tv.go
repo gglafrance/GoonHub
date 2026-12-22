@@ -16,6 +16,8 @@ type TVChannelRequest struct {
 	Icon        *string                `json:"icon"`
 	Color       *string                `json:"color"`
 	Enabled     *bool                  `json:"enabled"`
+	Chat        *bool                  `json:"chat_enabled"`
+	Reactions   *bool                  `json:"reactions_enabled"`
 	Audience    *string                `json:"audience"`
 	Roles       *[]string              `json:"roles"`
 	Rules       *data.TVRules          `json:"rules"`
@@ -28,6 +30,7 @@ type TVChannelRequest struct {
 func (r TVChannelRequest) Input() core.TVChannelInput {
 	return core.TVChannelInput{
 		Name: r.Name, Number: r.Number, Description: r.Description, Icon: r.Icon, Color: r.Color, Enabled: r.Enabled,
+		ChatEnabled: r.Chat, ReactionsEnabled: r.Reactions,
 		Audience: r.Audience, Roles: r.Roles, Rules: r.Rules, Slots: r.Slots, Options: r.Options, Seed: r.Seed,
 	}
 }
@@ -52,6 +55,16 @@ type TVRegenerateRequest struct {
 // TVTabRequest names the tab watching (POST /tv/channels/:id/heartbeat, POST /tv/leave).
 type TVTabRequest struct {
 	TabID string `json:"tab_id"`
+}
+
+// TVChatRequest is POST /tv/channels/:id/chat.
+type TVChatRequest struct {
+	Text string `json:"text"`
+}
+
+// TVReactionRequest names a reaction: an emoji, or :name: of an emote of the server.
+type TVReactionRequest struct {
+	Emoji string `json:"emoji"`
 }
 
 // TVWatchRequest is POST /tv/channels/:id/watch: seconds watched of a scene.

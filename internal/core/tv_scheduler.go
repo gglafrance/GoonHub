@@ -89,6 +89,7 @@ func (s *TVService) run() {
 // Stop ends the background work.
 func (s *TVService) Stop() {
 	s.stopOne.Do(func() { close(s.stop) })
+	s.live.stop()
 	started := true
 	s.startOne.Do(func() { started = false }) // never started: nothing to wait for
 	if !started {

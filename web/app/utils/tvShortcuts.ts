@@ -17,6 +17,7 @@ export const TV_SHORTCUTS: readonly { keys: string[]; description: string }[] = 
     { keys: ['M'], description: 'Mute / unmute' },
     { keys: ['+', '-'], description: 'Volume' },
     { keys: ['W'], description: 'Add to / remove from Watch later' },
+    { keys: ['C'], description: 'Show / hide the chat' },
     { keys: ['I'], description: 'What is on' },
     { keys: ['F'], description: 'Fullscreen' },
     { keys: ['?'], description: 'Shortcuts' },
@@ -34,6 +35,7 @@ export type TvKeyAction =
     | { kind: 'mute' }
     | { kind: 'volume'; delta: number }
     | { kind: 'info' }
+    | { kind: 'chat' }
     | { kind: 'fullscreen' }
     | { kind: 'help' };
 
@@ -77,6 +79,8 @@ export function tvKeyAction(e: {
             return { kind: 'volume', delta: TV_VOLUME_STEP };
         case '-':
             return { kind: 'volume', delta: -TV_VOLUME_STEP };
+        case 'c':
+            return { kind: 'chat' };
         case 'i':
             return { kind: 'info' };
         case 'f':

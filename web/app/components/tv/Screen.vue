@@ -14,12 +14,16 @@ const props = defineProps<{
     typed: string;
     unknown: boolean;
     fullscreen: boolean;
+    /** Chat shown beside the screen, null: none */
+    chat: boolean | null;
+    unread: number;
 }>();
 
 const emit = defineEmits<{
     step: [by: number];
     fullscreen: [];
     retry: [];
+    chat: [];
 }>();
 
 const CONTROLS_MS = 3000;
@@ -161,6 +165,9 @@ defineExpose({ showBanner, poke });
             Click to turn the sound on
         </div>
 
+        <!-- What floats over the video -->
+        <slot />
+
         <!-- Channel number being typed -->
         <div
             v-if="typed"
@@ -186,6 +193,18 @@ defineExpose({ showBanner, poke });
                 />
             </Transition>
             <Transition name="tv-fade">
+                <div
+                    v-if="showControls && $slots.actions"
+                    class="pointer-events-auto self-start rounded-xl bg-black/75 px-2 py-1.5
+                        backdrop-blur-sm"
+                    @pointerdown.stop
+                    @pointerup.stop
+                    @dblclick.stop
+                >
+                    <slot name="actions" />
+                </div>
+            </Transition>
+            <Transition name="tv-fade">
                 <TvControls
                     v-if="showControls && channel"
                     class="pointer-events-auto rounded-xl bg-black/75 px-2 py-1.5 backdrop-blur-sm"
@@ -199,6 +218,8 @@ defineExpose({ showBanner, poke });
                     :allow-restart="tv.status?.allow_restart ?? false"
                     :audio="audio"
                     :fullscreen="fullscreen"
+                    :chat="chat"
+                    :unread="unread"
                     @pointerdown.stop
                     @pointerup.stop
                     @toggle="player.toggle()"
@@ -208,6 +229,7 @@ defineExpose({ showBanner, poke });
                     @step="emit('step', $event)"
                     @update:audio="audio = $event"
                     @fullscreen="emit('fullscreen')"
+                    @chat="emit('chat')"
                 />
             </Transition>
         </div>

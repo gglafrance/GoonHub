@@ -99,6 +99,7 @@ func TestTVRepository_Channels(t *testing.T) {
 
 	updated, err := repo.UpdateChannel(first.ID, func(ch *TVChannel) error {
 		ch.Name, ch.Audience, ch.Roles, ch.Outdated = "Renamed", TVAudienceEveryone, nil, true
+		ch.ChatEnabled = true
 		return nil
 	})
 	if err != nil || updated.Version != 2 {
@@ -107,7 +108,7 @@ func TestTVRepository_Channels(t *testing.T) {
 	if _, err := repo.UpdateChannel(first.ID, func(ch *TVChannel) error { ch.Number = 3; return nil }); !errors.Is(err, ErrTVNumberTaken) {
 		t.Fatalf("update to a taken number = %v", err)
 	}
-	if got, _ := repo.GetChannel(first.ID); got.Name != "Renamed" || len(got.Roles) != 0 || !got.Outdated || got.Version != 2 {
+	if got, _ := repo.GetChannel(first.ID); got.Name != "Renamed" || len(got.Roles) != 0 || !got.Outdated || !got.ChatEnabled || got.ReactionsEnabled || got.Version != 2 {
 		t.Fatalf("after the update = %+v", got)
 	}
 

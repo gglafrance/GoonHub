@@ -53,5 +53,6 @@ defineProps<{
                 </span>
             </label>
         </div>
+        <slot />
     </section>
 </template>

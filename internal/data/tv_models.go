@@ -90,21 +90,24 @@ func (o *TVChannelOptions) Scan(value any) error {
 
 // TVChannel is a row of tv_channels. OwnerUserID is nil for a channel of the instance.
 type TVChannel struct {
-	ID          uint             `gorm:"primarykey"`
-	OwnerUserID *uint            `gorm:"column:owner_user_id"`
-	Number      int              `gorm:"not null"`
-	Position    int              `gorm:"not null"`
-	Name        string           `gorm:"size:60;not null"`
-	Description string           `gorm:"size:500;not null"`
-	Icon        string           `gorm:"size:64;not null"`
-	Color       string           `gorm:"size:7;not null"`
-	Enabled     bool             `gorm:"not null"`
-	Audience    string           `gorm:"size:10;not null"`
-	Rules       TVRules          `gorm:"type:jsonb;not null"`
-	Slots       TVSlots          `gorm:"type:jsonb;not null"`
-	Options     TVChannelOptions `gorm:"type:jsonb;not null"`
-	Seed        int64            `gorm:"not null"`
-	Version     int64            `gorm:"not null"`
+	ID          uint   `gorm:"primarykey"`
+	OwnerUserID *uint  `gorm:"column:owner_user_id"`
+	Number      int    `gorm:"not null"`
+	Position    int    `gorm:"not null"`
+	Name        string `gorm:"size:60;not null"`
+	Description string `gorm:"size:500;not null"`
+	Icon        string `gorm:"size:64;not null"`
+	Color       string `gorm:"size:7;not null"`
+	Enabled     bool   `gorm:"not null"`
+	// ChatEnabled and ReactionsEnabled: the live side of the channel, while the instance has it on
+	ChatEnabled      bool             `gorm:"not null"`
+	ReactionsEnabled bool             `gorm:"not null"`
+	Audience         string           `gorm:"size:10;not null"`
+	Rules            TVRules          `gorm:"type:jsonb;not null"`
+	Slots            TVSlots          `gorm:"type:jsonb;not null"`
+	Options          TVChannelOptions `gorm:"type:jsonb;not null"`
+	Seed             int64            `gorm:"not null"`
+	Version          int64            `gorm:"not null"`
 	// Outdated: the schedule does not follow what the channel airs anymore (rebuilt by the server)
 	Outdated      bool   `gorm:"not null"`
 	ScheduleError string `gorm:"size:255;not null"`

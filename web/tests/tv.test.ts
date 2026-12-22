@@ -48,6 +48,8 @@ const channel = (id: number, number: number): TvChannel => ({
     color: '',
     personal: false,
     logo_version: 0,
+    chat_enabled: true,
+    reactions_enabled: true,
 });
 
 describe('clock of the server', () => {

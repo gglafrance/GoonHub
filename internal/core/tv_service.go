@@ -72,7 +72,12 @@ type TVServiceDeps struct {
 	EventBus *EventBus
 	History  TVWatchRecorder
 	Presence TVInvisibleChecker
-	Logger   *zap.Logger
+	// Live side (tv_live.go): who may get an event, names and avatars, the emotes of the server
+	// (nil: emoji only)
+	Access TVAccessResolver
+	Users  TVUserCards
+	Emotes EmoteLookup
+	Logger *zap.Logger
 }
 
 // TVService manages the TV channels and their schedules.
@@ -82,6 +87,9 @@ type TVService struct {
 	tags     ProfileTagResolver
 	eventBus *EventBus
 	history  TVWatchRecorder
+	access   TVAccessResolver
+	users    TVUserCards
+	emotes   EmoteLookup
 	logger   *zap.Logger
 	now      func() time.Time
 	// fileMissing tells whether a video is known not to exist (tests replace it)
@@ -93,6 +101,7 @@ type TVService struct {
 	pools   tvPoolCache
 	views   tvViewCache
 	viewers *tvViewers
+	live    *tvLive
 
 	// State of the scheduler: when to try again the channels that could not be scheduled, the
 	// scenes whose file is missing (until when they are left out) and the files seen lately
@@ -117,6 +126,7 @@ func NewTVService(deps TVServiceDeps) *TVService {
 	}
 	return &TVService{
 		repo: deps.Repo, search: deps.Search, tags: deps.Tags, eventBus: deps.EventBus, history: deps.History,
+		access: deps.Access, users: deps.Users, emotes: deps.Emotes, live: newTVLive(),
 		logger: logger.With(zap.String("component", "tv")), now: time.Now, fileMissing: tvFileMissing,
 		viewers: newTVViewers(deps.Presence),
 		retryAt: map[uint]time.Time{}, excluded: map[uint]time.Time{}, fileSeen: map[uint]time.Time{},
@@ -141,11 +151,14 @@ type TVChannelInput struct {
 	Icon        *string
 	Color       *string
 	Enabled     *bool
-	Audience    *string
-	Roles       *[]string
-	Rules       *data.TVRules
-	Slots       *[]data.TVSlot
-	Options     *data.TVChannelOptions
+	// Live side of the channel, while the instance has it on
+	ChatEnabled      *bool
+	ReactionsEnabled *bool
+	Audience         *string
+	Roles            *[]string
+	Rules            *data.TVRules
+	Slots            *[]data.TVSlot
+	Options          *data.TVChannelOptions
 	// Seed of the random draws, given by a preview (another one makes another schedule)
 	Seed *int64
 }
@@ -222,6 +235,12 @@ func applyTVInput(ch *data.TVChannel, in TVChannelInput) error {
 	}
 	if in.Enabled != nil {
 		ch.Enabled = *in.Enabled
+	}
+	if in.ChatEnabled != nil {
+		ch.ChatEnabled = *in.ChatEnabled
+	}
+	if in.ReactionsEnabled != nil {
+		ch.ReactionsEnabled = *in.ReactionsEnabled
 	}
 	if ch.OwnerUserID == nil {
 		if in.Audience != nil {
@@ -402,7 +421,7 @@ func (s *TVService) CreateChannel(ctx context.Context, scope TVScope, userID uin
 	if in.Rules == nil {
 		in.Rules = &data.TVRules{}
 	}
-	ch := &data.TVChannel{OwnerUserID: scope.Owner, Enabled: true, Audience: data.TVAudienceEveryone, Roles: []string{}, Slots: data.TVSlots{}, Seed: newTVSeed(), Outdated: true}
+	ch := &data.TVChannel{OwnerUserID: scope.Owner, Enabled: true, ChatEnabled: true, ReactionsEnabled: true, Audience: data.TVAudienceEveryone, Roles: []string{}, Slots: data.TVSlots{}, Seed: newTVSeed(), Outdated: true}
 	if userID != 0 {
 		ch.CreatedBy = &userID
 	}

@@ -7,6 +7,13 @@ import { describeSmartRules, smartRulesArePersonal } from './smartPlaylist';
 
 /** SSE event: channels, schedules or settings changed (no data: read again). */
 export const TV_SSE_EVENT = 'tv:changed';
+/** Live side of the channels (utils/tvLive.ts): only sent to who is on the TV. */
+export const TV_LIVE_SSE_EVENTS = [
+    'tv:viewers',
+    'tv:chat',
+    'tv:chat_deleted',
+    'tv:reactions',
+] as const;
 
 export const TV_PATH = '/tv';
 

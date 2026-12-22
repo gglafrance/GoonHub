@@ -119,6 +119,12 @@ onMounted(() => {
     if (props.autofocus) inputEl.value?.focus();
 });
 onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick));
+
+/** Puts back a text that was refused, unless something else was typed since. */
+const restore = (value: string) => {
+    if (!text.value) text.value = value;
+};
+defineExpose({ restore });
 </script>
 
 <template>

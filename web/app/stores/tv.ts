@@ -67,6 +67,14 @@ export const useTvStore = defineStore('tv', () => {
         }
     }
 
+    /** Live counts of viewers, by channel (the ones not given stay as they are). */
+    function noteViewers(counts: Record<string, number>) {
+        if (channels.value.some((c) => c.id in counts && c.viewers !== counts[c.id]))
+            channels.value = channels.value.map((c) =>
+                c.id in counts ? { ...c, viewers: counts[c.id] } : c,
+            );
+    }
+
     // What is on, kept up to date while a component follows it: read again when the first
     // programme shown is over, every minute at least
     const time = ref(Date.now());
@@ -124,10 +132,17 @@ export const useTvStore = defineStore('tv', () => {
 
     function start() {
         if (unsubscribe) return;
-        unsubscribe = onSSEEvent(TV_SSE_EVENT, () => {
+        const offViewers = onSSEEvent('tv:viewers', (e) =>
+            noteViewers((e.data?.viewers ?? {}) as Record<string, number>),
+        );
+        const offChanged = onSSEEvent(TV_SSE_EVENT, () => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(() => void refresh(), 300 + Math.random() * 1200);
         });
+        unsubscribe = () => {
+            offViewers();
+            offChanged();
+        };
         void refreshStatus();
     }
 
@@ -147,6 +162,8 @@ export const useTvStore = defineStore('tv', () => {
     const lastChannel = ref<number | null>(null);
     const volume = ref(1);
     const muted = ref(false);
+    /** Chat beside the screen (large windows) */
+    const chatOpen = ref(import.meta.client && window.innerWidth >= 1536);
     try {
         const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Record<
             string,
@@ -155,10 +172,11 @@ export const useTvStore = defineStore('tv', () => {
         if (typeof saved.channel === 'number') lastChannel.value = saved.channel;
         if (typeof saved.volume === 'number') volume.value = Math.min(1, Math.max(0, saved.volume));
         muted.value = saved.muted === true;
+        if (typeof saved.chat === 'boolean') chatOpen.value = saved.chat;
     } catch {
         // no storage, or something else in it
     }
-    watch([lastChannel, volume, muted], () => {
+    watch([lastChannel, volume, muted, chatOpen], () => {
         try {
             localStorage.setItem(
                 PREFS_KEY,
@@ -166,6 +184,7 @@ export const useTvStore = defineStore('tv', () => {
                     channel: lastChannel.value,
                     volume: volume.value,
                     muted: muted.value,
+                    chat: chatOpen.value,
                 }),
             );
         } catch {
@@ -186,6 +205,8 @@ export const useTvStore = defineStore('tv', () => {
         lastChannel,
         volume,
         muted,
+        chatOpen,
+        noteViewers,
         now,
         noteClock,
         refresh,

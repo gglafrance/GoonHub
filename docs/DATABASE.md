@@ -2753,6 +2753,7 @@ Single row (`id = 1`, CHECK `chk_tv_settings_singleton`), created by the migrati
 | `icon` | VARCHAR(64) | NO | `''` | Icon (`heroicons:...`), used without a logo |
 | `color` | VARCHAR(7) | NO | `''` | `#rrggbb`, empty for the accent of the theme |
 | `enabled` | BOOLEAN | NO | TRUE | On the TV |
+| `chat_enabled`, `reactions_enabled` | BOOLEAN | NO | TRUE | Live chat and live reactions of the channel (migration 154), on top of the switches of the instance. The messages are in memory, not stored |
 | `audience` | VARCHAR(10) | NO | `'everyone'` | `everyone`, or `roles` (those of `tv_channel_roles`; none left: nobody) |
 | `rules` | JSONB | NO | `'{}'` | What it airs: `{filters, min_year, max_year, orientation, order}` (`filters` as `saved_searches.filters`, nothing personal) |
 | `slots` | JSONB | NO | `'[]'` | Time slots with their own rules: `[{name, days, start, end, rules}]` |
