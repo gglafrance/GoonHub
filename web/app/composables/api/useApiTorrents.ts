@@ -20,7 +20,12 @@ import type {
 
 /** Simple bulk actions of POST /torrents/<action> ({ids}). */
 export type TorrentBulkAction =
-    'start' | 'stop' | 'recheck' | 'reannounce' | 'toggle-sequential' | 'toggle-first-last';
+    | 'start'
+    | 'stop'
+    | 'recheck'
+    | 'reannounce'
+    | 'toggle-sequential'
+    | 'toggle-first-last';
 
 /**
  * qBittorrent integration (docs/TORRENTS.md). Errors carry `status` and `body.code`

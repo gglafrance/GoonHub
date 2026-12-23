@@ -266,7 +266,8 @@ onMounted(async () => {
     const controlBar = player.value.getChild('controlBar');
     if (controlBar) {
         const btn = controlBar.getChild('TheaterModeButton') as unknown as
-            TheaterModeButtonInstance | undefined;
+            | TheaterModeButtonInstance
+            | undefined;
         if (btn) {
             theaterModeButton.value = btn;
             btn.setTheaterMode(settingsStore.theaterMode);
@@ -276,7 +277,8 @@ onMounted(async () => {
         }
 
         const scrubberBtn = controlBar.getChild('ScrubberToggleButton') as unknown as
-            ScrubberToggleButtonInstance | undefined;
+            | ScrubberToggleButtonInstance
+            | undefined;
         if (scrubberBtn) {
             scrubberToggleBtn.value = scrubberBtn;
             scrubberBtn.setActive(settingsStore.showScrubber);
@@ -287,7 +289,8 @@ onMounted(async () => {
 
         // Wire up AB loop buttons
         const startBtn = controlBar.getChild('ABLoopStartButton') as unknown as
-            ABLoopTimeButtonInstance | undefined;
+            | ABLoopTimeButtonInstance
+            | undefined;
         if (startBtn) {
             abLoopStartBtn.value = startBtn;
             startBtn._onLeftClick = () => abLoop.setStart();
@@ -295,7 +298,8 @@ onMounted(async () => {
         }
 
         const endBtn = controlBar.getChild('ABLoopEndButton') as unknown as
-            ABLoopTimeButtonInstance | undefined;
+            | ABLoopTimeButtonInstance
+            | undefined;
         if (endBtn) {
             abLoopEndBtn.value = endBtn;
             endBtn._onLeftClick = () => abLoop.setEnd();
@@ -303,7 +307,8 @@ onMounted(async () => {
         }
 
         const toggleBtn = controlBar.getChild('ABLoopToggleButton') as unknown as
-            ABLoopToggleButtonInstance | undefined;
+            | ABLoopToggleButtonInstance
+            | undefined;
         if (toggleBtn) {
             abLoopToggleBtn.value = toggleBtn;
             toggleBtn._onToggle = () => abLoop.toggleEnabled();
