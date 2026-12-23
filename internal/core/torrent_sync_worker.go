@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -75,19 +76,24 @@ type TorrentSyncWorker struct {
 
 	staleMu    sync.Mutex
 	staleFiles map[string]bool
+	// staleRows are the torrents whose row was changed by something else than the worker
+	staleRows map[string]bool
 
 	// loop state (worker goroutine only)
-	rid            int64
-	raw            map[string]map[string]json.RawMessage
-	rawServer      map[string]json.RawMessage
-	categories     map[string]qbittorrent.Category
-	tags           map[string]bool
-	trackers       map[string][]string
-	prev           *TorrentSnapshot
-	initialized    bool
-	dbIDs          map[string]uint
-	presentInDB    map[string]bool
-	dirty          map[string]bool
+	rid         int64
+	raw         map[string]map[string]json.RawMessage
+	rawServer   map[string]json.RawMessage
+	categories  map[string]qbittorrent.Category
+	tags        map[string]bool
+	trackers    map[string][]string
+	prev        *TorrentSnapshot
+	initialized bool
+	dbIDs       map[string]uint
+	presentInDB map[string]bool
+	dirty       map[string]bool
+	// saved is the state of each torrent in the database: a torrent whose state did not
+	// change (peers, speeds and other live values are not stored) is not written again
+	saved          map[string]data.TorrentSyncState
 	lastPersist    time.Time
 	structureSaved map[string]bool
 	lastSSE        map[string]torrentLiveItem
@@ -119,6 +125,7 @@ func newTorrentSyncWorker(ti *TorrentIntegration, client qbittorrent.Client, int
 		logger:          ti.logger.With(zap.String("worker", "torrent_sync")),
 		wake:            make(chan struct{}, 1),
 		staleFiles:      map[string]bool{},
+		staleRows:       map[string]bool{},
 		raw:             map[string]map[string]json.RawMessage{},
 		rawServer:       map[string]json.RawMessage{},
 		categories:      map[string]qbittorrent.Category{},
@@ -128,6 +135,7 @@ func newTorrentSyncWorker(ti *TorrentIntegration, client qbittorrent.Client, int
 		dbIDs:           map[string]uint{},
 		presentInDB:     map[string]bool{},
 		dirty:           map[string]bool{},
+		saved:           map[string]data.TorrentSyncState{},
 		structureSaved:  map[string]bool{},
 		lastSSE:         map[string]torrentLiveItem{},
 		seed:            map[string][]qbittorrent.TorrentFile{},
@@ -150,6 +158,24 @@ func (w *TorrentSyncWorker) markFilesStale(torrentID string) {
 	w.staleFiles[torrentID] = true
 	w.staleMu.Unlock()
 	w.requestSync()
+}
+
+// markRowStale tells that the row of a torrent was written by something else: its next live
+// state is saved even if it did not change.
+func (w *TorrentSyncWorker) markRowStale(torrentID string) {
+	w.staleMu.Lock()
+	w.staleRows[torrentID] = true
+	w.staleMu.Unlock()
+}
+
+// dropStaleRows forgets the saved state of the torrents marked by markRowStale.
+func (w *TorrentSyncWorker) dropStaleRows() {
+	w.staleMu.Lock()
+	defer w.staleMu.Unlock()
+	for id := range w.staleRows {
+		delete(w.saved, id)
+	}
+	clear(w.staleRows)
 }
 
 func (w *TorrentSyncWorker) takeStale() map[string]bool {
@@ -230,6 +256,7 @@ func (w *TorrentSyncWorker) loadStored() {
 		w.storedFileCount[r.TorrentID] = r.FileCount
 		if r.RemovedFromClientAt == nil {
 			w.presentInDB[r.TorrentID] = true
+			w.saved[r.TorrentID] = storedSyncState(&r)
 		}
 	}
 	stored, err := w.ti.torrentRepo.ListStructuredFiles()
@@ -415,6 +442,7 @@ func (w *TorrentSyncWorker) syncOnce(ctx context.Context) error {
 			for _, s := range newStates {
 				if id, ok := ids[s.TorrentID]; ok {
 					w.dbIDs[s.TorrentID] = id
+					w.saved[s.TorrentID] = mergeSyncState(w.saved[s.TorrentID], s)
 					cp := *next.Torrents[s.TorrentID]
 					cp.DBID = id
 					next.Torrents[s.TorrentID] = &cp
@@ -441,6 +469,7 @@ func (w *TorrentSyncWorker) syncOnce(ctx context.Context) error {
 		for i, lt := range removed {
 			ids[i] = lt.ID()
 			delete(w.dirty, lt.ID())
+			delete(w.saved, lt.ID())
 			delete(w.structureSaved, lt.ID())
 			delete(w.lastSSE, lt.ID())
 			delete(w.exportFailedAt, lt.ID())
@@ -802,6 +831,7 @@ func (w *TorrentSyncWorker) ensureArchive(ctx context.Context, lt *LiveTorrent) 
 		if err := w.ti.torrentRepo.SaveMetainfo(lt.DBID, metaInfoOf(meta, raw)); err != nil {
 			return nil, err
 		}
+		w.markRowStale(lt.ID())
 		return meta, nil
 	}
 	return torrentmeta.Parse(raw)
@@ -884,17 +914,85 @@ func syncStateOf(lt *LiveTorrent) data.TorrentSyncState {
 	return s
 }
 
-// persistDirtyFrom writes the live state of the changed torrents.
+// storedSyncState is the state held by a row.
+func storedSyncState(r *data.Torrent) data.TorrentSyncState {
+	return data.TorrentSyncState{
+		TorrentID: r.TorrentID, InfoHashV1: r.InfoHashV1, InfoHashV2: r.InfoHashV2, Name: r.Name,
+		Category: r.Category, Tags: r.Tags, SavePath: r.SavePath, StoragePathID: r.StoragePathID,
+		State: r.State, Progress: r.Progress, Ratio: r.Ratio, Uploaded: r.Uploaded,
+		Downloaded: r.Downloaded, SeedingTime: r.SeedingTime, TotalSize: r.TotalSize,
+		IsPrivate: r.IsPrivate, TrackerHost: r.TrackerHost, Comment: r.Comment,
+		CompletedAt: r.CompletedAt, AddedAt: r.AddedAt,
+	}
+}
+
+// mergeSyncState is what a row holding stored contains once next is written by
+// UpsertSyncStates, which keeps the stored value where next has none: a value of the row
+// missing from stored (never read) changes nothing to what writing next would do.
+func mergeSyncState(stored, next data.TorrentSyncState) data.TorrentSyncState {
+	if next.InfoHashV1 == "" {
+		next.InfoHashV1 = stored.InfoHashV1
+	}
+	if next.InfoHashV2 == "" {
+		next.InfoHashV2 = stored.InfoHashV2
+	}
+	if next.TotalSize <= 0 {
+		next.TotalSize = stored.TotalSize
+	}
+	if next.TrackerHost == "" {
+		next.TrackerHost = stored.TrackerHost
+	}
+	if next.Comment == "" {
+		next.Comment = stored.Comment
+	}
+	if next.AddedAt == nil {
+		next.AddedAt = stored.AddedAt
+	}
+	next.IsPrivate = next.IsPrivate || stored.IsPrivate
+	next.Progress = min(max(next.Progress, 0), 1)
+	return next
+}
+
+func sameSyncState(a, b data.TorrentSyncState) bool {
+	return a.TorrentID == b.TorrentID && a.InfoHashV1 == b.InfoHashV1 && a.InfoHashV2 == b.InfoHashV2 &&
+		a.Name == b.Name && a.Category == b.Category && slices.Equal(a.Tags, b.Tags) && a.SavePath == b.SavePath &&
+		samePointed(a.StoragePathID, b.StoragePathID) && a.State == b.State && a.Progress == b.Progress &&
+		a.Ratio == b.Ratio && a.Uploaded == b.Uploaded && a.Downloaded == b.Downloaded &&
+		a.SeedingTime == b.SeedingTime && a.TotalSize == b.TotalSize && a.IsPrivate == b.IsPrivate &&
+		a.TrackerHost == b.TrackerHost && a.Comment == b.Comment &&
+		sameInstant(a.CompletedAt, b.CompletedAt) && sameInstant(a.AddedAt, b.AddedAt)
+}
+
+func samePointed(a, b *uint) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
+func sameInstant(a, b *time.Time) bool {
+	return a == b || (a != nil && b != nil && a.Equal(*b))
+}
+
+// persistDirtyFrom writes the live state of the torrents whose stored state changed.
 func (w *TorrentSyncWorker) persistDirtyFrom(snap *TorrentSnapshot, now time.Time) {
 	w.lastPersist = now
 	if len(w.dirty) == 0 {
 		return
 	}
-	states := make([]data.TorrentSyncState, 0, len(w.dirty))
+	w.dropStaleRows()
+	var states []data.TorrentSyncState
 	for hash := range w.dirty {
-		if lt, ok := snap.Torrents[hash]; ok {
-			states = append(states, syncStateOf(lt))
+		lt, ok := snap.Torrents[hash]
+		if !ok {
+			continue
 		}
+		state := syncStateOf(lt)
+		if stored, ok := w.saved[hash]; ok && sameSyncState(stored, mergeSyncState(stored, state)) {
+			continue
+		}
+		states = append(states, state)
+	}
+	if len(states) == 0 {
+		w.dirty = map[string]bool{}
+		return
 	}
 	ids, err := w.ti.torrentRepo.UpsertSyncStates(states, now)
 	if err != nil {
@@ -903,6 +1001,9 @@ func (w *TorrentSyncWorker) persistDirtyFrom(snap *TorrentSnapshot, now time.Tim
 	}
 	for id, dbID := range ids {
 		w.dbIDs[id] = dbID
+	}
+	for _, s := range states {
+		w.saved[s.TorrentID] = mergeSyncState(w.saved[s.TorrentID], s)
 	}
 	w.dirty = map[string]bool{}
 }

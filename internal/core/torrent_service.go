@@ -640,9 +640,11 @@ func (s *TorrentService) Metainfo(ctx context.Context, id uint) ([]byte, string,
 			return nil, "", mapClientError(err)
 		}
 		if meta, perr := torrentmeta.Parse(raw); perr == nil {
+			s.integration.rowWritten(row.TorrentID)
 			if serr := s.repo.SaveMetainfo(row.ID, metaInfoOf(meta, raw)); serr != nil {
 				s.logger.Warn("Failed to archive a torrent", zap.Uint("torrent", row.ID), zap.Error(serr))
 			}
+			s.integration.rowWritten(row.TorrentID)
 		}
 	}
 	name := sanitizeTorrentFileName(row.Name)
