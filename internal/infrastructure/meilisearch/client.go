@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,37 +62,9 @@ func NewClient(host, apiKey, indexName string, maxTotalHits int64, logger *zap.L
 	return c, nil
 }
 
-// EnsureIndex creates the scenes index if it doesn't exist and configures settings.
-func (c *Client) EnsureIndex() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	// Create index if not exists
-	_, err := c.client.CreateIndex(&meili.IndexConfig{
-		Uid:        c.indexName,
-		PrimaryKey: "id",
-	})
-	if err != nil {
-		// Ignore "index already exists" error
-		if !strings.Contains(err.Error(), "index_already_exists") {
-			return fmt.Errorf("failed to create index: %w", err)
-		}
-	}
-
-	index := c.client.Index(c.indexName)
-
-	// Configure searchable attributes
-	searchable := append([]string{}, SearchableAttributes...)
-	searchableTask, err := index.UpdateSearchableAttributes(&searchable)
-	if err != nil {
-		return fmt.Errorf("failed to update searchable attributes: %w", err)
-	}
-	if _, err := c.client.WaitForTask(searchableTask.TaskUID, meili.WaitParams{Context: ctx, Interval: 100 * time.Millisecond}); err != nil {
-		return fmt.Errorf("failed to wait for searchable attributes task: %w", err)
-	}
-
-	// Configure filterable attributes
-	filterableTask, err := index.UpdateFilterableAttributes(&[]string{
+// filterableAttributes and sortableAttributes are sets: Meilisearch gives them back sorted.
+var (
+	filterableAttributes = []string{
 		"studio",
 		"actors",
 		"tag_ids",
@@ -102,52 +75,102 @@ func (c *Client) EnsureIndex() error {
 		"processing_status",
 		"id",
 		"source_site",
-	})
-	if err != nil {
-		return fmt.Errorf("failed to update filterable attributes: %w", err)
 	}
-	if _, err := c.client.WaitForTask(filterableTask.TaskUID, meili.WaitParams{Context: ctx, Interval: 100 * time.Millisecond}); err != nil {
-		return fmt.Errorf("failed to wait for filterable attributes task: %w", err)
-	}
-
-	// Configure sortable attributes
-	sortableTask, err := index.UpdateSortableAttributes(&[]string{
+	sortableAttributes = []string{
 		"created_at",
 		"title",
 		"duration",
 		"size",
 		"view_count",
-	})
-	if err != nil {
-		return fmt.Errorf("failed to update sortable attributes: %w", err)
 	}
-	if _, err := c.client.WaitForTask(sortableTask.TaskUID, meili.WaitParams{Context: ctx, Interval: 100 * time.Millisecond}); err != nil {
-		return fmt.Errorf("failed to wait for sortable attributes task: %w", err)
+)
+
+// sameSet reports whether two lists hold the same values, in any order.
+func sameSet(a, b []string) bool {
+	x, y := slices.Clone(a), slices.Clone(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(slices.Compact(x), slices.Compact(y))
+}
+
+// EnsureIndex creates the scenes index if it doesn't exist and configures its settings. Only
+// the settings that differ are sent: each one is a task to wait for, even when it changes
+// nothing.
+func (c *Client) EnsureIndex() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	index := c.client.Index(c.indexName)
+	// Current settings; nil (no index yet, or not readable) sends all of them
+	current, err := index.GetSettings()
+	if err != nil {
+		current = nil
+		// Create index if not exists
+		_, err := c.client.CreateIndex(&meili.IndexConfig{
+			Uid:        c.indexName,
+			PrimaryKey: "id",
+		})
+		if err != nil {
+			// Ignore "index already exists" error
+			if !strings.Contains(err.Error(), "index_already_exists") {
+				return fmt.Errorf("failed to create index: %w", err)
+			}
+		}
+	}
+	changed := 0
+	apply := func(name string, same bool, update func() (*meili.TaskInfo, error)) error {
+		if current != nil && same {
+			return nil
+		}
+		changed++
+		task, err := update()
+		if err != nil {
+			return fmt.Errorf("failed to update %s: %w", name, err)
+		}
+		if _, err := c.client.WaitForTask(task.TaskUID, meili.WaitParams{Context: ctx, Interval: 100 * time.Millisecond}); err != nil {
+			return fmt.Errorf("failed to wait for %s task: %w", name, err)
+		}
+		return nil
+	}
+	cur := meili.Settings{}
+	if current != nil {
+		cur = *current
 	}
 
-	// Configure faceting (filterable attributes are facetable: source_site is listed by facet)
-	facetingTask, err := index.UpdateFaceting(&meili.Faceting{
-		MaxValuesPerFacet: maxValuesPerFacet,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to update faceting settings: %w", err)
+	// Searchable attributes: their order is their weight
+	if err := apply("searchable attributes", slices.Equal(cur.SearchableAttributes, SearchableAttributes), func() (*meili.TaskInfo, error) {
+		searchable := slices.Clone(SearchableAttributes)
+		return index.UpdateSearchableAttributes(&searchable)
+	}); err != nil {
+		return err
 	}
-	if _, err := c.client.WaitForTask(facetingTask.TaskUID, meili.WaitParams{Context: ctx, Interval: 100 * time.Millisecond}); err != nil {
-		return fmt.Errorf("failed to wait for faceting settings task: %w", err)
+	if err := apply("filterable attributes", sameSet(cur.FilterableAttributes, filterableAttributes), func() (*meili.TaskInfo, error) {
+		filterable := slices.Clone(filterableAttributes)
+		return index.UpdateFilterableAttributes(&filterable)
+	}); err != nil {
+		return err
+	}
+	if err := apply("sortable attributes", sameSet(cur.SortableAttributes, sortableAttributes), func() (*meili.TaskInfo, error) {
+		sortable := slices.Clone(sortableAttributes)
+		return index.UpdateSortableAttributes(&sortable)
+	}); err != nil {
+		return err
+	}
+	// Faceting (filterable attributes are facetable: source_site is listed by facet)
+	if err := apply("faceting settings", cur.Faceting != nil && cur.Faceting.MaxValuesPerFacet == maxValuesPerFacet, func() (*meili.TaskInfo, error) {
+		return index.UpdateFaceting(&meili.Faceting{MaxValuesPerFacet: maxValuesPerFacet})
+	}); err != nil {
+		return err
+	}
+	// Pagination (maxTotalHits)
+	if err := apply("pagination settings", cur.Pagination != nil && cur.Pagination.MaxTotalHits == c.maxTotalHits, func() (*meili.TaskInfo, error) {
+		return index.UpdatePagination(&meili.Pagination{MaxTotalHits: c.maxTotalHits})
+	}); err != nil {
+		return err
 	}
 
-	// Configure pagination (maxTotalHits)
-	paginationTask, err := index.UpdatePagination(&meili.Pagination{
-		MaxTotalHits: c.maxTotalHits,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to update pagination settings: %w", err)
-	}
-	if _, err := c.client.WaitForTask(paginationTask.TaskUID, meili.WaitParams{Context: ctx, Interval: 100 * time.Millisecond}); err != nil {
-		return fmt.Errorf("failed to wait for pagination settings task: %w", err)
-	}
-
-	c.logger.Info("meilisearch index configured", zap.String("index", c.indexName), zap.Int64("max_total_hits", c.maxTotalHits))
+	c.logger.Info("meilisearch index configured", zap.String("index", c.indexName), zap.Int64("max_total_hits", c.maxTotalHits),
+		zap.Int("settings_changed", changed))
 	return nil
 }
 
