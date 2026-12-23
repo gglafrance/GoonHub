@@ -29,6 +29,8 @@ type Client struct {
 	// idFetchParallelism bounds the concurrent requests of allIDs (see all_ids.go)
 	idFetchParallelism int
 	httpClient         *http.Client
+	// ids keeps the results of allIDs until the index changes (see ids_cache.go)
+	ids idsCache
 }
 
 // NewClient creates a new Meilisearch client wrapper.

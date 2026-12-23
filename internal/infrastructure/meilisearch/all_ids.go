@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,7 +46,27 @@ type idHit struct {
 // query the hits come from the search itself (only the ids decoded). Without one they come
 // from the documents fetch route; if more documents match than maxTotalHits, the search would
 // keep only maxTotalHits of them, so it falls back to the search to keep the same set.
+// The sets are kept until the index changes (idsCache).
 func (c *Client) allIDs(params SearchParams, filters []string) ([]uint, error) {
+	key, err := c.idSetKey(params, filters)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the search: %w", err)
+	}
+	version, verr := c.indexVersion()
+	if verr == nil {
+		if ids, ok := c.ids.get(version, key); ok {
+			return ids, nil
+		}
+	}
+	ids, err := c.readAllIDs(params, filters)
+	if err == nil && verr == nil {
+		slices.Sort(ids) // the callers sort by id among equal keys
+		c.ids.put(version, key, ids)
+	}
+	return ids, err
+}
+
+func (c *Client) readAllIDs(params SearchParams, filters []string) ([]uint, error) {
 	if params.Query == "" {
 		ids, complete, err := c.fetchAllIDs(filters)
 		if err != nil {
@@ -275,6 +296,8 @@ func (c *Client) fetchIDs(filter string) ([]idHit, int64, error) {
 		return nil, 0, fmt.Errorf("failed to build documents fetch: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// Meilisearch is next to the server: compressing the ids costs more than sending them
+	req.Header.Set("Accept-Encoding", "identity")
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
