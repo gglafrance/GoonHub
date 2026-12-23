@@ -329,12 +329,7 @@ func (s *SceneService) DeleteScene(id uint) error {
 	}
 
 	if scene.SpriteSheetPath != "" {
-		spriteDir := filepath.Join(s.MetadataPath, "sprites")
-		spritePattern := filepath.Join(spriteDir, fmt.Sprintf("%d_sheet_*.jpg", id))
-		files, _ := filepath.Glob(spritePattern)
-		for _, file := range files {
-			os.Remove(file)
-		}
+		removeJPEGSpriteSheets(filepath.Join(s.MetadataPath, "sprites"), id, nil)
 	}
 
 	if scene.VttPath != "" {
@@ -737,12 +732,7 @@ func (s *SceneService) deleteSceneFiles(scene *data.Scene) {
 	}
 
 	// Delete sprite sheets
-	spriteDir := filepath.Join(s.MetadataPath, "sprites")
-	spritePattern := filepath.Join(spriteDir, fmt.Sprintf("%d_sheet_*.jpg", scene.ID))
-	files, _ := filepath.Glob(spritePattern)
-	for _, file := range files {
-		os.Remove(file)
-	}
+	removeJPEGSpriteSheets(filepath.Join(s.MetadataPath, "sprites"), scene.ID, nil)
 
 	// Delete VTT file
 	if scene.VttPath != "" {
