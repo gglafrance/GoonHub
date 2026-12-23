@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 
 	"goonhub/internal/data"
@@ -129,6 +130,22 @@ func TestTrackerIndexIntegration(t *testing.T) {
 	if got := search(TrackerSearchRequest{}); got.Items[0].ExternalID != "t009" || len(got.Items[0].Images) != 1 ||
 		got.Items[0].Images[0].Thumb == "" || got.Items[0].Key != "fake:t009" {
 		t.Fatalf("default sort = %+v", got.Items[0])
+	}
+
+	// a kept search does not outlive a change of the index
+	for i := range 2 {
+		title := []string{"zebra one", "plain one"}[i]
+		up := toUpsert(fake.torrent(3), nil)
+		up.Title = title
+		if _, err := repo.UpsertTorrents(accountID, []data.TrackerTorrentUpsert{up}, true); err != nil {
+			t.Fatal(err)
+		}
+		if got := search(TrackerSearchRequest{Query: "zebra"}); got.Total != 1-i {
+			t.Fatalf("zebra after the title %q = %d", title, got.Total)
+		}
+	}
+	if _, err := repo.UpsertTorrents(accountID, []data.TrackerTorrentUpsert{toUpsert(fake.torrent(3), nil)}, true); err != nil {
+		t.Fatal(err)
 	}
 
 	// a search rule hides, show_excluded shows
@@ -297,5 +314,42 @@ func TestTrackerSavedSearchesIntegration(t *testing.T) {
 	}
 	if err := svc.DeleteSearch(ctx, userID, a.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// coverDensitySQL ranks like ts_rank_cd: random documents with words of the weights the index uses, repeated
+// or not, against queries of one to six words.
+func TestCoverDensityMatchesTsRankCd(t *testing.T) {
+	dsn := os.Getenv("GOONHUB_TEST_IMPORT_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set GOONHUB_TEST_IMPORT_POSTGRES_DSN (disposable database) to run tracker index integration tests")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tokens := range [][]string{{"alpha"}, {"alpha", "beta"}, {"alpha", "beta", "gamma"}, {"alpha", "beta", "gamma", "delta"},
+		{"alpha", "beta", "gamma", "delta", "eps", "zeta"}, {"al", "alpha"}, {"a1", "beta"}, {"beta", "beta"}} {
+		ors := make([]string, len(tokens))
+		for i, tok := range tokens {
+			ors[i] = "'" + tok + "':*"
+		}
+		tsq := strings.Join(ors, " | ")
+		density, args := coverDensitySQL(tokens, tsq)
+		var out struct{ Rows, Ranked, Different int64 }
+		if err := db.Raw(`WITH t AS MATERIALIZED (
+			SELECT string_agg(word || ':' || pos || weight, ' ')::tsvector AS search_tsv FROM (
+				SELECT d, (ARRAY['alpha','alphabet','beta','gamma','delta','eps','zeta','other','a1'])[1 + floor(random() * 9)::int] AS word,
+					1 + floor(random() * 60)::int AS pos, (ARRAY['A','B','C','C','C'])[1 + floor(random() * 5)::int] AS weight
+				FROM generate_series(1, 4000) d, generate_series(1, 1 + d % 9) w) x
+			GROUP BY d)
+			SELECT COUNT(*) AS rows, COUNT(*) FILTER (WHERE exact > 0) AS ranked, COUNT(*) FILTER (WHERE exact <> fast) AS different
+			FROM (SELECT ts_rank_cd(t.search_tsv, to_tsquery('simple', ?)) AS exact, (`+density+`) AS fast FROM t) r`,
+			append([]any{tsq}, args...)...).Scan(&out).Error; err != nil {
+			t.Fatalf("%v: %v", tokens, err)
+		}
+		if out.Rows != 4000 || out.Ranked == 0 || out.Different != 0 {
+			t.Fatalf("%v: %+v", tokens, out)
+		}
 	}
 }

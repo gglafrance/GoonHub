@@ -401,8 +401,8 @@ func (r *PMVRepositoryImpl) FilterMarkers(userID uint, opts MarkerListOptions, l
 	args := append([]any{userID}, filterArgs...)
 	args = append(args, seedArg(opts.Seed), limit)
 	rows := []PMVMarker{}
-	err := r.DB.Raw(`SELECT `+pmvMarkerColumns+` FROM user_scene_markers m`+playableMarkerJoinSQL+`
-		WHERE `+VisibleMarkersSQL("m")+filter+` ORDER BY `+randomOrderSQL("m.id")+`, m.id LIMIT ?`, args...).Scan(&rows).Error
+	err := r.DB.Raw(`SELECT `+pmvMarkerColumns+` FROM user_scene_markers m
+		WHERE `+VisibleMarkersSQL("m")+filter+` AND `+liveSceneRefSQL("m.scene_id")+` ORDER BY `+randomOrderSQL("m.id")+`, m.id LIMIT ?`, args...).Scan(&rows).Error
 	return rows, err
 }
 
