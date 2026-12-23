@@ -90,3 +90,21 @@ func TestSSEEventForUser(t *testing.T) {
 		t.Fatalf("unknown event data must be dropped: %v", ev.Data)
 	}
 }
+
+// The "qBittorrent is slow" hint reads these fields: without them it goes away at each event.
+func TestSSEEventForUser_TorrentLoad(t *testing.T) {
+	event := core.SceneEvent{Type: core.TorrentStatusEvent, Data: map[string]any{
+		"enabled": true, "connected": true, "error": "", "busy": true, "client_latency_ms": int64(4200), "other": 1,
+	}}
+	got, ok := eventForUser(event, core.NewUserAccess(1, "torrents", false, core.PermTorrentsView))
+	fields, _ := got.Data.(map[string]any)
+	if !ok || fields["busy"] != true || fields["client_latency_ms"] != int64(4200) {
+		t.Fatalf("sent %v, data %v", ok, got.Data)
+	}
+	if _, leaked := fields["other"]; leaked {
+		t.Fatal("a field that is not listed was sent")
+	}
+	if _, ok := eventForUser(event, core.NewUserAccess(2, "user", false, core.PermScenesView)); ok {
+		t.Fatal("sent without torrents:view")
+	}
+}

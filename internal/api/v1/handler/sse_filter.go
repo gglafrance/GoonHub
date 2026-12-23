@@ -64,7 +64,7 @@ var sseEventRules = map[string]sseEventRule{
 	core.EventInviteRedeemed: {require: core.PermInvitesManageAll, fields: map[string][]string{"invite_id": nil, "user_id": nil, "username": nil, "role": nil, "inviter_id": nil, "inviter_username": nil}},
 	// qBittorrent integration (docs/TORRENTS.md): torrents:view; the byte counts need
 	// files:view_size. No path is ever sent.
-	core.TorrentStatusEvent:    {require: core.PermTorrentsView, fields: map[string][]string{"enabled": nil, "connected": nil, "error": nil}},
+	core.TorrentStatusEvent:    {require: core.PermTorrentsView, fields: map[string][]string{"enabled": nil, "connected": nil, "error": nil, "busy": nil, "client_latency_ms": nil}},
 	core.TorrentUpdatedEvent:   {require: core.PermTorrentsView, fields: map[string][]string{"torrents": nil, "sizes": sseSize}},
 	core.TorrentAddedEvent:     {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil, "name": nil}},
 	core.TorrentRemovedEvent:   {require: core.PermTorrentsView, fields: map[string][]string{"id": nil, "torrent_id": nil}},
