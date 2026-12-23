@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"goonhub/internal/scenethumb"
 )
 
 // Image modes of a webhook (data.Webhook.ImageMode): no image, a small thumbnail on the right
@@ -123,7 +125,13 @@ func (s *FileWebhookImageSource) Load(ctx context.Context, img WebhookImage, lar
 			sizes = []string{"lg", "sm"}
 		}
 		for _, size := range sizes {
-			f, err := s.readFile(filepath.Join(s.ThumbnailDir, fmt.Sprintf("%s_thumb_%s.webp", img.ID, size)))
+			path := scenethumb.Path(s.ThumbnailDir, img.ID, size)
+			f, err := s.readFile(path)
+			if size == scenethumb.Small && errors.Is(err, errWebhookImageMissing) {
+				if ok, _ := scenethumb.AdoptLegacy(s.ThumbnailDir, img.ID); ok {
+					f, err = s.readFile(path)
+				}
+			}
 			if err == nil {
 				return f, nil
 			}

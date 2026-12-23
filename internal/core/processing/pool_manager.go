@@ -1,13 +1,13 @@
 package processing
 
 import (
+	"context"
 	"fmt"
 	"goonhub/internal/config"
 	"goonhub/internal/data"
 	"goonhub/internal/jobs"
+	"goonhub/internal/scenethumb"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +45,9 @@ type PoolManager struct {
 	baseWorkers     map[string]int
 	workerOverrides map[string]int
 	slotLimiter     *jobs.SlotLimiter
+
+	// stopMigration ends the background rename of the old thumbnails (nil before Start)
+	stopMigration context.CancelFunc
 }
 
 // NewPoolManager creates a new PoolManager with the given configuration
@@ -360,7 +363,9 @@ func (pm *PoolManager) SetOnJobExecuting(fn func(jobID string)) {
 
 // Start starts all worker pools and their result handlers
 func (pm *PoolManager) Start() {
-	pm.migrateOldThumbnails()
+	ctx, cancel := context.WithCancel(context.Background())
+	pm.stopMigration = cancel
+	go pm.migrateOldThumbnails(ctx)
 
 	pm.metadataPool.Start()
 	pm.thumbnailPool.Start()
@@ -399,6 +404,7 @@ func (pm *PoolManager) Start() {
 // Stop stops all worker pools
 func (pm *PoolManager) Stop() {
 	pm.logger.Info("Stopping pool manager")
+	pm.cancelMigration()
 	pm.metadataPool.Stop()
 	pm.thumbnailPool.Stop()
 	pm.spritesPool.Stop()
@@ -409,6 +415,12 @@ func (pm *PoolManager) Stop() {
 	}
 }
 
+func (pm *PoolManager) cancelMigration() {
+	if pm.stopMigration != nil {
+		pm.stopMigration()
+	}
+}
+
 // GracefulStop performs graceful shutdown of all worker pools.
 // It waits for in-flight jobs to complete (up to timeout) and returns
 // a map of phase -> buffered job IDs that were never executed.
@@ -416,6 +428,7 @@ func (pm *PoolManager) GracefulStop(timeout time.Duration) map[string][]string {
 	pm.logger.Info("Starting graceful shutdown of pool manager",
 		zap.Duration("timeout", timeout),
 	)
+	pm.cancelMigration()
 
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
@@ -493,35 +506,25 @@ func (pm *PoolManager) GracefulStop(timeout time.Duration) map[string][]string {
 	return result
 }
 
-// migrateOldThumbnails renames legacy {id}_thumb.webp files to the new {id}_thumb_sm.webp naming.
-func (pm *PoolManager) migrateOldThumbnails() {
-	entries, err := os.ReadDir(pm.config.ThumbnailDir)
-	if err != nil {
-		return
-	}
-
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
+// migrateOldThumbnails renames the legacy {id}_thumb.webp files to {id}_thumb_sm.webp, once per
+// thumbnail directory (scenethumb). It runs in the background: a file needed before its turn
+// is renamed by whoever needs it.
+func (pm *PoolManager) migrateOldThumbnails(ctx context.Context) {
+	start, renamed := time.Now(), 0
+	scanned, err := scenethumb.MigrateLegacy(ctx, pm.config.ThumbnailDir, func(id string, err error) {
+		if err != nil {
+			pm.logger.Error("Failed to migrate old thumbnail", zap.String("scene_id", id), zap.Error(err))
+			return
 		}
-		name := entry.Name()
-		if strings.HasSuffix(name, "_thumb.webp") {
-			oldPath := filepath.Join(pm.config.ThumbnailDir, name)
-			newName := strings.TrimSuffix(name, "_thumb.webp") + "_thumb_sm.webp"
-			newPath := filepath.Join(pm.config.ThumbnailDir, newName)
-			if err := os.Rename(oldPath, newPath); err != nil {
-				pm.logger.Error("Failed to migrate old thumbnail",
-					zap.String("old_path", oldPath),
-					zap.String("new_path", newPath),
-					zap.Error(err),
-				)
-			} else {
-				pm.logger.Info("Migrated old thumbnail",
-					zap.String("old_path", oldPath),
-					zap.String("new_path", newPath),
-				)
-			}
-		}
+		renamed++
+		pm.logger.Info("Migrated old thumbnail", zap.String("scene_id", id))
+	})
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		pm.logger.Warn("The search of old thumbnails did not end, it will run again at the next start", zap.Error(err))
+	case scanned:
+		pm.logger.Info("Searched old thumbnails", zap.Int("renamed", renamed), zap.Duration("duration", time.Since(start)))
 	}
 }
 

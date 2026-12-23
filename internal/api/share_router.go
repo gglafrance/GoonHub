@@ -6,6 +6,7 @@ import (
 	"goonhub/internal/api/v1/handler"
 	"goonhub/internal/config"
 	"goonhub/internal/infrastructure/logging"
+	"goonhub/internal/scenethumb"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -71,10 +72,9 @@ func NewShareRouter(cfg *config.Config, shareHandler *handler.ShareHandler, ogMi
 		if size != "sm" && size != "lg" {
 			size = "sm"
 		}
-		path := filepath.Join(cfg.Processing.ThumbnailDir, fmt.Sprintf("%s_thumb_%s.webp", id, size))
 		c.Header("Content-Type", "image/webp")
 		c.Header("Cache-Control", "public, max-age=31536000")
-		c.File(path)
+		scenethumb.ServeFile(c.Writer, c.Request, cfg.Processing.ThumbnailDir, id, size)
 	})
 
 	// Share API routes

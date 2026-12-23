@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
+	"goonhub/internal/scenethumb"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -545,6 +547,7 @@ func (s *ExplorerService) deleteSceneFiles(scene *data.Scene) {
 
 	// Remove thumbnail
 	if scene.ThumbnailPath != "" {
+		_, _ = scenethumb.AdoptLegacy(filepath.Dir(scene.ThumbnailPath), strconv.FormatUint(uint64(scene.ID), 10))
 		if err := os.Remove(scene.ThumbnailPath); err != nil && !os.IsNotExist(err) {
 			s.logger.Warn("Failed to delete thumbnail",
 				zap.Uint("id", scene.ID),

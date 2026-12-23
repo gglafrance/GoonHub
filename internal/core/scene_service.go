@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
+	"goonhub/internal/scenethumb"
 	"goonhub/pkg/ffmpeg"
 	"io"
 	"mime/multipart"
@@ -323,6 +324,7 @@ func (s *SceneService) DeleteScene(id uint) error {
 	s.mediaGuard.RemoveSceneFile(scene)
 
 	if scene.ThumbnailPath != "" {
+		_, _ = scenethumb.AdoptLegacy(filepath.Dir(scene.ThumbnailPath), strconv.FormatUint(uint64(id), 10))
 		os.Remove(scene.ThumbnailPath)
 	}
 
@@ -375,6 +377,7 @@ func (s *SceneService) SetThumbnailFromTimecode(sceneID uint, timecode float64) 
 	seekPos := strconv.FormatFloat(timecode, 'f', 3, 64)
 	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", sceneID))
 	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", sceneID))
+	_, _ = scenethumb.AdoptLegacy(thumbnailDir, strconv.FormatUint(uint64(sceneID), 10))
 
 	if err := ffmpeg.ExtractThumbnail(scene.StoredPath, smPath, seekPos, tileWidthSm, tileHeightSm, qualityConfig.FrameQualitySm); err != nil {
 		return fmt.Errorf("failed to extract small thumbnail: %w", err)
@@ -497,6 +500,7 @@ func (s *SceneService) processAndSaveThumbnail(sceneID uint, scene *data.Scene, 
 
 	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", sceneID))
 	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", sceneID))
+	_, _ = scenethumb.AdoptLegacy(thumbnailDir, strconv.FormatUint(uint64(sceneID), 10))
 
 	if err := ffmpeg.ResizeImageToWebp(srcPath, smPath, tileWidthSm, tileHeightSm, qualityConfig.FrameQualitySm); err != nil {
 		return fmt.Errorf("failed to resize to small thumbnail: %w", err)
@@ -723,6 +727,7 @@ func (s *SceneService) deleteSceneFiles(scene *data.Scene) {
 	thumbnailDir := filepath.Join(s.MetadataPath, "thumbnails")
 	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", scene.ID))
 	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", scene.ID))
+	_, _ = scenethumb.AdoptLegacy(thumbnailDir, strconv.FormatUint(uint64(scene.ID), 10))
 	os.Remove(smPath)
 	os.Remove(lgPath)
 
