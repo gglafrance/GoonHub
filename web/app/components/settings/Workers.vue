@@ -10,8 +10,6 @@ const showCreate = ref(false);
 const editing = ref<RemoteWorker | null>(null);
 const created = ref<CreatedWorker | null>(null);
 
-let timer: ReturnType<typeof setInterval> | null = null;
-
 async function load(silent = false) {
     if (!silent) loading.value = true;
     try {
@@ -36,14 +34,11 @@ function onToken(result: CreatedWorker) {
     load(true);
 }
 
+// Status, last seen and job progress follow the heartbeats
+const { start } = useVisibleInterval(() => load(true), 5000);
 onMounted(() => {
     load();
-    // Status, last seen and job progress follow the heartbeats
-    timer = setInterval(() => load(true), 5000);
-});
-
-onUnmounted(() => {
-    if (timer) clearInterval(timer);
+    start();
 });
 </script>
 

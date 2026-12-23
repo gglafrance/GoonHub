@@ -1,5 +1,8 @@
 import type { TorrentPeek } from '~/types/torrentPreview';
 
+/** The badges following a running peek, by torrent: one refresh for all of them. */
+const followed = new Map<number, { badges: number; timer: ReturnType<typeof setInterval> }>();
+
 /**
  * The peeks of one torrent by file index, shared by the badges of the Files tab: loaded once
  * per torrent (torrents:preview holders), refreshed every 3 s while a peek runs.
@@ -20,6 +23,22 @@ export const useTorrentPeeks = (torrentId: number) => {
         loaded.value = true;
     }
 
+    /** Refreshes the peeks every 3 s until the returned function is called. */
+    function follow(): () => void {
+        let entry = followed.get(torrentId);
+        if (!entry) {
+            entry = { badges: 0, timer: setInterval(() => !document.hidden && refresh(), 3000) };
+            followed.set(torrentId, entry);
+        }
+        const mine = entry;
+        mine.badges++;
+        return () => {
+            if (--mine.badges > 0) return;
+            clearInterval(mine.timer);
+            followed.delete(torrentId);
+        };
+    }
+
     async function ensure() {
         if (!loaded.value) {
             loaded.value = true;
@@ -35,5 +54,5 @@ export const useTorrentPeeks = (torrentId: number) => {
     const running = computed(() => Object.values(peeks.value).some((p) => peekRunning(p)));
     const peekOf = (index: number): TorrentPeek | undefined => peeks.value[String(index)];
 
-    return { ensure, refresh, peek, peekOf, running };
+    return { ensure, refresh, follow, peek, peekOf, running };
 };

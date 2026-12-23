@@ -14,7 +14,6 @@ const refreshStatus = async () => {
     }
 };
 
-let timer: ReturnType<typeof setInterval> | undefined;
 let afterSaveTimer: ReturnType<typeof setTimeout> | undefined;
 
 const { form, loadError } = useSettingsObject<JobScheduleConfig>({
@@ -41,11 +40,9 @@ const configuredWorkers = computed(() =>
     Object.fromEntries((status.value?.phases ?? []).map((p) => [p.phase, p.configured_workers])),
 );
 
-onMounted(() => (timer = setInterval(refreshStatus, 15000)));
-onUnmounted(() => {
-    clearInterval(timer);
-    clearTimeout(afterSaveTimer);
-});
+const { start } = useVisibleInterval(refreshStatus, 15000);
+onMounted(start);
+onUnmounted(() => clearTimeout(afterSaveTimer));
 </script>
 
 <template>

@@ -34,17 +34,14 @@ function onSaved(view: TrackerAccountView) {
     loadProxies();
 }
 
-let timer: ReturnType<typeof setInterval> | null = null;
+const { start } = useVisibleInterval(loadAccounts, 5000);
+let left = false;
 onMounted(async () => {
     await Promise.all([loadAccounts(), loadProxies()]);
     loading.value = false;
-    timer = setInterval(() => {
-        if (!document.hidden) loadAccounts();
-    }, 5000);
+    if (!left) start();
 });
-onBeforeUnmount(() => {
-    if (timer) clearInterval(timer);
-});
+onBeforeUnmount(() => (left = true));
 </script>
 
 <template>

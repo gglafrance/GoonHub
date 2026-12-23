@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { TvChannel, TvEntry, TvSlot } from '../app/types/tv';
+import type { TvChannel, TvEntry, TvGuideChannel, TvSlot } from '../app/types/tv';
 import {
     CLOCK_SAMPLE_MAX_AGE_MS,
     betterClock,
@@ -10,9 +10,11 @@ import {
     entryProgress,
     entryTitle,
     formatLength,
+    guideBoundaries,
     guideCell,
     guideTicks,
     initialChannel,
+    lastBoundary,
     liveOffset,
     moreDigitsPossible,
     neutralFilters,
@@ -289,4 +291,24 @@ test('the TV entry of the navigation is hidden while the TV is off', () => {
     expect(navPermissionCheck(has, (f) => f !== 'tv')('tv:watch')).toBe(false);
     expect(navPermissionCheck(has, (f) => f !== 'tv')('torrents:view')).toBe(true);
     expect(navPermissionCheck(has, () => true)('tv:watch')).toBe(true);
+});
+
+test('guide boundaries: what is over or on is the same at the last boundary as at any time', () => {
+    const channels = [
+        { entries: [entry(0, 60), entry(60, 200), entry(200, 300)] },
+        { entries: [entry(-50, 90), entry(90, 260)] },
+    ] as TvGuideChannel[];
+    const times = guideBoundaries(channels);
+    expect(times).toEqual([-50, 0, 60, 90, 200, 260, 300].map((s) => T0 + s * 1000));
+    expect(guideBoundaries([])).toEqual([]);
+    expect(lastBoundary([], T0)).toBe(Number.NEGATIVE_INFINITY);
+
+    const states = (now: number) =>
+        channels.flatMap((c) =>
+            c.entries.map((e) => [Date.parse(e.starts_at) <= now, Date.parse(e.ends_at) <= now]),
+        );
+    for (let s = -60; s <= 310; s += 5) {
+        const now = T0 + s * 1000;
+        expect(states(lastBoundary(times, now))).toEqual(states(now));
+    }
 });

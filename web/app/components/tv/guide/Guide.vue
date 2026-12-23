@@ -28,6 +28,11 @@ const ticks = computed(() => guideTicks(start.value, end.value));
 const xOf = (time: number) => ((time - start.value) / 60_000) * PX_PER_MINUTE;
 const nowX = computed(() => (tv.time >= start.value && tv.time < end.value ? xOf(tv.time) : null));
 
+// The rows only show which programmes are over or on: they get the last time one started or
+// ended, not the clock, which would render every row again each second
+const boundaries = computed(() => guideBoundaries(guide.value?.channels ?? []));
+const shownAt = computed(() => lastBoundary(boundaries.value, tv.time));
+
 const scrollEl = ref<HTMLElement | null>(null);
 const view = ref({ left: 0, right: 2000 });
 const readView = () => {
@@ -188,7 +193,7 @@ const day = computed(() =>
                     :to="end"
                     :px-per-minute="PX_PER_MINUTE"
                     :view="view"
-                    :now="tv.time"
+                    :now="shownAt"
                     :current="c.id === currentId"
                     :viewers="viewers.get(c.id) ?? null"
                     :selected="selected?.channel.id === c.id ? selected.entry : null"

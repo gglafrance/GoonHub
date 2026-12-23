@@ -26,6 +26,7 @@ export interface PmvPlayerData {
 const OFFSET_KEY = 'goonhub:pmv-offset';
 const LIGHT_KEY = 'goonhub:pmv-light';
 const VOLUME_KEY = 'goonhub:pmv-volume';
+const PAUSED_TICK_MS = 33;
 
 const stored = (key: string, fallback: number) => {
     if (!import.meta.client) return fallback;
@@ -83,6 +84,7 @@ export const usePmvPlayer = (data: () => PmvPlayerData | null) => {
     let stage: PmvStageElements | null = null;
     let engine: PmvEngine | null = null;
     let frame = 0;
+    let pausedTimer: ReturnType<typeof setTimeout> | undefined;
     let lastUi = 0;
     let lastBackdrop = 0;
     let blurred = false;
@@ -140,8 +142,19 @@ export const usePmvPlayer = (data: () => PmvPlayerData | null) => {
         stage.fade.style.opacity = fx.fade.toFixed(3);
     };
 
+    // At the display rate while the music plays. Paused there is no motion, only a cut to show
+    // after a seek and videos to prepare: PAUSED_TICK_MS is enough, instead of 360 times a second
+    // on a 360 Hz screen. A hidden page waits for the display either way.
+    const schedule = () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(pausedTimer);
+        if ((stage?.audio.paused ?? true) && !document.hidden)
+            pausedTimer = setTimeout(() => loop(performance.now()), PAUSED_TICK_MS);
+        else frame = requestAnimationFrame(loop);
+    };
+
     const loop = (now: number) => {
-        frame = requestAnimationFrame(loop);
+        schedule();
         if (!engine) return;
         const t = engine.tick();
         applyEffects(t);
@@ -199,6 +212,7 @@ export const usePmvPlayer = (data: () => PmvPlayerData | null) => {
         updateCuts();
         build();
         cancelAnimationFrame(frame);
+        clearTimeout(pausedTimer);
         frame = requestAnimationFrame(loop);
     };
 
@@ -215,6 +229,7 @@ export const usePmvPlayer = (data: () => PmvPlayerData | null) => {
         lateCuts.value = new Map();
         refreshStats();
         playing.value = await engine.play();
+        if (stage) schedule();
         starting.value = false;
     };
     const pause = () => {
@@ -242,6 +257,7 @@ export const usePmvPlayer = (data: () => PmvPlayerData | null) => {
 
     onBeforeUnmount(() => {
         cancelAnimationFrame(frame);
+        clearTimeout(pausedTimer);
         engine?.destroy();
         engine = null;
         stage = null;
