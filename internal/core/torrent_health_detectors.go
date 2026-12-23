@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
+	"iter"
 	"os"
 	"path"
 	"path/filepath"
@@ -180,46 +182,97 @@ type healthFile struct {
 	size      int64
 	priority  int
 	progress  float64
-	sceneID   *uint
+	linked    bool // to a scene
 	localPath string
 }
 
-// healthFilesOf gathers the files of the torrents in qBittorrent: the live list when the sync
-// fetched it, else the stored rows; the scene links always from the stored rows.
-func healthFilesOf(snap *TorrentSnapshot, stored []data.TorrentHealthFile, mapper *TorrentPathMapper) []healthFile {
-	type key struct {
-		dbid  uint
-		index int
+// torrentHealthFiles gives the files of the torrents in qBittorrent: the live list when the
+// sync fetched it, else the stored rows; the scene links always from the stored rows. The
+// files are walked, never gathered: there can be hundreds of thousands of them.
+type torrentHealthFiles struct {
+	torrents []*LiveTorrent
+	mapper   *TorrentPathMapper
+	linked   map[torrentFileRef]struct{}
+	// stored holds the rows of the torrents whose file list was not fetched
+	stored map[uint][]data.TorrentHealthFile
+}
+
+type torrentFileRef struct {
+	dbid  uint
+	index int
+}
+
+func loadHealthFiles(repo data.TorrentOpsRepository, snap *TorrentSnapshot, mapper *TorrentPathMapper) (*torrentHealthFiles, error) {
+	h := &torrentHealthFiles{torrents: sortedTorrents(snap), mapper: mapper, stored: map[uint][]data.TorrentHealthFile{}}
+	var notFetched []uint
+	for _, t := range h.torrents {
+		if t.Files == nil {
+			notFetched = append(notFetched, t.DBID)
+		}
 	}
-	rows := make(map[key]data.TorrentHealthFile, len(stored))
-	byTorrent := map[uint][]data.TorrentHealthFile{}
-	for _, f := range stored {
-		rows[key{f.TorrentDBID, f.FileIndex}] = f
-		byTorrent[f.TorrentDBID] = append(byTorrent[f.TorrentDBID], f)
+	rows, err := repo.ListHealthFiles(notFetched)
+	if err != nil {
+		return nil, err
 	}
-	var out []healthFile
-	for _, t := range sortedTorrents(snap) {
-		add := func(hf healthFile) {
-			if local, _, ok := mapper.LocalFilePath(t.Info.SavePath, hf.name); ok {
+	for _, f := range rows {
+		h.stored[f.TorrentDBID] = append(h.stored[f.TorrentDBID], f)
+	}
+	links, err := repo.ListHealthLinks()
+	if err != nil {
+		return nil, err
+	}
+	h.linked = make(map[torrentFileRef]struct{}, len(links))
+	for _, l := range links {
+		h.linked[torrentFileRef{l.TorrentDBID, l.FileIndex}] = struct{}{}
+	}
+	return h, nil
+}
+
+// all walks every file, by torrent name then in the order of the torrent.
+func (h *torrentHealthFiles) all(yield func(healthFile) bool) {
+	for _, t := range h.torrents {
+		emit := func(hf healthFile) bool {
+			if local, _, ok := h.mapper.LocalFilePath(t.Info.SavePath, hf.name); ok {
 				hf.localPath = local
 			}
-			out = append(out, hf)
+			_, hf.linked = h.linked[torrentFileRef{t.DBID, hf.index}]
+			return yield(hf)
 		}
 		if t.Files != nil {
 			for _, f := range t.Files {
-				hf := healthFile{torrent: t, index: f.Index, name: f.Name, size: f.Size, priority: f.Priority, progress: f.Progress}
-				if r, ok := rows[key{t.DBID, f.Index}]; ok {
-					hf.sceneID = r.SceneID
+				if !emit(healthFile{torrent: t, index: f.Index, name: f.Name, size: f.Size, priority: f.Priority, progress: f.Progress}) {
+					return
 				}
-				add(hf)
 			}
 			continue
 		}
-		for _, r := range byTorrent[t.DBID] {
-			add(healthFile{torrent: t, index: r.FileIndex, name: r.Path, size: r.Size, priority: r.Priority, progress: r.Progress, sceneID: r.SceneID})
+		for _, r := range h.stored[t.DBID] {
+			if !emit(healthFile{torrent: t, index: r.FileIndex, name: r.Path, size: r.Size, priority: r.Priority, progress: r.Progress}) {
+				return
+			}
 		}
 	}
-	return out
+}
+
+// pathSet is a set of paths kept as 128-bit hashes (a tenth of the memory of the paths).
+type pathSet struct {
+	a, b maphash.Seed
+	set  map[[2]uint64]struct{}
+}
+
+func newPathSet() *pathSet {
+	return &pathSet{a: maphash.MakeSeed(), b: maphash.MakeSeed(), set: map[[2]uint64]struct{}{}}
+}
+
+func (p *pathSet) key(path string) [2]uint64 {
+	return [2]uint64{maphash.String(p.a, path), maphash.String(p.b, path)}
+}
+
+func (p *pathSet) add(path string) { p.set[p.key(path)] = struct{}{} }
+
+func (p *pathSet) has(path string) bool {
+	_, ok := p.set[p.key(path)]
+	return ok
 }
 
 // dirLister lists the names of a directory (os.ReadDir: one readdir, no stat per entry,
@@ -284,9 +337,9 @@ feed:
 // listing per directory, bounded concurrency): those missing are "missing files"; those
 // present, videos, without a scene link are the candidates of "not imported" (the caller
 // removes those whose path is a scene).
-func detectFiles(ctx context.Context, files []healthFile, list dirLister, concurrency int) (missing, candidates []torrentHealthItem, err error) {
+func detectFiles(ctx context.Context, files iter.Seq[healthFile], list dirLister, concurrency int) (missing, candidates []torrentHealthItem, err error) {
 	dirSet := map[string]bool{}
-	for _, f := range files {
+	for f := range files {
 		if f.priority > 0 && f.progress >= 1 && f.localPath != "" {
 			dirSet[path.Dir(f.localPath)] = true
 		}
@@ -300,7 +353,7 @@ func detectFiles(ctx context.Context, files []healthFile, list dirLister, concur
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
-	for _, f := range files {
+	for f := range files {
 		if f.priority <= 0 || f.progress < 1 || f.localPath == "" {
 			continue
 		}
@@ -315,7 +368,7 @@ func detectFiles(ctx context.Context, files []healthFile, list dirLister, concur
 			missing = append(missing, it)
 			continue
 		}
-		if f.sceneID == nil && isVideoExtension(strings.ToLower(path.Ext(f.localPath))) {
+		if !f.linked && isVideoExtension(strings.ToLower(path.Ext(f.localPath))) {
 			it.Kind, it.Detail = TorrentHealthNotImported, "on disk, not in the library"
 			candidates = append(candidates, it)
 		}
@@ -348,7 +401,7 @@ const qbPartSuffix = ".!qB"
 // scanOrphans walks the roots (directory listings; a stat only for the orphans found) and
 // lists the files no torrent knows (known paths, or under a skipped content path: torrents
 // whose file list is not known yet), stopping after maxEntries entries. Read-only.
-func scanOrphans(ctx context.Context, roots []string, known map[string]bool, skip []string, maxEntries int) orphanScan {
+func scanOrphans(ctx context.Context, roots []string, known *pathSet, skip []string, maxEntries int) orphanScan {
 	start := time.Now()
 	res := orphanScan{At: start}
 	errStop := errors.New("stop")
@@ -369,7 +422,7 @@ func scanOrphans(ctx context.Context, roots []string, known map[string]bool, ski
 				return nil
 			}
 			slash := filepath.ToSlash(p)
-			if known[slash] || known[strings.TrimSuffix(slash, qbPartSuffix)] {
+			if known.has(slash) || known.has(strings.TrimSuffix(slash, qbPartSuffix)) {
 				return nil
 			}
 			for _, prefix := range skip {
@@ -395,14 +448,10 @@ func scanOrphans(ctx context.Context, roots []string, known map[string]bool, ski
 
 // contentWithoutFiles returns the local content paths of the torrents whose file list is not
 // known (neither fetched by the sync nor stored): their files are not orphans.
-func contentWithoutFiles(snap *TorrentSnapshot, stored []data.TorrentHealthFile, mapper *TorrentPathMapper) []string {
-	has := map[uint]bool{}
-	for _, f := range stored {
-		has[f.TorrentDBID] = true
-	}
+func contentWithoutFiles(snap *TorrentSnapshot, stored map[uint][]data.TorrentHealthFile, mapper *TorrentPathMapper) []string {
 	var out []string
 	for _, t := range snap.Torrents {
-		if t.Files != nil || (t.DBID != 0 && has[t.DBID]) {
+		if t.Files != nil || (t.DBID != 0 && len(stored[t.DBID]) > 0) {
 			continue
 		}
 		content := t.Info.ContentPath

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -88,17 +89,16 @@ func TestDetectFilesAndOrphans(t *testing.T) {
 	orphan := write("stray/orphan.mkv")
 	write("T/partial.mp4" + qbPartSuffix)
 	tor := &LiveTorrent{DBID: 7, Info: qbittorrent.TorrentInfo{Hash: "h7", Name: "T"}}
-	sceneID := uint(3)
 	files := []healthFile{
 		{torrent: tor, index: 0, name: "T/present.mp4", priority: 1, progress: 1, localPath: present},
-		{torrent: tor, index: 1, name: "T/linked.mp4", priority: 1, progress: 1, localPath: linked, sceneID: &sceneID},
+		{torrent: tor, index: 1, name: "T/linked.mp4", priority: 1, progress: 1, localPath: linked, linked: true},
 		{torrent: tor, index: 2, name: "T/cover.jpg", priority: 1, progress: 1, localPath: filepath.ToSlash(filepath.Join(dir, "T/cover.jpg"))},
 		{torrent: tor, index: 3, name: "T/gone.mp4", priority: 1, progress: 1, size: 42, localPath: filepath.ToSlash(filepath.Join(dir, "T/gone.mp4"))},
 		{torrent: tor, index: 4, name: "T/skipped.mp4", priority: 0, progress: 1, localPath: filepath.ToSlash(filepath.Join(dir, "T/skipped.mp4"))},
 		{torrent: tor, index: 5, name: "T/partial.mp4", priority: 1, progress: 0.5, localPath: filepath.ToSlash(filepath.Join(dir, "T/partial.mp4"))},
 		{torrent: tor, index: 6, name: "Gone/dir.mp4", priority: 1, progress: 1, localPath: filepath.ToSlash(filepath.Join(dir, "Gone/dir.mp4"))},
 	}
-	missing, candidates, err := detectFiles(context.Background(), files, osDirLister, 2)
+	missing, candidates, err := detectFiles(context.Background(), slices.Values(files), osDirLister, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,14 +116,14 @@ func TestDetectFilesAndOrphans(t *testing.T) {
 		}
 		return osDirLister(d)
 	}
-	missing, _, err = detectFiles(context.Background(), files, failing, 1)
+	missing, _, err = detectFiles(context.Background(), slices.Values(files), failing, 1)
 	if err == nil || len(missing) != 1 {
 		t.Fatalf("unreadable dir: %+v %v", missing, err)
 	}
 
-	known := map[string]bool{}
+	known := newPathSet()
 	for _, f := range files {
-		known[f.localPath] = true
+		known.add(f.localPath)
 	}
 	scan := scanOrphans(context.Background(), []string{filepath.ToSlash(dir)}, known, nil, 1000)
 	if scan.Truncated || len(scan.Files) != 1 || scan.Files[0].Path != orphan || scan.Files[0].Size != 1 {

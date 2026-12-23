@@ -72,18 +72,33 @@ func (mr *MockTorrentOpsRepositoryMockRecorder) GetSettings() *gomock.Call {
 }
 
 // ListHealthFiles mocks base method.
-func (m *MockTorrentOpsRepository) ListHealthFiles() ([]data.TorrentHealthFile, error) {
+func (m *MockTorrentOpsRepository) ListHealthFiles(torrentIDs []uint) ([]data.TorrentHealthFile, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListHealthFiles")
+	ret := m.ctrl.Call(m, "ListHealthFiles", torrentIDs)
 	ret0, _ := ret[0].([]data.TorrentHealthFile)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ListHealthFiles indicates an expected call of ListHealthFiles.
-func (mr *MockTorrentOpsRepositoryMockRecorder) ListHealthFiles() *gomock.Call {
+func (mr *MockTorrentOpsRepositoryMockRecorder) ListHealthFiles(torrentIDs any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListHealthFiles", reflect.TypeOf((*MockTorrentOpsRepository)(nil).ListHealthFiles))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListHealthFiles", reflect.TypeOf((*MockTorrentOpsRepository)(nil).ListHealthFiles), torrentIDs)
+}
+
+// ListHealthLinks mocks base method.
+func (m *MockTorrentOpsRepository) ListHealthLinks() ([]data.TorrentHealthLink, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListHealthLinks")
+	ret0, _ := ret[0].([]data.TorrentHealthLink)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListHealthLinks indicates an expected call of ListHealthLinks.
+func (mr *MockTorrentOpsRepositoryMockRecorder) ListHealthLinks() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListHealthLinks", reflect.TypeOf((*MockTorrentOpsRepository)(nil).ListHealthLinks))
 }
 
 // SaveSettings mocks base method.

@@ -62,6 +62,12 @@ type TorrentHealthFile struct {
 	SceneID     *uint   `gorm:"column:scene_id"`
 }
 
+// TorrentHealthLink is a file of a torrent linked to a scene.
+type TorrentHealthLink struct {
+	TorrentDBID uint `gorm:"column:torrent_db_id"`
+	FileIndex   int  `gorm:"column:file_index"`
+}
+
 // TorrentOpsRepository stores the ops settings and reads what the health check needs. It
 // never writes torrent_files (the link columns belong to the link feature).
 type TorrentOpsRepository interface {
@@ -71,8 +77,10 @@ type TorrentOpsRepository interface {
 	SaveSettings(settings TorrentOpsSettingsJSON, updatedBy *uint) error
 	// SetThrottleEngaged records whether GoonHub turned the alternative speed limits on.
 	SetThrottleEngaged(engaged bool, at time.Time) error
-	// ListHealthFiles returns the files of the torrents still in qBittorrent.
-	ListHealthFiles() ([]TorrentHealthFile, error)
+	// ListHealthFiles returns the stored files of the given torrents still in qBittorrent.
+	ListHealthFiles(torrentIDs []uint) ([]TorrentHealthFile, error)
+	// ListHealthLinks returns the files linked to a scene of the torrents still in qBittorrent.
+	ListHealthLinks() ([]TorrentHealthLink, error)
 	// ExistingScenePaths maps the given paths that are a scene (not deleted) or a known copy
 	// of a scene to the scene id.
 	ExistingScenePaths(paths []string) (map[string]uint, error)
@@ -121,12 +129,30 @@ func (r *TorrentOpsRepositoryImpl) SetThrottleEngaged(engaged bool, at time.Time
 	return nil
 }
 
-func (r *TorrentOpsRepositoryImpl) ListHealthFiles() ([]TorrentHealthFile, error) {
+func (r *TorrentOpsRepositoryImpl) ListHealthLinks() ([]TorrentHealthLink, error) {
+	var out []TorrentHealthLink
+	err := r.DB.Raw(`SELECT f.torrent_id AS torrent_db_id, f.file_index
+		FROM torrent_files f JOIN torrents t ON t.id = f.torrent_id
+		WHERE f.scene_id IS NOT NULL AND t.removed_from_client_at IS NULL`).Scan(&out).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the linked torrent files: %w", err)
+	}
+	return out, nil
+}
+
+func (r *TorrentOpsRepositoryImpl) ListHealthFiles(torrentIDs []uint) ([]TorrentHealthFile, error) {
 	var out []TorrentHealthFile
+	if len(torrentIDs) == 0 {
+		return out, nil
+	}
+	ids := make(pq.Int64Array, len(torrentIDs))
+	for i, id := range torrentIDs {
+		ids[i] = int64(id)
+	}
 	err := r.DB.Raw(`SELECT f.torrent_id AS torrent_db_id, f.file_index, f.path, f.size, f.priority, f.progress, f.scene_id
 		FROM torrent_files f JOIN torrents t ON t.id = f.torrent_id
-		WHERE t.removed_from_client_at IS NULL
-		ORDER BY f.torrent_id, f.file_index`).Scan(&out).Error
+		WHERE t.removed_from_client_at IS NULL AND f.torrent_id = ANY(?)
+		ORDER BY f.torrent_id, f.file_index`, ids).Scan(&out).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to list torrent files: %w", err)
 	}

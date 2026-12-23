@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"iter"
 	"sort"
 	"strings"
 	"sync"
@@ -187,14 +188,13 @@ func (s *TorrentHealthService) Check(ctx context.Context, scanOrphansNow bool) e
 		res.Items[kind] = items
 	}
 
-	stored, err := s.repo.ListHealthFiles()
+	files, err := loadHealthFiles(s.repo, snap, mapper)
 	if err != nil {
 		return fmt.Errorf("failed to read the torrent files: %w", err)
 	}
-	files := healthFilesOf(snap, stored, mapper)
-	files, unavailable := s.dropUnavailableRoots(files)
+	available, unavailable := s.dropUnavailableRoots(files.all)
 	res.Errors = append(res.Errors, unavailable...)
-	missing, candidates, ferr := detectFiles(ctx, files, s.listDir, cfg.HealthConcurrency)
+	missing, candidates, ferr := detectFiles(ctx, available, s.listDir, cfg.HealthConcurrency)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -215,16 +215,16 @@ func (s *TorrentHealthService) Check(ctx context.Context, scanOrphansNow bool) e
 	orphanDue := res.Orphans == nil && cfg.OrphanIntervalHours > 0 ||
 		res.Orphans != nil && cfg.OrphanIntervalHours > 0 && start.Sub(res.Orphans.At) >= time.Duration(cfg.OrphanIntervalHours)*time.Hour
 	if scanOrphansNow || orphanDue {
-		known := make(map[string]bool, len(files))
+		known := newPathSet()
 		// files of every torrent, selected or not, complete or not: unselected parts and
 		// partial files are not orphans
-		for _, f := range healthFilesOf(snap, stored, mapper) {
+		for f := range files.all {
 			if f.localPath != "" {
-				known[f.localPath] = true
+				known.add(f.localPath)
 			}
 		}
 		scan := scanOrphans(ctx, orphanRoots(s.integration.Settings().PathMappings, mapper), known,
-			contentWithoutFiles(snap, stored, mapper), cfg.OrphanMaxEntries)
+			contentWithoutFiles(snap, files.stored, mapper), cfg.OrphanMaxEntries)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -243,7 +243,7 @@ func (s *TorrentHealthService) Check(ctx context.Context, scanOrphansNow bool) e
 
 // dropUnavailableRoots skips the files of the storage paths whose root cannot be listed or is
 // empty (an unmounted NFS share must not report every file as missing).
-func (s *TorrentHealthService) dropUnavailableRoots(files []healthFile) ([]healthFile, []string) {
+func (s *TorrentHealthService) dropUnavailableRoots(files iter.Seq[healthFile]) (iter.Seq[healthFile], []string) {
 	mapper := s.integration.Mapper()
 	roots := orphanRoots(s.integration.Settings().PathMappings, mapper)
 	bad := map[string]bool{}
@@ -258,20 +258,20 @@ func (s *TorrentHealthService) dropUnavailableRoots(files []healthFile) ([]healt
 	if len(bad) == 0 {
 		return files, nil
 	}
-	out := files[:0:0]
-	for _, f := range files {
-		skip := false
-		for r := range bad {
-			if f.localPath != "" && pathHasPrefix(f.localPath, r) {
-				skip = true
-				break
+	return func(yield func(healthFile) bool) {
+		for f := range files {
+			skip := false
+			for r := range bad {
+				if f.localPath != "" && pathHasPrefix(f.localPath, r) {
+					skip = true
+					break
+				}
+			}
+			if !skip && !yield(f) {
+				return
 			}
 		}
-		if !skip {
-			out = append(out, f)
-		}
-	}
-	return out, errs
+	}, errs
 }
 
 // filterImported removes the candidates whose path is a scene or a copy of one.
