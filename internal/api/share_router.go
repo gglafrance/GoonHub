@@ -114,7 +114,9 @@ func NewShareRouter(cfg *config.Config, shareHandler *handler.ShareHandler, ogMi
 
 		// Only serve SPA fallback for /share/* paths
 		if strings.HasPrefix(path, "/share/") || path == "/share" {
-			serveFile(c, "index.html")
+			if !serveFile(c, spaFallback) {
+				serveFile(c, "index.html")
+			}
 			return
 		}
 

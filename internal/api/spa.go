@@ -17,6 +17,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// spaFallback is the page generated for the paths without a page of their own (watch pages, details
+// by id...): index.html without the links that preload the files of the homepage.
+const spaFallback = "200.html"
+
 // staticFile is one file of the embedded SPA, prepared once: its bytes, a strong ETag of the
 // content and, on first use, their gzip version (nil when not worth it).
 type staticFile struct {
@@ -106,7 +110,7 @@ func newStaticFile(path string, body []byte) *staticFile {
 	// Cache hashed _nuxt/ assets immutably (filenames contain content hashes)
 	if strings.HasPrefix(path, "_nuxt/") {
 		file.cacheControl = "public, max-age=31536000, immutable"
-	} else if path == "index.html" || path == "sw.js" {
+	} else if path == "index.html" || path == spaFallback || path == "sw.js" {
 		// HTML and service worker must always be revalidated
 		file.cacheControl = "no-cache, must-revalidate"
 	}
