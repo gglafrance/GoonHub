@@ -8,7 +8,6 @@ import (
 
 	"goonhub/internal/playability"
 
-	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -242,10 +241,16 @@ func liveCategoryCondition(category string, prefixes []string) (string, []any, b
 	case HealthCategoryNoFingerprint:
 		return "scenes.fingerprint_type IS NULL", nil, true
 	case HealthCategoryNoStoragePath:
-		return "(scenes.storage_path_id IS NULL OR NOT EXISTS (SELECT 1 FROM storage_paths sp WHERE sp.id = scenes.storage_path_id))", nil, true
+		// The ids are read once, not once per scene
+		return "(scenes.storage_path_id IS NULL OR scenes.storage_path_id <> ALL(ARRAY(SELECT id FROM storage_paths)))", nil, true
 	case HealthCategoryOutsideStoragePath:
-		return "NOT EXISTS (SELECT 1 FROM unnest(?::text[]) AS p(prefix) WHERE starts_with(scenes.stored_path, p.prefix))",
-			[]any{pq.StringArray(prefixes)}, true
+		conds := []string{"FALSE"}
+		args := make([]any, len(prefixes))
+		for i, prefix := range prefixes {
+			conds = append(conds, "starts_with(scenes.stored_path, ?)")
+			args[i] = prefix
+		}
+		return "NOT (" + strings.Join(conds, " OR ") + ")", args, true
 	default:
 		return "", nil, false
 	}

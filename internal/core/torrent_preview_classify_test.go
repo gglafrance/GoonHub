@@ -1,7 +1,10 @@
 package core
 
 import (
+	"fmt"
+	"math/rand"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -94,6 +97,83 @@ func TestPreviewVideoMatcher(t *testing.T) {
 	none := newPreviewVideoMatcher(map[int]string{0: "a.jpg"})
 	if none.Match("a.jpg") != nil {
 		t.Fatal("no video, no match")
+	}
+}
+
+// referencePreviewMatch is the rule of previewVideoMatcher.Match written as plain loops over the
+// videos in the order of their index: exact name, longest video name the candidate starts with,
+// the only video whose name starts with the candidate.
+func referencePreviewMatch(m *previewVideoMatcher, candidates []string) int {
+	videos := append([]previewVideoStem(nil), m.videos...)
+	sort.Slice(videos, func(i, j int) bool { return videos[i].index < videos[j].index })
+	for _, c := range candidates {
+		for _, v := range videos {
+			if c == v.stem {
+				return v.index
+			}
+		}
+	}
+	best := -1
+	for _, c := range candidates {
+		for i, v := range videos {
+			if strings.HasPrefix(c, v.stem) && (best < 0 || len(v.stem) > len(videos[best].stem)) {
+				best = i
+			}
+		}
+	}
+	if best >= 0 {
+		return videos[best].index
+	}
+	for _, c := range candidates {
+		if len(c) < 6 {
+			continue
+		}
+		var found []int
+		for _, v := range videos {
+			if strings.HasPrefix(v.stem, c) {
+				found = append(found, v.index)
+			}
+		}
+		if len(found) == 1 {
+			return found[0]
+		}
+	}
+	return -1
+}
+
+func TestPreviewVideoMatcherMatchesReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(7))
+	word := func() string {
+		b := make([]byte, 3+rng.Intn(6))
+		for i := range b {
+			b[i] = "ab"[rng.Intn(2)]
+		}
+		return string(b)
+	}
+	matched := 0
+	for round := range 300 {
+		paths := map[int]string{}
+		for i := range 2 + rng.Intn(40) {
+			paths[i] = "Pack/" + word() + ".mp4"
+		}
+		m := newPreviewVideoMatcher(paths)
+		for range 30 {
+			dir, name := word(), word()
+			want := referencePreviewMatch(m, []string{name, dir})
+			got := -1
+			if v := m.Match(fmt.Sprintf("Pack/%s/%s.jpg", dir, name)); v != nil {
+				got = *v
+			}
+			if got != want {
+				t.Fatalf("round %d: %s/%s matched %d, want %d (%v)", round, dir, name, got, want, paths)
+			}
+			if got >= 0 {
+				matched++
+			}
+		}
+	}
+	if matched == 0 {
+		t.Fatal("no name matched, the test proves nothing")
 	}
 }
 

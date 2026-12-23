@@ -150,8 +150,9 @@ const previewMinStem = 4
 // "Scene 12/001.jpg", "Scene 12_contact.jpg", "thumbs/Scene 12.jpg"). A torrent with one video
 // matches every image to it.
 type previewVideoMatcher struct {
-	root   string // common root folder of the torrent ("" when none)
-	videos []previewVideoStem
+	root   string             // common root folder of the torrent ("" when none)
+	videos []previewVideoStem // sorted by stem, then index
+	byStem map[string]int     // the first video (lowest index) of each stem
 	single *int
 }
 
@@ -171,7 +172,18 @@ func newPreviewVideoMatcher(paths map[int]string) *previewVideoMatcher {
 			m.videos = append(m.videos, previewVideoStem{index: idx, stem: st})
 		}
 	}
-	sort.Slice(m.videos, func(i, j int) bool { return m.videos[i].index < m.videos[j].index })
+	sort.Slice(m.videos, func(i, j int) bool {
+		if m.videos[i].stem != m.videos[j].stem {
+			return m.videos[i].stem < m.videos[j].stem
+		}
+		return m.videos[i].index < m.videos[j].index
+	})
+	m.byStem = make(map[string]int, len(m.videos))
+	for _, v := range m.videos {
+		if _, ok := m.byStem[v.stem]; !ok {
+			m.byStem[v.stem] = v.index
+		}
+	}
 	videoCount := 0
 	var only int
 	for idx, p := range paths {
@@ -230,42 +242,31 @@ func (m *previewVideoMatcher) Match(imagePath string) *int {
 	// 1. exact name, 2. the image name starts with the video name (longest video name wins),
 	// 3. the video name starts with a folder or image name (only when unambiguous)
 	for _, c := range candidates {
-		for _, v := range m.videos {
-			if c == v.stem {
-				idx := v.index
-				return &idx
-			}
+		if idx, ok := m.byStem[c]; ok {
+			return &idx
 		}
 	}
-	best := -1
+	best, bestLen := -1, 0
 	for _, c := range candidates {
-		for i, v := range m.videos {
-			if strings.HasPrefix(c, v.stem) && (best < 0 || len(v.stem) > len(m.videos[best].stem)) {
-				best = i
+		for n := len(c); n >= previewMinStem && n > bestLen; n-- {
+			if idx, ok := m.byStem[c[:n]]; ok {
+				best, bestLen = idx, n
+				break
 			}
 		}
 	}
-	if best >= 0 {
-		idx := m.videos[best].index
-		return &idx
+	if bestLen > 0 {
+		return &best
 	}
 	for _, c := range candidates {
 		if len(c) < 6 {
 			continue
 		}
-		found := -1
-		ambiguous := false
-		for i, v := range m.videos {
-			if strings.HasPrefix(v.stem, c) {
-				if found >= 0 {
-					ambiguous = true
-					break
-				}
-				found = i
-			}
-		}
-		if found >= 0 && !ambiguous {
-			idx := m.videos[found].index
+		// The videos starting with c follow each other
+		i := sort.Search(len(m.videos), func(i int) bool { return m.videos[i].stem >= c })
+		if i < len(m.videos) && strings.HasPrefix(m.videos[i].stem, c) &&
+			(i+1 == len(m.videos) || !strings.HasPrefix(m.videos[i+1].stem, c)) {
+			idx := m.videos[i].index
 			return &idx
 		}
 	}

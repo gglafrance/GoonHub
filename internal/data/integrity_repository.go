@@ -149,8 +149,9 @@ var integritySuspectPatterns = []string{
 // integritySuspectExistsSQL selects the suspect scenes: flagged corrupted by the metadata job,
 // or failing a processing phase with a corruption-type error.
 func integritySuspectExistsSQL() string {
-	return "(scenes.is_corrupted OR EXISTS (SELECT 1 FROM scene_phase_failures spf WHERE spf.scene_id = scenes.id AND (" +
-		integritySuspectLikesSQL() + ")))"
+	// IN: the few failures are read once, not once per scene
+	return "(scenes.is_corrupted OR scenes.id IN (SELECT spf.scene_id FROM scene_phase_failures spf WHERE " +
+		integritySuspectLikesSQL() + "))"
 }
 
 // integritySuspectLikesSQL matches spf.last_error against the suspect patterns (one argument
