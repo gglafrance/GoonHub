@@ -10,6 +10,7 @@
 package mocks
 
 import (
+	context "context"
 	data "goonhub/internal/data"
 	reflect "reflect"
 	time "time"
@@ -555,18 +556,18 @@ func (mr *MockTrackerIndexRepositoryMockRecorder) SaveSavedSearch(s any) *gomock
 }
 
 // Search mocks base method.
-func (m *MockTrackerIndexRepository) Search(q data.TrackerSearchParams) (*data.TrackerSearchResult, error) {
+func (m *MockTrackerIndexRepository) Search(ctx context.Context, q data.TrackerSearchParams) (*data.TrackerSearchResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Search", q)
+	ret := m.ctrl.Call(m, "Search", ctx, q)
 	ret0, _ := ret[0].(*data.TrackerSearchResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Search indicates an expected call of Search.
-func (mr *MockTrackerIndexRepositoryMockRecorder) Search(q any) *gomock.Call {
+func (mr *MockTrackerIndexRepositoryMockRecorder) Search(ctx, q any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Search", reflect.TypeOf((*MockTrackerIndexRepository)(nil).Search), q)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Search", reflect.TypeOf((*MockTrackerIndexRepository)(nil).Search), ctx, q)
 }
 
 // SetFiles mocks base method.
