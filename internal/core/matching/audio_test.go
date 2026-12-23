@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -554,5 +555,20 @@ func TestFindAudioMatches_ReportsAlignedSegment(t *testing.T) {
 	}
 	if got[0].QueryStart != 0 || got[0].QueryEnd != 99 || got[0].Delta != 50 {
 		t.Fatalf("unexpected segment: start=%d end=%d delta=%d", got[0].QueryStart, got[0].QueryEnd, got[0].Delta)
+	}
+}
+
+func TestAudioLookupHashes(t *testing.T) {
+	query := []int32{5, 7, 5, -3}
+	for i := 0; i <= MaxQueryHashRepeats; i++ {
+		query = append(query, 99) // repeated too often: ignored by the matching
+	}
+	for i := 0; i < MaxQueryHashRepeats; i++ {
+		query = append(query, 42)
+	}
+	got := AudioLookupHashes(query)
+	slices.Sort(got)
+	if want := []int32{-3, 5, 7, 42}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

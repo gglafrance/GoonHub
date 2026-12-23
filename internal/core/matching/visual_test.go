@@ -3,6 +3,7 @@ package matching
 import (
 	"fmt"
 	"math/bits"
+	"reflect"
 	"testing"
 )
 
@@ -11,13 +12,13 @@ import (
 // For each incoming chunk value at the given chunkIdx, the corresponding
 // VisualHit slice is returned.
 func makeLookupFn(hitsByChunkIdx map[uint8]map[uint16][]VisualHit) VisualLookupFn {
-	return func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) {
+	return func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) {
 		chunkHits, ok := hitsByChunkIdx[chunkIdx]
 		if !ok {
 			return nil, nil
 		}
 		var result []VisualHit
-		for _, c := range chunks {
+		for c := range query {
 			if hits, found := chunkHits[c]; found {
 				result = append(result, hits...)
 			}
@@ -52,12 +53,12 @@ func TestFindVisualMatches_EmptyInputs(t *testing.T) {
 		{
 			name:        "nil hashes",
 			queryHashes: nil,
-			lookupFn:    func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
+			lookupFn:    func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
 		},
 		{
 			name:        "empty hashes",
 			queryHashes: []uint64{},
-			lookupFn:    func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
+			lookupFn:    func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
 		},
 		{
 			name:        "nil lookupFn",
@@ -296,7 +297,7 @@ func TestFindVisualMatches_LookupError(t *testing.T) {
 	queryHashes := []uint64{buildHash(0x1111, 0x2222, 0x3333, 0x4444)}
 	expectedErr := fmt.Errorf("index lookup failed")
 
-	errorLookup := func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) {
+	errorLookup := func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) {
 		return nil, expectedErr
 	}
 
@@ -509,5 +510,53 @@ func TestFindVisualMatches_StaticFramesAreIgnored(t *testing.T) {
 	}
 	if len(results) != 0 {
 		t.Fatalf("static frames must not match, got %+v", results)
+	}
+}
+
+// The index may leave out the frames too far from every query frame of their chunk value.
+func TestFindVisualMatches_QueryHashesAllowFilteringTheLookup(t *testing.T) {
+	const hammingMax = 5
+	query := make([]uint64, 40)
+	for i := range query {
+		query[i] = buildHash(0x1000+uint16(i%7), 0x2000+uint16(i), 0x3000+uint16(i*3), 0x4000+uint16(i*5))
+	}
+	all := make(map[uint8]map[uint16][]VisualHit)
+	for idx := uint8(0); idx < 4; idx++ {
+		all[idx] = make(map[uint16][]VisualHit)
+		for i, h := range query {
+			value := uint16(h >> (idx * 16))
+			near, far := h^(1<<((idx+1)%4*16)), h^(0xFFF<<((idx+1)%4*16))
+			all[idx][value] = append(all[idx][value],
+				VisualHit{SceneID: 2, FrameOffset: uint32(i + 3), FullHash: near},
+				VisualHit{SceneID: 3, FrameOffset: uint32(i), FullHash: far})
+		}
+	}
+	full := makeLookupFn(all)
+	filtered := func(q VisualQuery, idx uint8) ([]VisualHit, error) {
+		hits, _ := full(q, idx)
+		var kept []VisualHit
+		for _, hit := range hits {
+			for _, h := range q[uint16(hit.FullHash>>(idx*16))] {
+				if bits.OnesCount64(h^hit.FullHash) <= hammingMax {
+					kept = append(kept, hit)
+					break
+				}
+			}
+		}
+		if len(kept) == 0 || len(kept) == len(hits) {
+			t.Fatalf("chunk %d: kept %d of %d candidates, expected some of them", idx, len(kept), len(hits))
+		}
+		return kept, nil
+	}
+	want, err := FindVisualMatches(1, query, full, hammingMax, 5, 0.5, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := FindVisualMatches(1, query, filtered, hammingMax, 5, 0.5, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want) != 1 || want[0].SceneID != 2 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

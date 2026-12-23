@@ -2,6 +2,7 @@ package matching
 
 import (
 	"math/bits"
+	"slices"
 )
 
 // VisualHit represents a hit from the visual fingerprint index
@@ -11,8 +12,14 @@ type VisualHit struct {
 	FullHash    uint64
 }
 
-// VisualLookupFn is a function that looks up visual chunk candidates from the index
-type VisualLookupFn func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error)
+// VisualQuery holds the frames to look up in one bit-partition: for each chunk value, the
+// distinct full hashes of the query frames that have it.
+type VisualQuery map[uint16][]uint64
+
+// VisualLookupFn is a function that looks up visual chunk candidates from the index. A
+// candidate farther than the maximum Hamming distance from every query hash of its chunk value
+// may be left out: it is ignored anyway, and most of the frames of a chunk value are.
+type VisualLookupFn func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error)
 
 // FindVisualMatches finds duplicate visual matches using bit-partition + diagonal alignment.
 // querySceneID is excluded from results.
@@ -77,12 +84,16 @@ func FindVisualMatches(
 		}
 
 		// Batch lookup
-		chunks := make([]uint16, 0, len(chunkMap))
-		for c := range chunkMap {
-			chunks = append(chunks, c)
+		query := make(VisualQuery, len(chunkMap))
+		for c, infos := range chunkMap {
+			for _, qi := range infos {
+				if !slices.Contains(query[c], qi.fullHash) {
+					query[c] = append(query[c], qi.fullHash)
+				}
+			}
 		}
 
-		candidates, err := lookupFn(chunks, chunkIdx)
+		candidates, err := lookupFn(query, chunkIdx)
 		if err != nil {
 			return nil, err
 		}

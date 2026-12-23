@@ -117,19 +117,9 @@ func (ms *MatchingService) findAudioMatches(ctx context.Context, sceneID uint, h
 	}
 
 	// Lookup hashes in ClickHouse with server-side popular hash filtering
-	chHits, err := ms.clickhouse.LookupAudioHashesFiltered(ctx, hashes, maxSceneFreq)
+	hits, err := ms.clickhouse.LookupAudioHashesFiltered(ctx, matching.AudioLookupHashes(hashes), maxSceneFreq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to lookup audio hashes: %w", err)
-	}
-
-	// Convert ClickHouse hits to matching package types
-	hits := make(map[int32][]matching.AudioHit, len(chHits))
-	for hash, chHitList := range chHits {
-		audioHits := make([]matching.AudioHit, len(chHitList))
-		for i, h := range chHitList {
-			audioHits[i] = matching.AudioHit{SceneID: h.SceneID, Offset: h.Offset}
-		}
-		hits[hash] = audioHits
 	}
 
 	return matching.FindAudioMatches(sceneID, hashes, hits, minHashes, densityThreshold, deltaTolerance, minSpan), nil
@@ -140,16 +130,8 @@ func (ms *MatchingService) findVisualMatches(ctx context.Context, sceneID uint, 
 		return nil, nil
 	}
 
-	lookupFn := func(chunks []uint16, chunkIdx uint8) ([]matching.VisualHit, error) {
-		chHits, err := ms.clickhouse.LookupVisualChunks(ctx, chunks, chunkIdx)
-		if err != nil {
-			return nil, err
-		}
-		visualHits := make([]matching.VisualHit, len(chHits))
-		for i, h := range chHits {
-			visualHits[i] = matching.VisualHit{SceneID: h.SceneID, FrameOffset: h.FrameOffset, FullHash: h.FullHash}
-		}
-		return visualHits, nil
+	lookupFn := func(query matching.VisualQuery, chunkIdx uint8) ([]matching.VisualHit, error) {
+		return ms.clickhouse.LookupVisualChunks(ctx, query, chunkIdx, hammingMax)
 	}
 
 	return matching.FindVisualMatches(sceneID, hashes, lookupFn, hammingMax, minFrames, densityThreshold, deltaTolerance, minSpan)

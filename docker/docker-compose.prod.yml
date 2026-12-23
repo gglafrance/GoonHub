@@ -51,11 +51,25 @@ services:
       POSTGRES_DB: goonhub
     volumes:
       - pgdata-prod:/var/lib/postgresql/data
+    # The stock settings keep 128 MB of cache and sort in 4 MB before writing to disk. On a
+    # machine with memory to spare, raise shared_buffers (a quarter of it at most).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - wal_compression=lz4
+    # Parallel hash joins keep their tables there: 64 MB (Docker's default) is short for work_mem
+    shm_size: 256mb
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U goonhub -d goonhub"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      start_interval: 2s
 
   meilisearch:
     image: getmeili/meilisearch:v1.33.1
@@ -69,9 +83,11 @@ services:
       - meilidata-prod:/meili_data
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      start_interval: 2s
 
 volumes:
   goonhub-data:

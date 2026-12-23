@@ -49,14 +49,9 @@ func (c *Client) LookupSharedAudio(ctx context.Context, hashes []int32, limits L
 	if len(hashes) == 0 {
 		return out, nil
 	}
-	table, err := ext.NewTable("query_hashes", ext.Column("h", "Int32"))
+	table, err := audioHashTable(hashes)
 	if err != nil {
-		return nil, fmt.Errorf("failed to prepare the audio lookup: %w", err)
-	}
-	for _, h := range hashes {
-		if err := table.Append(h); err != nil {
-			return nil, fmt.Errorf("failed to prepare the audio lookup: %w", err)
-		}
+		return nil, err
 	}
 	// uniqUpTo is exact up to its parameter (100 at most)
 	n := min(max(limits.MaxScenes, 2), 100)
