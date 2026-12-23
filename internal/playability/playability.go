@@ -99,7 +99,8 @@ func IsBrowserPlayable(path, videoCodec, audioCodec string) bool {
 func SQLUnplayable(pathCol, videoCol, audioCol string) (string, []any) {
 	video := "lower(btrim(COALESCE(" + videoCol + ", '')))"
 	audio := "lower(btrim(COALESCE(" + audioCol + ", '')))"
-	container, args := SQLHasExtension(pathCol, playableContainers)
+	// a missing path has no extension: unplayable, not unknown
+	container, args := SQLHasExtension("COALESCE("+pathCol+", '')", playableContainers)
 	cond := "(" + video + " <> '' AND (" +
 		"NOT " + container + " OR " +
 		video + " NOT IN ? OR " +
