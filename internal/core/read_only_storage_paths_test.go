@@ -49,8 +49,10 @@ func (f readOnlyFixture) scene(t *testing.T, id uint, dir string, storagePathID 
 	generated := []string{
 		filepath.Join(f.metaDir, "thumbnails", fmt.Sprintf("%d_thumb_sm.webp", id)),
 		filepath.Join(f.metaDir, "thumbnails", fmt.Sprintf("%d_thumb_lg.webp", id)),
-		filepath.Join(f.metaDir, "sprites", fmt.Sprintf("%d_sheet_001.jpg", id)),
+		filepath.Join(f.metaDir, "sprites", fmt.Sprintf("%d_sheet_001.webp", id)),
 		filepath.Join(f.metaDir, "vtt", fmt.Sprintf("%d.vtt", id)),
+		filepath.Join(f.metaDir, "sprites", fmt.Sprintf("%d_sheet_002.webp", id)),
+		filepath.Join(f.metaDir, "scene-previews", fmt.Sprintf("%d_preview.mp4", id)),
 	}
 	for _, g := range generated {
 		writeTestFile(t, g)
