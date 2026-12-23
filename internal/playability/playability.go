@@ -99,7 +99,7 @@ func IsBrowserPlayable(path, videoCodec, audioCodec string) bool {
 func SQLUnplayable(pathCol, videoCol, audioCol string) (string, []any) {
 	video := "lower(btrim(COALESCE(" + videoCol + ", '')))"
 	audio := "lower(btrim(COALESCE(" + audioCol + ", '')))"
-	container, args := sqlHasExtension(pathCol, playableContainers)
+	container, args := SQLHasExtension(pathCol, playableContainers)
 	cond := "(" + video + " <> '' AND (" +
 		"NOT " + container + " OR " +
 		video + " NOT IN ? OR " +
@@ -107,10 +107,10 @@ func SQLUnplayable(pathCol, videoCol, audioCol string) (string, []any) {
 	return cond, append(args, playableVideoCodecs, playableAudioCodecs)
 }
 
-// sqlHasExtension returns the condition that is true when a path ends with a dot and one of the
+// SQLHasExtension returns the condition that is true when a path ends with a dot and one of the
 // lower-case extensions, in any case. The end of the path is compared, one comparison per length
 // of extension: a regular expression per row costs more than reading the row.
-func sqlHasExtension(pathCol string, extensions []string) (string, []any) {
+func SQLHasExtension(pathCol string, extensions []string) (string, []any) {
 	byLen := map[int][]string{}
 	var lens []int
 	for _, ext := range extensions {

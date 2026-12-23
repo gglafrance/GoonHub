@@ -20,6 +20,11 @@ const (
 // all of it. where is an additional condition on user_scene_watches w. ok is false when the scenes
 // were not found within the bounds: the caller then reads the whole history.
 func recentWatches(db *gorm.DB, userID uint, n int, where string) (watches []UserSceneWatch, ok bool, err error) {
+	return recentWatchesBy(db, "w.watched_at DESC, w.id DESC", userID, n, where)
+}
+
+// recentWatchesBy is recentWatches with the order of the watches made at the same time.
+func recentWatchesBy(db *gorm.DB, order string, userID uint, n int, where string) (watches []UserSceneWatch, ok bool, err error) {
 	if n <= 0 || n > recentWatchesMaxScenes {
 		return nil, false, nil
 	}
@@ -29,7 +34,7 @@ func recentWatches(db *gorm.DB, userID uint, n int, where string) (watches []Use
 	query := fmt.Sprintf(`
 		SELECT id, user_id, scene_id, watched_at, watch_duration, last_position, completed, created_at, updated_at
 		FROM user_scene_watches w WHERE w.user_id = ?%s
-		ORDER BY w.watched_at DESC, w.id DESC LIMIT ?`, where)
+		ORDER BY %s LIMIT ?`, where, order)
 	for rows := 2*n + 50; rows <= recentWatchesMaxRows; rows *= 4 {
 		var page []UserSceneWatch
 		if err := db.Raw(query, userID, rows).Scan(&page).Error; err != nil {
