@@ -12,6 +12,9 @@ func ExtractThumbnail(videoPath, outputPath, seekPosition string, width, height,
 	return ExtractThumbnailWithContext(context.Background(), videoPath, outputPath, seekPosition, width, height, quality)
 }
 
+// ExtractThumbnailWithContext writes one frame of a video as a WebP image. The output is replaced
+// only by a complete image: on failure the previous one stays. ErrNoFrame means that the video
+// holds no frame at this position (truncated file).
 func ExtractThumbnailWithContext(ctx context.Context, videoPath, outputPath, seekPosition string, width, height, quality int) error {
 	args := GetDefaultArgs()
 	args = append(args, []string{
@@ -21,19 +24,9 @@ func ExtractThumbnailWithContext(ctx context.Context, videoPath, outputPath, see
 		"-c:v", "libwebp",
 		"-vf", fmt.Sprintf("scale=%d:%d", width, height),
 		"-q:v", strconv.Itoa(quality),
-		"-y",
-		outputPath,
 	}...)
 
-	cmd := exec.CommandContext(ctx, FFMpegPath(), args...)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("ffmpeg failed: %w, output: %s", err, string(output))
-	}
-
-	return nil
+	return writeImage(ctx, args, outputPath)
 }
 
 func ExtractFrames(videoPath, outputDir string, interval, width, height, quality int) ([]string, error) {
@@ -149,19 +142,15 @@ func ParseFramePaths(framePaths []string) string {
 	return strings.Join(framePaths, ",")
 }
 
+// ResizeImageToWebp writes a resized copy of an image as WebP, replacing the output only when the
+// new image is complete.
 func ResizeImageToWebp(inputPath, outputPath string, width, height, quality int) error {
 	args := GetDefaultArgs()
 	args = append(args,
 		"-i", inputPath,
 		"-vf", fmt.Sprintf("scale=%d:%d", width, height),
 		"-q:v", strconv.Itoa(quality),
-		"-y",
-		outputPath,
 	)
 
-	cmd := exec.Command(FFMpegPath(), args...)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("ffmpeg failed: %w, output: %s", err, string(output))
-	}
-	return nil
+	return writeImage(context.Background(), args, outputPath)
 }

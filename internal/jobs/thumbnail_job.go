@@ -178,12 +178,14 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 
 	thumbnailPathSmall := filepath.Join(j.thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", j.sceneID))
 	thumbnailPathLarge := filepath.Join(j.thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", j.sceneID))
-	thumbnailSeek := fmt.Sprintf("%d", j.duration/2)
 	// a thumbnail of an older version is renamed before it is replaced, never after
 	_, _ = scenethumb.AdoptLegacy(j.thumbnailDir, strconv.FormatUint(uint64(j.sceneID), 10))
 
 	// Extract small thumbnail
-	if err := ffmpeg.ExtractThumbnailWithContext(j.ctx, j.scenePath, thumbnailPathSmall, thumbnailSeek, j.tileWidth, j.tileHeight, j.frameQualitySm); err != nil {
+	thumbnailSeek, err := j.extractFirstReadable(func(seek string) error {
+		return ffmpeg.ExtractThumbnailWithContext(j.ctx, j.scenePath, thumbnailPathSmall, seek, j.tileWidth, j.tileHeight, j.frameQualitySm)
+	})
+	if err != nil {
 		if j.ctx.Err() == context.DeadlineExceeded {
 			j.status = JobStatusTimedOut
 			j.error = fmt.Errorf("thumbnail extraction timed out")
@@ -259,6 +261,45 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 	)
 
 	return nil
+}
+
+// thumbnailPositions are the positions tried for the thumbnail, in seconds: the middle, then
+// closer and closer to the start, for the truncated files that end before the middle.
+func thumbnailPositions(duration int) []int {
+	positions := []int{duration / 2}
+	for _, p := range []int{duration / 4, duration / 10, 0} {
+		if p != positions[len(positions)-1] {
+			positions = append(positions, p)
+		}
+	}
+	return positions
+}
+
+// extractFirstReadable calls extract with each position until one gives an image, and returns
+// that position. When none does, it returns the error of the first one.
+func (j *ThumbnailJob) extractFirstReadable(extract func(seek string) error) (string, error) {
+	var firstErr error
+	for _, position := range thumbnailPositions(j.duration) {
+		seek := strconv.Itoa(position)
+		err := extract(seek)
+		if err == nil {
+			if firstErr != nil {
+				j.logger.Warn("No thumbnail in the middle of the video, used an earlier frame",
+					zap.Uint("scene_id", j.sceneID),
+					zap.Int("position", position),
+					zap.Int("duration", j.duration),
+				)
+			}
+			return seek, nil
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+		if j.cancelled.Load() || j.ctx.Err() != nil {
+			return "", err
+		}
+	}
+	return "", firstErr
 }
 
 func (j *ThumbnailJob) handleError(err error) {
