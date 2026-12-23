@@ -115,14 +115,18 @@ func (r *TorrentLinkRepositoryImpl) FindLibraryByPaths(paths []string) (map[stri
 	out := make(map[string]LibraryFile, len(paths))
 	for start := 0; start < len(paths); start += linkQueryBatch {
 		end := min(start+linkQueryBatch, len(paths))
+		chunk := paths[start:end]
 		var rows []LibraryFile
-		err := r.DB.Raw(`SELECT s.id AS scene_id, s.stored_path AS path, s.size, s.file_hash AS oshash, FALSE AS is_copy,
+		// A pointer to the slice goes to pgx as is (binary array): through pq.StringArray the
+		// paths would be quoted to text, parsed back and encoded, for each of the two uses.
+		err := r.DB.Raw(`WITH wanted AS (SELECT ?::text[] AS paths)
+			SELECT s.id AS scene_id, s.stored_path AS path, s.size, s.file_hash AS oshash, FALSE AS is_copy,
 				(s.trashed_at IS NOT NULL) AS trashed, s.title
-			FROM scenes s WHERE s.deleted_at IS NULL AND s.stored_path = ANY(?::text[])
+			FROM scenes s WHERE s.deleted_at IS NULL AND s.stored_path = ANY((SELECT paths FROM wanted)::text[])
 			UNION ALL
 			SELECT c.scene_id, c.stored_path, c.size, c.oshash, TRUE, (s.trashed_at IS NOT NULL), s.title
 			FROM scene_copies c JOIN scenes s ON s.id = c.scene_id AND s.deleted_at IS NULL
-			WHERE c.stored_path = ANY(?::text[])`, pq.StringArray(paths[start:end]), pq.StringArray(paths[start:end])).Scan(&rows).Error
+			WHERE c.stored_path = ANY((SELECT paths FROM wanted)::text[])`, &chunk).Scan(&rows).Error
 		if err != nil {
 			return nil, fmt.Errorf("failed to find library files by path: %w", err)
 		}
