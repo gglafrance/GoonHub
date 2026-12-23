@@ -669,6 +669,8 @@ func (s *TorrentAddService) record(info *qbittorrent.TorrentInfo, raw []byte, me
 	if _, spID, ok := s.integration.Mapper().ToLocal(info.SavePath); ok {
 		lt.StoragePathID = &spID
 	}
+	s.integration.rowWritten(info.Hash)
+	defer s.integration.rowWritten(info.Hash)
 	ids, err := s.repo.UpsertSyncStates([]data.TorrentSyncState{syncStateOf(lt)}, s.now())
 	if err != nil {
 		s.logger.Warn("Failed to record an added torrent", zap.Error(err))

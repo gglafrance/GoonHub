@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"goonhub/internal/apperrors"
@@ -56,7 +57,9 @@ type TorrentPreviewService struct {
 	flpAt      map[uint]time.Time
 	flpDone    map[uint]bool
 	wake       chan struct{}
-	wg         sync.WaitGroup
+	// noActivePeek: the last pass of the worker found no peek to follow and none was saved since
+	noActivePeek atomic.Bool
+	wg           sync.WaitGroup
 }
 
 type pendingImagesAdd struct {
@@ -537,7 +540,7 @@ func (s *TorrentPreviewService) finishImages(ctx context.Context, client qbittor
 			continue
 		}
 		p.OriginalPriority = target
-		if err := s.repo.SavePeek(p); err != nil {
+		if err := s.savePeek(p); err != nil {
 			return apperrors.NewInternalError("failed to save the peek", err)
 		}
 		delete(changes, idx)

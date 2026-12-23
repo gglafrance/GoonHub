@@ -82,6 +82,22 @@ type stopState struct {
 // failed through the retry path when the attempts are exhausted. Returns how many leases
 // were requeued and failed.
 func (s *Service) SweepExpired() (requeued, failed int) {
+	// Nothing to read while no job is leased. The flag is set before the read, so that a job
+	// leased during the read clears it.
+	if s.noRemoteLease.Swap(true) {
+		return 0, 0
+	}
+	running, expired, err := s.Leases.RemoteLeaseCounts(s.now())
+	if err != nil || running > 0 {
+		s.noRemoteLease.Store(false)
+	}
+	if err != nil {
+		s.logger.Error("Failed to look for expired remote leases", zap.Error(err))
+		return 0, 0
+	}
+	if expired == 0 {
+		return 0, 0
+	}
 	maxRetries := map[string]int{}
 	for _, p := range workerproto.RemotePhases {
 		maxRetries[string(p)] = 3

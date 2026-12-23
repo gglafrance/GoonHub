@@ -1890,9 +1890,11 @@ Processing job records for the worker pool system.
 - `idx_job_history_failed_completed` on `completed_at` INCLUDE `phase` WHERE status = 'failed' (recent failures of the job status header, latest failed jobs; migration 113)
 - `idx_job_history_pending_poll` on `(phase, priority DESC, created_at ASC)` WHERE status = 'pending'
 - `idx_job_history_scene_phase_active` UNIQUE on `(scene_id, phase)` WHERE status IN ('pending', 'running')
-- `idx_job_history_remote_lease_expiry` on `lease_expires_at` WHERE status = 'running' AND worker_id IS NOT NULL (expiry sweep)
+- `idx_job_history_remote_running` on `worker_id` WHERE status = 'running' AND worker_id IS NOT NULL (expiry sweep; migration 161. `lease_expires_at` is in no index: a heartbeat does not write the indexes of the table)
 - `idx_job_history_worker_id` on `(worker_id, status)` WHERE worker_id IS NOT NULL
 - `idx_job_history_scene_phase_created` on `(scene_id, phase, created_at)` (latest job of a (scene, phase), startup re-queue)
+
+**Storage:** `fillfactor = 85` (migration 161), room in the page for the next version of a running job.
 
 **Startup re-queue (migration 092):** at startup, after the orphan and stuck pending recovery, the
 failed jobs the previous run interrupted (`error_message` "Job interrupted by server shutdown",
@@ -3054,7 +3056,8 @@ The integration settings (singleton, created disabled by the migration). Written
 ### `torrents`
 
 The torrents known to GoonHub. Rows are written by the sync worker (new torrents at once, the
-live columns of the changed ones every 10 s in batched upserts) and by the add flow; they are
+live columns of the changed ones every 10 s in batched upserts; a torrent whose stored state
+is already the one read is not written, so `last_synced_at` is the last time its state changed) and by the add flow; they are
 **never deleted** by the integration: a torrent that leaves qBittorrent keeps its row and its
 archive (`removed_from_client_at`, cleared if it comes back).
 
@@ -3369,6 +3372,7 @@ written by the trigger `trg_tracker_torrents_search_text` (function
 `tracker_torrents_search_text`). Indexes: GIN `search_tsv`, GIN trigram `lower(title)` and
 `meta_text`, GIN `tags`, `added_at DESC`, `(account_id, added_at DESC)`, partial
 `(account_id, details_wanted DESC, added_at DESC)` of the torrents whose details are pending.
+`fillfactor = 80` (migration 162): a torrent seen again only gets its live columns, in its page.
 
 | Column | Type | Description |
 |--------|------|-------------|

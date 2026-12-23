@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"fmt"
+	"log"
+	"os"
+	"time"
 
 	"goonhub/internal/config"
 	"goonhub/internal/infrastructure/logging"
@@ -25,10 +28,22 @@ func gormLogLevel(cfg *config.Config) gormlogger.LogLevel {
 	}
 }
 
+// newGormLogger is gorm's default logger (errors, statements over 200 ms, every statement in
+// debug) without the "record not found" lines: a First or Take without a row is an answer the
+// callers handle, not an error of the database. They still receive gorm.ErrRecordNotFound.
+func newGormLogger(w gormlogger.Writer, level gormlogger.LogLevel) gormlogger.Interface {
+	return gormlogger.New(w, gormlogger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  level,
+		IgnoreRecordNotFoundError: true,
+		Colorful:                  true,
+	})
+}
+
 // openPool opens the app's connection pool (DSN runtime parameters such as jit, pool limits).
 func openPool(cfg *config.Config) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.Open(cfg.Database.DSN()), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormLogLevel(cfg)),
+		Logger: newGormLogger(log.New(os.Stdout, "\r\n", log.LstdFlags), gormLogLevel(cfg)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to postgres: %w", err)

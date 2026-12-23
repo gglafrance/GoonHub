@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"goonhub/internal/data"
+	"goonhub/internal/scenethumb"
 	"goonhub/pkg/ffmpeg"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -177,6 +179,8 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 	thumbnailPathSmall := filepath.Join(j.thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", j.sceneID))
 	thumbnailPathLarge := filepath.Join(j.thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", j.sceneID))
 	thumbnailSeek := fmt.Sprintf("%d", j.duration/2)
+	// a thumbnail of an older version is renamed before it is replaced, never after
+	_, _ = scenethumb.AdoptLegacy(j.thumbnailDir, strconv.FormatUint(uint64(j.sceneID), 10))
 
 	// Extract small thumbnail
 	if err := ffmpeg.ExtractThumbnailWithContext(j.ctx, j.scenePath, thumbnailPathSmall, thumbnailSeek, j.tileWidth, j.tileHeight, j.frameQualitySm); err != nil {

@@ -103,7 +103,7 @@ its services (type-assert the client, or wrap it).
   `sync/maindata` with the last `rid`, merges the partial objects field by field, builds an
   immutable `TorrentSnapshot` per poll (unchanged torrents share their `*LiveTorrent`), and:
   - writes new torrents at once (their database id is needed), the live state of the changed
-    ones every 10 s (batched upserts of 500), marks the torrents that left qBittorrent
+    ones every 10 s (batched upserts of 500; a state equal to the stored one is not written), marks the torrents that left qBittorrent
     (`removed_from_client_at`, row and archive kept; cleared if it comes back), and after a
     GoonHub restart marks those that left meanwhile;
   - fetches the files of the torrents that changed (progress, size, state, metadata; at most

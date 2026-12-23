@@ -7,6 +7,7 @@ import (
 	"goonhub/internal/config"
 	"goonhub/internal/core"
 	"goonhub/internal/infrastructure/logging"
+	"goonhub/internal/scenethumb"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -47,10 +48,9 @@ func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler
 		if size != "sm" && size != "lg" {
 			size = "sm"
 		}
-		path := filepath.Join(cfg.Processing.ThumbnailDir, fmt.Sprintf("%s_thumb_%s.webp", id, size))
 		c.Header("Content-Type", "image/webp")
 		c.Header("Cache-Control", "public, max-age=31536000") // 1 year cache
-		c.File(path)
+		scenethumb.ServeFile(c.Writer, c.Request, cfg.Processing.ThumbnailDir, id, size)
 	})
 
 	// Serve Sprite Sheets (using configured sprite directory)

@@ -6,6 +6,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -55,13 +56,31 @@ func (r *memOpsRepo) SetThrottleEngaged(engaged bool, at time.Time) error {
 	return nil
 }
 
-func (r *memOpsRepo) ListHealthFiles() ([]data.TorrentHealthFile, error) {
+func (r *memOpsRepo) ListHealthLinks() ([]data.TorrentHealthLink, error) {
+	tr := r.torrents
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	var out []data.TorrentHealthLink
+	for id, files := range tr.files {
+		if t := tr.torrents[id]; t == nil || t.RemovedFromClientAt != nil {
+			continue
+		}
+		for _, f := range files {
+			if f.SceneID != nil {
+				out = append(out, data.TorrentHealthLink{TorrentDBID: id, FileIndex: f.FileIndex})
+			}
+		}
+	}
+	return out, nil
+}
+
+func (r *memOpsRepo) ListHealthFiles(ids []uint) ([]data.TorrentHealthFile, error) {
 	tr := r.torrents
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	var out []data.TorrentHealthFile
 	for id, files := range tr.files {
-		if t := tr.torrents[id]; t == nil || t.RemovedFromClientAt != nil {
+		if t := tr.torrents[id]; t == nil || t.RemovedFromClientAt != nil || !slices.Contains(ids, id) {
 			continue
 		}
 		for _, f := range files {

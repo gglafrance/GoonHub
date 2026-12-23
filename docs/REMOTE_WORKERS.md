@@ -861,7 +861,7 @@ func (rh *ResultHandler) HandleResult(result jobs.JobResult) // post-completion,
 func (rh *ResultHandler) SetPhaseRouter(r PhaseRouter)
 
 // internal/data (migration 088)
-type JobLeaseRepository interface { ClaimForWorker; SetLeaseParams; RenewLease; CheckLease; ReleaseLease; ReleaseWorkerLeases; ExpireLeases; MarkCommitStarted; CompleteLease; FailLease; CancelLease; CancelRemoteLeasesByPhases; ExtendRemoteLeases; ListRemoteRunning; GetJobs }
+type JobLeaseRepository interface { PendingPhases; ClaimForWorker; HandOverLeases; RenewLease; RenewLeases; RemoteLeaseCounts; CheckLease; ReleaseLease; ReleaseWorkerLeases; ExpireLeases; MarkCommitStarted; CompleteLease; FailLease; CancelLease; CancelRemoteLeasesByPhases; ExtendRemoteLeases; ListRemoteRunning; GetJobs }
 type WorkerRepository interface { Create; GetByID; List; Update; Delete; IncrementCounter; RecordError; GetSettings; EnsureMediaSecret; UpdatePhaseRouting }
 
 // internal/workers (server side of the protocol)

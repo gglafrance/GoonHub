@@ -144,7 +144,7 @@ func (s *TorrentPreviewService) RequestPeek(ctx context.Context, access *UserAcc
 	if old != nil {
 		p.ID, p.CreatedAt = old.ID, s.now()
 	}
-	if err := s.repo.SavePeek(p); err != nil {
+	if err := s.savePeek(p); err != nil {
 		return nil, apperrors.NewInternalError("failed to save the peek", err)
 	}
 	s.logger.Info("Video peek requested", zap.Uint("user_id", access.UserID), zap.Uint("torrent", row.ID), zap.Int("index", index))
@@ -348,20 +348,34 @@ func (s *TorrentPreviewService) runPeeks(ctx context.Context) {
 // average qBittorrent latency apart.
 const peekLatencyFactor = 10
 
+// savePeek records a peek and tells the worker that there may be one to follow.
+func (s *TorrentPreviewService) savePeek(p *data.TorrentPeek) error {
+	err := s.repo.SavePeek(p)
+	s.noActivePeek.Store(false)
+	return err
+}
+
 // peekTick runs one pass of the worker.
 func (s *TorrentPreviewService) peekTick(ctx context.Context) {
 	client, err := s.integration.Client()
 	if err != nil {
 		return
 	}
+	// Every peek is saved through savePeek: once none is active, nothing is read until the
+	// next save. The flag is set before the read, so that a save during the read clears it.
+	if s.noActivePeek.Swap(true) {
+		return
+	}
 	peeks, err := s.repo.ListActivePeeks()
 	if err != nil {
+		s.noActivePeek.Store(false)
 		s.logger.Warn("Failed to list the peeks", zap.Error(err))
 		return
 	}
 	if len(peeks) == 0 {
 		return
 	}
+	s.noActivePeek.Store(false)
 	// a few requests per running peek and pass: none while qBittorrent is busy, and spaced
 	// out when it answers slowly (docs/TORRENTS.md, "Load on qBittorrent")
 	load := s.integration.Load()
@@ -481,7 +495,7 @@ func (s *TorrentPreviewService) startPeek(ctx context.Context, client qbittorren
 	p.HeadBytes, p.TailBytes = int64(settings.PeekHeadMiB)<<20, int64(settings.PeekTailMiB)<<20
 	if f.Progress >= 1 {
 		p.Status = data.TorrentPeekExtracting
-		if err := s.repo.SavePeek(p); err == nil {
+		if err := s.savePeek(p); err == nil {
 			s.spawnExtraction(ctx, *p)
 		}
 		return
@@ -500,7 +514,7 @@ func (s *TorrentPreviewService) startPeek(ctx context.Context, client qbittorren
 	}
 	// recorded before changing qBittorrent: a crash in between still restores
 	p.OriginalPriority, p.Raised, p.Status = f.Priority, true, data.TorrentPeekDownloading
-	if err := s.repo.SavePeek(p); err != nil {
+	if err := s.savePeek(p); err != nil {
 		s.logger.Warn("Peek: failed to save", zap.Error(err))
 		return
 	}
@@ -662,7 +676,7 @@ func (s *TorrentPreviewService) checkPeek(ctx context.Context, client qbittorren
 		return peekPhaseTail
 	}
 	p.Status = data.TorrentPeekExtracting
-	if err := s.repo.SavePeek(p); err != nil {
+	if err := s.savePeek(p); err != nil {
 		return peekPhaseDone
 	}
 	s.setPeekProgress(p.ID, 0, false)
@@ -685,7 +699,7 @@ func (s *TorrentPreviewService) restorePeekPriority(ctx context.Context, client 
 		}
 	}
 	p.Raised = false
-	if err := s.repo.SavePeek(p); err != nil {
+	if err := s.savePeek(p); err != nil {
 		return apperrors.NewInternalError("failed to save the peek", err)
 	}
 	s.integration.RefreshFiles(hash)
@@ -697,7 +711,7 @@ func (s *TorrentPreviewService) restorePeekPriority(ctx context.Context, client 
 func (s *TorrentPreviewService) failPeekLocked(p *data.TorrentPeek, msg string) {
 	now := s.now()
 	p.Status, p.Error, p.FinishedAt = data.TorrentPeekFailed, msg, &now
-	if err := s.repo.SavePeek(p); err != nil {
+	if err := s.savePeek(p); err != nil {
 		s.logger.Warn("Peek: failed to save", zap.Error(err))
 	}
 	s.setPeekProgress(p.ID, 0, false)
@@ -709,7 +723,7 @@ func (s *TorrentPreviewService) failPeekLocked(p *data.TorrentPeek, msg string) 
 	if !ok {
 		if p.Raised {
 			p.Raised = false
-			_ = s.repo.SavePeek(p)
+			_ = s.savePeek(p)
 		}
 		return
 	}
@@ -762,7 +776,7 @@ func (s *TorrentPreviewService) spawnExtraction(ctx context.Context, p data.Torr
 		} else {
 			cur.Status, cur.FrameCount, cur.Error = data.TorrentPeekReady, frames, ""
 		}
-		if err := s.repo.SavePeek(cur); err != nil {
+		if err := s.savePeek(cur); err != nil {
 			s.logger.Warn("Peek: failed to save", zap.Error(err))
 		}
 		s.logger.Info("Video peek finished", zap.Uint("torrent", cur.TorrentID), zap.Int("index", cur.FileIndex),

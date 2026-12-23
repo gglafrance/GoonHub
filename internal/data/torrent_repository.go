@@ -225,6 +225,14 @@ func (r *TorrentRepositoryImpl) UpsertSyncStates(states []TorrentSyncState, sync
 			if err != nil {
 				return err
 			}
+			for _, row := range rows {
+				if row.ID != 0 { // RETURNING gives the id of the updated rows too
+					ids[row.TorrentID] = row.ID
+				}
+			}
+		}
+		if len(ids) == len(states) {
+			return nil
 		}
 		torrentIDs := make([]string, len(states))
 		for i, s := range states {

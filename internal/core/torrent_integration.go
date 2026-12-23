@@ -350,6 +350,17 @@ func (ti *TorrentIntegration) RequestSync() {
 	}
 }
 
+// rowWritten tells the worker that the row of a torrent is being written by something else.
+// Called before and after the write: the worker then saves the next live state it sees.
+func (ti *TorrentIntegration) rowWritten(torrentID string) {
+	ti.mu.RLock()
+	w := ti.worker
+	ti.mu.RUnlock()
+	if w != nil {
+		w.markRowStale(torrentID)
+	}
+}
+
 // RefreshFiles asks the worker to fetch the files of a torrent again at the next sync.
 func (ti *TorrentIntegration) RefreshFiles(torrentID string) {
 	ti.mu.RLock()
@@ -364,7 +375,8 @@ func (ti *TorrentIntegration) RefreshFiles(torrentID string) {
 // event when it changes.
 func (ti *TorrentIntegration) setConnection(connected bool, errMsg, version, webapi string, syncedAt *time.Time) {
 	ti.mu.Lock()
-	changed := ti.status.Connected != connected || ti.status.Error != errMsg || ti.status.Version != version
+	// the version is only given by the first sync after a connection
+	changed := ti.status.Connected != connected || ti.status.Error != errMsg || (version != "" && ti.status.Version != version)
 	ti.status.Connected = connected
 	ti.status.Error = errMsg
 	if version != "" {
@@ -377,9 +389,19 @@ func (ti *TorrentIntegration) setConnection(connected bool, errMsg, version, web
 		ti.status.LastSyncAt = syncedAt
 	}
 	ti.mu.Unlock()
-	if changed {
+	if changed || ti.loadNews() {
 		ti.publishStatus()
 	}
+}
+
+// loadNews reports whether a status event has something to tell about the load: every sync
+// while qBittorrent is slow (its answer time changes), and the end of that state.
+func (ti *TorrentIntegration) loadNews() bool {
+	ti.busyMu.Lock()
+	before := ti.busyFlag
+	ti.busyMu.Unlock()
+	after, _ := ti.busyState()
+	return before || after
 }
 
 func (ti *TorrentIntegration) publishStatus() {

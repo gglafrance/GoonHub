@@ -371,34 +371,78 @@ const upsertColumns = `account_id, external_id, title, category, category_name, 
 	description, size_bytes, size_exact, file_count, seeders, leechers, snatched, uploader, added_at, freeleech,
 	images, extra, details_wanted, excluded, first_seen_at, last_seen_at`
 
-const upsertConflict = `
-ON CONFLICT (account_id, external_id) DO UPDATE SET
-	seeders = EXCLUDED.seeders,
-	leechers = EXCLUDED.leechers,
-	snatched = GREATEST(tracker_torrents.snatched, EXCLUDED.snatched),
-	freeleech = EXCLUDED.freeleech,
-	last_seen_at = EXCLUDED.last_seen_at,
-	excluded = tracker_torrents.excluded OR EXCLUDED.excluded,
-	title = CASE WHEN EXCLUDED.title <> '' THEN EXCLUDED.title ELSE tracker_torrents.title END,
-	category = CASE WHEN EXCLUDED.category <> '' THEN EXCLUDED.category ELSE tracker_torrents.category END,
-	category_name = CASE WHEN EXCLUDED.category_name <> '' THEN EXCLUDED.category_name ELSE tracker_torrents.category_name END,
-	subcategories = CASE WHEN cardinality(EXCLUDED.subcategories) > 0 THEN EXCLUDED.subcategories ELSE tracker_torrents.subcategories END,
-	tags = CASE WHEN EXCLUDED.tags_known THEN EXCLUDED.tags ELSE tracker_torrents.tags END,
-	tags_known = tracker_torrents.tags_known OR EXCLUDED.tags_known,
-	description = CASE WHEN tracker_torrents.excluded OR EXCLUDED.excluded THEN ''
-		WHEN tracker_torrents.details_fetched_at IS NULL AND EXCLUDED.description <> '' THEN EXCLUDED.description
-		ELSE tracker_torrents.description END,
-	images = CASE WHEN tracker_torrents.excluded OR EXCLUDED.excluded THEN '[]'::jsonb
-		WHEN tracker_torrents.details_fetched_at IS NULL AND jsonb_array_length(EXCLUDED.images) > 0 THEN EXCLUDED.images
-		ELSE tracker_torrents.images END,
-	extra = CASE WHEN tracker_torrents.excluded OR EXCLUDED.excluded THEN '{}'::jsonb
-		ELSE tracker_torrents.extra || EXCLUDED.extra END,
-	size_bytes = CASE WHEN tracker_torrents.size_exact OR EXCLUDED.size_bytes = 0 THEN tracker_torrents.size_bytes ELSE EXCLUDED.size_bytes END,
-	size_exact = tracker_torrents.size_exact OR EXCLUDED.size_exact,
-	file_count = CASE WHEN EXCLUDED.file_count > 0 THEN EXCLUDED.file_count ELSE tracker_torrents.file_count END,
-	uploader = CASE WHEN EXCLUDED.uploader <> '' THEN EXCLUDED.uploader ELSE tracker_torrents.uploader END,
-	added_at = COALESCE(tracker_torrents.added_at, EXCLUDED.added_at)
+// upsertRow is one row of the VALUES list, with the types of upsertColumns.
+const upsertRow = `(?::bigint,?::text,?::text,?::text,?::text,?::text[],?::text[],?::boolean,?::text,?::bigint,?::boolean,?::int,?::int,?::int,` +
+	`?::int,?::text,?::timestamptz,?::boolean,?::jsonb,?::jsonb,?::boolean,?::boolean,?::timestamptz,?::timestamptz)`
+
+// upsertColumn is the value a column takes when a known torrent is seen again: cur is the
+// stored row, new the one just read.
+type upsertColumn struct{ name, value string }
+
+// upsertLive are the columns that change at every pass; the text search does not use them.
+var upsertLive = []upsertColumn{
+	{"seeders", "new.seeders"},
+	{"leechers", "new.leechers"},
+	{"snatched", "GREATEST(cur.snatched, new.snatched)"},
+	{"freeleech", "new.freeleech"},
+	{"last_seen_at", "new.last_seen_at"},
+}
+
+// upsertContent are the columns that rarely change.
+var upsertContent = []upsertColumn{
+	{"excluded", "cur.excluded OR new.excluded"},
+	{"title", "CASE WHEN new.title <> '' THEN new.title ELSE cur.title END"},
+	{"category", "CASE WHEN new.category <> '' THEN new.category ELSE cur.category END"},
+	{"category_name", "CASE WHEN new.category_name <> '' THEN new.category_name ELSE cur.category_name END"},
+	{"subcategories", "CASE WHEN cardinality(new.subcategories) > 0 THEN new.subcategories ELSE cur.subcategories END"},
+	{"tags", "CASE WHEN new.tags_known THEN new.tags ELSE cur.tags END"},
+	{"tags_known", "cur.tags_known OR new.tags_known"},
+	{"description", `CASE WHEN cur.excluded OR new.excluded THEN ''
+		WHEN cur.details_fetched_at IS NULL AND new.description <> '' THEN new.description
+		ELSE cur.description END`},
+	{"images", `CASE WHEN cur.excluded OR new.excluded THEN '[]'::jsonb
+		WHEN cur.details_fetched_at IS NULL AND jsonb_array_length(new.images) > 0 THEN new.images
+		ELSE cur.images END`},
+	{"extra", `CASE WHEN cur.excluded OR new.excluded THEN '{}'::jsonb
+		ELSE cur.extra || new.extra END`},
+	{"size_bytes", "CASE WHEN cur.size_exact OR new.size_bytes = 0 THEN cur.size_bytes ELSE new.size_bytes END"},
+	{"size_exact", "cur.size_exact OR new.size_exact"},
+	{"file_count", "CASE WHEN new.file_count > 0 THEN new.file_count ELSE cur.file_count END"},
+	{"uploader", "CASE WHEN new.uploader <> '' THEN new.uploader ELSE cur.uploader END"},
+	{"added_at", "COALESCE(cur.added_at, new.added_at)"},
+}
+
+// upsertBefore and upsertAfter surround the VALUES list. A known torrent whose content did not
+// change only gets its live columns: rebuilding its search text and rewriting it in the search
+// indexes would cost far more than the rest. The others go through the full upsert.
+var upsertBefore, upsertAfter = func() (string, string) {
+	value := func(c upsertColumn, cur, new string) string {
+		return strings.NewReplacer("cur.", cur+".", "new.", new+".").Replace(c.value)
+	}
+	var live, same, set []string
+	for _, c := range upsertLive {
+		live = append(live, c.name+" = "+value(c, "cur", "seen"))
+		set = append(set, c.name+" = "+value(c, "tracker_torrents", "EXCLUDED"))
+	}
+	for _, c := range upsertContent {
+		cast := ""
+		if c.name == "images" || c.name == "extra" {
+			cast = "::text" // 1 and 1.0 are equal numbers in jsonb
+		}
+		same = append(same, "("+value(c, "cur", "seen")+")"+cast+" IS NOT DISTINCT FROM cur."+c.name+cast)
+		set = append(set, c.name+" = "+value(c, "tracker_torrents", "EXCLUDED"))
+	}
+	return "WITH seen (" + upsertColumns + ") AS (VALUES ",
+		`), unchanged AS (
+UPDATE tracker_torrents cur SET ` + strings.Join(live, ", ") + `
+FROM seen WHERE cur.account_id = seen.account_id AND cur.external_id = seen.external_id
+	AND ` + strings.Join(same, "\n\tAND ") + `
+RETURNING cur.external_id)
+INSERT INTO tracker_torrents (` + upsertColumns + `)
+SELECT ` + upsertColumns + ` FROM seen WHERE external_id NOT IN (SELECT external_id FROM unchanged)
+ON CONFLICT (account_id, external_id) DO UPDATE SET ` + strings.Join(set, ", ") + `
 RETURNING (xmax = 0) AS inserted`
+}()
 
 func (r *TrackerIndexRepositoryImpl) UpsertTorrents(accountID uint, rows []TrackerTorrentUpsert, wantDetails bool) (int, error) {
 	if len(rows) == 0 {
@@ -411,12 +455,12 @@ func (r *TrackerIndexRepositoryImpl) UpsertTorrents(accountID uint, rows []Track
 		batch := rows[start:min(start+100, len(rows))]
 		var sb strings.Builder
 		args := make([]any, 0, len(batch)*24)
-		sb.WriteString("INSERT INTO tracker_torrents (" + upsertColumns + ") VALUES ")
+		sb.WriteString(upsertBefore)
 		for i, t := range batch {
 			if i > 0 {
 				sb.WriteString(",")
 			}
-			sb.WriteString("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?,?)")
+			sb.WriteString(upsertRow)
 			desc, images, extra := t.Description, jsonOr(t.Images, "[]"), jsonOr(t.Extra, "{}")
 			if t.Excluded {
 				desc, images, extra = "", "[]", "{}"
@@ -425,7 +469,7 @@ func (r *TrackerIndexRepositoryImpl) UpsertTorrents(accountID uint, rows []Track
 				pq.Array(nonNil(t.Tags)), t.TagsKnown, desc, t.SizeBytes, t.SizeExact, t.FileCount, t.Seeders, t.Leechers,
 				t.Snatched, t.Uploader, t.AddedAt, t.Freeleech, images, extra, wantDetails && !t.Excluded, t.Excluded, now, now)
 		}
-		sb.WriteString(upsertConflict)
+		sb.WriteString(upsertAfter)
 		var flags []bool
 		if err := r.DB.Raw(sb.String(), args...).Scan(&flags).Error; err != nil {
 			return inserted, fmt.Errorf("upsert tracker torrents: %w", err)

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
+	"goonhub/internal/scenethumb"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -545,6 +547,7 @@ func (s *ExplorerService) deleteSceneFiles(scene *data.Scene) {
 
 	// Remove thumbnail
 	if scene.ThumbnailPath != "" {
+		_, _ = scenethumb.AdoptLegacy(filepath.Dir(scene.ThumbnailPath), strconv.FormatUint(uint64(scene.ID), 10))
 		if err := os.Remove(scene.ThumbnailPath); err != nil && !os.IsNotExist(err) {
 			s.logger.Warn("Failed to delete thumbnail",
 				zap.Uint("id", scene.ID),
@@ -554,20 +557,15 @@ func (s *ExplorerService) deleteSceneFiles(scene *data.Scene) {
 		}
 	}
 
-	// Remove sprite sheets (pattern: {id}_sheet_*.jpg)
+	// Remove sprite sheets
 	if scene.SpriteSheetPath != "" && s.metadataPath != "" {
-		spriteDir := filepath.Join(s.metadataPath, "sprites")
-		spritePattern := filepath.Join(spriteDir, fmt.Sprintf("%d_sheet_*.jpg", scene.ID))
-		files, _ := filepath.Glob(spritePattern)
-		for _, file := range files {
-			if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
-				s.logger.Warn("Failed to delete sprite sheet",
-					zap.Uint("id", scene.ID),
-					zap.String("path", file),
-					zap.Error(err),
-				)
-			}
-		}
+		removeJPEGSpriteSheets(filepath.Join(s.metadataPath, "sprites"), scene.ID, func(path string, err error) {
+			s.logger.Warn("Failed to delete sprite sheet",
+				zap.Uint("id", scene.ID),
+				zap.String("path", path),
+				zap.Error(err),
+			)
+		})
 	}
 
 	// Remove VTT file

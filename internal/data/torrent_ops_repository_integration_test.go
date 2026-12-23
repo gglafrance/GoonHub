@@ -68,7 +68,7 @@ func TestTorrentOpsRepositoryIntegration(t *testing.T) {
 	if err := torrents.MarkRemoved([]string{gone}, now); err != nil {
 		t.Fatal(err)
 	}
-	files, err := repo.ListHealthFiles()
+	files, err := repo.ListHealthFiles([]uint{ids[live], ids[gone]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +80,9 @@ func TestTorrentOpsRepositoryIntegration(t *testing.T) {
 	}
 	if len(mine) != 2 || mine[0].TorrentDBID != ids[live] || mine[0].Path != "Live/a.mp4" || mine[0].Progress != 1 || mine[1].Priority != 0 || mine[0].SceneID != nil {
 		t.Fatalf("health files %+v", mine)
+	}
+	if none, err := repo.ListHealthFiles(nil); err != nil || len(none) != 0 {
+		t.Fatalf("health files of no torrent: %+v %v", none, err)
 	}
 
 	// scene paths: a scene, a copy of a scene, a deleted scene

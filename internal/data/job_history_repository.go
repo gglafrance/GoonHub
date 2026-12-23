@@ -361,12 +361,16 @@ func (r *JobHistoryRepositoryImpl) CountPendingByPhase() (map[string]int, error)
 // PendingPhases tells which of the phases have at least one pending job: one index probe per
 // phase (idx_job_history_pending_poll), in a single statement.
 func (r *JobHistoryRepositoryImpl) PendingPhases(phases []string) (map[string]bool, error) {
+	return pendingPhases(r.DB, phases)
+}
+
+func pendingPhases(db *gorm.DB, phases []string) (map[string]bool, error) {
 	result := make(map[string]bool, len(phases))
 	if len(phases) == 0 {
 		return result, nil
 	}
 	var found []string
-	if err := r.DB.Raw(`
+	if err := db.Raw(`
 		SELECT p.phase FROM unnest(?::text[]) AS p(phase)
 		WHERE EXISTS (SELECT 1 FROM job_history jh WHERE jh.phase = p.phase AND jh.status = 'pending')
 	`, pq.StringArray(phases)).Scan(&found).Error; err != nil {
