@@ -1,5 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import tailwindcss from '@tailwindcss/vite';
+import { version as viteVersion } from 'vite';
 import { BOOT_REQUESTS_SCRIPT } from './app/utils/bootRequests';
 
 // Applies the account's theme before the first paint (docs/THEMES.md): the appearance store caches
@@ -18,13 +19,16 @@ const appearanceBootScript =
 // always used by at least as many chunks as the modules importing it, so a group only imports the
 // ones before it: no import cycle between chunks, hence no change of the evaluation order (which
 // `entriesAware` merging does not guarantee).
-const chunkGroups = [
+const vendorGroups = [
     {
         name: 'vue-vendor',
         test: /node_modules[\\/](?:vue|@vue|vue-router)[\\/]/,
         priority: 50,
     },
     { name: 'videojs', test: /node_modules[\\/](?:video\.js|@videojs)[\\/]/, priority: 50 },
+];
+const chunkGroups = [
+    ...vendorGroups,
     // Everything the app needs to start, in one file
     { name: 'entry', tags: ['$initial' as const], priority: 40 },
     // The icon component and its bundled drawings
@@ -42,6 +46,23 @@ const chunkGroups = [
 // Chunks nearly every page needs, which the entry does not import itself: every HTML page
 // preloads them with the entry, instead of one round trip after it ran.
 const preloadedChunks = ['icons', 'core', 'common', 'shared'];
+
+// The groups need the bundler of Vite 8 (Rolldown). Vite 7 (Rollup), which package-lock.json still
+// installs, only gets Vue and the player in chunks of their own.
+const hasChunkGroups = Number.parseInt(viteVersion, 10) >= 8;
+
+function vendorChunk(id: string): string | undefined {
+    return vendorGroups.find((group) => group.test.test(id))?.name;
+}
+
+interface ChunkOptions {
+    rollupOptions?: { output: { manualChunks: (id: string) => string | undefined } };
+    rolldownOptions?: { output: { codeSplitting: { groups: typeof chunkGroups } } };
+}
+
+const chunkOptions: ChunkOptions = hasChunkGroups
+    ? { rolldownOptions: { output: { codeSplitting: { groups: chunkGroups } } } }
+    : { rollupOptions: { output: { manualChunks: vendorChunk } } };
 
 export default defineNuxtConfig({
     compatibilityDate: '2025-07-15',
@@ -239,11 +260,7 @@ export default defineNuxtConfig({
 
     vite: {
         plugins: [tailwindcss()],
-        build: {
-            rolldownOptions: {
-                output: { codeSplitting: { groups: chunkGroups } },
-            },
-        },
+        build: { ...chunkOptions },
         server: {
             proxy: {
                 '/api': {
@@ -290,6 +307,7 @@ export default defineNuxtConfig({
 
     hooks: {
         'build:manifest'(manifest) {
+            if (!hasChunkGroups) return;
             const chunks = Object.entries(manifest);
             const entry = chunks.find(([, chunk]) => chunk.isEntry)?.[1];
             if (!entry) return;
