@@ -26,9 +26,7 @@ const reactionsEl = ref<InstanceType<typeof ChatReactions> | null>(null);
 
 // Anonymous author shown under the alias (a moderator gets the real name and a badge)
 const anonymousAlias = computed(() => !!props.message.anonymous && props.message.user_id === null);
-const time = computed(() =>
-    new Date(props.message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-);
+const time = computed(() => formatTimeOfDay(props.message.at));
 const canAddNew = computed(
     () => props.canReact && canAddReaction(props.pills, props.reactionLimits),
 );

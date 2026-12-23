@@ -38,6 +38,24 @@ function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptio
     return f;
 }
 
+let timeOfDay: { offset: number; format: Intl.DateTimeFormat } | null = null;
+
+/**
+ * Hours and minutes in the locale and time zone of the browser. Same text as toLocaleTimeString
+ * with these options, which builds a formatter at each call (slow in a long list). The formatter
+ * is made again when the computer changes of time zone.
+ */
+export function formatTimeOfDay(value: string | number | Date): string {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return 'Invalid Date';
+    const offset = new Date().getTimezoneOffset();
+    if (timeOfDay?.offset !== offset) {
+        const format = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
+        timeOfDay = { offset, format };
+    }
+    return timeOfDay.format.format(d);
+}
+
 export function isDateFormat(value: unknown): value is DateFormat {
     return typeof value === 'string' && (DATE_FORMATS as readonly string[]).includes(value);
 }

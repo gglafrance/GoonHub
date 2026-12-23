@@ -27,9 +27,7 @@ const authStore = useAuthStore();
 const editing = ref(false);
 const reactionsEl = ref<InstanceType<typeof ChatReactions> | null>(null);
 const m = computed(() => props.item.message);
-const time = computed(() =>
-    new Date(m.value.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-);
+const time = computed(() => formatTimeOfDay(m.value.created_at));
 const author = computed(() =>
     props.item.mine ? 'You' : m.value.sender_id === null ? 'Deleted user' : props.otherName,
 );

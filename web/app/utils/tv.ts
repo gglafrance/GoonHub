@@ -11,6 +11,7 @@ import type {
     TvShortMode,
     TvSlot,
 } from '~/types/tv';
+import { formatTimeOfDay } from './dateFormat';
 import { describeSmartRules, smartRulesArePersonal } from './smartPlaylist';
 
 /** SSE event: channels, schedules or settings changed (no data: read again). */
@@ -194,7 +195,7 @@ export function channelLogoUrl(channel: TvChannel): string | undefined {
 
 /** Time of day of an instant, in the time zone of the viewer. */
 export function formatAirTime(value: string | number | Date): string {
-    return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatTimeOfDay(value);
 }
 
 export function entryTimes(entry: TvEntry): string {
