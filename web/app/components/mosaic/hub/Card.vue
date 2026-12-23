@@ -62,9 +62,9 @@ const actionClass = `text-dim hover:bg-surface-hover flex h-7 w-7 items-center j
                 >
                     <img
                         v-if="id"
+                        loading="lazy"
                         :src="`/thumbnails/${id}?size=sm`"
                         alt=""
-                        loading="lazy"
                         class="h-full w-full object-cover"
                     />
                     <div v-else class="text-dim flex h-full w-full items-center justify-center">

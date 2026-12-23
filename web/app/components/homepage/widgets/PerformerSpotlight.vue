@@ -71,9 +71,9 @@ const onImageError = (id: number) => {
             >
                 <img
                     v-if="item.image_url && !brokenImages.has(item.id)"
+                    loading="lazy"
                     :src="item.image_url"
                     :alt="item.name"
-                    loading="lazy"
                     class="h-full w-full object-cover"
                     @error="onImageError(item.id)"
                 />

@@ -354,10 +354,10 @@ onUnmounted(cleanup);
                     >
                         <img
                             v-if="performer.image"
+                            loading="lazy"
                             :src="performer.image"
                             :alt="performer.name"
                             class="h-full w-full object-cover"
-                            loading="lazy"
                         />
                         <div v-else class="text-dim flex h-full w-full items-center justify-center">
                             <Icon name="heroicons:user" size="16" />

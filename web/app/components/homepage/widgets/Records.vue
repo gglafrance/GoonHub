@@ -186,10 +186,10 @@ const items = computed<RecordItem[]>(() => {
                 class="h-10 w-16 shrink-0 overflow-hidden rounded bg-black/50"
             >
                 <img
+                    loading="lazy"
                     :src="`/thumbnails/${item.scene.id}?size=sm`"
                     :alt="item.scene.title"
                     class="h-full w-full object-cover"
-                    loading="lazy"
                 />
             </div>
             <div

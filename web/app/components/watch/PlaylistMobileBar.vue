@@ -258,10 +258,10 @@ onUnmounted(() => {
                         <div class="bg-void relative h-10 w-16 shrink-0 overflow-hidden rounded">
                             <img
                                 v-if="getScene(orderIdx)?.thumbnailUrl"
+                                loading="lazy"
                                 :src="getScene(orderIdx)!.thumbnailUrl!"
                                 class="h-full w-full object-cover"
                                 :alt="getScene(orderIdx)!.title"
-                                loading="lazy"
                             />
                         </div>
 

@@ -29,9 +29,9 @@ const badges = computed(() => listFigureBadges(props.figures, props.item.figures
         <div class="relative aspect-video overflow-hidden bg-black/50">
             <img
                 v-if="thumbnailUrl && !thumbFailed"
+                loading="lazy"
                 :src="thumbnailUrl"
                 alt=""
-                loading="lazy"
                 class="h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-[1.03]"
                 @error="thumbFailed = true"

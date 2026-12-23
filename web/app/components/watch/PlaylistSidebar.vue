@@ -112,10 +112,10 @@ watch(
                 <div class="bg-void relative h-9 w-14 shrink-0 overflow-hidden rounded">
                     <img
                         v-if="getItem(orderIdx)?.thumbnailUrl"
+                        loading="lazy"
                         :src="getItem(orderIdx)!.thumbnailUrl!"
                         class="h-full w-full object-cover"
                         :alt="getItem(orderIdx)!.title"
-                        loading="lazy"
                     />
                 </div>
 

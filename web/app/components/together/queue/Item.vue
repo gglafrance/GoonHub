@@ -36,10 +36,10 @@ const range = computed(() => itemRangeText(props.item));
         </span>
         <div class="bg-void relative h-9 w-16 shrink-0 overflow-hidden rounded">
             <img
+                loading="lazy"
                 :src="`/thumbnails/${item.scene_id}?size=sm`"
                 alt=""
                 class="h-full w-full object-cover"
-                loading="lazy"
             />
             <div
                 v-if="current"

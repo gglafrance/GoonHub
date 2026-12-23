@@ -44,9 +44,9 @@ const coverUrl = (tile: WidgetTile) => {
         >
             <img
                 v-if="coverUrl(tile)"
+                loading="lazy"
                 :src="coverUrl(tile)!"
                 :alt="tile.label"
-                loading="lazy"
                 class="h-full w-full object-cover opacity-70 transition-all duration-300
                     group-hover:scale-105 group-hover:opacity-90"
             />

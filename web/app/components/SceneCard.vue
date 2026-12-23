@@ -239,21 +239,21 @@ const showTopRightActions = computed(() => showWatchLater.value || showMosaic.va
                 <!-- Blurred background (stretched to fill) -->
                 <img
                     v-if="thumbnailUrl"
+                    loading="lazy"
                     :src="thumbnailUrl"
                     class="absolute inset-0 h-full w-full scale-110 object-cover blur-xl"
                     alt=""
                     aria-hidden="true"
-                    loading="lazy"
                 />
 
                 <!-- Main thumbnail (maintains aspect ratio) -->
                 <img
                     v-if="thumbnailUrl"
+                    loading="lazy"
                     :src="thumbnailUrl"
                     class="absolute inset-0 z-10 h-full w-full object-contain transition-transform
                         duration-300 group-hover:scale-[1.03]"
                     :alt="scene.title"
-                    loading="lazy"
                 />
 
                 <!-- Preview video on hover -->

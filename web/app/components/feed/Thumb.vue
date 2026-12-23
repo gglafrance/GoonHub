@@ -21,9 +21,9 @@ watch(src, () => (failed.value = false));
     >
         <img
             v-if="src && !failed"
+            loading="lazy"
             :src="src"
             :alt="title"
-            loading="lazy"
             class="h-full w-full object-cover transition-transform duration-300
                 group-hover:scale-105"
             @error="failed = true"

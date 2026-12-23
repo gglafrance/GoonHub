@@ -21,7 +21,7 @@ const src = computed(() =>
         @pointerenter="over = true"
         @pointerleave="over = false"
     >
-        <img :src="src" class="h-full w-full object-cover" alt="" loading="lazy" />
+        <img loading="lazy" :src="src" class="h-full w-full object-cover" alt="" />
         <video
             v-if="over && markerId && marker?.animated"
             :src="markerThumbnailUrl(markerId, marker.version, true)"

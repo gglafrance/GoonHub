@@ -145,10 +145,10 @@ const onRowClick = (entry: PlaylistMarkerEntry, index: number) => {
                 <div class="bg-void relative h-12 w-20 shrink-0 overflow-hidden rounded">
                     <img
                         v-if="entry.marker.has_thumbnail"
+                        loading="lazy"
                         :src="markerThumbnailUrl(entry.marker.id, entry.marker.thumbnail_version)"
                         class="h-full w-full object-cover"
                         :alt="entry.marker.label || entry.scene.title"
-                        loading="lazy"
                     />
                     <div v-else class="flex h-full w-full items-center justify-center">
                         <Icon name="heroicons:bookmark" size="16" class="text-dim" />

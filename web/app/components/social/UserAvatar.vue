@@ -41,9 +41,9 @@ const initials = computed(() => avatarInitials(props.displayName || props.userna
     >
         <img
             v-if="src"
+            loading="lazy"
             :src="src"
             :alt="username"
-            loading="lazy"
             class="h-full w-full object-cover"
             @error="failed = true"
         />

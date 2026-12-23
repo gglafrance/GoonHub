@@ -86,9 +86,9 @@ const change = computed(() => {
                         {{ item.rank }}
                     </span>
                     <img
+                        loading="lazy"
                         :src="`/thumbnails/${item.scene.id}`"
                         :alt="item.scene.title"
-                        loading="lazy"
                         class="h-9 w-16 shrink-0 rounded bg-black/50 object-cover"
                     />
                     <div class="min-w-0 flex-1">

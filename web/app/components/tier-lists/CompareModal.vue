@@ -89,9 +89,9 @@ const ownerOf = (l: { mine: boolean; owner: { username: string } }) =>
                 >
                     <img
                         v-if="rankedItemImage(d.item)"
+                        loading="lazy"
                         :src="rankedItemImage(d.item)!"
                         alt=""
-                        loading="lazy"
                         class="h-8 w-12 shrink-0 rounded object-cover"
                     />
                     <NuxtLink

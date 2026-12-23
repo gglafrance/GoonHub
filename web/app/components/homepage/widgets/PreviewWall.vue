@@ -105,9 +105,9 @@ onBeforeUnmount(() => {
                 />
                 <img
                     v-else
+                    loading="lazy"
                     :src="`/thumbnails/${scene.id}?v=${version(scene)}`"
                     :alt="scene.title"
-                    loading="lazy"
                     class="h-full w-full object-cover"
                 />
                 <div

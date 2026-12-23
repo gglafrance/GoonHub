@@ -19,9 +19,9 @@ defineProps<{
         <span class="bg-void relative h-12 w-20 shrink-0 overflow-hidden rounded">
             <img
                 v-if="image"
+                loading="lazy"
                 :src="image"
                 alt=""
-                loading="lazy"
                 class="absolute inset-0 h-full w-full"
                 :class="contain ? 'object-contain' : 'object-cover'"
             />

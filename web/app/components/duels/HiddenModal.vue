@@ -39,9 +39,9 @@ async function bringBack(item: RankedItem) {
             <li v-for="item in items ?? []" :key="item.id" class="flex items-center gap-3 py-2">
                 <img
                     v-if="rankedItemImage(item)"
+                    loading="lazy"
                     :src="rankedItemImage(item)!"
                     alt=""
-                    loading="lazy"
                     class="h-9 w-14 shrink-0 rounded object-cover"
                 />
                 <span class="min-w-0 flex-1 truncate text-xs text-white">

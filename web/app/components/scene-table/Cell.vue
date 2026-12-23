@@ -34,10 +34,10 @@ const actorsText = computed(() => props.scene.actors?.join(', ') ?? '');
     >
         <img
             v-if="thumbnailUrl"
+            loading="lazy"
             :src="thumbnailUrl"
             class="h-full w-full object-cover"
             :alt="scene.title"
-            loading="lazy"
         />
         <div v-else class="flex h-full w-full items-center justify-center">
             <Icon name="heroicons:play" size="14" class="text-dim" />

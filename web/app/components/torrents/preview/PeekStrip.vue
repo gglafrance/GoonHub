@@ -31,7 +31,7 @@ const url = (n: number) =>
                 :aria-label="`Frame ${n + 1}`"
                 @click="open = open === n ? null : n"
             >
-                <img :src="url(n)" :alt="`Frame ${n + 1}`" loading="lazy" class="h-full w-auto" />
+                <img loading="lazy" :src="url(n)" :alt="`Frame ${n + 1}`" class="h-full w-auto" />
             </button>
         </div>
         <img

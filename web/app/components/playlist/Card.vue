@@ -63,11 +63,11 @@ const countLabel = computed(() => {
                     }"
                 >
                     <img
+                        loading="lazy"
                         :src="thumb.src"
                         class="h-full w-full object-cover transition-transform duration-300
                             group-hover:scale-[1.03]"
                         :alt="`${isMarkers ? 'Marker' : 'Scene'} ${i + 1}`"
-                        loading="lazy"
                     />
                 </div>
             </template>

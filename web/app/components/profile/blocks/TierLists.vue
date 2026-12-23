@@ -42,9 +42,9 @@ const items = computed(() =>
                     <img
                         v-for="(image, i) in row.images"
                         :key="i"
+                        loading="lazy"
                         :src="image.url"
                         :alt="image.name"
-                        loading="lazy"
                         class="h-full min-w-0 object-cover"
                     />
                 </div>

@@ -35,10 +35,10 @@ const NuxtLinkComponent = resolveComponent('NuxtLink');
         <div class="relative aspect-video w-28 shrink-0 overflow-hidden bg-black/50">
             <img
                 v-if="info.thumbnail && !thumbFailed"
+                loading="lazy"
                 :src="info.thumbnail"
                 alt=""
                 class="h-full w-full object-cover"
-                loading="lazy"
                 @error="thumbFailed = true"
             />
             <div v-else class="text-dim flex h-full w-full items-center justify-center">

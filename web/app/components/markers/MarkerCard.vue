@@ -62,11 +62,11 @@ const onClick = (event: MouseEvent) => {
             />
             <img
                 v-else
+                loading="lazy"
                 :src="markerThumbnailUrl(marker.id, marker.updated_at)"
                 :alt="marker.scene_title"
                 class="h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-105"
-                loading="lazy"
             />
 
             <!-- Gradient overlay -->

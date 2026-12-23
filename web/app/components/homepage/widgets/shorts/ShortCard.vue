@@ -59,9 +59,9 @@ watch([hovering, hoverAudio, volume], applyAudio);
         @mouseleave="hovering = false"
     >
         <img
+            loading="lazy"
             :src="thumbnailUrl"
             :alt="scene.title"
-            loading="lazy"
             class="absolute inset-0 h-full w-full object-cover"
         />
         <video

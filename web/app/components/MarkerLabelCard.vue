@@ -113,11 +113,11 @@ onBeforeUnmount(() => {
             <!-- Static image mode -->
             <template v-else>
                 <img
+                    loading="lazy"
                     :src="currentUrl"
                     :alt="group.label"
                     class="absolute inset-0 h-full w-full object-cover transition-transform
                         duration-300 group-hover:scale-105"
-                    loading="lazy"
                 />
                 <!-- Next image for crossfade -->
                 <img

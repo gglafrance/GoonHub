@@ -20,9 +20,9 @@ const items = computed(() => props.block.widget?.items ?? []);
             <div class="relative aspect-video w-full overflow-hidden bg-black/40">
                 <img
                     v-if="p.cover_scene_id"
+                    loading="lazy"
                     :src="`/thumbnails/${p.cover_scene_id}?size=sm`"
                     :alt="p.name"
-                    loading="lazy"
                     class="h-full w-full object-cover transition-transform duration-300
                         group-hover:scale-105"
                 />

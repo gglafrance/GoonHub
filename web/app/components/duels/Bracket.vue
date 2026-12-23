@@ -42,9 +42,9 @@ const thumb = (id: number) => {
                     >
                         <img
                             v-if="thumb(id)"
+                            loading="lazy"
                             :src="thumb(id)!"
                             alt=""
-                            loading="lazy"
                             class="h-5 w-8 shrink-0 rounded-sm object-cover"
                         />
                         <span class="truncate">{{ nameOf(id) }}</span>

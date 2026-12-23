@@ -67,13 +67,13 @@ const iconButton = `text-dim rounded-md p-1.5 transition-colors hover:bg-white/5
         >
             <img
                 v-if="entry.item.thumbnailUrl"
+                loading="lazy"
                 :src="entry.item.thumbnailUrl"
                 :alt="entry.item.title"
                 class="h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-[1.03] motion-reduce:transition-none
                     motion-reduce:group-hover:scale-100"
                 :class="entry.watched ? 'opacity-70' : ''"
-                loading="lazy"
                 draggable="false"
             />
             <div v-else class="flex h-full w-full items-center justify-center">

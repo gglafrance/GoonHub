@@ -276,10 +276,10 @@ const moveScene = (index: number, direction: 'up' | 'down') => {
                 >
                     <img
                         v-if="entry.scene.thumbnail_path"
+                        loading="lazy"
                         :src="`/thumbnails/${entry.scene.id}`"
                         class="h-full w-full object-cover"
                         :alt="entry.scene.title"
-                        loading="lazy"
                     />
                     <div v-else class="flex h-full w-full items-center justify-center">
                         <Icon name="heroicons:play" size="16" class="text-dim" />
