@@ -3,13 +3,9 @@ package core
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strconv"
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
-	"goonhub/internal/scenethumb"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -545,39 +541,13 @@ func (s *ExplorerService) deleteSceneFiles(scene *data.Scene) {
 	// Remove scene file (unless protected by a read-only storage path)
 	s.mediaGuard.RemoveSceneFile(scene)
 
-	// Remove thumbnail
-	if scene.ThumbnailPath != "" {
-		_, _ = scenethumb.AdoptLegacy(filepath.Dir(scene.ThumbnailPath), strconv.FormatUint(uint64(scene.ID), 10))
-		if err := os.Remove(scene.ThumbnailPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("Failed to delete thumbnail",
-				zap.Uint("id", scene.ID),
-				zap.String("path", scene.ThumbnailPath),
-				zap.Error(err),
-			)
-		}
-	}
-
-	// Remove sprite sheets
-	if scene.SpriteSheetPath != "" && s.metadataPath != "" {
-		removeJPEGSpriteSheets(filepath.Join(s.metadataPath, "sprites"), scene.ID, func(path string, err error) {
-			s.logger.Warn("Failed to delete sprite sheet",
-				zap.Uint("id", scene.ID),
-				zap.String("path", path),
-				zap.Error(err),
-			)
-		})
-	}
-
-	// Remove VTT file
-	if scene.VttPath != "" {
-		if err := os.Remove(scene.VttPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("Failed to delete VTT file",
-				zap.Uint("id", scene.ID),
-				zap.String("path", scene.VttPath),
-				zap.Error(err),
-			)
-		}
-	}
+	removeGeneratedSceneFiles(s.metadataPath, scene, func(path string, err error) {
+		s.logger.Warn("Failed to delete a generated file",
+			zap.Uint("scene_id", scene.ID),
+			zap.String("path", path),
+			zap.Error(err),
+		)
+	})
 }
 
 // FolderSearchRequest represents a request to search within a folder

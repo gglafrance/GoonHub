@@ -323,18 +323,7 @@ func (s *SceneService) DeleteScene(id uint) error {
 
 	s.mediaGuard.RemoveSceneFile(scene)
 
-	if scene.ThumbnailPath != "" {
-		_, _ = scenethumb.AdoptLegacy(filepath.Dir(scene.ThumbnailPath), strconv.FormatUint(uint64(id), 10))
-		os.Remove(scene.ThumbnailPath)
-	}
-
-	if scene.SpriteSheetPath != "" {
-		removeJPEGSpriteSheets(filepath.Join(s.MetadataPath, "sprites"), id, nil)
-	}
-
-	if scene.VttPath != "" {
-		os.Remove(scene.VttPath)
-	}
+	s.removeGeneratedFiles(scene)
 
 	return nil
 }
@@ -718,26 +707,17 @@ func (s *SceneService) deleteSceneFiles(scene *data.Scene) {
 	// Delete video file (unless protected by a read-only storage path)
 	s.mediaGuard.RemoveSceneFile(scene)
 
-	// Delete thumbnails (sm and lg)
-	thumbnailDir := filepath.Join(s.MetadataPath, "thumbnails")
-	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", scene.ID))
-	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", scene.ID))
-	_, _ = scenethumb.AdoptLegacy(thumbnailDir, strconv.FormatUint(uint64(scene.ID), 10))
-	os.Remove(smPath)
-	os.Remove(lgPath)
+	s.removeGeneratedFiles(scene)
+}
 
-	// Also try the old thumbnail path if different
-	if scene.ThumbnailPath != "" && scene.ThumbnailPath != smPath {
-		os.Remove(scene.ThumbnailPath)
-	}
-
-	// Delete sprite sheets
-	removeJPEGSpriteSheets(filepath.Join(s.MetadataPath, "sprites"), scene.ID, nil)
-
-	// Delete VTT file
-	if scene.VttPath != "" {
-		os.Remove(scene.VttPath)
-	}
+func (s *SceneService) removeGeneratedFiles(scene *data.Scene) {
+	removeGeneratedSceneFiles(s.MetadataPath, scene, func(path string, err error) {
+		s.logger.Warn("Failed to delete a generated file",
+			zap.Uint("scene_id", scene.ID),
+			zap.String("path", path),
+			zap.Error(err),
+		)
+	})
 }
 
 // ListTrashedScenes returns paginated list of trashed scenes.
