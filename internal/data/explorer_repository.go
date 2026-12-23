@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/lib/pq"
 	"gorm.io/gorm"
@@ -83,8 +84,8 @@ func (r *ExplorerRepositoryImpl) GetScenesByFolder(storagePathID uint, folderPat
 	var ids []int64
 	if err := r.DB.Model(&Scene{}).
 		Where("storage_path_id = ?", storagePathID).
-		Where("stored_path LIKE ?", fullPath+"%").
-		Where("stored_path NOT LIKE ?", fullPath+"%"+string(filepath.Separator)+"%").
+		Where("stored_path LIKE ?", escapeLike(fullPath)+"%").
+		Where("stored_path NOT LIKE ?", escapeLike(fullPath)+"%"+escapeLike(string(filepath.Separator))+"%").
 		Where("trashed_at IS NULL").
 		Pluck("id", &ids).Error; err != nil {
 		return nil, 0, err
@@ -128,7 +129,8 @@ func (r *ExplorerRepositoryImpl) GetSubfolders(storagePathID uint, parentPath st
 	}
 
 	var results []folderResult
-	pathLen := len(fullParentPath)
+	// SUBSTRING counts characters, not bytes
+	pathLen := utf8.RuneCountInString(fullParentPath)
 
 	// Raw SQL for efficiency - uses PostgreSQL string functions
 	// Use a subquery to compute folder_name first, then GROUP BY in outer query
@@ -162,7 +164,7 @@ func (r *ExplorerRepositoryImpl) GetSubfolders(storagePathID uint, parentPath st
 		GROUP BY folder_name
 		ORDER BY LOWER(folder_name)
 	`, pathLen+1)
-	err := r.DB.Raw(query, storagePathID, fullParentPath+"%").Scan(&results).Error
+	err := r.DB.Raw(query, storagePathID, escapeLike(fullParentPath)+"%").Scan(&results).Error
 
 	if err != nil {
 		return nil, err
@@ -204,12 +206,12 @@ func (r *ExplorerRepositoryImpl) GetSceneIDsByFolder(storagePathID uint, folderP
 	var ids []uint
 	query := r.DB.Model(&Scene{}).
 		Where("storage_path_id = ?", storagePathID).
-		Where("stored_path LIKE ?", fullPath+"%").
+		Where("stored_path LIKE ?", escapeLike(fullPath)+"%").
 		Where("trashed_at IS NULL")
 
 	if !recursive {
 		// Only direct children
-		query = query.Where("stored_path NOT LIKE ?", fullPath+"%"+string(filepath.Separator)+"%")
+		query = query.Where("stored_path NOT LIKE ?", escapeLike(fullPath)+"%"+escapeLike(string(filepath.Separator))+"%")
 	}
 
 	if err := query.Pluck("id", &ids).Error; err != nil {
