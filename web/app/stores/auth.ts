@@ -122,11 +122,13 @@ export const useAuthStore = defineStore(
             }
         };
 
-        const fetchCurrentUser = async (): Promise<User | null> => {
+        // sent: the request when it was already sent (utils/bootRequests.ts)
+        const fetchCurrentUser = async (sent?: Promise<Response>): Promise<User | null> => {
             // Use cookie for auth
-            const response = await fetch('/api/v1/auth/me', {
-                credentials: 'include', // Send HTTP-only cookie
-            });
+            const response = await (sent ??
+                fetch('/api/v1/auth/me', {
+                    credentials: 'include', // Send HTTP-only cookie
+                }));
 
             if (!response.ok) {
                 if (response.status === 401) {
@@ -143,7 +145,10 @@ export const useAuthStore = defineStore(
         };
 
         // Smart validation with caching - only validates if stale or forced
-        const validateSession = async (force = false): Promise<boolean> => {
+        const validateSession = async (
+            force = false,
+            sent?: Promise<Response>,
+        ): Promise<boolean> => {
             // Skip if already validating
             if (isValidating.value) return !!user.value;
 
@@ -152,7 +157,7 @@ export const useAuthStore = defineStore(
 
             isValidating.value = true;
             try {
-                const currentUser = await fetchCurrentUser();
+                const currentUser = await fetchCurrentUser(sent);
                 return !!currentUser;
             } catch {
                 return false;

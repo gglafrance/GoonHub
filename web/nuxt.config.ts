@@ -1,5 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import tailwindcss from '@tailwindcss/vite';
+import { BOOT_REQUESTS_SCRIPT } from './app/utils/bootRequests';
 
 // Applies the account's theme before the first paint (docs/THEMES.md): the appearance store caches
 // the resolved theme variables in localStorage (key APPEARANCE_CACHE_KEY of utils/themes.ts), this
@@ -10,6 +11,37 @@ const appearanceBootScript =
     "if(!a||typeof a.css!=='string'||a.css.indexOf(':root{')!==0)return;" +
     "var s=document.createElement('style');s.id='goonhub-theme';s.textContent=a.css;" +
     'document.head.appendChild(s);}catch(e){}})();';
+
+// JS chunks. Left alone, the bundler makes one chunk per set of pages sharing a module: hundreds of
+// tiny files, slow to load over HTTP/1.1 (6 connections). The modules shared by many lazy chunks
+// (pages, dialogs) are grouped by how many of them use each module, most shared first. A module is
+// always used by at least as many chunks as the modules importing it, so a group only imports the
+// ones before it: no import cycle between chunks, hence no change of the evaluation order (which
+// `entriesAware` merging does not guarantee).
+const chunkGroups = [
+    {
+        name: 'vue-vendor',
+        test: /node_modules[\\/](?:vue|@vue|vue-router)[\\/]/,
+        priority: 50,
+    },
+    { name: 'videojs', test: /node_modules[\\/](?:video\.js|@videojs)[\\/]/, priority: 50 },
+    // Everything the app needs to start, in one file
+    { name: 'entry', tags: ['$initial' as const], priority: 40 },
+    // The icon component and its bundled drawings
+    {
+        name: 'icons',
+        test: /[\\/](?:@nuxt[\\/]icon|@iconify)[\\/]|nuxt-icon-client-bundle/,
+        priority: 38,
+    },
+    // Popups of the header, loaded once the page is shown
+    { name: 'header', test: /[\\/]components[\\/]header[\\/]\w+Popup\.vue/, priority: 35 },
+    { name: 'core', minShareCount: 15, priority: 30 },
+    { name: 'common', minShareCount: 7, priority: 20 },
+    { name: 'shared', minShareCount: 4, priority: 10 },
+];
+// Chunks nearly every page needs, which the entry does not import itself: every HTML page
+// preloads them with the entry, instead of one round trip after it ran.
+const preloadedChunks = ['icons', 'core', 'common', 'shared'];
 
 export default defineNuxtConfig({
     compatibilityDate: '2025-07-15',
@@ -29,7 +61,10 @@ export default defineNuxtConfig({
             bodyAttrs: {
                 style: 'background-color:var(--color-void,#050505)',
             },
-            script: [{ innerHTML: appearanceBootScript, tagPosition: 'head' }],
+            script: [
+                { innerHTML: appearanceBootScript, tagPosition: 'head' },
+                { innerHTML: BOOT_REQUESTS_SCRIPT, tagPosition: 'head' },
+            ],
             link: [
                 { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
                 {
@@ -205,24 +240,8 @@ export default defineNuxtConfig({
     vite: {
         plugins: [tailwindcss()],
         build: {
-            rollupOptions: {
-                output: {
-                    manualChunks(id) {
-                        if (
-                            id.includes('node_modules/vue/') ||
-                            id.includes('node_modules/@vue/') ||
-                            id.includes('node_modules/vue-router/')
-                        ) {
-                            return 'vue-vendor';
-                        }
-                        if (
-                            id.includes('node_modules/video.js/') ||
-                            id.includes('node_modules/@videojs/')
-                        ) {
-                            return 'videojs';
-                        }
-                    },
-                },
+            rolldownOptions: {
+                output: { codeSplitting: { groups: chunkGroups } },
             },
         },
         server: {
@@ -266,6 +285,16 @@ export default defineNuxtConfig({
                     changeOrigin: true,
                 },
             },
+        },
+    },
+
+    hooks: {
+        'build:manifest'(manifest) {
+            const chunks = Object.entries(manifest);
+            const entry = chunks.find(([, chunk]) => chunk.isEntry)?.[1];
+            if (!entry) return;
+            const preloaded = chunks.filter(([, c]) => preloadedChunks.includes(c.name ?? ''));
+            entry.imports = [...(entry.imports ?? []), ...preloaded.map(([key]) => key)];
         },
     },
 

@@ -38,13 +38,15 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
             // round trip instead of two before the page starts). Their answers are only read once
             // the session is known valid: signed out, they are dropped unread, so a 401 or another
             // error gives exactly the same outcome as when they were requested afterwards.
-            const settingsSent = useApiSettings().requestSettings();
-            const permissionsSent = permissions.request();
+            // Usually the page's inline script already sent the three (utils/bootRequests.ts).
+            const boot = takeBootRequests();
+            const settingsSent = boot?.settings ?? useApiSettings().requestSettings();
+            const permissionsSent = boot?.permissions ?? permissions.request();
             // a network error surfaces when the answer is read (below), not as an unhandled rejection
             settingsSent.catch(() => {});
             permissionsSent.catch(() => {});
             try {
-                const user = await authStore.validateSession(true);
+                const user = await authStore.validateSession(true, boot?.me);
                 if (!user) {
                     authStore.$patch({ user: null });
                     return navigateTo({
