@@ -2,6 +2,7 @@ package data
 
 import (
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"gorm.io/gorm"
@@ -15,6 +16,9 @@ type WorkerRepository interface {
 	// Update sets the given columns of a worker (updated_at is set too).
 	Update(id uint, fields map[string]any) error
 	Delete(id uint) error
+	// ConnectionRevision changes with every write that may turn a worker into one the server
+	// connects to (push), or back.
+	ConnectionRevision() uint64
 	// IncrementCounter adds n to one of the WorkerCounter* columns.
 	IncrementCounter(id uint, counter string, n int) error
 	// RecordError stores the last error reported for a worker.
@@ -30,6 +34,8 @@ type WorkerRepository interface {
 // WorkerRepositoryImpl is the GORM implementation of WorkerRepository.
 type WorkerRepositoryImpl struct {
 	DB *gorm.DB
+
+	connectionRev atomic.Uint64
 }
 
 // NewWorkerRepository creates a WorkerRepository.
@@ -38,8 +44,14 @@ func NewWorkerRepository(db *gorm.DB) *WorkerRepositoryImpl {
 }
 
 func (r *WorkerRepositoryImpl) Create(w *Worker) error {
+	defer r.connectionRev.Add(1)
 	return r.DB.Create(w).Error
 }
+
+// workerConnectionFields are the columns saying whether and how the server connects to a worker.
+var workerConnectionFields = []string{"enabled", "connection_mode", "push_url", "session_id", "token_hash"}
+
+func (r *WorkerRepositoryImpl) ConnectionRevision() uint64 { return r.connectionRev.Load() }
 
 func (r *WorkerRepositoryImpl) GetByID(id uint) (*Worker, error) {
 	var w Worker
@@ -67,6 +79,12 @@ func (r *WorkerRepositoryImpl) Update(id uint, fields map[string]any) error {
 	}
 	updates["updated_at"] = time.Now()
 	result := r.DB.Model(&Worker{}).Where("id = ?", id).Updates(updates)
+	for _, k := range workerConnectionFields {
+		if _, ok := fields[k]; ok {
+			r.connectionRev.Add(1)
+			break
+		}
+	}
 	if result.Error != nil {
 		return result.Error
 	}

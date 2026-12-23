@@ -26,6 +26,10 @@ type PushDispatcher struct {
 	svc    *Service
 	client *http.Client
 	logger *zap.Logger
+	// noneAt is the connection revision at which no worker was a push worker (dispatch
+	// goroutine only; none is false until a pass found none)
+	none   bool
+	noneAt uint64
 }
 
 // NewPushDispatcher creates the dispatcher and registers it as the push canceller.
@@ -55,11 +59,17 @@ func (d *PushDispatcher) Run(ctx context.Context) {
 // DispatchOnce polls every enabled push worker once, in parallel, and returns how many jobs
 // were assigned.
 func (d *PushDispatcher) DispatchOnce(ctx context.Context) int {
+	// Read before the list: a worker changed meanwhile is seen by the next pass
+	revision := d.svc.Workers.ConnectionRevision()
+	if d.none && d.noneAt == revision {
+		return 0
+	}
 	list, err := d.svc.Workers.List()
 	if err != nil {
 		d.logger.Error("Failed to list workers", zap.Error(err))
 		return 0
 	}
+	d.none, d.noneAt = true, revision
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	total := 0
@@ -68,6 +78,7 @@ func (d *PushDispatcher) DispatchOnce(ctx context.Context) int {
 		if !w.Enabled || w.ConnectionMode != string(workerproto.ConnPush) || w.PushURL == "" || w.SessionID == "" || w.TokenHash == nil {
 			continue
 		}
+		d.none = false
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"goonhub/internal/config"
@@ -99,6 +100,15 @@ type Deps struct {
 	Now                func() time.Time
 }
 
+// remotePhaseNames are the phases a worker can process.
+var remotePhaseNames = func() []string {
+	out := make([]string, len(workerproto.RemotePhases))
+	for i, p := range workerproto.RemotePhases {
+		out[i] = string(p)
+	}
+	return out
+}()
+
 // Service implements the worker protocol on the server.
 type Service struct {
 	Deps
@@ -108,6 +118,8 @@ type Service struct {
 	jobLocks keyedMutex
 	pushMu   sync.RWMutex
 	push     PushCanceller
+	// noRemoteLease: the last sweep found no remote lease, and no job was leased since
+	noRemoteLease atomic.Bool
 	stopState
 }
 
@@ -536,6 +548,14 @@ func (s *Service) ClaimFor(w *data.Worker, slots map[workerproto.Phase]int) ([]w
 	for _, p := range w.AllowedPhases {
 		allowed[p] = true
 	}
+	// An idle worker asks every second: one probe when there is nothing to claim
+	pending, err := s.Leases.PendingPhases(remotePhaseNames)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look for pending jobs: %w", err)
+	}
+	if len(pending) == 0 {
+		return out, nil
+	}
 	held, err := s.Leases.ListRemoteRunning(w.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list worker leases: %w", err)
@@ -564,8 +584,12 @@ func (s *Service) ClaimFor(w *data.Worker, slots map[workerproto.Phase]int) ([]w
 		}
 	}
 
+	var prepared []preparedAssignment
 	for _, phase := range workerproto.RemotePhases {
 		p := string(phase)
+		if !pending[p] {
+			continue
+		}
 		n := slots[phase]
 		// the per-phase slots the worker registered with come from its config; a limit
 		// set by the admin replaces them (the worker applies it too)
@@ -598,7 +622,11 @@ func (s *Service) ClaimFor(w *data.Worker, slots map[workerproto.Phase]int) ([]w
 			filter.NewSceneSince = since
 		}
 		claimed, err := s.Leases.ClaimForWorker(filter, s.now())
+		s.noRemoteLease.Store(false) // the sweeper has something to watch
 		if err != nil {
+			if len(prepared) > 0 {
+				out = s.handOver(w, prepared)
+			}
 			return out, fmt.Errorf("failed to claim %s jobs: %w", p, err)
 		}
 		for i := range claimed {
@@ -607,40 +635,59 @@ func (s *Service) ClaimFor(w *data.Worker, slots map[workerproto.Phase]int) ([]w
 			if !ok {
 				continue
 			}
-			out = append(out, *a)
+			prepared = append(prepared, *a)
 			prefer = append(prefer, j.SceneID)
 			if remaining > 0 {
 				remaining--
 			}
 		}
 	}
+	if len(prepared) > 0 {
+		out = s.handOver(w, prepared)
+	}
 	if len(out) > 0 {
-		s.handOver(w, out)
 		s.logger.Debug("Leased jobs to worker", zap.Uint("worker_id", w.ID), zap.Int("count", len(out)))
 	}
 	return out, nil
 }
 
-// handOver restarts the lease clock of the assignments about to be sent: the leases were
-// taken before the assignments were prepared (database, animated thumbnail plans on the
-// media storage), which can take longer than two heartbeat intervals on a loaded server.
-// Without this, a heartbeat the worker sends meanwhile (it does not know these jobs yet)
-// would make Heartbeat release them as "not reported" while they are on their way.
-func (s *Service) handOver(w *data.Worker, out []workerproto.Assignment) {
+// handOver stores the parameters of the assignments about to be sent and restarts their lease
+// clock: the leases were taken before the assignments were prepared (database, animated
+// thumbnail plans on the media storage), which can take longer than two heartbeat intervals
+// on a loaded server. Without this, a heartbeat the worker sends meanwhile (it does not know
+// these jobs yet) would make Heartbeat release them as "not reported" while they are on their
+// way. Returns the assignments whose lease is still current.
+func (s *Service) handOver(w *data.Worker, prepared []preparedAssignment) []workerproto.Assignment {
 	now := s.now()
 	expires := now.Add(s.cfg.LeaseDuration)
-	for i := range out {
-		a := &out[i]
-		ok, err := s.Leases.RenewLease(data.LeaseRenewal{JobID: a.JobID, Generation: a.Lease.Generation,
-			WorkerID: w.ID, Now: now, ExpiresAt: expires})
-		if err != nil {
-			s.logger.Error("Failed to restart the lease clock at hand-over", zap.String("job_id", a.JobID), zap.Error(err))
-			continue
+	leases := make([]data.LeaseHandOver, len(prepared))
+	for i, p := range prepared {
+		leases[i] = data.LeaseHandOver{JobID: p.JobID, Generation: p.Lease.Generation, Params: p.rawParams}
+	}
+	out := []workerproto.Assignment{}
+	current, err := s.Leases.HandOverLeases(w.ID, now, expires, leases)
+	if err != nil {
+		s.logger.Error("Failed to store lease parameters", zap.Uint("worker_id", w.ID), zap.Int("jobs", len(leases)), zap.Error(err))
+		for _, l := range leases {
+			if _, rerr := s.Leases.ReleaseLease(l.JobID, l.Generation, w.ID, false); rerr != nil {
+				s.logger.Error("Failed to release a lease", zap.String("job_id", l.JobID), zap.Error(rerr))
+			}
 		}
-		if ok {
-			a.Lease.ExpiresAt = expires.UTC()
+		return out
+	}
+	for _, p := range prepared {
+		if current.Has(p.JobID, p.Lease.Generation) {
+			p.Lease.ExpiresAt = expires.UTC()
+			out = append(out, p.Assignment)
 		}
 	}
+	return out
+}
+
+// preparedAssignment is an assignment with its encoded phase parameters.
+type preparedAssignment struct {
+	workerproto.Assignment
+	rawParams []byte
 }
 
 // failClaimed fails a job right after its claim (scene missing, no metadata...), as the local
@@ -653,7 +700,7 @@ func (s *Service) failClaimed(w *data.Worker, j *data.JobHistory, msg string) {
 
 // prepare builds the assignment of a claimed job. Jobs that cannot be assigned are failed,
 // or completed when there is nothing to do; ok is false for them.
-func (s *Service) prepare(w *data.Worker, j *data.JobHistory) (*workerproto.Assignment, bool) {
+func (s *Service) prepare(w *data.Worker, j *data.JobHistory) (*preparedAssignment, bool) {
 	scene, err := s.Scenes.GetByID(j.SceneID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -716,16 +763,6 @@ func (s *Service) prepare(w *data.Worker, j *data.JobHistory) (*workerproto.Assi
 		s.failClaimed(w, j, "failed to encode parameters")
 		return nil, false
 	}
-	if ok, err := s.Leases.SetLeaseParams(j.JobID, j.LeaseGeneration, w.ID, raw); err != nil || !ok {
-		if err != nil {
-			s.logger.Error("Failed to store lease parameters", zap.String("job_id", j.JobID), zap.Error(err))
-			if _, rerr := s.Leases.ReleaseLease(j.JobID, j.LeaseGeneration, w.ID, false); rerr != nil {
-				s.logger.Error("Failed to release a lease", zap.String("job_id", j.JobID), zap.Error(rerr))
-			}
-		}
-		return nil, false
-	}
-
 	now := s.now()
 	expires := now.Add(s.cfg.LeaseDuration)
 	if j.LeaseExpiresAt != nil {
@@ -736,7 +773,7 @@ func (s *Service) prepare(w *data.Worker, j *data.JobHistory) (*workerproto.Assi
 		s.failClaimed(w, j, err.Error())
 		return nil, false
 	}
-	return &workerproto.Assignment{
+	return &preparedAssignment{rawParams: raw, Assignment: workerproto.Assignment{
 		JobID:   j.JobID,
 		Phase:   phase,
 		SceneID: scene.ID,
@@ -749,7 +786,7 @@ func (s *Service) prepare(w *data.Worker, j *data.JobHistory) (*workerproto.Assi
 		Input:      input,
 		Params:     params,
 		AssignedAt: now.UTC(),
-	}, true
+	}}, true
 }
 
 func (s *Service) baseURL(w *data.Worker) string {
@@ -817,18 +854,20 @@ func (s *Service) Heartbeat(w *data.Worker, req workerproto.HeartbeatRequest) (*
 	reported := map[string]bool{}
 	var missing []string
 	expires := now.Add(s.cfg.LeaseDuration)
+	renewal := data.LeaseRenewals{WorkerID: w.ID, Now: now, ExpiresAt: expires, NotBefore: now.Add(-s.cfg.MaxAssignmentAge),
+		Jobs: make([]data.LeaseProgress, 0, len(req.Jobs))}
+	for _, hb := range req.Jobs {
+		renewal.Jobs = append(renewal.Jobs, data.LeaseProgress{JobID: hb.JobID, Generation: hb.Generation,
+			Progress: hb.Progress, Stage: string(hb.Stage), InputMode: string(hb.InputMode)})
+	}
+	renewed, err := s.Leases.RenewLeases(renewal)
+	if err != nil {
+		return nil, fmt.Errorf("failed to renew leases: %w", err)
+	}
 	for _, hb := range req.Jobs {
 		reported[hb.JobID] = true
-		ok, err := s.Leases.RenewLease(data.LeaseRenewal{
-			JobID: hb.JobID, Generation: hb.Generation, WorkerID: w.ID,
-			Now: now, ExpiresAt: expires, NotBefore: now.Add(-s.cfg.MaxAssignmentAge),
-			Progress: hb.Progress, Stage: string(hb.Stage), InputMode: string(hb.InputMode),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("failed to renew lease: %w", err)
-		}
 		st := workerproto.JobLeaseStatus{JobID: hb.JobID, Generation: hb.Generation, Status: workerproto.LeaseOK}
-		if ok {
+		if renewed.Has(hb.JobID, hb.Generation) {
 			e := expires.UTC()
 			st.LeaseExpiresAt = &e
 		} else {
