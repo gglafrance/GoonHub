@@ -158,13 +158,22 @@ func NewRBACService(roleRepo data.RoleRepository, permRepo data.PermissionReposi
 // RefreshCache reloads the roles, parents, settings and permissions and drops every cached
 // user access.
 func (s *RBACService) RefreshCache() error {
+	g, err := s.reloadGraph()
+	if err != nil {
+		return err
+	}
+	s.logger.Info("RBAC cache refreshed", zap.Int("roles", len(g.roles)), zap.Int("permissions", len(g.perms)))
+	return nil
+}
+
+func (s *RBACService) reloadGraph() (*rbacGraph, error) {
 	graph, err := s.roleRepo.LoadGraph()
 	if err != nil {
-		return fmt.Errorf("failed to load roles: %w", err)
+		return nil, fmt.Errorf("failed to load roles: %w", err)
 	}
 	perms, err := s.permRepo.List()
 	if err != nil {
-		return fmt.Errorf("failed to load permissions: %w", err)
+		return nil, fmt.Errorf("failed to load permissions: %w", err)
 	}
 	g := newRBACGraph(graph, perms)
 
@@ -175,8 +184,7 @@ func (s *RBACService) RefreshCache() error {
 	s.graphLoadedAt = s.now()
 	s.mu.Unlock()
 
-	s.logger.Info("RBAC cache refreshed", zap.Int("roles", len(g.roles)), zap.Int("permissions", len(perms)))
-	return nil
+	return g, nil
 }
 
 // refreshIfStale reloads the role graph when it is older than userAccessTTL. A failed reload
@@ -195,7 +203,8 @@ func (s *RBACService) refreshIfStale() {
 	if !stale {
 		return
 	}
-	if err := s.RefreshCache(); err != nil {
+	// a periodic reload, not a change: nothing to report unless it fails
+	if _, err := s.reloadGraph(); err != nil {
 		s.logger.Warn("Failed to reload the roles and permissions", zap.Error(err))
 	}
 }
