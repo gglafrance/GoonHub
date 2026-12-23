@@ -110,4 +110,23 @@ func TestSourceSiteFilters_Integration(t *testing.T) {
 	if !reflect.DeepEqual(facets, want) {
 		t.Fatalf("facets = %+v, want %+v", facets, want)
 	}
+
+	// The ids of a sort made in Go are kept, but not after a write: added, changed, deleted
+	all := func(want ...uint) {
+		t.Helper()
+		for range 2 { // read, then kept
+			if got := search(SearchParams{FetchAllIDs: true, SourceSites: []string{"xvideos.com"}}); !reflect.DeepEqual(got, want) {
+				t.Fatalf("all ids = %v, want %v", got, want)
+			}
+		}
+	}
+	all(3)
+	waitTask(index.AddDocuments([]SceneDocument{{ID: 7, Title: "g", SourceSite: "xvideos.com"}}, "id"))
+	all(3, 7)
+	waitTask(index.UpdateDocuments([]map[string]interface{}{{"id": 3, "source_site": "lpsg.com"}}, "id"))
+	all(7)
+	waitTask(index.DeleteDocument("7"))
+	if got := search(SearchParams{FetchAllIDs: true, SourceSites: []string{"xvideos.com"}}); len(got) != 0 {
+		t.Fatalf("all ids after the deletion = %v", got)
+	}
 }

@@ -204,15 +204,22 @@ func TestProfileRepositoryIntegration(t *testing.T) {
 	if err := db.Exec("INSERT INTO scene_tags (scene_id, tag_id) VALUES (?, ?), (?, ?)", a.ID, tag.ID, b.ID, tag.ID).Error; err != nil {
 		t.Fatal(err)
 	}
-	tops, err := repo.TopTags(ctx, owner.ID, time.Time{}, 5)
-	if err != nil || len(tops) != 1 || tops[0].ID != tag.ID || tops[0].Views != 4 {
-		t.Fatalf("top tags: %+v %v", tops, err)
+	actor := Actor{UUID: uuid.New(), Name: "prof-actor-" + suffix}
+	if err := db.Create(&actor).Error; err != nil {
+		t.Fatal(err)
 	}
-	if _, err := repo.TopActors(ctx, owner.ID, time.Time{}, 5); err != nil {
-		t.Fatalf("top actors: %v", err)
+	t.Cleanup(func() { db.Exec("DELETE FROM actors WHERE id = ?", actor.ID) })
+	if err := db.Exec("INSERT INTO scene_actors (scene_id, actor_id) VALUES (?, ?)", a.ID, actor.ID).Error; err != nil {
+		t.Fatal(err)
 	}
-	if _, err := repo.TopStudios(ctx, owner.ID, time.Time{}, 5); err != nil {
-		t.Fatalf("top studios: %v", err)
+	for _, since := range []time.Time{{}, now.AddDate(0, 0, -30)} {
+		tops, err := repo.Tops(ctx, owner.ID, since, 5)
+		if err != nil || len(tops.Tags) != 1 || tops.Tags[0].ID != tag.ID || len(tops.Actors) != 1 || tops.Actors[0].UUID != actor.UUID.String() || len(tops.Studios) != 0 {
+			t.Fatalf("tops since %v: %+v %v", since, tops, err)
+		}
+		if since.IsZero() && tops.Tags[0].Views != 4 {
+			t.Fatalf("tag views: %+v", tops.Tags)
+		}
 	}
 
 	// Playlists: public ones only, cover = first live scene

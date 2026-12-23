@@ -62,7 +62,7 @@ type ProfileJizzSummary struct {
 const ratingBucketSQL = "(ROUND(r.rating * 2) / 2)"
 
 func (r *ProfileRepositoryImpl) RatingSummary(ctx context.Context, userID uint) (*ProfileRatingSummary, error) {
-	from := `FROM user_scene_ratings r JOIN scenes s ON s.id = r.scene_id AND ` + liveSceneSQL("s") + ` WHERE r.user_id = ?`
+	from := `FROM user_scene_ratings r WHERE r.user_id = ? AND ` + liveSceneRefSQL("r.scene_id")
 	var buckets []ProfileRatingBucket
 	if err := r.DB.WithContext(ctx).Raw(`SELECT `+ratingBucketSQL+`::float8 AS rating, COUNT(*) AS count `+from+
 		` GROUP BY 1 ORDER BY 1`, userID).Scan(&buckets).Error; err != nil {
@@ -79,7 +79,7 @@ func (r *ProfileRepositoryImpl) RatingSummary(ctx context.Context, userID uint) 
 }
 
 func (r *ProfileRepositoryImpl) RatedScenes(ctx context.Context, userID uint, q ProfileListQuery) ([]ProfileSceneRef, int64, error) {
-	from := `FROM user_scene_ratings r JOIN scenes s ON s.id = r.scene_id AND ` + liveSceneSQL("s") + ` WHERE r.user_id = ?`
+	from := `FROM user_scene_ratings r WHERE r.user_id = ? AND ` + liveSceneRefSQL("r.scene_id")
 	args := []any{userID}
 	if q.Rating != nil {
 		from += ` AND ` + ratingBucketSQL + ` = CAST(? AS numeric)`
@@ -109,7 +109,7 @@ func (r *ProfileRepositoryImpl) RatedScenes(ctx context.Context, userID uint, q 
 }
 
 func (r *ProfileRepositoryImpl) LikedScenesPage(ctx context.Context, userID uint, q ProfileListQuery) ([]ProfileSceneRef, int64, error) {
-	from := `FROM user_scene_likes l JOIN scenes s ON s.id = l.scene_id AND ` + liveSceneSQL("s") + ` WHERE l.user_id = ?`
+	from := `FROM user_scene_likes l WHERE l.user_id = ? AND ` + liveSceneRefSQL("l.scene_id")
 	order := "l.created_at DESC, l.scene_id DESC"
 	if q.Sort == ProfileSortLikedAsc {
 		order = "l.created_at ASC, l.scene_id ASC"
@@ -128,11 +128,10 @@ func (r *ProfileRepositoryImpl) LikedScenesPage(ctx context.Context, userID uint
 
 // jizzFromSQL: the user's scenes with an O count, the date of their last O (the last dated
 // event, else the last change of the count; bound: user twice).
-const jizzFromSQL = `FROM user_scene_jizzed j
-	JOIN scenes s ON s.id = j.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
+var jizzFromSQL = `FROM user_scene_jizzed j
 	LEFT JOIN (SELECT e.scene_id, MAX(e.jizzed_at) AS last FROM user_scene_jizz_events e
 		WHERE e.user_id = ? GROUP BY e.scene_id) le ON le.scene_id = j.scene_id
-	WHERE j.user_id = ? AND j.count > 0`
+	WHERE j.user_id = ? AND j.count > 0 AND ` + liveSceneRefSQL("j.scene_id")
 
 func (r *ProfileRepositoryImpl) JizzScenes(ctx context.Context, userID uint, q ProfileListQuery) ([]ProfileSceneRef, int64, error) {
 	order := "at DESC, j.count DESC"
@@ -141,8 +140,7 @@ func (r *ProfileRepositoryImpl) JizzScenes(ctx context.Context, userID uint, q P
 	}
 	var total int64
 	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM user_scene_jizzed j
-		JOIN scenes s ON s.id = j.scene_id AND `+liveSceneSQL("s")+`
-		WHERE j.user_id = ? AND j.count > 0`, userID).Scan(&total).Error; err != nil {
+		WHERE j.user_id = ? AND j.count > 0 AND `+liveSceneRefSQL("j.scene_id"), userID).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var rows []ProfileSceneRef
@@ -156,8 +154,7 @@ func (r *ProfileRepositoryImpl) JizzScenes(ctx context.Context, userID uint, q P
 func (r *ProfileRepositoryImpl) JizzSummary(ctx context.Context, userID uint) (*ProfileJizzSummary, error) {
 	var out ProfileJizzSummary
 	if err := r.DB.WithContext(ctx).Raw(`SELECT COALESCE(SUM(j.count), 0) AS total, COUNT(*) AS scenes FROM user_scene_jizzed j
-		JOIN scenes s ON s.id = j.scene_id AND `+liveSceneSQL("s")+`
-		WHERE j.user_id = ? AND j.count > 0`, userID).Scan(&out).Error; err != nil {
+		WHERE j.user_id = ? AND j.count > 0 AND `+liveSceneRefSQL("j.scene_id"), userID).Scan(&out).Error; err != nil {
 		return nil, err
 	}
 	return &out, nil

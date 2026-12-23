@@ -1,10 +1,13 @@
 package middleware
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -98,4 +101,66 @@ func TestGzipNotWithoutAcceptEncoding(t *testing.T) {
 	if enc := w.Header().Get("Content-Encoding"); enc != "" {
 		t.Fatalf("Content-Encoding = %q without Accept-Encoding", enc)
 	}
+}
+
+// The writers are reused from one response to the next: each body must decode to its own data.
+func TestGzipBodiesDecode(t *testing.T) {
+	r := gin.New()
+	r.Use(Gzip())
+	r.GET("/body/:n", func(c *gin.Context) {
+		n, _ := strconv.Atoi(c.Param("n"))
+		c.String(http.StatusOK, strings.Repeat(c.Param("n")+",", n))
+	})
+	r.GET("/events", func(c *gin.Context) {
+		for range 3 {
+			_, _ = c.Writer.WriteString("data: x\n\n")
+			c.Writer.Flush()
+		}
+	})
+	for _, n := range []int{1, 50000, 3, 700} {
+		w := gzipGet(r, "/body/"+strconv.Itoa(n), "")
+		if got, want := gunzip(t, w.Body), strings.Repeat(strconv.Itoa(n)+",", n); got != want {
+			t.Fatalf("body %d: %d bytes decoded, want %d", n, len(got), len(want))
+		}
+		if vary := w.Header().Get("Vary"); vary != "Accept-Encoding" {
+			t.Fatalf("Vary = %q", vary)
+		}
+	}
+	if got := gunzip(t, gzipGet(r, "/events", "").Body); got != strings.Repeat("data: x\n\n", 3) {
+		t.Fatalf("events = %q", got)
+	}
+}
+
+// Errors, bodies already compressed and empty answers are sent as they are.
+func TestGzipLeavesErrorsAndEncodedBodies(t *testing.T) {
+	r := gin.New()
+	r.Use(Gzip())
+	r.GET("/error", func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "not found"}) })
+	r.GET("/empty", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	r.GET("/encoded", func(c *gin.Context) {
+		c.Header("Content-Encoding", "br")
+		_, _ = c.Writer.Write([]byte("encoded"))
+	})
+	if w := gzipGet(r, "/error", ""); w.Code != http.StatusNotFound || w.Body.String() != `{"error":"not found"}` || w.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("error: %d %q %q", w.Code, w.Body.String(), w.Header().Get("Content-Encoding"))
+	}
+	if w := gzipGet(r, "/empty", ""); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("empty: %d, %d bytes", w.Code, w.Body.Len())
+	}
+	if w := gzipGet(r, "/encoded", ""); w.Body.String() != "encoded" {
+		t.Fatalf("encoded: %q", w.Body.String())
+	}
+}
+
+func gunzip(t *testing.T, r io.Reader) string {
+	t.Helper()
+	zr, err := gzip.NewReader(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

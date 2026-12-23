@@ -133,18 +133,23 @@ func (r *WatchHistoryRepositoryImpl) ListUserLatestWatches(userID uint, limit in
 // latestWatches returns the most recent watch of each scene of the user, most recent first,
 // paginated.
 func (r *WatchHistoryRepositoryImpl) latestWatches(userID uint, limit, offset int) ([]UserSceneWatch, error) {
+	if watches, ok, err := recentWatches(r.DB, userID, offset+limit, ""); err != nil {
+		return nil, err
+	} else if ok {
+		return watches[min(offset, len(watches)):], nil
+	}
 	var watches []UserSceneWatch
 	// Get most recent watch for each scene using window function with proper ordering and pagination
 	err := r.DB.Raw(`
 		WITH ranked AS (
-			SELECT *, ROW_NUMBER() OVER (PARTITION BY scene_id ORDER BY watched_at DESC) as rn
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY scene_id ORDER BY watched_at DESC, id DESC) as rn
 			FROM user_scene_watches
 			WHERE user_id = ?
 		)
 		SELECT id, user_id, scene_id, watched_at, watch_duration, last_position, completed, created_at, updated_at
 		FROM ranked
 		WHERE rn = 1
-		ORDER BY watched_at DESC
+		ORDER BY watched_at DESC, id DESC
 		LIMIT ? OFFSET ?
 	`, userID, limit, offset).Scan(&watches).Error
 	if err != nil {
@@ -270,6 +275,11 @@ func (r *WatchHistoryRepositoryImpl) GetDailyActivityCounts(userID uint, since t
 }
 
 func (r *WatchHistoryRepositoryImpl) GetWatchedSceneIDs(userID uint, limit int) ([]uint, error) {
+	if watches, ok, err := recentWatches(r.DB, userID, limit, ""); err != nil {
+		return nil, err
+	} else if ok {
+		return sceneIDsOfWatches(watches), nil
+	}
 	var ids []uint
 	err := r.DB.Raw(`
 		SELECT scene_id FROM user_scene_watches

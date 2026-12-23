@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 )
 
@@ -65,5 +64,5 @@ func shouldGzip(c *gin.Context) bool {
 
 // Gzip compresses the API responses (JSON, VTT...) on the fly, see shouldGzip.
 func Gzip() gin.HandlerFunc {
-	return gzip.Gzip(gzip.DefaultCompression, gzip.WithCustomShouldCompressFn(shouldGzip))
+	return gzipHandler(shouldGzip)
 }

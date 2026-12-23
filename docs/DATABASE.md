@@ -97,7 +97,7 @@ Main content table storing video/scene metadata and processing state. Originally
 - Partial indexes of the homepage widgets and profile blocks (migration 111), read with index-only
   scans instead of the scenes heap. The queries repeat each predicate word for word
   (`internal/data/scene_live_sql.go`, `visibleScenesSQL`):
-  - `idx_scenes_live` on `id` INCLUDE `(duration, height, size, storage_path_id, studio_id, studio, created_at)`
+  - `idx_scenes_live` on `id` INCLUDE `(duration, width, height, size, storage_path_id, studio_id, studio, created_at)`
     WHERE deleted_at IS NULL AND trashed_at IS NULL (library counts and totals, widget filters)
   - `idx_scenes_gone` on `id` WHERE deleted_at IS NOT NULL OR trashed_at IS NOT NULL (the "scene of
     this row is live" check becomes an anti join on this small index)

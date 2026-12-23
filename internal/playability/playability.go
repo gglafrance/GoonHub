@@ -6,6 +6,7 @@
 package playability
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -96,12 +97,35 @@ func IsBrowserPlayable(path, videoCodec, audioCodec string) bool {
 // SQLUnplayable returns a PostgreSQL condition (with "?" placeholders, as used by GORM) that
 // is true exactly when Check returns StatusUnplayable for the given columns.
 func SQLUnplayable(pathCol, videoCol, audioCol string) (string, []any) {
-	container := "COALESCE(lower(substring(" + pathCol + ` from '\.([^./]+)$')), '')`
 	video := "lower(btrim(COALESCE(" + videoCol + ", '')))"
 	audio := "lower(btrim(COALESCE(" + audioCol + ", '')))"
+	// a missing path has no extension: unplayable, not unknown
+	container, args := SQLHasExtension("COALESCE("+pathCol+", '')", playableContainers)
 	cond := "(" + video + " <> '' AND (" +
-		container + " NOT IN ? OR " +
+		"NOT " + container + " OR " +
 		video + " NOT IN ? OR " +
 		"(" + audio + " <> '' AND " + audio + " NOT IN ?)))"
-	return cond, []any{playableContainers, playableVideoCodecs, playableAudioCodecs}
+	return cond, append(args, playableVideoCodecs, playableAudioCodecs)
+}
+
+// SQLHasExtension returns the condition that is true when a path ends with a dot and one of the
+// lower-case extensions, in any case. The end of the path is compared, one comparison per length
+// of extension: a regular expression per row costs more than reading the row.
+func SQLHasExtension(pathCol string, extensions []string) (string, []any) {
+	byLen := map[int][]string{}
+	var lens []int
+	for _, ext := range extensions {
+		n := len(ext) + 1
+		if byLen[n] == nil {
+			lens = append(lens, n)
+		}
+		byLen[n] = append(byLen[n], "."+ext)
+	}
+	conds := make([]string, len(lens))
+	args := make([]any, len(lens))
+	for i, n := range lens {
+		conds[i] = fmt.Sprintf("lower(right(%s, %d)) IN ?", pathCol, n)
+		args[i] = byLen[n]
+	}
+	return "(" + strings.Join(conds, " OR ") + ")", args
 }

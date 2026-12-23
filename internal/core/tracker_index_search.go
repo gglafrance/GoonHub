@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -277,8 +278,48 @@ func buildTextConditions(q searchquery.Query, mode searchquery.Mode) ([]data.Tra
 	for i, t := range rankToks {
 		ors[i] = "'" + t + "':*"
 	}
-	rank := "ts_rank_cd(t.search_tsv, to_tsquery('simple', ?)) + word_similarity(?, lower(t.title))"
-	return conds, rank, []any{strings.Join(ors, " | "), strings.Join(rankText, " ")}
+	tsq := strings.Join(ors, " | ")
+	density, args := coverDensitySQL(rankToks, tsq)
+	return conds, density + " + word_similarity(?, lower(t.title))", append(args, strings.Join(rankText, " "))
+}
+
+var asciiWordRe = regexp.MustCompile(`^[a-z]+$`)
+
+// coverDensitySQL is ts_rank_cd(t.search_tsv, tsq) where tsq is any of the tokens (prefixes): the
+// sum of the weights of their positions (A 1.0, B 0.4, C 0.2). Each call of ts_rank_cd costs about
+// ten times ts_rank (it clears a large buffer per word of the query), so ts_rank answers first for the
+// usual rows: nothing found, or found only in the tags and the description, once per word. Its value is then
+// the same sum (up to a constant factor), and no other repartition of the positions gives the sums 0.2 to
+// 0.8. This needs one lexeme per token and no word matching two tokens; the other rows and
+// queries use ts_rank_cd.
+func coverDensitySQL(tokens []string, tsq string) (string, []any) {
+	const exact = "ts_rank_cd(t.search_tsv, to_tsquery('simple', ?))"
+	for i, a := range tokens {
+		if !asciiWordRe.MatchString(a) {
+			return exact, []any{tsq}
+		}
+		for j, b := range tokens {
+			if i != j && strings.HasPrefix(b, a) {
+				return exact, []any{tsq}
+			}
+		}
+	}
+	// a document holding k words of weight C and a query of as many tokens give the values
+	words := make([]string, len(tokens))
+	for i := range words {
+		words[i] = "z" + strconv.Itoa(i) + ":*"
+	}
+	refQuery := "'" + strings.Join(words, " | ") + "'::tsquery"
+	var sb strings.Builder
+	sb.WriteString("CASE ts_rank(t.search_tsv, to_tsquery('simple', ?)) WHEN 0 THEN 0")
+	doc := ""
+	for k := 1; k <= 4; k++ {
+		doc += " z0x" + strconv.Itoa(k) + ":" + strconv.Itoa(k) + "C"
+		ref := "('" + doc[1:] + "'::tsvector, " + refQuery + ")"
+		sb.WriteString(" WHEN ts_rank" + ref + " THEN ts_rank_cd" + ref)
+	}
+	sb.WriteString(" ELSE " + exact + " END")
+	return sb.String(), []any{tsq, tsq}
 }
 
 // --- search ---
@@ -361,7 +402,7 @@ func (s *TrackerIndexService) Search(ctx context.Context, req TrackerSearchReque
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	if len(indexIDs) > 0 {
-		section, err := s.searchIndex(req, parsed, mode, indexIDs, rules, sortKey)
+		section, err := s.searchIndex(ctx, req, parsed, mode, indexIDs, rules, sortKey)
 		if err != nil {
 			return nil, err
 		}
@@ -386,7 +427,7 @@ func (s *TrackerIndexService) Search(ctx context.Context, req TrackerSearchReque
 	return resp, nil
 }
 
-func (s *TrackerIndexService) searchIndex(req TrackerSearchRequest, parsed searchquery.Query, mode searchquery.Mode, ids []uint,
+func (s *TrackerIndexService) searchIndex(ctx context.Context, req TrackerSearchRequest, parsed searchquery.Query, mode searchquery.Mode, ids []uint,
 	rules []data.TrackerExclusion, sortKey string) (*TrackerIndexSection, error) {
 	perPage := req.PerPage
 	if perPage <= 0 || perPage > 100 {
@@ -401,7 +442,7 @@ func (s *TrackerIndexService) searchIndex(req TrackerSearchRequest, parsed searc
 	if !req.ShowExcluded {
 		params.Exclusions = rules
 	}
-	res, err := s.repo.Search(params)
+	res, err := s.repo.Search(ctx, params)
 	if err != nil {
 		return nil, apperrors.NewInternalError("failed to search the tracker index", err)
 	}

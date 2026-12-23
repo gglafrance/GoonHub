@@ -1,6 +1,9 @@
 package data
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,7 +49,7 @@ type TrackerIndexRepository interface {
 	ResetFailedDetails(accountID uint) (int64, error)
 	SetFiles(id uint, files []TrackerFile) error
 	GetTorrent(accountID uint, externalID string) (*TrackerTorrent, error)
-	Search(q TrackerSearchParams) (*TrackerSearchResult, error)
+	Search(ctx context.Context, q TrackerSearchParams) (*TrackerSearchResult, error)
 	CategoryFacets(accountIDs []uint) ([]TrackerFacet, error)
 	TopTags(accountIDs []uint, limit int) ([]TrackerFacet, error)
 	IndexStats(accountID uint) (*TrackerIndexStats, error)
@@ -209,7 +212,8 @@ const TrackerWordSimilarity = 0.5
 
 // TrackerIndexRepositoryImpl implements TrackerIndexRepository.
 type TrackerIndexRepositoryImpl struct {
-	DB *gorm.DB
+	DB    *gorm.DB
+	cache trackerIndexCache
 }
 
 // NewTrackerIndexRepository creates the repository.
@@ -331,6 +335,7 @@ func (r *TrackerIndexRepositoryImpl) SaveCrawlState(s *TrackerCrawlState) error 
 }
 
 func (r *TrackerIndexRepositoryImpl) PurgeIndex(accountID uint) (int64, error) {
+	defer r.cache.changed()
 	var n int64
 	err := r.DB.Transaction(func(tx *gorm.DB) error {
 		res := tx.Exec(`DELETE FROM tracker_torrents WHERE account_id = ?`, accountID)
@@ -399,6 +404,7 @@ func (r *TrackerIndexRepositoryImpl) UpsertTorrents(accountID uint, rows []Track
 	if len(rows) == 0 {
 		return 0, nil
 	}
+	defer r.cache.changed()
 	now := time.Now()
 	inserted := 0
 	for start := 0; start < len(rows); start += 100 {
@@ -456,6 +462,7 @@ func (r *TrackerIndexRepositoryImpl) NextDetailsPending(accountID uint, backlog 
 }
 
 func (r *TrackerIndexRepositoryImpl) ApplyDetails(id uint, d TrackerTorrentDetails) error {
+	defer r.cache.changed()
 	desc, images, extra := d.Description, jsonOr(d.Images, "[]"), jsonOr(d.Extra, "{}")
 	if d.Excluded {
 		desc, images, extra = "", "[]", "{}"
@@ -487,16 +494,19 @@ func (r *TrackerIndexRepositoryImpl) ApplyDetails(id uint, d TrackerTorrentDetai
 }
 
 func (r *TrackerIndexRepositoryImpl) MarkDetailsFailed(id uint) error {
+	defer r.cache.changed()
 	return r.DB.Exec(`UPDATE tracker_torrents SET details_failed_at = NOW(), details_wanted = FALSE WHERE id = ?`, id).Error
 }
 
 func (r *TrackerIndexRepositoryImpl) ResetFailedDetails(accountID uint) (int64, error) {
+	defer r.cache.changed()
 	res := r.DB.Exec(`UPDATE tracker_torrents SET details_failed_at = NULL, details_wanted = TRUE
 		WHERE account_id = ? AND details_failed_at IS NOT NULL AND NOT excluded`, accountID)
 	return res.RowsAffected, res.Error
 }
 
 func (r *TrackerIndexRepositoryImpl) SetFiles(id uint, files []TrackerFile) error {
+	defer r.cache.changed()
 	return r.DB.Exec(`UPDATE tracker_torrents SET files = ?::jsonb, files_fetched_at = NOW(),
 		file_count = CASE WHEN ? > 0 THEN ? ELSE file_count END WHERE id = ?`,
 		jsonOr(files, "[]"), len(files), len(files), id).Error
@@ -564,6 +574,7 @@ func (r *TrackerIndexRepositoryImpl) DeleteExclusion(id uint) error {
 }
 
 func (r *TrackerIndexRepositoryImpl) ApplyIndexExclusions(rules []TrackerExclusion) (int64, int64, error) {
+	defer r.cache.changed()
 	var conds []string
 	var args []any
 	for _, e := range rules {
@@ -825,54 +836,115 @@ const trackerListColumns = `t.id, t.account_id, t.external_id, t.title, t.catego
 	t.leechers, t.snatched, t.uploader, t.added_at, t.freeleech, t.images, t.extra, t.files_fetched_at,
 	t.details_fetched_at, t.first_seen_at, t.last_seen_at`
 
-func (r *TrackerIndexRepositoryImpl) Search(q TrackerSearchParams) (*TrackerSearchResult, error) {
+// Search returns a page of the index. The ids are found and ordered first, then only the rows of the
+// page are read (the descriptions and pictures of a broad search are most of its cost). The ids of
+// the sorts which need every match are kept for the next pages until the index changes.
+func (r *TrackerIndexRepositoryImpl) Search(ctx context.Context, q TrackerSearchParams) (*TrackerSearchResult, error) {
 	where, args := q.whereSQL()
 	limit := q.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	offset := max(q.Offset, 0)
 	dir := "ASC"
 	if q.Desc {
 		dir = "DESC"
 	}
 	order := ""
 	var orderArgs []any
+	// idx_tracker_torrents_added gives this order without reading every match
+	byDate := false
 	if q.Sort == "relevance" && q.RankSQL != "" {
 		order = "(" + q.RankSQL + ") DESC, t.added_at DESC NULLS LAST"
 		orderArgs = q.RankArgs
 	} else if col, ok := trackerSortColumns[q.Sort]; ok {
 		order = col + " " + dir + " NULLS LAST"
+		byDate = q.Sort == "added"
 	} else {
 		order = "t.added_at DESC NULLS LAST"
+		byDate = true
 	}
 	order += ", t.id DESC"
+
+	// the ids read: the page, or the first ones of the search when every match is sorted anyway
+	from, count := offset, limit
+	if !byDate && offset+limit <= trackerSearchWindow {
+		from, count = 0, trackerSearchWindow
+	}
+	all := append(append(append([]any{}, args...), orderArgs...), count, from)
+	sqlStr := "SELECT t.id FROM tracker_torrents t WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?"
+	key := trackerSearchKey(sqlStr, all)
+
 	out := &TrackerSearchResult{}
-	sqlStr := "SELECT " + trackerListColumns + " FROM tracker_torrents t WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?"
-	all := append(append(append([]any{}, args...), orderArgs...), limit, max(q.Offset, 0))
-	var total int
-	countArgs := append(append([]any{}, args...), TrackerSearchCountCap+1)
-	err := r.DB.Transaction(func(tx *gorm.DB) error {
-		// typo tolerance of the smart search ("<%" operator): one wrong letter in a 5 letter
-		// word is about 0.57, the default threshold is 0.6
-		if err := tx.Exec(fmt.Sprintf("SET LOCAL pg_trgm.word_similarity_threshold = %.2f", TrackerWordSimilarity)).Error; err != nil {
-			return err
+	version := r.cache.current()
+	found, cached := r.cache.getSearch(key)
+	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if !cached {
+			// typo tolerance of the smart search ("<%" operator): one wrong letter in a 5 letter
+			// word is about 0.57, the default threshold is 0.6
+			if err := tx.Exec(fmt.Sprintf("SET LOCAL pg_trgm.word_similarity_threshold = %.2f", TrackerWordSimilarity)).Error; err != nil {
+				return err
+			}
+			if err := tx.Raw(sqlStr, all...).Scan(&found.ids).Error; err != nil {
+				return fmt.Errorf("search tracker index: %w", err)
+			}
+			if n := len(found.ids); n < count && (n > 0 || from == 0) {
+				// the last matches are among them
+				found.total = min(from+n, TrackerSearchCountCap+1)
+			} else {
+				countArgs := append(append([]any{}, args...), TrackerSearchCountCap+1)
+				if err := tx.Raw("SELECT count(*) FROM (SELECT 1 FROM tracker_torrents t WHERE "+where+" LIMIT ?) x", countArgs...).Scan(&found.total).Error; err != nil {
+					return fmt.Errorf("count tracker index: %w", err)
+				}
+			}
 		}
-		if err := tx.Raw(sqlStr, all...).Scan(&out.Items).Error; err != nil {
-			return fmt.Errorf("search tracker index: %w", err)
+		page := found.ids[min(offset-from, len(found.ids)):min(offset-from+limit, len(found.ids))]
+		if len(page) == 0 {
+			return nil
 		}
-		if err := tx.Raw("SELECT count(*) FROM (SELECT 1 FROM tracker_torrents t WHERE "+where+" LIMIT ?) x", countArgs...).Scan(&total).Error; err != nil {
-			return fmt.Errorf("count tracker index: %w", err)
+		var rows []TrackerTorrent
+		if err := tx.Raw("SELECT "+trackerListColumns+" FROM tracker_torrents t WHERE t.id = ANY(?)", pq.Array(uintsToInt64(page))).Scan(&rows).Error; err != nil {
+			return fmt.Errorf("read tracker index page: %w", err)
+		}
+		byID := make(map[uint]int, len(rows))
+		for i := range rows {
+			byID[rows[i].ID] = i
+		}
+		out.Items = make([]TrackerTorrent, 0, len(page))
+		for _, id := range page {
+			if i, ok := byID[id]; ok {
+				out.Items = append(out.Items, rows[i])
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if total > TrackerSearchCountCap {
-		total, out.Capped = TrackerSearchCountCap, true
+	if !cached {
+		r.cache.putSearch(version, key, found)
 	}
-	out.Total = total
+	out.Total = found.total
+	if out.Total > TrackerSearchCountCap {
+		out.Total, out.Capped = TrackerSearchCountCap, true
+	}
 	return out, nil
+}
+
+// trackerSearchKey identifies a query and its arguments.
+func trackerSearchKey(sqlStr string, args []any) string {
+	var sb strings.Builder
+	sb.WriteString(sqlStr)
+	for _, a := range args {
+		switch v := a.(type) {
+		case time.Time:
+			a = v.UnixNano()
+		case driver.Valuer:
+			a, _ = v.Value()
+		}
+		fmt.Fprintf(&sb, "\x00%T:%v", a, a)
+	}
+	return sb.String()
 }
 
 func (r *TrackerIndexRepositoryImpl) CategoryFacets(accountIDs []uint) ([]TrackerFacet, error) {
@@ -895,12 +967,22 @@ func (r *TrackerIndexRepositoryImpl) TopTags(accountIDs []uint, limit int) ([]Tr
 }
 
 func (r *TrackerIndexRepositoryImpl) IndexStats(accountID uint) (*TrackerIndexStats, error) {
+	if s, ok := r.cache.getStats(accountID); ok {
+		return &s, nil
+	}
+	version := r.cache.current()
 	var s TrackerIndexStats
-	err := r.DB.Raw(`SELECT count(*) FILTER (WHERE NOT excluded) AS torrents,
-		count(*) FILTER (WHERE details_fetched_at IS NOT NULL AND NOT excluded) AS with_details,
-		count(*) FILTER (WHERE details_wanted AND details_fetched_at IS NULL AND details_failed_at IS NULL AND NOT excluded) AS details_queued,
-		count(*) FILTER (WHERE excluded) AS excluded,
-		max(added_at) AS newest
-		FROM tracker_torrents WHERE account_id = ?`, accountID).Scan(&s).Error
-	return &s, err
+	// each count has its index (migration 158): one scan of the table would read all of it
+	err := r.DB.Raw(`SELECT total - excluded AS torrents, with_details, details_queued, excluded, newest FROM (SELECT
+		(SELECT count(*) FROM tracker_torrents WHERE account_id = @id) AS total,
+		(SELECT count(*) FROM tracker_torrents WHERE account_id = @id AND details_fetched_at IS NOT NULL AND NOT excluded) AS with_details,
+		(SELECT count(*) FROM tracker_torrents WHERE account_id = @id AND details_wanted AND details_fetched_at IS NULL
+			AND details_failed_at IS NULL AND NOT excluded) AS details_queued,
+		(SELECT count(*) FROM tracker_torrents WHERE account_id = @id AND excluded) AS excluded,
+		(SELECT max(added_at) FROM tracker_torrents WHERE account_id = @id) AS newest) c`, sql.Named("id", accountID)).Scan(&s).Error
+	if err != nil {
+		return &s, err
+	}
+	r.cache.putStats(version, accountID, s)
+	return &s, nil
 }

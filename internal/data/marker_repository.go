@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -571,16 +572,18 @@ func (r *MarkerRepositoryImpl) GetRandomThumbnailsForLabels(userID uint, labels 
 	}
 
 	filter, filterArgs := markerFilterSQL(opts, "um", false)
-	args := append([]any{userID, labels}, filterArgs...)
+	args := append([]any{pq.StringArray(uniqueStrings(labels)), userID}, filterArgs...)
 	args = append(args, perLabel)
 
+	// Drawn label by label (one index lookup each), not by sorting the markers of every label
 	var results []result
 	err := r.DB.Raw(`
-		SELECT label, id, updated_at FROM (
-			SELECT um.label, um.id, um.updated_at, ROW_NUMBER() OVER (PARTITION BY um.label ORDER BY RANDOM()) as rn
-			FROM user_scene_markers um
-			WHERE `+VisibleMarkersSQL("um")+` AND um.label IN ? AND um.thumbnail_path != '' AND um.thumbnail_path IS NOT NULL`+filter+`
-		) sub WHERE rn <= ?
+		SELECT l.label, x.id, x.updated_at FROM unnest(?::text[]) AS l(label)
+		CROSS JOIN LATERAL (
+			SELECT um.id, um.updated_at FROM user_scene_markers um
+			WHERE um.label = l.label AND `+VisibleMarkersSQL("um")+` AND um.thumbnail_path != '' AND um.thumbnail_path IS NOT NULL`+filter+`
+			ORDER BY RANDOM() LIMIT ?
+		) x
 	`, args...).Scan(&results).Error
 	if err != nil {
 		return nil, err

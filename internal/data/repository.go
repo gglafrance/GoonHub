@@ -727,8 +727,21 @@ func (r *SceneRepositoryImpl) GetSceneIDsWithoutPornDBID() ([]uint, error) {
 }
 
 func (r *SceneRepositoryImpl) ListPopular(limit int) ([]Scene, error) {
+	// The viewed scenes have their index (idx_scenes_live_view_count); the ones never viewed are
+	// only read when there are not enough of them
 	var scenes []Scene
-	err := r.DB.Where("trashed_at IS NULL").
+	err := r.DB.Where("trashed_at IS NULL AND view_count > 0").
+		Order("view_count DESC").
+		Limit(limit).
+		Find(&scenes).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(scenes) >= limit {
+		return scenes, nil
+	}
+	scenes = nil
+	err = r.DB.Where("trashed_at IS NULL").
 		Order("view_count DESC").
 		Limit(limit).
 		Find(&scenes).Error

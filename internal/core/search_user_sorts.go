@@ -131,24 +131,15 @@ func orderByKeys(ids []uint, keys map[uint]float64, desc bool) []uint {
 // key come after all the others in both directions; otherwise a missing key reads as the zero
 // value. The keys are looked up once (not in each comparison): the order is total, so it is
 // the same as any sort with this comparison.
+//
+// Only the ids with a key are compared by it (a few interactions among the whole library); the
+// others all have the same one, so they are in id order, merged at their place.
 func orderIDsByKey[K int64 | float64](ids []uint, keys map[uint]K, desc, missingLast bool) []uint {
 	type entry struct {
 		id  uint
 		key K
-		has bool
 	}
-	entries := make([]entry, len(ids))
-	for i, id := range ids {
-		k, ok := keys[id]
-		entries[i] = entry{id: id, key: k, has: ok}
-	}
-	slices.SortFunc(entries, func(a, b entry) int {
-		if missingLast && a.has != b.has {
-			if a.has {
-				return -1
-			}
-			return 1
-		}
+	compare := func(a, b entry) int {
 		if a.key != b.key {
 			if (a.key > b.key) == desc {
 				return -1
@@ -156,10 +147,33 @@ func orderIDsByKey[K int64 | float64](ids []uint, keys map[uint]K, desc, missing
 			return 1
 		}
 		return cmp.Compare(a.id, b.id)
-	})
-	ordered := make([]uint, len(entries))
-	for i, e := range entries {
-		ordered[i] = e.id
 	}
-	return ordered
+	keyed := make([]entry, 0, min(len(ids), len(keys)))
+	missing := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if k, ok := keys[id]; ok {
+			keyed = append(keyed, entry{id: id, key: k})
+		} else {
+			missing = append(missing, id)
+		}
+	}
+	slices.SortFunc(keyed, compare)
+	slices.Sort(missing) // usually already sorted
+
+	ordered := make([]uint, 0, len(ids))
+	if missingLast {
+		for _, e := range keyed {
+			ordered = append(ordered, e.id)
+		}
+		return append(ordered, missing...)
+	}
+	next := 0
+	for _, e := range keyed {
+		for next < len(missing) && compare(entry{id: missing[next]}, e) < 0 {
+			ordered = append(ordered, missing[next])
+			next++
+		}
+		ordered = append(ordered, e.id)
+	}
+	return append(ordered, missing[next:]...)
 }

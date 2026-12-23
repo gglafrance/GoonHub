@@ -172,6 +172,11 @@ func (r *DuelRepositoryImpl) PoolItems(q PoolQuery) ([]uint, int64, error) {
 	if !ok {
 		return nil, 0, fmt.Errorf("unknown pool source %q for %q", q.Pool.Source, q.ItemType)
 	}
+	if q.ItemType == RankedScene && q.Pool.Source == PoolWatched && q.Pool.Order != PoolOrderRandom && q.Pool.Order != PoolOrderTop {
+		if ids, total, ok, err := r.latestWatchedScenes(q.UserID, q.Limit); ok || err != nil {
+			return ids, total, err
+		}
+	}
 	ref := q.RefID
 	if src.arg == poolArgID {
 		ref = q.Pool.ID
@@ -216,6 +221,24 @@ func (r *DuelRepositoryImpl) PoolItems(q PoolQuery) ([]uint, int64, error) {
 		ids[i], total = row.ID, row.Total
 	}
 	return ids, total, nil
+}
+
+// latestWatchedScenes is PoolItems for the live scenes the user watched, the last watched first.
+// Their number comes from the scene index of the history, and the first ones from its newest
+// watches: the whole history is not grouped nor sorted. ok is false when too many are asked for.
+func (r *DuelRepositoryImpl) latestWatchedScenes(userID uint, limit int) (ids []uint, total int64, ok bool, err error) {
+	if limit <= 0 || limit > recentWatchesMaxScenes {
+		return nil, 0, false, nil
+	}
+	watches, ok, err := recentWatchesBy(r.DB, "w.watched_at DESC, w.scene_id DESC", userID, limit, liveSceneRefSQL("w.scene_id"))
+	if err != nil || !ok {
+		return nil, 0, false, err
+	}
+	if err := r.DB.Raw(`SELECT COUNT(DISTINCT w.scene_id) FROM user_scene_watches w WHERE w.user_id = ? AND `+
+		liveSceneRefSQL("w.scene_id"), userID).Scan(&total).Error; err != nil {
+		return nil, 0, false, err
+	}
+	return sceneIDsOfWatches(watches), total, true, nil
 }
 
 // PoolEntityName returns the name of the actor, studio, tag or label of a pool ("" when it does

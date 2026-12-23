@@ -210,9 +210,7 @@ func TestProfileGetTabsPerViewer(t *testing.T) {
 	e.expectBob([]data.UserPrivacySetting{{UserID: 5, Item: PrivacyStats, Audience: "public"}})
 	e.repo.EXPECT().GetProfile(gomock.Any(), uint(5)).Return(&data.UserProfile{UserID: 5, Tabs: bobTabs()}, nil).AnyTimes()
 	e.repo.EXPECT().Stats(gomock.Any(), uint(5), gomock.Any()).Return(&data.ProfileStats{Views: 1}, nil)
-	e.repo.EXPECT().TopTags(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(nil, nil)
-	e.repo.EXPECT().TopActors(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(nil, nil)
-	e.repo.EXPECT().TopStudios(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(nil, nil)
+	e.repo.EXPECT().Tops(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(&data.ProfileTops{}, nil)
 	view, err := e.svc.Get(ctx, viewerWithScenes, "bob")
 	if err != nil {
 		t.Fatal(err)

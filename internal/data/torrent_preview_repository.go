@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"goonhub/internal/playability"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -197,6 +199,15 @@ var imageExtensionPattern = regexp.MustCompile(`^[a-z0-9]{1,10}$`)
 // ImageExtensionsRegex builds the case-insensitive regular expression matching the paths
 // ending with one of the extensions (invalid extensions are ignored); "" when none is valid.
 func ImageExtensionsRegex(extensions []string) string {
+	valid := validImageExtensions(extensions)
+	if len(valid) == 0 {
+		return ""
+	}
+	return `\.(` + strings.Join(valid, "|") + `)$`
+}
+
+// validImageExtensions returns the valid extensions, lower case and without their dot.
+func validImageExtensions(extensions []string) []string {
 	var valid []string
 	for _, e := range extensions {
 		e = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(e), "."))
@@ -204,22 +215,20 @@ func ImageExtensionsRegex(extensions []string) string {
 			valid = append(valid, e)
 		}
 	}
-	if len(valid) == 0 {
-		return ""
-	}
-	return `\.(` + strings.Join(valid, "|") + `)$`
+	return valid
 }
 
 func (r *TorrentPreviewRepositoryImpl) ImageCounts(extensions []string) (map[uint]TorrentImageCount, error) {
 	out := map[uint]TorrentImageCount{}
-	re := ImageExtensionsRegex(extensions)
-	if re == "" {
+	valid := validImageExtensions(extensions)
+	if len(valid) == 0 {
 		return out, nil
 	}
+	isImage, args := playability.SQLHasExtension("path", valid)
 	var rows []TorrentImageCount
 	err := r.DB.Table("torrent_files").
 		Select("torrent_id, COUNT(*) AS images, COUNT(*) FILTER (WHERE progress >= 1) AS complete").
-		Where("path ~* ?", re).Group("torrent_id").Scan(&rows).Error
+		Where(isImage, args...).Group("torrent_id").Scan(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to count the torrent images: %w", err)
 	}

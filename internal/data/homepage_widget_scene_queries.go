@@ -232,10 +232,16 @@ func (q *HomepageSceneQueries) OnThisDay(userID uint, day time.Time, watched, ad
 
 // RecentlyWatchedSceneIDs returns the user's most recently watched distinct scenes.
 func (q *HomepageSceneQueries) RecentlyWatchedSceneIDs(userID uint, limit int) ([]uint, error) {
+	live := liveSceneRefSQL("w.scene_id")
+	if watches, ok, err := recentWatches(q.DB, userID, limit, live); err != nil {
+		return nil, err
+	} else if ok {
+		return sceneIDsOfWatches(watches), nil
+	}
 	var ids []uint
 	err := q.DB.Raw(`
 		SELECT w.scene_id FROM user_scene_watches w
-		WHERE w.user_id = ? AND `+liveSceneRefSQL("w.scene_id")+`
+		WHERE w.user_id = ? AND `+live+`
 		GROUP BY w.scene_id
 		ORDER BY MAX(w.watched_at) DESC
 		LIMIT ?`, userID, limit).Scan(&ids).Error

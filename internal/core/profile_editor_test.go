@@ -35,9 +35,7 @@ func TestProfileViewAsAudiences(t *testing.T) {
 	e.expectBobSelf(settings)
 	e.repo.EXPECT().GetProfile(gomock.Any(), uint(5)).Return(&data.UserProfile{UserID: 5, Tabs: bobTabs()}, nil).AnyTimes()
 	e.repo.EXPECT().Stats(gomock.Any(), uint(5), gomock.Any()).Return(&data.ProfileStats{Views: 1}, nil).AnyTimes()
-	e.repo.EXPECT().TopTags(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	e.repo.EXPECT().TopActors(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-	e.repo.EXPECT().TopStudios(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	e.repo.EXPECT().Tops(gomock.Any(), uint(5), gomock.Any(), gomock.Any()).Return(&data.ProfileTops{}, nil).AnyTimes()
 
 	tabsOf := func(v *ProfileView) string {
 		var ids []string
