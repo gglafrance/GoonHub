@@ -27,7 +27,7 @@ export const useApiTogether = () => {
         request<{ lobbies: LobbySummary[] }>(`/lobbies${all ? '?all=true' : ''}`);
 
     /** Number of public lobbies (nav badge). */
-    const getPublicCount = () => request<{ count: number }>('/public-count');
+    const getPublicCount = () => request<{ count: number }>('/public-count', LOW_PRIORITY);
 
     const getLobby = (id: string) => request<LobbySummary>(`/lobbies/${encodeURIComponent(id)}`);
 

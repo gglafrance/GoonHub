@@ -35,11 +35,11 @@ export const useApiMessages = () => {
     });
 
     const listConversations = (page = 1, limit = 30) =>
-        request<ConversationPage>(`/conversations?page=${page}&limit=${limit}`);
+        request<ConversationPage>(`/conversations?page=${page}&limit=${limit}`, LOW_PRIORITY);
 
     const getConversation = (id: number) => request<Conversation>(`/conversations/${id}`);
 
-    const getUnread = () => request<UnreadCounts>('/unread');
+    const getUnread = () => request<UnreadCounts>('/unread', LOW_PRIORITY);
 
     const getThreadWith = (username: string) =>
         request<DirectThread>(`/with/${encodeURIComponent(username)}`);

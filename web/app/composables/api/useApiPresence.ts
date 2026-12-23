@@ -21,7 +21,7 @@ export const useApiPresence = () => {
         return (await handleResponse(response)) as T;
     };
 
-    const getPresence = () => request<PresenceSnapshot>('');
+    const getPresence = () => request<PresenceSnapshot>('', LOW_PRIORITY);
 
     const getUserPresence = (userId: number) => request<PresenceView>(`/users/${userId}`);
 
@@ -30,6 +30,7 @@ export const useApiPresence = () => {
         request<null>('/heartbeat', {
             method: 'POST',
             body: JSON.stringify({ active, idle_seconds: idleSeconds }),
+            ...LOW_PRIORITY,
         });
 
     const reportActivity = (report: PresenceActivityReport) =>

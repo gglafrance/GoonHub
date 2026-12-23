@@ -13,9 +13,15 @@ import type {
 export const useApiWhatsNew = () => {
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
 
-    const send = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const send = async <T>(
+        method: string,
+        path: string,
+        body?: unknown,
+        init: RequestInit = {},
+    ): Promise<T> => {
         const response = await fetch(`/api/v1${path}`, {
             ...fetchOptions(),
+            ...init,
             method,
             headers: getAuthHeaders(),
             body: body === undefined ? undefined : JSON.stringify(body),
@@ -25,7 +31,8 @@ export const useApiWhatsNew = () => {
 
     const getWhatsNew = () => send<WhatsNewView>('GET', '/whats-new');
 
-    const getWhatsNewStatus = () => send<WhatsNewStatus>('GET', '/whats-new/status');
+    const getWhatsNewStatus = () =>
+        send<WhatsNewStatus>('GET', '/whats-new/status', undefined, LOW_PRIORITY);
 
     /** Marks items read (entry ids, announcement keys); answers the new status. */
     const markWhatsNewRead = (keys: string[]) =>

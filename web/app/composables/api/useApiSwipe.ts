@@ -23,18 +23,20 @@ export const useApiSwipe = () => {
     const base = '/api/v1/swipe';
     const url = (id: string, rest = '') => `${base}/sessions/${encodeURIComponent(id)}${rest}`;
 
-    const send = async (method: string, path: string, body?: unknown) =>
+    const send = async (method: string, path: string, body?: unknown, init: RequestInit = {}) =>
         handleResponse(
             await fetch(path, {
                 method,
                 headers: getAuthHeaders(),
                 ...fetchOptions(),
+                ...init,
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             }),
         );
 
     const fetchConfig = (): Promise<SwipeConfig> => send('GET', `${base}/config`);
-    const fetchSummary = (): Promise<SwipeSummary> => send('GET', `${base}/summary`);
+    const fetchSummary = (): Promise<SwipeSummary> =>
+        send('GET', `${base}/summary`, undefined, LOW_PRIORITY);
 
     /** Friends first, other users when searching (swipe:invite_any_user). */
     const fetchCandidates = async (q = '', session = ''): Promise<SwipeCandidate[]> => {

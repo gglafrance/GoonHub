@@ -24,6 +24,7 @@ export const useApiWatchLater = () => {
         const response = await fetch('/api/v1/watch-later/ids', {
             headers: getAuthHeaders(),
             ...fetchOptions(),
+            ...LOW_PRIORITY,
         });
         return handleResponse(response);
     };

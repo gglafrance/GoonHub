@@ -32,7 +32,13 @@ export const useApiPmv = () => {
         });
 
     const fetchConfig = async (): Promise<PmvConfig> =>
-        handleResponse(await send('GET', `${base}/config`));
+        handleResponse(
+            await fetch(`${base}/config`, {
+                headers: getAuthHeaders(),
+                ...fetchOptions(),
+                ...LOW_PRIORITY,
+            }),
+        );
 
     const fetchAdminSettings = async (): Promise<PmvAdminSettings> =>
         handleResponse(await send('GET', '/api/v1/admin/pmv/settings'));

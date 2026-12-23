@@ -13,8 +13,12 @@ import type {
 export const useApiPlaylistCollab = () => {
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
 
-    const get = async <T>(url: string): Promise<T> => {
-        const response = await fetch(url, { headers: getAuthHeaders(), ...fetchOptions() });
+    const get = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
+        const response = await fetch(url, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+            ...init,
+        });
         return handleResponse(response);
     };
 
@@ -32,7 +36,8 @@ export const useApiPlaylistCollab = () => {
 
     /** The signed-in user's pending invitations, newest first. */
     const fetchInvitations = async (): Promise<PlaylistInvitation[]> =>
-        (await get<{ data: PlaylistInvitation[] }>('/api/v1/playlists/invitations')).data ?? [];
+        (await get<{ data: PlaylistInvitation[] }>('/api/v1/playlists/invitations', LOW_PRIORITY))
+            .data ?? [];
 
     /** Collaborators of a playlist (pending invitations for the owner and managers). */
     const fetchCollaborators = (uuid: string) =>

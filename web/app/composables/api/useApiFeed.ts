@@ -21,7 +21,7 @@ export const useApiFeed = () => {
 
     const fetchFeedPeople = () => request<{ users: SocialUser[] }>('/people');
 
-    const fetchFeedUnread = () => request<{ count: number; cap: number }>('/unread');
+    const fetchFeedUnread = () => request<{ count: number; cap: number }>('/unread', LOW_PRIORITY);
 
     const markFeedSeen = () => request<{ count: number }>('/seen', { method: 'POST' });
 
