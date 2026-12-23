@@ -72,10 +72,8 @@ type ProfileRepository interface {
 	RecentMarkers(ctx context.Context, userID uint, limit int) ([]WidgetMarker, error)
 	// Stats returns the figures of the stats block since `since` (zero: all time).
 	Stats(ctx context.Context, userID uint, since time.Time) (*ProfileStats, error)
-	// TopTags, TopActors and TopStudios rank by the user's views since `since`.
-	TopTags(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
-	TopActors(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
-	TopStudios(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error)
+	// Tops ranks the tags, actors and studios by the user's views since `since`, limit of each.
+	Tops(ctx context.Context, userID uint, since time.Time, limit int) (*ProfileTops, error)
 	// VisiblePlaylists returns the playlists of the user that the viewer can see (all of them
 	// for the user, else those whose audience the viewer is in, PlaylistVisibleSQL), last
 	// updated first, and their count.
@@ -309,14 +307,12 @@ func (r *ProfileRepositoryImpl) RecentMarkers(ctx context.Context, userID uint, 
 
 func (r *ProfileRepositoryImpl) Stats(ctx context.Context, userID uint, since time.Time) (*ProfileStats, error) {
 	var st ProfileStats
+	watched, args := watchesSinceSQL(userID, since)
+	args = append(args, userID, since, userID, userID, userID, userID, userID, since)
 	err := r.DB.WithContext(ctx).Raw(`
-		SELECT
-			(SELECT COALESCE(SUM(w.watch_duration), 0) FROM user_scene_watches w
-			  WHERE w.user_id = ? AND w.watched_at >= ?) AS watch_time,
-			(SELECT COUNT(*) FROM user_scene_watches w
-			  WHERE w.user_id = ? AND w.watched_at >= ?) AS views,
+		SELECT h.watch_time, h.views,
 			(SELECT COUNT(DISTINCT w.scene_id) FROM user_scene_watches w
-			  WHERE w.user_id = ? AND w.watched_at >= ? AND `+liveSceneRefSQL("w.scene_id")+`) AS scenes_watched,
+			  WHERE `+watched+` AND `+liveSceneRefSQL("w.scene_id")+`) AS scenes_watched,
 			(SELECT COUNT(*) FROM user_scene_jizz_events j
 			  WHERE j.user_id = ? AND j.jizzed_at >= ?) AS jizz,
 			(SELECT COUNT(*) FROM user_scene_likes l
@@ -324,8 +320,10 @@ func (r *ProfileRepositoryImpl) Stats(ctx context.Context, userID uint, since ti
 			(SELECT COUNT(*) FROM user_scene_markers m
 			  WHERE m.user_id = ? AND `+liveSceneRefSQL("m.scene_id")+`) AS markers,
 			(SELECT COUNT(*) FROM user_scene_ratings r WHERE r.user_id = ?) AS rated,
-			(SELECT AVG(r.rating)::float8 FROM user_scene_ratings r WHERE r.user_id = ?) AS avg_rating`,
-		userID, since, userID, since, userID, since, userID, since, userID, userID, userID, userID).Scan(&st).Error
+			(SELECT AVG(r.rating)::float8 FROM user_scene_ratings r WHERE r.user_id = ?) AS avg_rating
+		FROM (SELECT COALESCE(SUM(w.watch_duration), 0) AS watch_time, COUNT(*) AS views
+			FROM user_scene_watches w WHERE w.user_id = ? AND w.watched_at >= ?) h`,
+		args...).Scan(&st).Error
 	if err != nil {
 		return nil, err
 	}
@@ -342,40 +340,69 @@ func (r *ProfileRepositoryImpl) Stats(ctx context.Context, userID uint, since ti
 	return &st, nil
 }
 
-// viewsSinceSQL is the user's views per live scene since a date (bound: user, since).
-var viewsSinceSQL = `(SELECT w.scene_id, COUNT(*) AS views FROM user_scene_watches w
-	WHERE w.user_id = ? AND w.watched_at >= ? AND ` + liveSceneRefSQL("w.scene_id") + ` GROUP BY w.scene_id) v`
+// ProfileTops are the tags, actors and studios a user views most.
+type ProfileTops struct {
+	Tags    []ProfileTopEntry
+	Actors  []ProfileTopEntry
+	Studios []ProfileTopEntry
+}
 
-func (r *ProfileRepositoryImpl) top(ctx context.Context, query string, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error) {
-	var rows []ProfileTopEntry
-	if err := r.DB.WithContext(ctx).Raw(query, userID, since, limit).Scan(&rows).Error; err != nil {
+// watchesSinceSQL keeps the watches (alias w) of a user since a date, with its arguments. All time
+// has no condition on the date: only the scene index of the history is read then.
+func watchesSinceSQL(userID uint, since time.Time) (string, []any) {
+	if since.IsZero() {
+		return "w.user_id = ?", []any{userID}
+	}
+	return "w.user_id = ? AND w.watched_at >= ?", []any{userID, since}
+}
+
+// Tops groups the views per live scene once, then ranks the tags, actors and studios from them.
+func (r *ProfileRepositoryImpl) Tops(ctx context.Context, userID uint, since time.Time, limit int) (*ProfileTops, error) {
+	where, args := watchesSinceSQL(userID, since)
+	var rows []struct {
+		Kind string
+		ProfileTopEntry
+	}
+	err := r.DB.WithContext(ctx).Raw(`
+		WITH v AS MATERIALIZED (
+			SELECT w.scene_id, COUNT(*) AS views FROM user_scene_watches w
+			WHERE `+where+` AND `+liveSceneRefSQL("w.scene_id")+` GROUP BY w.scene_id
+		), top AS (
+			(SELECT 'tag' AS kind, t.id, '' AS uuid, t.name, SUM(v.views) AS views,
+				ROW_NUMBER() OVER (ORDER BY SUM(v.views) DESC, t.name) AS rank
+			FROM v JOIN scene_tags st ON st.scene_id = v.scene_id
+			JOIN tags t ON t.id = st.tag_id
+			GROUP BY t.id, t.name ORDER BY rank LIMIT ?)
+			UNION ALL
+			(SELECT 'actor', a.id, a.uuid::text, a.name, SUM(v.views),
+				ROW_NUMBER() OVER (ORDER BY SUM(v.views) DESC, a.name) AS rank
+			FROM v JOIN scene_actors sa ON sa.scene_id = v.scene_id
+			JOIN actors a ON a.id = sa.actor_id AND a.deleted_at IS NULL
+			GROUP BY a.id, a.uuid, a.name ORDER BY rank LIMIT ?)
+			UNION ALL
+			(SELECT 'studio', st.id, st.uuid::text, st.name, SUM(v.views),
+				ROW_NUMBER() OVER (ORDER BY SUM(v.views) DESC, st.name) AS rank
+			FROM v JOIN scenes s ON s.id = v.scene_id AND `+liveSceneSQL("s")+`
+			JOIN studios st ON st.id = s.studio_id AND st.deleted_at IS NULL
+			GROUP BY st.id, st.uuid, st.name ORDER BY rank LIMIT ?)
+		)
+		SELECT kind, id, uuid, name, views FROM top ORDER BY kind, rank`,
+		append(args, limit, limit, limit)...).Scan(&rows).Error
+	if err != nil {
 		return nil, err
 	}
-	if rows == nil {
-		rows = []ProfileTopEntry{}
+	tops := &ProfileTops{Tags: []ProfileTopEntry{}, Actors: []ProfileTopEntry{}, Studios: []ProfileTopEntry{}}
+	for _, row := range rows {
+		switch row.Kind {
+		case "tag":
+			tops.Tags = append(tops.Tags, row.ProfileTopEntry)
+		case "actor":
+			tops.Actors = append(tops.Actors, row.ProfileTopEntry)
+		default:
+			tops.Studios = append(tops.Studios, row.ProfileTopEntry)
+		}
 	}
-	return rows, nil
-}
-
-func (r *ProfileRepositoryImpl) TopTags(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error) {
-	return r.top(ctx, `SELECT t.id, '' AS uuid, t.name, SUM(v.views) AS views FROM `+viewsSinceSQL+`
-		JOIN scene_tags st ON st.scene_id = v.scene_id
-		JOIN tags t ON t.id = st.tag_id
-		GROUP BY t.id, t.name ORDER BY views DESC, t.name LIMIT ?`, userID, since, limit)
-}
-
-func (r *ProfileRepositoryImpl) TopActors(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error) {
-	return r.top(ctx, `SELECT a.id, a.uuid::text AS uuid, a.name, SUM(v.views) AS views FROM `+viewsSinceSQL+`
-		JOIN scene_actors sa ON sa.scene_id = v.scene_id
-		JOIN actors a ON a.id = sa.actor_id AND a.deleted_at IS NULL
-		GROUP BY a.id, a.uuid, a.name ORDER BY views DESC, a.name LIMIT ?`, userID, since, limit)
-}
-
-func (r *ProfileRepositoryImpl) TopStudios(ctx context.Context, userID uint, since time.Time, limit int) ([]ProfileTopEntry, error) {
-	return r.top(ctx, `SELECT st.id, st.uuid::text AS uuid, st.name, SUM(v.views) AS views FROM `+viewsSinceSQL+`
-		JOIN scenes s ON s.id = v.scene_id AND `+liveSceneSQL("s")+`
-		JOIN studios st ON st.id = s.studio_id AND st.deleted_at IS NULL
-		GROUP BY st.id, st.uuid, st.name ORDER BY views DESC, st.name LIMIT ?`, userID, since, limit)
+	return tops, nil
 }
 
 func (r *ProfileRepositoryImpl) VisiblePlaylists(ctx context.Context, userID, viewerID uint, limit int) ([]ProfilePlaylist, int64, error) {
@@ -407,21 +434,28 @@ func (r *ProfileRepositoryImpl) MarkerCandidates(ctx context.Context, userID uin
 	if page < 1 {
 		page = 1
 	}
-	where := VisibleMarkersSQL("m")
+	// The markers of the page are found first, then only their rows and scenes are read
+	from := `FROM user_scene_markers m WHERE ` + VisibleMarkersSQL("m") + ` AND ` + liveSceneRefSQL("m.scene_id")
 	args := []any{userID}
 	if q := strings.TrimSpace(query); q != "" {
 		like := "%" + escapeLike(q) + "%"
-		where += ` AND (m.label ILIKE ? OR s.title ILIKE ?)`
+		from = `FROM user_scene_markers m JOIN scenes s ON s.id = m.scene_id AND ` + liveSceneSQL("s") + `
+			WHERE ` + VisibleMarkersSQL("m") + ` AND (m.label ILIKE ? OR s.title ILIKE ?)`
 		args = append(args, like, like)
 	}
 	var total int64
-	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) FROM user_scene_markers m JOIN scenes s ON s.id = m.scene_id AND `+
-		liveSceneSQL("s")+` WHERE `+where, args...).Scan(&total).Error; err != nil {
+	if err := r.DB.WithContext(ctx).Raw(`SELECT COUNT(*) `+from, args...).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
+	ids, err := r.ids(ctx, `SELECT m.id `+from+` ORDER BY m.created_at DESC, m.id DESC LIMIT ? OFFSET ?`, append(args, limit, (page-1)*limit)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(ids) == 0 {
+		return []WidgetMarker{}, total, nil
+	}
 	var markers []WidgetMarker
-	if err := r.widgetMarkers(ctx).Where(where, args...).Order("m.created_at DESC, m.id DESC").
-		Limit(limit).Offset((page - 1) * limit).Scan(&markers).Error; err != nil {
+	if err := r.widgetMarkers(ctx).Where("m.id IN ?", ids).Order("m.created_at DESC, m.id DESC").Scan(&markers).Error; err != nil {
 		return nil, 0, err
 	}
 	return finishWidgetMarkers(markers), total, nil

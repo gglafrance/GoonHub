@@ -488,49 +488,19 @@ func (mr *MockProfileRepositoryMockRecorder) Stats(ctx, userID, since any) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Stats", reflect.TypeOf((*MockProfileRepository)(nil).Stats), ctx, userID, since)
 }
 
-// TopActors mocks base method.
-func (m *MockProfileRepository) TopActors(ctx context.Context, userID uint, since time.Time, limit int) ([]data.ProfileTopEntry, error) {
+// Tops mocks base method.
+func (m *MockProfileRepository) Tops(ctx context.Context, userID uint, since time.Time, limit int) (*data.ProfileTops, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "TopActors", ctx, userID, since, limit)
-	ret0, _ := ret[0].([]data.ProfileTopEntry)
+	ret := m.ctrl.Call(m, "Tops", ctx, userID, since, limit)
+	ret0, _ := ret[0].(*data.ProfileTops)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// TopActors indicates an expected call of TopActors.
-func (mr *MockProfileRepositoryMockRecorder) TopActors(ctx, userID, since, limit any) *gomock.Call {
+// Tops indicates an expected call of Tops.
+func (mr *MockProfileRepositoryMockRecorder) Tops(ctx, userID, since, limit any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TopActors", reflect.TypeOf((*MockProfileRepository)(nil).TopActors), ctx, userID, since, limit)
-}
-
-// TopStudios mocks base method.
-func (m *MockProfileRepository) TopStudios(ctx context.Context, userID uint, since time.Time, limit int) ([]data.ProfileTopEntry, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "TopStudios", ctx, userID, since, limit)
-	ret0, _ := ret[0].([]data.ProfileTopEntry)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// TopStudios indicates an expected call of TopStudios.
-func (mr *MockProfileRepositoryMockRecorder) TopStudios(ctx, userID, since, limit any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TopStudios", reflect.TypeOf((*MockProfileRepository)(nil).TopStudios), ctx, userID, since, limit)
-}
-
-// TopTags mocks base method.
-func (m *MockProfileRepository) TopTags(ctx context.Context, userID uint, since time.Time, limit int) ([]data.ProfileTopEntry, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "TopTags", ctx, userID, since, limit)
-	ret0, _ := ret[0].([]data.ProfileTopEntry)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// TopTags indicates an expected call of TopTags.
-func (mr *MockProfileRepositoryMockRecorder) TopTags(ctx, userID, since, limit any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TopTags", reflect.TypeOf((*MockProfileRepository)(nil).TopTags), ctx, userID, since, limit)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Tops", reflect.TypeOf((*MockProfileRepository)(nil).Tops), ctx, userID, since, limit)
 }
 
 // UpdateList mocks base method.

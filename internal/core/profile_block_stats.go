@@ -61,15 +61,11 @@ func fetchStatsBlock(ctx context.Context, deps *ProfileBlockDeps, req ProfileBlo
 		Rated:         st.Rated,
 		AvgRating:     st.AvgRating,
 	}
-	if payload.TopTags, err = deps.Repo.TopTags(ctx, req.OwnerID, since, profileStatsTopLimit); err != nil {
-		return nil, fmt.Errorf("failed to read the top tags: %w", err)
+	tops, err := deps.Repo.Tops(ctx, req.OwnerID, since, profileStatsTopLimit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the top tags, actors and studios: %w", err)
 	}
-	if payload.TopActors, err = deps.Repo.TopActors(ctx, req.OwnerID, since, profileStatsTopLimit); err != nil {
-		return nil, fmt.Errorf("failed to read the top actors: %w", err)
-	}
-	if payload.TopStudios, err = deps.Repo.TopStudios(ctx, req.OwnerID, since, profileStatsTopLimit); err != nil {
-		return nil, fmt.Errorf("failed to read the top studios: %w", err)
-	}
+	payload.TopTags, payload.TopActors, payload.TopStudios = tops.Tags, tops.Actors, tops.Studios
 	empty := st.Views == 0 && st.Jizz == 0 && st.Liked == 0 && st.Markers == 0 && st.Rated == 0
 	return &ProfileBlockData{Widget: payload, Empty: empty}, nil
 }
