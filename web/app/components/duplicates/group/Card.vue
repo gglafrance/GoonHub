@@ -80,10 +80,10 @@ const resolveBlocker = computed(() => {
                         >
                             <img
                                 v-if="member.thumbnail_path"
+                                loading="lazy"
                                 :src="`/thumbnails/${member.scene_id}?size=sm`"
                                 class="h-full w-full object-cover"
                                 :alt="member.title"
-                                loading="lazy"
                             />
                         </div>
                         <div

@@ -20,11 +20,11 @@ const logoUrl = computed(() => {
         <div class="bg-void relative aspect-square w-full">
             <img
                 v-if="logoUrl"
+                loading="lazy"
                 :src="logoUrl"
                 class="absolute inset-0 h-full w-full object-contain p-4 transition-transform
                     duration-300 group-hover:scale-[1.03]"
                 :alt="studio.name"
-                loading="lazy"
             />
 
             <div

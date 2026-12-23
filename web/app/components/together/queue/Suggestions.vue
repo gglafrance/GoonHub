@@ -25,10 +25,10 @@ const reject = (id: number) => socket.send({ t: 'suggestion_reject', item_id: id
                 px-2 py-1.5"
         >
             <img
+                loading="lazy"
                 :src="`/thumbnails/${s.scene_id}?size=sm`"
                 alt=""
                 class="bg-void h-8 w-14 shrink-0 rounded object-cover"
-                loading="lazy"
             />
             <div class="min-w-0 flex-1">
                 <div class="truncate text-xs text-white" :title="s.title">{{ s.title }}</div>

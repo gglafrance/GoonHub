@@ -15,10 +15,10 @@ const { formatDuration } = useFormatter();
     >
         <img
             v-if="scene.thumbnail_path"
+            loading="lazy"
             :src="`/thumbnails/${scene.id}?size=sm`"
             class="h-full w-full object-cover"
             :alt="scene.title"
-            loading="lazy"
         />
         <span v-else class="flex h-full w-full items-center justify-center">
             <Icon name="heroicons:film" size="18" class="text-dim" />

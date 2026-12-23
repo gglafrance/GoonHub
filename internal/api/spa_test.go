@@ -18,6 +18,7 @@ func newSPATestRouter(t *testing.T) (*gin.Engine, fstest.MapFS) {
 	gin.SetMode(gin.TestMode)
 	files := fstest.MapFS{
 		"index.html":          {Data: []byte("<html>" + strings.Repeat("index ", 300) + "</html>")},
+		"200.html":            {Data: []byte("<html>" + strings.Repeat("shell ", 300) + "</html>")},
 		"sw.js":               {Data: []byte(strings.Repeat("self.addEventListener('x', () => {});\n", 50))},
 		"_nuxt/entry.abc.js":  {Data: []byte(strings.Repeat("console.log(1);\n", 200))},
 		"settings/index.html": {Data: []byte("<html>" + strings.Repeat("settings ", 300) + "</html>")},
@@ -94,6 +95,7 @@ func TestSPACacheHeadersAndTypes(t *testing.T) {
 	r, _ := newSPATestRouter(t)
 	cases := []struct{ path, cache, contentType string }{
 		{"/index.html", "no-cache, must-revalidate", "text/html; charset=utf-8"},
+		{"/200.html", "no-cache, must-revalidate", "text/html; charset=utf-8"},
 		{"/sw.js", "no-cache, must-revalidate", "application/javascript"},
 		{"/_nuxt/entry.abc.js", "public, max-age=31536000, immutable", "application/javascript"},
 		{"/settings/index.html", "", "text/html; charset=utf-8"},

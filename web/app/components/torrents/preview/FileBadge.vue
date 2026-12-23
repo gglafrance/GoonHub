@@ -11,19 +11,19 @@ const isVideo = computed(() => isVideoPath(props.file.path));
 const peek = computed(() => peeks.peekOf(props.file.index));
 const busy = ref(false);
 
-let timer: ReturnType<typeof setInterval> | null = null;
+let unfollow: (() => void) | null = null;
 watch(
     () => peekRunning(peek.value),
     (run) => {
-        if (timer) clearInterval(timer);
-        timer = run ? setInterval(() => peeks.refresh(), 3000) : null;
+        unfollow?.();
+        unfollow = run ? peeks.follow() : null;
     },
     { immediate: true },
 );
 onMounted(() => {
     if (isVideo.value) peeks.ensure();
 });
-onBeforeUnmount(() => timer && clearInterval(timer));
+onBeforeUnmount(() => unfollow?.());
 
 async function start() {
     busy.value = true;

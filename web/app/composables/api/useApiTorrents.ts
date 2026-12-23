@@ -35,8 +35,12 @@ export type TorrentBulkAction =
 export const useApiTorrents = () => {
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
 
-    const get = async <T>(path: string): Promise<T> => {
-        const response = await fetch(path, { headers: getAuthHeaders(), ...fetchOptions() });
+    const get = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+        const response = await fetch(path, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+            ...init,
+        });
         return handleResponse(response);
     };
 
@@ -54,7 +58,7 @@ export const useApiTorrents = () => {
     const admin = '/api/v1/admin/torrents';
 
     return {
-        getStatus: () => get<TorrentIntegrationStatus>(`${base}/status`),
+        getStatus: () => get<TorrentIntegrationStatus>(`${base}/status`, LOW_PRIORITY),
         list: (includeRemoved = false) =>
             get<TorrentListResponse>(includeRemoved ? `${base}?include_removed=true` : base),
         getTorrent: (id: number) => get<TorrentDetail>(`${base}/${id}`),

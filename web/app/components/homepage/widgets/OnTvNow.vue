@@ -38,9 +38,9 @@ onBeforeUnmount(() => unfollow?.());
                 <div class="relative aspect-video bg-black">
                     <img
                         v-if="entryThumbnail(c.now)"
+                        loading="lazy"
                         :src="entryThumbnail(c.now)"
                         alt=""
-                        loading="lazy"
                         class="h-full w-full object-contain transition-opacity
                             group-hover:opacity-80"
                     />

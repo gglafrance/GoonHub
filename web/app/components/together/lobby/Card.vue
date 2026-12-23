@@ -34,11 +34,11 @@ const thumb = computed(() =>
         <div class="bg-void relative h-16 w-28 shrink-0 overflow-hidden rounded-lg">
             <img
                 v-if="thumb"
+                loading="lazy"
                 :src="thumb"
                 alt=""
                 class="h-full w-full object-cover opacity-80 transition-opacity
                     group-hover:opacity-100"
-                loading="lazy"
             />
             <div v-else class="text-dim flex h-full items-center justify-center">
                 <Icon name="heroicons:film" size="18" />

@@ -324,10 +324,10 @@ onUnmounted(cleanup);
                             >
                                 <img
                                     v-if="site.logo"
+                                    loading="lazy"
                                     :src="site.logo"
                                     :alt="site.name"
                                     class="h-full w-full object-contain p-1"
-                                    loading="lazy"
                                 />
                                 <div
                                     v-else

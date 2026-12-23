@@ -83,9 +83,9 @@ const videoLabel = computed(() => {
                     @click="$emit('open', img.index)"
                 >
                     <img
+                        loading="lazy"
                         :src="torrentImageUrl(torrentId, img.index)"
                         :alt="img.name"
-                        loading="lazy"
                         decoding="async"
                         class="h-full w-full object-cover transition-transform
                             group-hover:scale-105"

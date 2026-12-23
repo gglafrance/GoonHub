@@ -165,11 +165,11 @@ watch(
                 <div class="bg-void relative h-[54px] w-24 shrink-0 overflow-hidden rounded">
                     <img
                         v-if="entry.item.thumbnailUrl"
+                        loading="lazy"
                         :src="entry.item.thumbnailUrl"
                         class="h-full w-full object-cover"
                         :class="entry.watched && orderIndex !== currentIndex ? 'opacity-60' : ''"
                         alt=""
-                        loading="lazy"
                     />
                     <span
                         class="bg-void/90 absolute right-0.5 bottom-0.5 rounded px-1 font-mono

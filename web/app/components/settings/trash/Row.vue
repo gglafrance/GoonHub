@@ -45,17 +45,17 @@ const specs = computed(() =>
         <div class="relative h-14 w-20 shrink-0 overflow-hidden rounded bg-black sm:w-24">
             <template v-if="scene.thumbnail_path && !thumbFailed">
                 <img
+                    loading="lazy"
                     :src="`/thumbnails/${scene.id}`"
                     class="absolute inset-0 h-full w-full scale-110 object-cover blur-md"
                     alt=""
                     aria-hidden="true"
-                    loading="lazy"
                 />
                 <img
+                    loading="lazy"
                     :src="`/thumbnails/${scene.id}`"
                     :alt="scene.title"
                     class="absolute inset-0 h-full w-full object-contain"
-                    loading="lazy"
                     @error="thumbFailed = true"
                 />
             </template>

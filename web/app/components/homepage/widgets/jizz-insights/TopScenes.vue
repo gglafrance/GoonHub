@@ -26,9 +26,9 @@ const number = new Intl.NumberFormat();
                     </span>
                     <img
                         v-if="scene.thumbnail_path"
+                        loading="lazy"
                         :src="`/thumbnails/${scene.id}?size=sm`"
                         :alt="scene.title"
-                        loading="lazy"
                         class="h-8 w-14 shrink-0 rounded bg-black/50 object-cover"
                     />
                     <div v-else class="h-8 w-14 shrink-0 rounded bg-black/50" aria-hidden="true" />

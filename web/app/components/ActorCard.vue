@@ -42,11 +42,11 @@ const genderInfo = computed(() => {
         <div class="bg-void relative aspect-2/3 w-full">
             <img
                 v-if="imageUrl"
+                loading="lazy"
                 :src="imageUrl"
                 class="absolute inset-0 h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-[1.03]"
                 :alt="actor.name"
-                loading="lazy"
             />
 
             <div

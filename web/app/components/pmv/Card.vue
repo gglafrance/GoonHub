@@ -26,10 +26,10 @@ const action = 'text-dim hover:text-lava rounded p-1 transition-colors disabled:
                 <img
                     v-for="id in project.covers.slice(0, project.covers.length > 3 ? 4 : 2)"
                     :key="id"
+                    loading="lazy"
                     :src="`/thumbnails/${id}?size=sm`"
                     class="h-full min-h-0 w-full object-cover"
                     alt=""
-                    loading="lazy"
                 />
             </div>
             <span

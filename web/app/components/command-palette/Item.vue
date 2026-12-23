@@ -51,9 +51,9 @@ const imageClass = computed(() => {
 
         <img
             v-if="item.image && !imageFailed"
+            loading="lazy"
             :src="item.image"
             alt=""
-            loading="lazy"
             class="border-border shrink-0 rounded border object-cover"
             :class="imageClass"
             @error="imageFailed = true"

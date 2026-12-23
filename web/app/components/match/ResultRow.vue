@@ -24,9 +24,9 @@ const { formatDuration } = useFormatter();
             <div class="relative aspect-video w-24 shrink-0 overflow-hidden rounded-md bg-black">
                 <img
                     v-if="match.scene.thumbnail_url"
+                    loading="lazy"
                     :src="match.scene.thumbnail_url"
                     alt=""
-                    loading="lazy"
                     class="h-full w-full object-cover"
                 />
                 <span

@@ -57,9 +57,9 @@ watch(
         >
             <img
                 v-if="!failed[i]"
+                loading="lazy"
                 :src="p.thumb"
                 alt=""
-                loading="lazy"
                 decoding="async"
                 class="h-full w-full object-cover"
                 @error="failed = { ...failed, [i]: true }"

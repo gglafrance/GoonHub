@@ -50,10 +50,10 @@ const atPosition = computed(() =>
                     >
                         <img
                             v-if="activity.scene.thumbnail_url"
+                            loading="lazy"
                             :src="activity.scene.thumbnail_url"
                             :alt="activity.scene.title"
                             class="h-full w-full object-cover"
-                            loading="lazy"
                         />
                         <div
                             v-if="progress !== null"

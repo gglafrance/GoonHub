@@ -30,10 +30,10 @@ const completed = computed(() => props.entry.outcome === 'completed');
         <div class="bg-void relative h-9 w-16 shrink-0 overflow-hidden rounded">
             <img
                 v-if="entry.available"
+                loading="lazy"
                 :src="`/thumbnails/${entry.scene_id}?size=sm`"
                 alt=""
                 class="h-full w-full object-cover"
-                loading="lazy"
             />
             <div v-else class="flex h-full w-full items-center justify-center">
                 <Icon name="heroicons:eye-slash" size="14" class="text-dim" />

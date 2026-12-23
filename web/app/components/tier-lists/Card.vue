@@ -54,9 +54,9 @@ const action = `text-dim hover:bg-surface-hover flex h-7 w-7 items-center justif
                     :class="coverClass(i)"
                 >
                     <img
+                        loading="lazy"
                         :src="rankedItemImage(item)!"
                         :alt="item.name"
-                        loading="lazy"
                         class="absolute inset-0 h-full w-full transition-transform duration-300
                             group-hover:scale-105"
                         :class="

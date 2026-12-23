@@ -45,9 +45,9 @@ const number = new Intl.NumberFormat();
         >
             <img
                 v-if="tile.cover_scene_id"
+                loading="lazy"
                 :src="`/thumbnails/${tile.cover_scene_id}`"
                 :alt="tile.name"
-                loading="lazy"
                 class="absolute inset-0 h-full w-full object-cover opacity-50 transition-all
                     duration-300 group-hover:scale-105 group-hover:opacity-70"
             />

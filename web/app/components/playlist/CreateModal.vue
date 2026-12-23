@@ -447,6 +447,7 @@ const toggleTag = (tagId: number) => {
                                                 v-if="
                                                     p.kind === 'markers' && p.thumbnail_markers?.[0]
                                                 "
+                                                loading="lazy"
                                                 :src="
                                                     markerThumbnailUrl(
                                                         p.thumbnail_markers[0].id,
@@ -455,14 +456,13 @@ const toggleTag = (tagId: number) => {
                                                 "
                                                 class="h-full w-full object-cover"
                                                 alt=""
-                                                loading="lazy"
                                             />
                                             <img
                                                 v-else-if="p.thumbnail_scenes.length > 0"
+                                                loading="lazy"
                                                 :src="`/thumbnails/${p.thumbnail_scenes[0]?.id}`"
                                                 class="h-full w-full object-cover"
                                                 alt=""
-                                                loading="lazy"
                                             />
                                             <Icon
                                                 v-else

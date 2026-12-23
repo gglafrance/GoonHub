@@ -27,7 +27,7 @@ export const useApiSocial = () => {
     const pageQuery = (page: number, limit: number, extra: Record<string, string> = {}) =>
         new URLSearchParams({ page: String(page), limit: String(limit), ...extra }).toString();
 
-    const getSummary = () => request<SocialSummary>('/me');
+    const getSummary = () => request<SocialSummary>('/me', LOW_PRIORITY);
 
     const searchUsers = (q: string, page = 1, limit = 30) =>
         request<SocialUserPage>(`/users?${pageQuery(page, limit, { q })}`);

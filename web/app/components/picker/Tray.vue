@@ -26,10 +26,10 @@ const entries = computed(() =>
             >
                 <img
                     v-if="e.thumb"
+                    loading="lazy"
                     :src="e.thumb"
                     alt=""
                     class="h-full w-12 shrink-0 rounded-l-md object-cover"
-                    loading="lazy"
                 />
                 <Icon
                     v-else

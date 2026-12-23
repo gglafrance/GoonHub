@@ -2,7 +2,16 @@
 // of the editors. Pure helpers, unit tested in web/tests/tv.test.ts; the player is
 // composables/useTvPlayer.ts, the state stores/tv.ts.
 import type { SavedSearchFilters } from '~/types/saved_search';
-import type { TvChannel, TvEntry, TvOrder, TvRules, TvShortMode, TvSlot } from '~/types/tv';
+import type {
+    TvChannel,
+    TvEntry,
+    TvGuideChannel,
+    TvOrder,
+    TvRules,
+    TvShortMode,
+    TvSlot,
+} from '~/types/tv';
+import { formatTimeOfDay } from './dateFormat';
 import { describeSmartRules, smartRulesArePersonal } from './smartPlaylist';
 
 /** SSE event: channels, schedules or settings changed (no data: read again). */
@@ -186,7 +195,7 @@ export function channelLogoUrl(channel: TvChannel): string | undefined {
 
 /** Time of day of an instant, in the time zone of the viewer. */
 export function formatAirTime(value: string | number | Date): string {
-    return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatTimeOfDay(value);
 }
 
 export function entryTimes(entry: TvEntry): string {
@@ -224,6 +233,29 @@ export function guideTicks(from: number, to: number): number[] {
     for (let t = Math.ceil(from / GUIDE_TICK_MS) * GUIDE_TICK_MS; t < to; t += GUIDE_TICK_MS)
         out.push(t);
     return out;
+}
+
+/** Every time a programme of the guide starts or ends, in order. */
+export function guideBoundaries(channels: readonly TvGuideChannel[]): number[] {
+    const times = new Set<number>();
+    for (const channel of channels)
+        for (const entry of channel.entries) times.add(ms(entry.starts_at)).add(ms(entry.ends_at));
+    return [...times].sort((a, b) => a - b);
+}
+
+/**
+ * The last of the sorted times at or before `now` (-Infinity: none). Nothing starts nor ends
+ * between the two, so the programmes over or on at one are those of the other.
+ */
+export function lastBoundary(times: readonly number[], now: number): number {
+    let low = 0;
+    let high = times.length;
+    while (low < high) {
+        const mid = (low + high) >> 1;
+        if ((times[mid] as number) <= now) low = mid + 1;
+        else high = mid;
+    }
+    return times[low - 1] ?? Number.NEGATIVE_INFINITY;
 }
 
 // ---------------------------------------------------------------------------

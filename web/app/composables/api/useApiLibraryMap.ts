@@ -46,7 +46,7 @@ export const useApiLibraryMap = () => {
     const levelParams = (q: LibraryMapLevelQuery, more: Record<string, number> = {}) =>
         params(q.path, { by: q.by, size: q.size, limit: q.limit, offset: q.offset, ...more });
 
-    const fetchStatus = () => request<LibraryMapStatus>('/library-map/status');
+    const fetchStatus = () => request<LibraryMapStatus>('/library-map/status', LOW_PRIORITY);
 
     const fetchLevel = (q: LibraryMapLevelQuery) =>
         request<LibraryMapLevel>(`/library-map${levelParams(q)}`);

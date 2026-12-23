@@ -22,9 +22,9 @@ const portrait = computed(() => props.entry.item.type === 'actor');
         >
             <img
                 v-if="image"
+                loading="lazy"
                 :src="image"
                 alt=""
-                loading="lazy"
                 class="h-full w-full"
                 :class="entry.item.type === 'studio' ? 'object-contain' : 'object-cover'"
             />

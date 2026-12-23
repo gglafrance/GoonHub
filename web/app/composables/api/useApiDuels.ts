@@ -25,19 +25,21 @@ import type {
 export const useApiDuels = () => {
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
 
-    const send = async (method: string, path: string, body?: unknown) =>
+    const send = async (method: string, path: string, body?: unknown, init: RequestInit = {}) =>
         handleResponse(
             await fetch(`/api/v1${path}`, {
                 method,
                 headers: getAuthHeaders(),
                 ...fetchOptions(),
+                ...init,
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             }),
         );
     const session = (uuid: string, rest = '') =>
         `/duels/sessions/${encodeURIComponent(uuid)}${rest}`;
 
-    const fetchConfig = (): Promise<DuelsConfig> => send('GET', '/duels/config');
+    const fetchConfig = (): Promise<DuelsConfig> =>
+        send('GET', '/duels/config', undefined, LOW_PRIORITY);
 
     const previewPool = (item_type: RankedType, pool: ItemPool): Promise<PoolPreview> =>
         send('POST', '/duels/pool-preview', { item_type, pool });

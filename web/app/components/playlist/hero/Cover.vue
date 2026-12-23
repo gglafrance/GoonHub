@@ -27,10 +27,10 @@ const mosaic = computed(() => props.thumbnails.length >= 4);
             <img
                 v-for="(src, i) in thumbnails.slice(0, 4)"
                 :key="i"
+                loading="lazy"
                 :src="src"
                 alt=""
                 class="h-full w-full object-cover"
-                loading="lazy"
             />
         </div>
         <img

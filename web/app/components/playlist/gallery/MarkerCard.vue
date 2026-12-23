@@ -39,12 +39,12 @@ const clip = computed(() =>
         <div class="bg-void relative aspect-video w-full overflow-hidden">
             <img
                 v-if="thumbnail"
+                loading="lazy"
                 :src="thumbnail"
                 :alt="entry.marker.label || entry.scene.title"
                 class="h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-[1.03] motion-reduce:transition-none
                     motion-reduce:group-hover:scale-100"
-                loading="lazy"
             />
             <div v-else class="flex h-full w-full items-center justify-center">
                 <Icon name="heroicons:bookmark" size="28" class="text-dim" />

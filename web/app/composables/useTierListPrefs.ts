@@ -13,10 +13,22 @@ interface TierListPrefs {
 
 const prefs = reactive<TierListPrefs>({ size: 'md', autoNext: false, audio: null });
 let loaded = false;
+let loading = false;
+
+// Here rather than in the component that asks first: the watcher outlives it, and would keep it in
+// memory
+watch(
+    prefs,
+    (p) => {
+        if (!loading) localStorage.setItem(KEY, JSON.stringify(p));
+    },
+    { flush: 'sync' },
+);
 
 function load() {
     if (loaded || !import.meta.client) return;
     loaded = true;
+    loading = true;
     try {
         const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<TierListPrefs>;
         if (TIER_CARD_SIZES.some((s) => s.value === raw.size)) prefs.size = raw.size!;
@@ -28,10 +40,7 @@ function load() {
     } catch {
         // unreadable: the defaults
     }
-    // Outlives the component that asked first
-    effectScope(true).run(() => {
-        watch(prefs, (p) => localStorage.setItem(KEY, JSON.stringify(p)));
-    });
+    loading = false;
 }
 
 /** What this browser remembers of the tier lists: card size, sound and auto-next of the viewer. */

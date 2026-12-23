@@ -36,14 +36,11 @@ const load = async () => {
     }
 };
 
-let refresh: ReturnType<typeof setInterval> | null = null;
+// Online counts and now playing move: refreshed while the page is shown
+const { start: startRefresh } = useVisibleInterval(load, 15000);
 onMounted(() => {
     load();
-    // Online counts and now playing move: refreshed while the page is open
-    refresh = setInterval(load, 15000);
-});
-onBeforeUnmount(() => {
-    if (refresh) clearInterval(refresh);
+    startRefresh();
 });
 watch(showAll, load);
 // A public lobby opened or closed elsewhere (live count of the nav badge). Not the first count

@@ -27,8 +27,6 @@ const confirmAction = ref<HealthAction | null>(null);
 const actionBusy = ref(false);
 const sceneListRef = ref<{ reload: () => void } | null>(null);
 
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-
 const loadSummary = async () => {
     try {
         const data = await getSummary();
@@ -44,14 +42,17 @@ const loadSummary = async () => {
     }
 };
 
+let polling = false;
+const poll = useVisibleInterval(() => pollTask(), TASK_POLL_INTERVAL_MS);
 const startPolling = () => {
-    if (pollTimer) return;
-    pollTimer = setInterval(pollTask, TASK_POLL_INTERVAL_MS);
+    if (polling) return;
+    polling = true;
+    poll.start();
 };
 
 const stopPolling = () => {
-    if (pollTimer) clearInterval(pollTimer);
-    pollTimer = null;
+    polling = false;
+    poll.stop();
 };
 
 const pollTask = async () => {

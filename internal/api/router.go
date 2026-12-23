@@ -200,8 +200,10 @@ func NewRouter(logger *logging.Logger, cfg *config.Config, sceneHandler *handler
 			}
 		}
 
-		// Fallback to index.html for SPA routing
-		serveFile(c, "index.html")
+		// Fallback for SPA routing
+		if !serveFile(c, spaFallback) {
+			serveFile(c, "index.html")
+		}
 	})
 
 	return r

@@ -34,9 +34,9 @@ const onWheel = (e: WheelEvent) => {
     >
         <img
             v-if="url && !failed"
+            loading="lazy"
             :src="url"
             alt=""
-            loading="lazy"
             decoding="async"
             class="h-full w-full object-cover"
             @error="failed = true"

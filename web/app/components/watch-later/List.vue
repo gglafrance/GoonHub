@@ -62,10 +62,10 @@ const last = computed(() => props.items.length - 1);
             <div class="bg-void relative h-12 w-20 shrink-0 overflow-hidden rounded">
                 <img
                     v-if="thumbnailOf(item)"
+                    loading="lazy"
                     :src="thumbnailOf(item)!"
                     class="h-full w-full object-cover"
                     :alt="item.marker?.label || item.scene.title"
-                    loading="lazy"
                     draggable="false"
                 />
                 <div v-else class="flex h-full w-full items-center justify-center">

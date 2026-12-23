@@ -70,9 +70,9 @@ onBeforeUnmount(onLeave);
     >
         <img
             v-if="image && !failed"
+            loading="lazy"
             :src="image"
             alt=""
-            loading="lazy"
             decoding="async"
             draggable="false"
             class="absolute inset-0 h-full w-full"

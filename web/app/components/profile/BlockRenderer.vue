@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts">
 import type { Component } from 'vue';
 import type {
     ProfileBlock,
@@ -7,12 +7,32 @@ import type {
     ProfileTierListsPayload,
 } from '~/types/profile';
 
+// Once per block type, outside the component (see homepage/WidgetRenderer.vue)
+const blockModules = import.meta.glob('./blocks/*.vue');
+const blocks = new Map<string, Component | null>();
+
+const pascal = (type: string) =>
+    type
+        .split('_')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join('');
+
+const blockOf = (type: string): Component | null => {
+    let found = blocks.get(type);
+    if (found === undefined) {
+        const loader = blockModules[`./blocks/${pascal(type)}.vue`];
+        found = loader ? defineAsyncComponent(loader as () => Promise<Component>) : null;
+        blocks.set(type, found);
+    }
+    return found;
+};
+</script>
+
+<script setup lang="ts">
 // Renders a profile block with components/profile/blocks/<PascalType>.vue inside its frame.
 // Block component contract: props { block, owner }. Locked blocks (the owner's "private"
 // placeholder) and failed ones have no data and are rendered by the frame alone.
 const props = defineProps<{ block: ProfileBlock; owner: boolean }>();
-
-const blockModules = import.meta.glob('./blocks/*.vue');
 
 // "See all": the full list a block opens (liked, rated, jizz videos), same privacy item
 const route = useRoute();
@@ -40,16 +60,7 @@ const seeAll = computed(() => {
     return list ? { to: profileTabPath(username, list), label: 'See all' } : null;
 });
 
-const pascal = (type: string) =>
-    type
-        .split('_')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join('');
-
-const component = computed<Component | null>(() => {
-    const loader = blockModules[`./blocks/${pascal(props.block.type)}.vue`];
-    return loader ? defineAsyncComponent(loader as () => Promise<Component>) : null;
-});
+const component = computed(() => blockOf(props.block.type));
 </script>
 
 <template>

@@ -1,4 +1,10 @@
 /**
+ * For the requests of the header (badges, state of the features): the browser sends them after the
+ * ones of the page when both wait for a connection (6 per host in HTTP/1.1).
+ */
+export const LOW_PRIORITY: RequestInit = { priority: 'low' };
+
+/**
  * Core API utilities shared across all domain-specific API composables.
  * Provides fetch wrapper with authentication and error handling.
  */

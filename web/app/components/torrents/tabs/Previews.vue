@@ -99,16 +99,12 @@ const discardPeek = (index: number) =>
     run(() => api.discardPeek(props.torrent.id, index), 'Peek data deleted');
 
 // refresh while something downloads for the preview
-let timer: ReturnType<typeof setInterval> | null = null;
+const poll = useVisibleInterval(load, 3000);
 watch(
     () => view.value?.active,
-    (active) => {
-        if (timer) clearInterval(timer);
-        timer = active ? setInterval(load, 3000) : null;
-    },
+    (active) => (active ? poll.start() : poll.stop()),
 );
 onMounted(load);
-onBeforeUnmount(() => timer && clearInterval(timer));
 </script>
 
 <template>

@@ -57,9 +57,9 @@ onBeforeUnmount(() => observer?.disconnect());
             />
             <img
                 v-else-if="marker.has_thumbnail"
+                loading="lazy"
                 :src="markerThumbnailUrl(marker.id, marker.updated_at)"
                 :alt="marker.label || marker.scene_title"
-                loading="lazy"
                 class="h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-105"
             />
