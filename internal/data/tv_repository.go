@@ -458,8 +458,13 @@ func (r *TVRepositoryImpl) UpcomingFiles(channelIDs []uint, from, to time.Time) 
 	if len(channelIDs) == 0 {
 		return rows, nil
 	}
+	// The programmes of the window first (a few per channel), then their scenes by primary key.
+	// The planner takes the two bounds of the window as independent, expects thousands of
+	// programmes and would hash the whole library: LATERAL ... OFFSET 0 keeps it from it.
 	err := r.DB.Raw(`SELECT p.id, p.channel_id, s.id AS scene_id, COALESCE(s.stored_path, '') AS stored_path
-		FROM tv_programmes p JOIN scenes s ON s.id = p.scene_id AND s.deleted_at IS NULL AND s.trashed_at IS NULL
+		FROM tv_programmes p CROSS JOIN LATERAL (
+			SELECT id, stored_path FROM scenes
+			WHERE id = p.scene_id AND deleted_at IS NULL AND trashed_at IS NULL OFFSET 0) s
 		WHERE p.channel_id IN ? AND p.ends_at > ? AND p.starts_at < ? ORDER BY p.channel_id, p.starts_at`,
 		channelIDs, from, to).Scan(&rows).Error
 	return rows, err
