@@ -55,9 +55,11 @@ services:
     command: postgres -c config_file=/etc/postgresql/postgresql.conf
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U goonhub -d goonhub"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      start_interval: 2s
 
   meilisearch:
     image: getmeili/meilisearch:v1.33.1
@@ -72,9 +74,11 @@ services:
       - meilidata:/meili_data
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      start_interval: 2s
 
   clickhouse:
     image: clickhouse/clickhouse-server:24.12-alpine
@@ -89,11 +93,15 @@ services:
     volumes:
       - clickhousedata:/var/lib/clickhouse
       - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # No system.*_log tables nor trace logs: they write gigabytes a day on an idle server
+      - ./clickhouse/config.d/goonhub.xml:/etc/clickhouse-server/config.d/goonhub.xml:ro
     healthcheck:
-      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
-      interval: 5s
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 60s
+      start_interval: 2s
 
 volumes:
   pgdata:

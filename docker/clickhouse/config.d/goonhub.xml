@@ -1,0 +1,35 @@
+<!--
+    ClickHouse only holds GoonHub's fingerprint index. The stock server configuration is made for
+    an analytics cluster: it records its own activity in system.*_log tables every few seconds and
+    logs at trace level, which writes gigabytes and keeps a CPU core busy on an idle instance.
+    GoonHub reads none of it. Mounted in /etc/clickhouse-server/config.d/.
+-->
+<clickhouse>
+    <logger>
+        <level>warning</level>
+        <console>1</console>
+    </logger>
+
+    <query_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <query_metric_log remove="1"/>
+    <part_log remove="1"/>
+    <trace_log remove="1"/>
+    <text_log remove="1"/>
+    <metric_log remove="1"/>
+    <error_log remove="1"/>
+    <asynchronous_metric_log remove="1"/>
+    <asynchronous_insert_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <blob_storage_log remove="1"/>
+    <backup_log remove="1"/>
+    <s3queue_log remove="1"/>
+
+    <!-- Internal metrics (every second by default), read by nobody here -->
+    <asynchronous_metrics_update_period_s>60</asynchronous_metrics_update_period_s>
+
+    <!-- Threads of the periodic tasks: 128 by default, for hundreds of replicated tables -->
+    <background_schedule_pool_size>16</background_schedule_pool_size>
+</clickhouse>

@@ -353,12 +353,21 @@ clickhouse:
   volumes:
     - clickhousedata:/var/lib/clickhouse
     - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql
+    - ./clickhouse/config.d/goonhub.xml:/etc/clickhouse-server/config.d/goonhub.xml:ro
   healthcheck:
-    test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
-    interval: 5s
-    timeout: 3s
+    test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+    interval: 30s
+    timeout: 5s
     retries: 5
+    start_period: 60s
+    start_interval: 2s
 ```
+
+`docker/clickhouse/config.d/goonhub.xml` turns off the `system.*_log` tables, the trace level log
+file and the per second metrics of ClickHouse. GoonHub reads none of them, and an idle server with
+the stock configuration keeps writing and merging them (tens of gigabytes a day after a few weeks).
+On an existing installation, the tables already written stay on disk until dropped
+(`DROP TABLE system.text_log`, `query_log`, `trace_log`...).
 
 ### Tables
 
@@ -397,26 +406,12 @@ ORDER BY (chunk_index, chunk_value, scene_id, frame_offset);
 | `NewClient(cfg, logger)` | Connects via native protocol. Returns `nil, nil` if host is empty. |
 | `InsertAudioFingerprints(ctx, sceneID, hashes)` | Batch inserts `(sub_hash, scene_id, offset)` rows. |
 | `InsertVisualFingerprints(ctx, sceneID, hashes)` | Splits each 64-bit hash into 4 x 16-bit chunks, batch inserts. |
-| `LookupAudioHashes(ctx, hashes)` | `WHERE sub_hash IN (?)`, returns `map[int32][]AudioHit`. |
-| `LookupVisualChunks(ctx, chunks, chunkIndex)` | `WHERE chunk_index = ? AND chunk_value IN (?)`, returns `[]VisualHit`. |
-| `DeleteSceneFingerprints(ctx, sceneID)` | `ALTER TABLE ... DELETE WHERE scene_id = ?` on both tables. |
+| `LookupAudioHashes(ctx, hashes)` | Positions of the hashes (sent as an external table), returns `map[int32][]matching.AudioHit`. |
+| `LookupAudioHashesFiltered(ctx, hashes, maxSceneFreq)` | Same without the hashes found in more than `maxSceneFreq` scenes. One read of the index: the server groups the positions by hash and drops the popular ones. |
+| `LookupVisualChunks(ctx, query, chunkIndex, maxDistance)` | Frames sharing a chunk value with a query frame and within `maxDistance` bits of it. The distance is checked by the server: a lookup used to return a million frames for a handful of useful ones. |
+| `DeleteSceneFingerprints(ctx, sceneID)` | Lightweight `DELETE FROM ... WHERE scene_id = ?` on both tables: the rows are masked, the data parts are not rewritten. |
 | `Health(ctx)` | Connectivity check. |
 | `Close()` | Closes the connection. |
-
-**File:** `internal/infrastructure/clickhouse/types.go`
-
-```go
-type AudioHit struct {
-    SceneID uint
-    Offset  uint32
-}
-
-type VisualHit struct {
-    SceneID     uint
-    FrameOffset uint32
-    FullHash    uint64
-}
-```
 
 ---
 

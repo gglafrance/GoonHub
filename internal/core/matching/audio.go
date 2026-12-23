@@ -38,6 +38,23 @@ func floorDiv(a, b int) int {
 	return q
 }
 
+// AudioLookupHashes returns the hashes of a query fingerprint worth looking up, once each: the
+// ones FindAudioMatches ignores (repeated within the query) are left out. They are the most
+// common ones of the index (silence), and the longest to read.
+func AudioLookupHashes(queryHashes []int32) []int32 {
+	counts := make(map[int32]int, len(queryHashes))
+	for _, hash := range queryHashes {
+		counts[hash]++
+	}
+	out := make([]int32, 0, len(counts))
+	for hash, n := range counts {
+		if n <= MaxQueryHashRepeats {
+			out = append(out, hash)
+		}
+	}
+	return out
+}
+
 // FindAudioMatches finds duplicate audio matches using diagonal/Hough Transform alignment.
 // querySceneID is excluded from results.
 // hits is the lookup result from ClickHouse: map[subHash][]AudioHit.
