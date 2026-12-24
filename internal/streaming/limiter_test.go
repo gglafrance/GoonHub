@@ -252,6 +252,9 @@ func TestStreamLimiterRaceCondition(t *testing.T) {
 	}()
 
 	wg.Wait()
+	if global, perIP := sl.GlobalCount(), sl.IPCount(ip); global != 0 || perIP != 0 {
+		t.Fatalf("every stream was released, still counted: global=%d ip=%d", global, perIP)
+	}
 }
 
 func TestStreamLimiterIPCountNonexistent(t *testing.T) {
