@@ -2,6 +2,9 @@ package core
 
 import (
 	"context"
+	"encoding/json"
+	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 
@@ -50,5 +53,40 @@ func TestScanEnd_KeepsTheCancellationOfTheNextScan(t *testing.T) {
 	close(storage.release)
 	if ev := waitScanEnd(t, events); ev.Type != "scan:cancelled" {
 		t.Fatalf("the cancelled scan ended with %s", ev.Type)
+	}
+}
+
+// The API and the event stream read the scan while it runs (run with -race).
+func TestScanProgress_IsReadWhileTheScanRuns(t *testing.T) {
+	root := t.TempDir()
+	for i := range 60 {
+		writeScanFile(t, filepath.Join(root, strconv.Itoa(i)+".mp4"), content(100+i, 0))
+	}
+	svc := newStateScanService(fakeStoragePathRepo{paths: []data.StoragePath{{ID: 1, Path: root}}})
+	_, events := svc.eventBus.SubscribeBuffered(1000)
+
+	scan, err := svc.StartScan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(v any) {
+		if _, err := json.Marshal(v); err != nil {
+			t.Error(err)
+		}
+	}
+	for svc.GetStatus().Running {
+		read(scan)
+		read(svc.GetStatus())
+	}
+	for {
+		ev := waitAnyScanEvent(t, events)
+		read(ev.Data)
+		if ev.Type != "scan:completed" {
+			continue
+		}
+		if ended := ev.Data.(*data.ScanHistory); ended.FilesFound != 60 || ended.VideosAdded != 60 || ended.PathsScanned != 1 {
+			t.Fatalf("ended scan = %+v", ended)
+		}
+		return
 	}
 }

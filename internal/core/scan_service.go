@@ -187,15 +187,16 @@ func (s *ScanService) StartScan(_ context.Context) (*data.ScanHistory, error) {
 	// The scan runs as a background job and should not be cancelled when the HTTP request completes
 	scanCtx, cancel := context.WithCancel(context.Background())
 	s.cancelFunc = cancel
+	started := *scan // the scan itself changes under s.mu while it runs
 	s.mu.Unlock()
 
 	// Publish start event
-	s.publishEvent("scan:started", scan)
+	s.publishEvent("scan:started", &started)
 
 	// Run scan in background
 	go s.runScan(scanCtx, scan)
 
-	return scan, nil
+	return &started, nil
 }
 
 // CancelScan cancels the currently running scan
@@ -220,9 +221,10 @@ func (s *ScanService) GetStatus() ScanStatus {
 	defer s.mu.Unlock()
 
 	if s.currentScan != nil && s.currentScan.Status == "running" {
+		current := *s.currentScan
 		return ScanStatus{
 			Running:     true,
-			CurrentScan: s.currentScan,
+			CurrentScan: &current,
 		}
 	}
 
@@ -651,20 +653,14 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 			scanErrors++
 		}
 
-		scan.PathsScanned++
+		s.updateScanProgressInMemory(scan, scan.CurrentPath, scan.CurrentFile, scan.PathsScanned+1, filesFound, scenesAdded, scenesSkipped, scenesRemoved, scenesMoved, copiesFound, scanErrors)
 	}
 
 	// Flush any remaining pending scenes and copies
 	flushAll()
 
 	// Update final stats
-	scan.FilesFound = filesFound
-	scan.VideosAdded = scenesAdded
-	scan.VideosSkipped = scenesSkipped
-	scan.VideosRemoved = scenesRemoved
-	scan.VideosMoved = scenesMoved
-	scan.CopiesFound = copiesFound
-	scan.Errors = scanErrors
+	s.updateScanProgressInMemory(scan, scan.CurrentPath, scan.CurrentFile, scan.PathsScanned, filesFound, scenesAdded, scenesSkipped, scenesRemoved, scenesMoved, copiesFound, scanErrors)
 
 	s.completeScan(scan, "completed", "")
 }
