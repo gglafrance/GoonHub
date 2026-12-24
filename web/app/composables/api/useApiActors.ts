@@ -178,21 +178,19 @@ export const useApiActors = () => {
         return handleResponse(response);
     };
 
-    const fetchAllActorSceneIDs = async (uuid: string, actorName: string): Promise<number[]> => {
+    /** Every scene of the actor, or those of a search in them. */
+    const fetchAllActorSceneIDs = async (
+        uuid: string,
+        actorName: string,
+        query?: string,
+    ): Promise<number[]> => {
         const allIds: number[] = [];
         let page = 1;
         const limit = 100;
         let hasMore = true;
 
         while (hasMore) {
-            const response = await fetchActorScenes(
-                uuid,
-                page,
-                limit,
-                undefined,
-                undefined,
-                actorName,
-            );
+            const response = await fetchActorScenes(uuid, page, limit, query, undefined, actorName);
             const sceneIds = response.data.map((scene: { id: number }) => scene.id);
             allIds.push(...sceneIds);
             hasMore = response.data.length === limit && allIds.length < response.total;

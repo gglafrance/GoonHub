@@ -169,7 +169,12 @@ export const useApiStudios = () => {
         return handleResponse(response);
     };
 
-    const fetchAllStudioSceneIDs = async (uuid: string, studioName: string): Promise<number[]> => {
+    /** Every scene of the studio, or those of a search in them. */
+    const fetchAllStudioSceneIDs = async (
+        uuid: string,
+        studioName: string,
+        query?: string,
+    ): Promise<number[]> => {
         const allIds: number[] = [];
         let page = 1;
         const limit = 100;
@@ -180,7 +185,7 @@ export const useApiStudios = () => {
                 uuid,
                 page,
                 limit,
-                undefined,
+                query,
                 undefined,
                 studioName,
             );

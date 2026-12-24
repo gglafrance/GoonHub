@@ -46,3 +46,11 @@ test('every scene of an actor or a studio, page by page', async () => {
         '/api/v1/scenes?page=3&limit=100&studio=A+%26+B',
     ]);
 });
+
+test('with a search: only the scenes it finds ("Select all" of a filtered list)', async () => {
+    await useApiActors().fetchAllActorSceneIDs('u1', 'A', 'beach day');
+    await useApiStudios().fetchAllStudioSceneIDs('u2', 'B', 'beach');
+    expect(urls).toHaveLength(6);
+    for (const url of urls.slice(0, 3)) expect(url).toContain('&actors=A&q=beach+day');
+    for (const url of urls.slice(3)) expect(url).toContain('&studio=B&q=beach');
+});

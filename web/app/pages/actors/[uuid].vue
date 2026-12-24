@@ -59,7 +59,11 @@ const selectAllScenes = async () => {
     if (!actor.value) return;
     isSelectingAll.value = true;
     try {
-        const ids = await api.fetchAllActorSceneIDs(actorUuid.value, actor.value.name);
+        const ids = await api.fetchAllActorSceneIDs(
+            actorUuid.value,
+            actor.value.name,
+            urlScenesQuery.value || undefined,
+        );
         selectAll(ids);
     } finally {
         isSelectingAll.value = false;
