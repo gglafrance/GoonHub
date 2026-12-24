@@ -94,26 +94,44 @@ export function useTriageActions({ current, details, queue, toasts, advance }: T
         }
     };
 
-    // Tags
-    const saveTags = async (d: TriageSceneDetails, tags: Tag[], message: string) => {
-        queue.touch(d.id);
-        try {
-            const res = await setSceneTags(
-                d.id,
-                tags.map((t) => t.id),
-            );
-            patch(d.id, { tags: res.data || tags });
-            toasts.show(message, { icon: 'heroicons:tag' });
-        } catch (e: unknown) {
-            toasts.error(errorMessage(e, 'Failed to update the tags'));
-        }
-    };
+    // The API replaces the whole list of tags or actors: quick edits (Enter, Enter) go one after
+    // the other, each on the list the one before saved
+    const serialTags = createSerialEdits<Tag[]>();
+    const serialActors = createSerialEdits<Actor[]>();
+    const latest = (d: TriageSceneDetails) => (current.value?.id === d.id ? current.value : d);
+
+    // Tags. change: the new list, null when there is nothing to change
+    const editTags = (
+        d: TriageSceneDetails,
+        change: (tags: Tag[]) => Tag[] | null,
+        message: string,
+    ) =>
+        serialTags(d.id, latest(d).tags, async (shown) => {
+            const tags = change(shown);
+            if (!tags) return shown;
+            queue.touch(d.id);
+            try {
+                const res = await setSceneTags(
+                    d.id,
+                    tags.map((t) => t.id),
+                );
+                const saved: Tag[] = res.data || tags;
+                patch(d.id, { tags: saved });
+                toasts.show(message, { icon: 'heroicons:tag' });
+                return saved;
+            } catch (e: unknown) {
+                toasts.error(errorMessage(e, 'Failed to update the tags'));
+                return shown;
+            }
+        });
+
+    const withTag = (tag: Tag) => (tags: Tag[]) =>
+        tags.some((t) => t.id === tag.id) ? null : [...tags, tag];
 
     const addTag = async (tag: Tag) => {
         const d = withScene();
         if (!d || !canEdit.value) return;
-        if (d.tags.some((t) => t.id === tag.id)) return;
-        await saveTags(d, [...d.tags, tag], `Tag "${tag.name}" added`);
+        await editTags(d, withTag(tag), `Tag "${tag.name}" added`);
     };
 
     const createTag = async (name: string): Promise<Tag | null> => {
@@ -121,7 +139,7 @@ export function useTriageActions({ current, details, queue, toasts, advance }: T
         if (!d || !canEdit.value || !canCreateTags.value) return null;
         try {
             const tag: Tag = await apiCreateTag(name, NEW_TAG_COLOR);
-            await saveTags(d, [...d.tags, tag], `Tag "${tag.name}" created and added`);
+            await editTags(d, withTag(tag), `Tag "${tag.name}" created and added`);
             return tag;
         } catch (e: unknown) {
             toasts.error(errorMessage(e, 'Failed to create the tag'));
@@ -134,30 +152,43 @@ export function useTriageActions({ current, details, queue, toasts, advance }: T
         if (!d || !canEdit.value) return;
         const tag = d.tags.find((t) => t.id === tagId);
         if (!tag) return;
-        await saveTags(
+        await editTags(
             d,
-            d.tags.filter((t) => t.id !== tagId),
+            (tags) =>
+                tags.some((t) => t.id === tagId) ? tags.filter((t) => t.id !== tagId) : null,
             `Tag "${tag.name}" removed`,
         );
     };
 
-    // Actors
-    const saveActors = async (d: TriageSceneDetails, actorIds: number[], message: string) => {
-        queue.touch(d.id);
-        try {
-            const res = await setSceneActors(d.id, actorIds);
-            patch(d.id, { actors: res.data || [] });
-            toasts.show(message, { icon: 'heroicons:user' });
-        } catch (e: unknown) {
-            toasts.error(errorMessage(e, 'Failed to update the actors'));
-        }
-    };
+    // Actors. change: the new IDs, null when there is nothing to change
+    const editActors = (
+        d: TriageSceneDetails,
+        change: (actorIds: number[]) => number[] | null,
+        message: string,
+    ) =>
+        serialActors(d.id, latest(d).actors, async (shown) => {
+            const actorIds = change(shown.map((a) => a.id));
+            if (!actorIds) return shown;
+            queue.touch(d.id);
+            try {
+                const res = await setSceneActors(d.id, actorIds);
+                const saved: Actor[] = res.data || [];
+                patch(d.id, { actors: saved });
+                toasts.show(message, { icon: 'heroicons:user' });
+                return saved;
+            } catch (e: unknown) {
+                toasts.error(errorMessage(e, 'Failed to update the actors'));
+                return shown;
+            }
+        });
+
+    const withActor = (id: number) => (actorIds: number[]) =>
+        actorIds.includes(id) ? null : [...actorIds, id];
 
     const addActor = async (actor: Pick<ActorListItem, 'id' | 'name'>) => {
         const d = withScene();
         if (!d || !canEdit.value) return;
-        if (d.actors.some((a) => a.id === actor.id)) return;
-        await saveActors(d, [...d.actors.map((a) => a.id), actor.id], `${actor.name} added`);
+        await editActors(d, withActor(actor.id), `${actor.name} added`);
     };
 
     const createActor = async (name: string) => {
@@ -165,11 +196,7 @@ export function useTriageActions({ current, details, queue, toasts, advance }: T
         if (!d || !canEdit.value || !canCreateActors.value) return;
         try {
             const actor: Actor = await apiCreateActor({ name });
-            await saveActors(
-                d,
-                [...d.actors.map((a) => a.id), actor.id],
-                `${actor.name} created and added`,
-            );
+            await editActors(d, withActor(actor.id), `${actor.name} created and added`);
         } catch (e: unknown) {
             toasts.error(errorMessage(e, 'Failed to create the actor'));
         }
@@ -180,9 +207,9 @@ export function useTriageActions({ current, details, queue, toasts, advance }: T
         if (!d || !canEdit.value) return;
         const actor = d.actors.find((a) => a.id === actorId);
         if (!actor) return;
-        await saveActors(
+        await editActors(
             d,
-            d.actors.filter((a) => a.id !== actorId).map((a) => a.id),
+            (ids) => (ids.includes(actorId) ? ids.filter((id) => id !== actorId) : null),
             `${actor.name} removed`,
         );
     };

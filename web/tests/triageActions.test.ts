@@ -3,6 +3,7 @@ import { ref, type Ref } from 'vue';
 import type { TriageSceneDetails } from '../app/composables/useTriageSceneDetails';
 import { useTriageActions } from '../app/composables/useTriageActions';
 import type { Tag } from '../app/types/tag';
+import { createSerialEdits } from '../app/utils/serialEdits';
 import { mountComposable, settle, stubGlobals, vueGlobals } from './helpers/composable';
 
 const tag = (id: number) => ({ id, name: `Tag ${id}`, color: '#fff' }) as Tag;
@@ -34,6 +35,7 @@ let restore: () => void;
 beforeAll(() => {
     restore = stubGlobals({
         ...vueGlobals(),
+        createSerialEdits,
         useMyPermissions: () => ({ has: () => true }),
         useApiScenes: () => ({}),
         useApiStudios: () => ({}),
@@ -134,6 +136,30 @@ describe('triage edits', () => {
         expect(actors()).toEqual([2, 100]);
         expect(server.actors[1]).toEqual([2, 100]);
         expect(messages).toEqual(['Actor 2 added', 'New created and added', 'Actor 1 removed']);
+    });
+
+    test('quick edits do not undo each other', async () => {
+        waiting = [];
+        void actions.addTag(tag(2));
+        void actions.addTag(tag(3));
+        void actions.removeTag(1);
+        void actions.addActor(actor(2));
+        void actions.addActor(actor(3));
+        await flush('reversed');
+        expect(server.tags[1]).toEqual([2, 3]);
+        expect(tags()).toEqual([2, 3]);
+        expect(server.actors[1]).toEqual([1, 2, 3]);
+        expect(actors()).toEqual([1, 2, 3]);
+    });
+
+    test('a refused edit does not take the next one with it', async () => {
+        refused = [2];
+        waiting = [];
+        void actions.addTag(tag(2));
+        void actions.addTag(tag(3));
+        await flush();
+        expect(tags()).toEqual([1, 3]);
+        expect(messages).toEqual(['Refused', 'Tag "Tag 3" added']);
     });
 
     test('a refused change leaves the scene as it was', async () => {
