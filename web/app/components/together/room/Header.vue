@@ -31,7 +31,7 @@ const statusInfo = computed(() => {
 // that fails too the link is shown selected to be copied by hand
 const copyInvite = () => {
     const code = socket.lobby.value?.invite_code;
-    if (code) copy(inviteLink(location.origin, code));
+    if (code) copy(lobbyInviteLink(location.origin, code));
 };
 
 const run = async (fn: () => Promise<unknown>) => {

@@ -354,7 +354,7 @@ export function autoNextMode(value: string | null | undefined) {
 // ---------------------------------------------------------------------------
 
 /** Invite link of a lobby code. */
-export function inviteLink(origin: string, code: string): string {
+export function lobbyInviteLink(origin: string, code: string): string {
     return `${origin.replace(/\/$/, '')}/together/join/${encodeURIComponent(code)}`;
 }
 
@@ -366,16 +366,6 @@ export function formatClock(seconds: number): string {
     const sec = s % 60;
     const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
     return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
-}
-
-/** Moves the element at `from` to `to` (both clamped), returning a new array. */
-export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
-    const next = [...list];
-    if (from < 0 || from >= next.length) return next;
-    const [item] = next.splice(from, 1);
-    const target = Math.max(0, Math.min(next.length, to));
-    next.splice(target, 0, item as T);
-    return next;
 }
 
 // ---------------------------------------------------------------------------
