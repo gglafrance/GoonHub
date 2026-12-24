@@ -37,7 +37,8 @@ watch(
                 const fetchIDs = isActor.value ? fetchAllActorSceneIDs : fetchAllStudioSceneIDs;
                 sceneIds.value = await fetchIDs(props.entity.uuid, props.entity.name);
             } catch (e: unknown) {
-                error.value = e instanceof Error ? e.message : `Failed to fetch ${props.kind} scenes`;
+                error.value =
+                    e instanceof Error ? e.message : `Failed to fetch ${props.kind} scenes`;
             } finally {
                 loadingSceneIds.value = false;
             }
@@ -164,8 +165,8 @@ const handleClose = () => {
                 </p>
 
                 <p v-if="!deleteScenes" class="text-dim mb-4 text-xs">
-                    The {{ kind }} will be removed from the system. Associated scenes will remain but
-                    will no longer be linked to this {{ kind }}.
+                    The {{ kind }} will be removed from the system. Associated scenes will remain
+                    but will no longer be linked to this {{ kind }}.
                 </p>
 
                 <div class="flex justify-end gap-2">
