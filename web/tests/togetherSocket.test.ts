@@ -139,6 +139,21 @@ describe('room socket', () => {
         expect(FakeSocket.all).toHaveLength(2);
     });
 
+    test('has one connection when online again while it was reconnecting', () => {
+        join();
+        last().drop();
+        jest.advanceTimersByTime(1000);
+        const slow = last();
+        for (const fn of online) fn();
+        slow.open();
+        last().open();
+        for (const socket of FakeSocket.all.slice(1)) socket.receive(welcome());
+        for (const socket of FakeSocket.all.slice(1)) socket.receive(chat(1));
+        expect(room.chat.value).toHaveLength(1);
+        expect(FakeSocket.all.filter((s) => s.readyState === 1)).toHaveLength(1);
+        expect(room.status.value).toBe('open');
+    });
+
     test('a silent connection is closed', () => {
         join();
         jest.advanceTimersByTime(44_000);
