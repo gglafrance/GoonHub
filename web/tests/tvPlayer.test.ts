@@ -13,7 +13,7 @@ import { useTvPlayer } from '../app/composables/useTvPlayer';
 import type { TvChannel, TvEntry, TvEntryKind } from '../app/types/tv';
 import * as together from '../app/utils/together';
 import * as tvUtils from '../app/utils/tv';
-import { mountComposable, settle, stubGlobals, vueGlobals } from './helpers/composable';
+import { deferred, mountComposable, settle, stubGlobals, vueGlobals } from './helpers/composable';
 
 const START = Date.parse('2026-01-01T20:00:00Z');
 const MINUTE = 60_000;
@@ -28,6 +28,8 @@ const entry = (from: number, to: number, scene: number, kind = 'video'): TvEntry
 
 let schedule: TvEntry[];
 let scheduleReads: number;
+/** Holds the schedule back */
+let gate: Promise<void> | null = null;
 let gone: number[];
 let loaded: [number | undefined, number][];
 let mounted: { result: ReturnType<typeof useTvPlayer>; unmount: () => void };
@@ -66,6 +68,7 @@ beforeAll(() => {
         useApiTv: () => ({
             fetchTvChannel: async (id: number) => {
                 scheduleReads++;
+                await gate;
                 return { clock: {}, data: { channel: { id }, programmes: schedule } };
             },
             sendTvHeartbeat: async () => ({ viewers: null, chat_rev: 0 }),
@@ -180,5 +183,27 @@ describe('TV player', () => {
         schedule = planned;
         await pass(12_000);
         expect(mounted.result.screen.value).toBe('video');
+    });
+
+    test('nothing follows the channel once the page is left', async () => {
+        schedule = [entry(0, 30, 1, 'unavailable')];
+        await mounted.result.tune(channel);
+        mounted.unmount();
+        const reads = scheduleReads;
+        await pass(10 * MINUTE, 1000);
+        expect(scheduleReads).toBe(reads);
+    });
+
+    test('a channel left while unavailable does not disturb the next one', async () => {
+        schedule = [entry(0, 30, 1, 'unavailable')];
+        await mounted.result.tune(channel);
+        const reading = deferred<void>();
+        gate = reading.promise;
+        const tuned = mounted.result.tune({ id: 8 } as TvChannel);
+        await pass(6000);
+        expect(mounted.result.screen.value).toBe('loading');
+        gate = null;
+        reading.resolve();
+        await tuned;
     });
 });
