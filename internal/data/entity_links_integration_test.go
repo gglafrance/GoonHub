@@ -2,6 +2,7 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -173,5 +174,64 @@ func TestSceneLinkRepositories(t *testing.T) {
 			}
 			step("after the failures", nil, map[uint][]uint{s2: {a, b}})
 		})
+	}
+}
+
+// PostgreSQL takes at most 65535 parameters per statement and a link needs two: a big
+// selection with several tags needs more than one insert.
+func TestSceneLinkRepositories_BigSelection(t *testing.T) {
+	db := importTestDB(t)
+	f := newImportFixture(t, db)
+	suffix := f.user.Username[len("import-test-"):]
+	scenes, tags := make([]Scene, 300), make([]Tag, 120)
+	sceneIDs, tagIDs := make([]uint, len(scenes)), make([]uint, len(tags))
+	for i := range scenes {
+		scenes[i] = Scene{Title: "links", Tags: pq.StringArray{}, Actors: pq.StringArray{}, StoredPath: fmt.Sprintf("/import-test/%s/%d.mp4", suffix, i)}
+	}
+	for i := range tags {
+		tags[i] = Tag{Name: fmt.Sprintf("big-%s-%d", suffix, i)}
+	}
+	if err := db.CreateInBatches(&scenes, 100).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&tags).Error; err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Delete(&tags).Error; err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+	})
+	for i := range scenes {
+		sceneIDs[i] = scenes[i].ID
+	}
+	for i := range tags {
+		tagIDs[i] = tags[i].ID
+	}
+
+	repo := NewTagRepository(db)
+	for _, c := range []struct {
+		name  string
+		write func(sceneIDs, tagIDs []uint) error
+	}{{"add", repo.BulkAddTagsToScenes}, {"add again", repo.BulkAddTagsToScenes}, {"replace", repo.BulkReplaceTagsForScenes}} {
+		name := c.name
+		if err := c.write(sceneIDs, tagIDs); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var links int64
+		if err := db.Model(&SceneTag{}).Where("scene_id IN ?", sceneIDs).Count(&links).Error; err != nil || links != 36000 {
+			t.Fatalf("%s: %d links %v, want 36000", name, links, err)
+		}
+	}
+	// All or nothing, whatever the batch that fails
+	if err := repo.BulkReplaceTagsForScenes(sceneIDs, append(append([]uint{}, tagIDs[:119]...), 1<<30)); err == nil {
+		t.Fatal("an unknown tag must be refused")
+	}
+	if err := repo.BulkAddTagsToScenes(sceneIDs[:1], []uint{f.tags[0].ID, 1 << 30}); err == nil {
+		t.Fatal("an unknown tag must be refused")
+	}
+	var links int64
+	if err := db.Model(&SceneTag{}).Where("scene_id IN ?", sceneIDs).Count(&links).Error; err != nil || links != 36000 {
+		t.Fatalf("after a failure: %d links %v, want 36000", links, err)
 	}
 }
