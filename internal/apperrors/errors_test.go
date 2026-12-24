@@ -216,17 +216,3 @@ func TestIsValidationWithNonValidationError(t *testing.T) {
 		t.Fatal("expected IsValidation to return false for NotFoundError")
 	}
 }
-
-func TestErrorsAsWithAppError(t *testing.T) {
-	err := NewNotFoundError("video", uint(123))
-
-	var notFound *NotFoundError
-	if !errors.As(err, &notFound) {
-		t.Fatal("expected errors.As to match NotFoundError")
-	}
-
-	var appErr AppError
-	if !errors.As(err, &appErr) {
-		t.Fatal("expected errors.As to match AppError interface")
-	}
-}

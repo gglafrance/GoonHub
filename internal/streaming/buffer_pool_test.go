@@ -106,15 +106,3 @@ func BenchmarkBufferPoolGetPut(b *testing.B) {
 		}
 	})
 }
-
-func BenchmarkNewBufferEveryTime(b *testing.B) {
-	const bufSize = 262144 // 256KB
-
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			buf := make([]byte, bufSize)
-			_ = buf
-		}
-	})
-}

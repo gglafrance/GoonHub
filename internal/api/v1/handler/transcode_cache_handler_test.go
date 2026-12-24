@@ -17,6 +17,8 @@ import (
 	"goonhub/internal/streaming"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // Minimal fragmented MP4 like ffmpeg writes: init segment then one fragment every 2 s.
@@ -60,19 +62,24 @@ type cachedTranscodeFixture struct {
 	*transcodeFixture
 	mu   sync.Mutex
 	runs []float64
+	logs *observer.ObservedLogs
 }
 
 func newCachedTranscodeFixture(t *testing.T, maxConcurrent int, duration float64) *cachedTranscodeFixture {
 	t.Helper()
 	f := &cachedTranscodeFixture{transcodeFixture: newTranscodeFixture(t, maxConcurrent)}
+	core, logs := observer.New(zapcore.InfoLevel)
+	f.logs = logs
 	cache, err := streaming.NewTranscodeCache(config.TranscodeCacheConfig{
 		Enabled: true, Dir: filepath.Join(t.TempDir(), "cache"), MaxSizeGB: 1, MaxAge: time.Hour,
 		CleanupInterval: time.Hour, ReadAhead: time.Hour, IdleTimeout: 20 * time.Millisecond,
-	}, zap.NewNop())
+	}, zap.New(core))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.transcoder.SetCache(cache)
+	// Before the removal of the cache directory (cleanups run last in, first out)
+	t.Cleanup(f.transcoder.Stop)
 	f.transcoder.SetRunFunc(func(ctx context.Context, args []string, w io.Writer, buf []byte) error {
 		start := 0.0
 		if i := slices.Index(args, "-ss"); i >= 0 {
@@ -103,10 +110,19 @@ func (f *cachedTranscodeFixture) runCount() int {
 	return len(f.runs)
 }
 
+// waitIdle waits for the conversions to be completely over. InProgress drops to 0 before the
+// metadata file is written and the slot given back: the last thing a conversion does is to log
+// how it ended.
 func (f *cachedTranscodeFixture) waitIdle(t *testing.T) {
 	t.Helper()
+	over := func() bool {
+		started := f.logs.FilterMessage("On-the-fly transcode started").Len()
+		return started == f.logs.FilterMessage("On-the-fly transcode finished").Len()+
+			f.logs.FilterMessage("On-the-fly transcode stopped").Len()+
+			f.logs.FilterMessage("On-the-fly transcode failed").Len()
+	}
 	deadline := time.Now().Add(5 * time.Second)
-	for f.transcoder.CacheStats().InProgress > 0 {
+	for !over() {
 		if time.Now().After(deadline) {
 			t.Fatal("conversion still running")
 		}

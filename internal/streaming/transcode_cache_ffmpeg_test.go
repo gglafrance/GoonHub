@@ -19,6 +19,8 @@ import (
 	"goonhub/internal/config"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // These tests run the real ffmpeg through the cache (skipped when it is not installed):
@@ -27,17 +29,19 @@ import (
 type realCacheFixture struct {
 	tc    *Transcoder
 	cache *TranscodeCache
+	logs  *observer.ObservedLogs
 	runs  atomic.Int32
 	input string
 }
 
 func newRealCacheFixture(t *testing.T, input string) *realCacheFixture {
 	t.Helper()
-	cache, err := NewTranscodeCache(testCacheConfig(filepath.Join(t.TempDir(), "cache")), zap.NewNop())
+	core, logs := observer.New(zapcore.InfoLevel)
+	cache, err := NewTranscodeCache(testCacheConfig(filepath.Join(t.TempDir(), "cache")), zap.New(core))
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &realCacheFixture{cache: cache, input: input}
+	f := &realCacheFixture{cache: cache, logs: logs, input: input}
 	f.tc = NewTranscoder(config.TranscodeConfig{MaxConcurrent: 2, Preset: "ultrafast", MaxHeight: 240}, nil, zap.NewNop())
 	f.tc.SetCache(cache)
 	f.tc.SetRunFunc(func(ctx context.Context, args []string, w io.Writer, buf []byte) error {
@@ -83,7 +87,7 @@ func (f *realCacheFixture) play(t *testing.T, src TranscodeSource, start float64
 
 func (f *realCacheFixture) idle(t *testing.T) {
 	t.Helper()
-	waitFor(t, "the conversions to stop", func() bool { return f.cache.Stats().InProgress == 0 })
+	waitFor(t, "the conversions to stop", func() bool { return conversionsOver(f.logs) })
 }
 
 // checkPlayable decodes the stream (no error allowed) and checks that it covers want

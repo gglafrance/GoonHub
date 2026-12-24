@@ -2,9 +2,12 @@ package beat
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"math/rand"
+	"reflect"
 	"sort"
+	"sync"
 	"testing"
 )
 
@@ -89,30 +92,34 @@ func TestAnalyzeClickTracks(t *testing.T) {
 	for _, tc := range []struct{ bpm, offset float64 }{
 		{72, 0}, {90, 0.31}, {100, 0.1}, {120, 0}, {128, 0.217}, {140, 0.05}, {174, 0.12},
 	} {
-		a, err := Analyze(clickTrack(60, tc.bpm, tc.offset))
-		if err != nil {
-			t.Fatalf("bpm %.0f: %v", tc.bpm, err)
-		}
-		if math.Abs(a.BPM-tc.bpm) > 0.5 {
-			t.Errorf("bpm = %.1f, want %.1f", a.BPM, tc.bpm)
-		}
-		if a.Confidence < 0.4 {
-			t.Errorf("bpm %.0f: confidence %.2f", tc.bpm, a.Confidence)
-		}
-		checkGrid(t, a.Beats, 0, 60, tc.bpm, tc.offset, 0.012)
-		// The stronger clicks are the bars
-		if !a.DownbeatReliable {
-			t.Errorf("bpm %.0f: bars not found", tc.bpm)
-		}
-		first := a.Beats[a.Downbeat]
-		bar := 4 * 60 / tc.bpm
-		if d := math.Abs(math.Remainder(first-tc.offset, bar)); d > 0.02 {
-			t.Errorf("bpm %.0f: first bar at %.3f, %.3f s off", tc.bpm, first, d)
-		}
+		t.Run(fmt.Sprintf("%.0f bpm", tc.bpm), func(t *testing.T) {
+			t.Parallel()
+			a, err := Analyze(clickTrack(60, tc.bpm, tc.offset))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if math.Abs(a.BPM-tc.bpm) > 0.5 {
+				t.Errorf("bpm = %.1f, want %.1f", a.BPM, tc.bpm)
+			}
+			if a.Confidence < 0.4 {
+				t.Errorf("confidence %.2f", a.Confidence)
+			}
+			checkGrid(t, a.Beats, 0, 60, tc.bpm, tc.offset, 0.012)
+			// The stronger clicks are the bars
+			if !a.DownbeatReliable {
+				t.Error("bars not found")
+			}
+			first := a.Beats[a.Downbeat]
+			bar := 4 * 60 / tc.bpm
+			if d := math.Abs(math.Remainder(first-tc.offset, bar)); d > 0.02 {
+				t.Errorf("first bar at %.3f, %.3f s off", first, d)
+			}
+		})
 	}
 }
 
 func TestAnalyzeWithNoise(t *testing.T) {
+	t.Parallel()
 	samples := clickTrack(60, 126, 0.4)
 	addNoise(samples, 0.08)
 	a, err := Analyze(samples)
@@ -126,6 +133,7 @@ func TestAnalyzeWithNoise(t *testing.T) {
 }
 
 func TestAnalyzeTempoChange(t *testing.T) {
+	t.Parallel()
 	first, second := clickTrack(45, 100, 0), clickTrack(45, 140, 0)
 	a, err := Analyze(append(first, second...))
 	if err != nil {
@@ -167,8 +175,13 @@ func song() []float32 {
 	return out
 }
 
+// analyzedSong is the analysis of song, computed once: under the race detector one takes
+// seconds.
+var analyzedSong = sync.OnceValues(func() (*Analysis, error) { return Analyze(song()) })
+
 func TestAnalyzeSections(t *testing.T) {
-	a, err := Analyze(song())
+	t.Parallel()
+	a, err := analyzedSong()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,15 +203,20 @@ func TestAnalyzeSections(t *testing.T) {
 }
 
 func TestAnalyzeInvariants(t *testing.T) {
+	t.Parallel()
 	noise := make([]float32, 20*SampleRate)
 	addNoise(noise, 0.5)
-	for name, samples := range map[string][]float32{
-		"silence": make([]float32, 20*SampleRate),
-		"noise":   noise,
-		"short":   clickTrack(6, 120, 0),
-		"song":    song(),
+	analyze := func(samples []float32) func() (*Analysis, error) {
+		return func() (*Analysis, error) { return Analyze(samples) }
+	}
+	silence := analyze(make([]float32, 20*SampleRate))
+	for name, run := range map[string]func() (*Analysis, error){
+		"silence": silence,
+		"noise":   analyze(noise),
+		"short":   analyze(clickTrack(6, 120, 0)),
+		"song":    analyzedSong,
 	} {
-		a, err := Analyze(samples)
+		a, err := run()
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -222,16 +240,17 @@ func TestAnalyzeInvariants(t *testing.T) {
 			t.Errorf("%s: %d peaks", name, len(a.Peaks))
 		}
 	}
-	silent, _ := Analyze(make([]float32, 20*SampleRate))
+	silent, _ := silence()
 	if silent.BPM != 0 || silent.Confidence != 0 {
 		t.Errorf("silence: bpm %.1f, confidence %.2f", silent.BPM, silent.Confidence)
 	}
 }
 
 func TestAnalyzeIsDeterministic(t *testing.T) {
-	a, _ := Analyze(song())
-	b, _ := Analyze(song())
-	if len(a.Beats) != len(b.Beats) || a.Beats[50] != b.Beats[50] || a.BPM != b.BPM {
+	t.Parallel()
+	a, _ := analyzedSong()
+	b, err := Analyze(song())
+	if err != nil || !reflect.DeepEqual(a, b) {
 		t.Fatal("two analyses of the same music differ")
 	}
 }
