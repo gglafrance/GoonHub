@@ -51,11 +51,3 @@ type BulkPhaseResult struct {
 	SkippedFailing int `json:"skipped_failing"` // failing scenes left out of a "missing" run
 	Errors         int `json:"errors"`
 }
-
-// phaseState tracks completion of parallel phases for a scene
-type PhaseState struct {
-	ThumbnailDone           bool
-	SpritesDone             bool
-	AnimatedThumbnailsDone  bool
-	FingerprintDone         bool
-}
