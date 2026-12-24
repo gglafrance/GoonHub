@@ -580,7 +580,7 @@ func TestSceneURLFormat(t *testing.T) {
 	mw.ServeIfCrawler(c)
 
 	body := w.Body.String()
-	expected := fmt.Sprintf("https://myhost.com/watch/42")
+	expected := "https://myhost.com/watch/42"
 	if !strings.Contains(body, expected) {
 		t.Fatalf("expected og:url %q in body", expected)
 	}

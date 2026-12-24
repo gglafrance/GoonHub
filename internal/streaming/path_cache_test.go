@@ -8,9 +8,9 @@ import (
 
 func TestNewPathCache(t *testing.T) {
 	tests := []struct {
-		name        string
-		ttl         time.Duration
-		maxSize     int
+		name    string
+		ttl     time.Duration
+		maxSize int
 	}{
 		{"default values", 0, 0},
 		{"custom values", time.Minute, 1000},

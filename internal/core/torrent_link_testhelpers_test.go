@@ -17,12 +17,11 @@ import (
 )
 
 type memLink struct {
-	sceneID   uint
-	method    string
-	level     *string
-	path      string
-	linkedAt  time.Time
-	checkedAt *time.Time
+	sceneID  uint
+	method   string
+	level    *string
+	path     string
+	linkedAt time.Time
 }
 
 type memLinkRepo struct {

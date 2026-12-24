@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"math"
 	"math/rand/v2"
 	"reflect"
@@ -282,7 +281,7 @@ func TestBracket(t *testing.T) {
 			seen[s] = true
 		}
 		if len(seen) != size || !validBracketSize(size) {
-			t.Fatal(fmt.Sprintf("seeding of %d = %v", size, bracketSeeding(size)))
+			t.Fatalf("seeding of %d = %v", size, bracketSeeding(size))
 		}
 	}
 }

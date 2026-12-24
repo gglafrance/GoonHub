@@ -3,9 +3,10 @@ package response
 import (
 	"time"
 
-	"github.com/google/uuid"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
+
+	"github.com/google/uuid"
 )
 
 type SavedSearchResponse struct {

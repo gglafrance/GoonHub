@@ -81,7 +81,7 @@ func planPreviewDone(files []qbittorrent.TorrentFile, saved map[int]int, selecte
 	needsDownload := false
 	for _, f := range files {
 		base := previewBasePriority(f, saved)
-		target := f.Priority
+		var target int
 		switch {
 		case hasSelection && want[f.Index]:
 			target = base

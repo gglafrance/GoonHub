@@ -29,14 +29,14 @@ type relatedSceneCandidate struct {
 
 // Scoring constants
 const (
-	scorePerActor       = 40
-	scoreLikedActorBonus = 25
-	scorePerTag         = 8
-	scoreStudioMatch    = 20
+	scorePerActor         = 40
+	scoreLikedActorBonus  = 25
+	scorePerTag           = 8
+	scoreStudioMatch      = 20
 	scoreLikedStudioBonus = 15
-	scoreTypeMatch      = 10
-	scoreMaxPopularity  = 10
-	scoreWatchedPenalty = -30
+	scoreTypeMatch        = 10
+	scoreMaxPopularity    = 10
+	scoreWatchedPenalty   = -30
 )
 
 // Candidate pool caps per source

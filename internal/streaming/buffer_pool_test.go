@@ -7,9 +7,9 @@ import (
 
 func TestNewBufferPool(t *testing.T) {
 	tests := []struct {
-		name       string
-		size       int
-		wantSize   int
+		name     string
+		size     int
+		wantSize int
 	}{
 		{"default size for zero", 0, 262144},
 		{"default size for negative", -1, 262144},

@@ -23,11 +23,11 @@ type TVStatusResponse struct {
 	AllowRestart    bool      `json:"allow_restart"`
 	PersonalEnabled bool      `json:"personal_enabled"`
 	// Live side, for the channels that have it (TVChannelResponse.Chat and Reactions)
-	ChatEnabled      bool `json:"chat_enabled"`
-	ReactionsEnabled bool `json:"reactions_enabled"`
-	ChatMaxLength int               `json:"chat_max_length"`
-	Reactions     []string          `json:"reaction_emojis"`
-	Limits        core.TVChatLimits `json:"chat_reaction_limits"`
+	ChatEnabled      bool              `json:"chat_enabled"`
+	ReactionsEnabled bool              `json:"reactions_enabled"`
+	ChatMaxLength    int               `json:"chat_max_length"`
+	Reactions        []string          `json:"reaction_emojis"`
+	Limits           core.TVChatLimits `json:"chat_reaction_limits"`
 }
 
 // NewTVStatus maps the settings a viewer needs.

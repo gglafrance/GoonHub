@@ -209,7 +209,7 @@ func (w *TorrentSyncWorker) run(ctx context.Context) {
 
 	failures := 0
 	for {
-		wait := w.interval
+		var wait time.Duration
 		if err := w.syncOnce(ctx); err != nil {
 			if ctx.Err() != nil {
 				break
