@@ -92,6 +92,11 @@ export const useExplorerStore = defineStore('explorer', () => {
             searchHasPornDBID.value !== null,
     );
 
+    // Infinite scroll (user setting): pages in the list and what they were loaded for
+    const loadedPages = ref<LoadedPages>({ first: 0, last: 0 });
+    const isLoadingMore = ref(false);
+    let contentsRequest = 0;
+
     // Actions
     const loadStoragePaths = async () => {
         isLoading.value = true;
@@ -124,14 +129,30 @@ export const useExplorerStore = defineStore('explorer', () => {
         await loadFolderContents();
     };
 
+    // The pages go with the scenes: held pages without their scenes would show an empty list
+    const clearContents = () => {
+        subfolders.value = [];
+        scenes.value = [];
+        totalScenes.value = 0;
+        loadedPages.value = { first: 0, last: 0 };
+    };
+
+    /** Back to the list of the storage paths; an answer still expected is dropped. */
+    const leaveStoragePath = () => {
+        contentsRequest++;
+        isLoading.value = false;
+        isLoadingMore.value = false;
+        isSearching.value = false;
+        currentStoragePathID.value = null;
+        currentPath.value = '';
+        clearContents();
+        clearSelection();
+    };
+
     const navigateUp = async () => {
         if (!currentPath.value) {
             // At root of storage path, go back to storage path list
-            currentStoragePathID.value = null;
-            subfolders.value = [];
-            scenes.value = [];
-            totalScenes.value = 0;
-            clearSelection();
+            leaveStoragePath();
             return;
         }
 
@@ -150,11 +171,6 @@ export const useExplorerStore = defineStore('explorer', () => {
         clearSelection();
         await loadFolderContents();
     };
-
-    // Infinite scroll (user setting): pages in the list and what they were loaded for
-    const loadedPages = ref<LoadedPages>({ first: 0, last: 0 });
-    const isLoadingMore = ref(false);
-    let contentsRequest = 0;
 
     // Data version the list was (re)built at: contents loaded before an edit anywhere are not
     // shown again on Back (see useDataVersion and refresh())
@@ -405,12 +421,7 @@ export const useExplorerStore = defineStore('explorer', () => {
             await (searching ? runSearchPlan(plan, true) : runFolderPlan(plan, true));
             return;
         }
-        if (!sameView) {
-            subfolders.value = [];
-            scenes.value = [];
-            totalScenes.value = 0;
-            loadedPages.value = { first: 0, last: 0 };
-        }
+        if (!sameView) clearContents();
         if (searching) await performSearch();
         else await loadFolderContents();
     };
@@ -441,13 +452,8 @@ export const useExplorerStore = defineStore('explorer', () => {
 
     // Reset state when leaving explorer
     const reset = () => {
-        currentStoragePathID.value = null;
-        currentPath.value = '';
-        subfolders.value = [];
-        scenes.value = [];
-        totalScenes.value = 0;
+        leaveStoragePath();
         page.value = 1;
-        clearSelection();
         error.value = null;
     };
 
@@ -490,6 +496,7 @@ export const useExplorerStore = defineStore('explorer', () => {
         navigateToStoragePath,
         navigateToFolder,
         navigateUp,
+        leaveStoragePath,
         navigateToBreadcrumb,
         loadFolderContents,
         refresh,

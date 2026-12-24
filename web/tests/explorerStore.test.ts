@@ -153,6 +153,14 @@ describe('explorer store', () => {
         await back;
         expect(calls).toEqual(['7::1', '7::2']);
 
+        // Nor does the list of the storage paths leave an empty folder behind
+        store.leaveStoragePath();
+        expect(ids(store)).toEqual([]);
+        store.currentStoragePathID = 7;
+        store.page = 2;
+        await store.refresh();
+        expect(ids(store)).toEqual([1, 2, 3, 4, 5, 6]);
+
         // Another folder never shows the scenes of this one while it loads
         store.currentPath = '/a';
         store.page = 1;

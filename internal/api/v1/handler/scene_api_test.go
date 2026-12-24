@@ -189,6 +189,10 @@ func TestSceneAPI_Details(t *testing.T) {
 		{"unknown scene", viewer, "GET", missing, nil, 404, "Scene not found"},
 		{"date", viewer, "PUT", url + "/details", gin.H{"title": "x", "release_date": "04/03/2021"}, 400, "Invalid release_date format, expected YYYY-MM-DD"},
 		{"body", viewer, "PUT", url + "/details", `{`, 400, "Invalid request body"},
+		{"details of an unknown scene", viewer, "PUT", missing + "/details", gin.H{"title": "x"}, 404, "Scene not found"},
+		{"frame of an unknown scene, at 0", viewer, "PUT", missing + "/thumbnail", gin.H{"timecode": 0}, 404, "Scene not found"},
+		{"no timecode", viewer, "PUT", url + "/thumbnail", gin.H{}, 400, "Invalid request: timecode is required and must be >= 0"},
+		{"negative timecode", viewer, "PUT", url + "/thumbnail", gin.H{"timecode": -1}, 400, "Invalid request: timecode is required and must be >= 0"},
 		{"metadata of an unknown scene", viewer, "PUT", missing + "/metadata", gin.H{}, 404, "Scene not found"},
 		{"date of the metadata", viewer, "PUT", url + "/metadata", gin.H{"release_date": "2021"}, 400, "Invalid release_date format, expected YYYY-MM-DD"},
 		{"related to an unknown scene", viewer, "GET", missing + "/related", nil, 404, "Scene not found"},
@@ -247,7 +251,13 @@ func TestSceneAPI_TrashKeepsTheFile(t *testing.T) {
 		t.Fatalf("trashed scene = %d", a.code)
 	}
 
-	l.ok(t, admin, 204, "DELETE", fmt.Sprintf("/scenes/%d", deleted.ID), gin.H{"permanent": true})
+	// Moving scenes to the trash does not allow deleting files
+	permanent := gin.H{"permanent": true}
+	l.ok(t, l.viewer(t, "moderator", core.PermScenesTrash), 403, "DELETE", fmt.Sprintf("/scenes/%d", deleted.ID), permanent)
+	if a := l.call(admin, "GET", fmt.Sprintf("/scenes/%d", deleted.ID), nil); a.code != 200 || !exists(deleted.StoredPath) {
+		t.Fatalf("scene after a refused deletion = %d", a.code)
+	}
+	l.ok(t, admin, 204, "DELETE", fmt.Sprintf("/scenes/%d", deleted.ID), permanent)
 	if exists(deleted.StoredPath) {
 		t.Fatal("the file of a scene deleted for good is still there")
 	}
@@ -256,14 +266,16 @@ func TestSceneAPI_TrashKeepsTheFile(t *testing.T) {
 	locked := data.StoragePath{Name: l.prefix + "-locked", Path: filepath.Dir(protected.StoredPath), ReadOnly: true}
 	l.create(t, &locked)
 	t.Cleanup(func() { l.db.Delete(&locked) })
-	l.ok(t, admin, 204, "DELETE", fmt.Sprintf("/scenes/%d", protected.ID), gin.H{"permanent": true})
+	l.ok(t, l.viewer(t, "cleaner", core.PermScenesTrash, core.PermTrashManage), 204, "DELETE", fmt.Sprintf("/scenes/%d", protected.ID), permanent)
 	var left int64
 	l.db.Unscoped().Model(&data.Scene{}).Where("id IN ?", []uint{deleted.ID, protected.ID}).Count(&left)
 	if left != 0 || !exists(protected.StoredPath) {
 		t.Fatalf("%d rows left, protected file there: %v", left, exists(protected.StoredPath))
 	}
-	if a := l.call(admin, "DELETE", "/scenes/999999999", nil); a.code != 404 {
-		t.Fatalf("unknown scene = %d %s", a.code, a.raw)
+	for _, body := range []any{nil, permanent} {
+		if a := l.call(admin, "DELETE", "/scenes/999999999", body); a.code != 404 {
+			t.Fatalf("unknown scene = %d %s", a.code, a.raw)
+		}
 	}
 }
 

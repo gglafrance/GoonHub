@@ -31,6 +31,14 @@ type AuditRoute struct {
 	Fields []string
 }
 
+const auditActionKey = "audit_action"
+
+// SetAuditAction makes the audit log record the request as this action (core action catalog)
+// instead of the one of its route, when the body changes what the route does.
+func SetAuditAction(c *gin.Context, action string) {
+	c.Set(auditActionKey, action)
+}
+
 // AuditSink receives the entries (core.AuditService).
 type AuditSink interface {
 	Record(r core.AuditRecord)
@@ -258,6 +266,9 @@ func Audit(sink AuditSink, opts AuditOptions) gin.HandlerFunc {
 		}
 		if known {
 			rec.Action = spec.Action
+			if action := c.GetString(auditActionKey); action != "" {
+				rec.Action = action
+			}
 			rec.ResourceType = spec.Resource
 			for _, f := range spec.Fields {
 				if v, ok := body[f]; ok {

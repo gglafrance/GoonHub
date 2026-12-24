@@ -66,6 +66,12 @@ func auditTestRouter(sink *fakeAuditSink, opts AuditOptions, userID uint) *gin.E
 		c.JSON(http.StatusForbidden, gin.H{"error": "cannot change a superuser"})
 	})
 	g.POST("/profiles/me/lists/:id", func(c *gin.Context) { c.Status(http.StatusCreated) })
+	g.DELETE("/scenes/:id", func(c *gin.Context) {
+		if c.Query("permanent") != "" {
+			SetAuditAction(c, "trash.delete_permanent")
+		}
+		c.Status(http.StatusNoContent)
+	})
 	g.POST("/scenes/:id/like", func(c *gin.Context) { c.Status(http.StatusOK) })
 	g.GET("/scenes/:id", func(c *gin.Context) { c.Status(http.StatusOK) })
 	return r
@@ -75,6 +81,7 @@ func auditTestOptions() AuditOptions {
 	return AuditOptions{
 		Routes: map[string]AuditRoute{
 			"DELETE /api/v1/admin/trash/:id":       {Action: "trash.delete_permanent", Resource: "scene", IDParam: "id"},
+			"DELETE /api/v1/scenes/:id":            {Action: "scene.trash", Resource: "scene", IDParam: "id"},
 			"POST /api/v1/admin/trash/delete-bulk": {Action: "trash.delete_bulk", Resource: "scene", IDsField: "scene_ids", Fields: []string{"reason", "password"}},
 			"PUT /api/v1/admin/users/:id/role":     {Action: "user.role_change", Resource: "user", IDParam: "id", Fields: []string{"role"}},
 		},
@@ -111,6 +118,19 @@ func TestAuditMiddlewareCatalogRoute(t *testing.T) {
 	}
 	if rec.HTTPRoute != "/api/v1/admin/trash/:id" || rec.RequestID != "req-1" || rec.UserAgent != "test-agent" {
 		t.Fatalf("request info %+v", rec)
+	}
+}
+
+// A handler names what it did when the route does two things.
+func TestAuditMiddlewareActionOfTheHandler(t *testing.T) {
+	sink := &fakeAuditSink{}
+	r := auditTestRouter(sink, auditTestOptions(), 7)
+	for query, want := range map[string]string{"": "scene.trash", "?permanent=1": "trash.delete_permanent"} {
+		sink.records = nil
+		doAudit(r, http.MethodDelete, "/api/v1/scenes/12"+query, "")
+		if len(sink.records) != 1 || sink.records[0].Action != want || sink.records[0].ResourceID != "12" {
+			t.Errorf("%q recorded as %+v, want %s", query, sink.records, want)
+		}
 	}
 }
 

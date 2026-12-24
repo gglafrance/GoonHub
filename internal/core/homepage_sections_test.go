@@ -194,6 +194,37 @@ func TestHomepageSections_SavedSearch(t *testing.T) {
 	}
 }
 
+// Every criterion of the saved search counts: a tag that no longer exists matches nothing
+// (without it, the section would show the whole library).
+func TestHomepageSections_SavedSearchLeavesNoCriterionOut(t *testing.T) {
+	l := newHomepageLab(t)
+	filters := data.Filters{Resolution: "1080p", MinDate: "2020-01-02", MaxDate: "2020-03-04"}
+	l.searches.EXPECT().GetByUUID("u-1").DoAndReturn(func(any) (*data.SavedSearch, error) {
+		return &data.SavedSearch{UserID: 1, Filters: filters}, nil
+	}).AnyTimes()
+	l.tags.EXPECT().GetIDsByNames([]string{"x", "gone"}).Return([]uint{3}, nil)
+	l.config = data.HomepageConfig{Sections: []data.HomepageSection{
+		{ID: "one", Enabled: true, Limit: 12, Type: "saved_search", Config: map[string]any{"saved_search_uuid": "u-1"}},
+	}}
+	if _, err := l.svc.GetSectionData(1, "one"); err != nil {
+		t.Fatal(err)
+	}
+	// The same search as the smart playlists and the profile lists
+	params, ok, err := sceneSearchParamsFromFilters(filters, 1, NewUserAccess(1, "", false), nil, 1, 12)
+	if err != nil || !ok || params.MinHeight == 0 || params.MinDate == nil || params.MaxDate == nil {
+		t.Fatalf("params = %+v, %v, %v", params, ok, err)
+	}
+	if got := l.meili.last(t); len(got.Filter) != 4 {
+		t.Errorf("filters = %q, want the heights and the dates", got.Filter)
+	}
+
+	filters = data.Filters{SelectedTags: []string{"x", "gone"}}
+	got, err := l.svc.GetSectionData(1, "one")
+	if err != nil || got.Total != 0 || got.Scenes == nil || len(got.Scenes) != 0 || len(l.meili.searches) != 0 {
+		t.Fatalf("section with an unknown tag = %+v, %v, %d searches", got, err, len(l.meili.searches))
+	}
+}
+
 // The saved search of somebody else is not shown, and a section that fails leaves the others.
 func TestHomepageSections_OneFails(t *testing.T) {
 	l := newHomepageLab(t)

@@ -224,6 +224,9 @@ func (s *SceneService) UpdateSceneDetails(id uint, title, description string, re
 	}
 
 	scene, err := s.Repo.GetByID(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperrors.ErrSceneNotFound(id)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -670,6 +673,9 @@ func (s *SceneService) HardDeleteScene(id uint) error {
 
 	// Hard delete from DB
 	deletedScene, err := s.Repo.HardDelete(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return apperrors.ErrSceneNotFound(id)
+	}
 	if err != nil {
 		return apperrors.NewInternalError("failed to hard delete scene", err)
 	}

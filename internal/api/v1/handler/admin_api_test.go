@@ -101,6 +101,9 @@ func TestAdminAPI_Accounts(t *testing.T) {
 		if got := a.call(a.super, "POST", "/users", gin.H{"username": a.prefix + "-weak", "password": weak, "role": "user"}); got.code != 400 {
 			t.Errorf("password %q accepted: %d %s", weak, got.code, got.raw)
 		}
+		if got := a.call(a.super, "PUT", path("/password"), gin.H{"new_password": weak}); got.code != 400 {
+			t.Errorf("new password %q = %d %s", weak, got.code, got.raw)
+		}
 	}
 	a.ok(t, a.super, 200, "DELETE", path(""), nil)
 	if exists, err := a.users.Exists(name); err != nil || exists {

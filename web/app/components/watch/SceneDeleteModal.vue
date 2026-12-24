@@ -11,6 +11,11 @@ const emit = defineEmits<{
 }>();
 
 const { deleteScene } = useApiScenes();
+const perms = useMyPermissions();
+// scenes:trash only allows the trash (same rule as the API)
+const canDeletePermanently = computed(
+    () => perms.has('scenes:delete') || perms.has('trash:manage'),
+);
 
 const loading = ref(false);
 const error = ref('');
@@ -57,7 +62,10 @@ const handleClose = () => {
                     <span class="text-white">"{{ sceneTitle }}"</span>?
                 </p>
 
-                <div class="bg-surface/50 border-border mb-4 rounded-lg border p-3">
+                <div
+                    v-if="canDeletePermanently"
+                    class="bg-surface/50 border-border mb-4 rounded-lg border p-3"
+                >
                     <label class="flex cursor-pointer items-start gap-3">
                         <input
                             v-model="permanent"

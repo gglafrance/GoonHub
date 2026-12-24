@@ -861,6 +861,17 @@ func TestCache_ClearKeepsEntriesInUseUntilReleased(t *testing.T) {
 	assertNoEntryFiles(t, f.dir)
 }
 
+// Clearing the cache while a conversion writes its last files leaves none of them behind.
+func TestCache_ClearWhileAConversionFinishes(t *testing.T) {
+	f := newCacheFixture(t, 2, 4)
+	for i := range 60 {
+		f.play(t, f.source(t, uint(i+1)), 0)
+		f.tc.ClearCache()
+	}
+	f.tc.Stop()
+	assertNoEntryFiles(t, f.dir)
+}
+
 func TestCache_PersistsAcrossRestarts(t *testing.T) {
 	f := newCacheFixture(t, 2, 10)
 	src := f.source(t, 7)

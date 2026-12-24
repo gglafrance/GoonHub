@@ -198,7 +198,7 @@ func (s *AdminService) ResetUserPassword(actor *UserAccess, userID uint, newPass
 func (s *AdminService) ResetUserPasswordKeeping(actor *UserAccess, userID uint, newPassword, actorSessionID string) error {
 	// Validate password complexity
 	if err := ValidatePassword(newPassword); err != nil {
-		return fmt.Errorf("password validation failed: %w", err)
+		return apperrors.NewValidationError(fmt.Sprintf("password validation failed: %v", err))
 	}
 	target, err := s.getUser(userID)
 	if err != nil {

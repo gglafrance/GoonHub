@@ -123,6 +123,8 @@ func TestJobAPI_TriggerInBulk(t *testing.T) {
 	tooMany := make([]uint, 1001)
 	a.checkRefused(t, []refused{
 		{"body", a.admin, "POST", "/jobs/bulk", "[", 400, "Invalid request body"},
+		{"scan, which is not run per scene", a.admin, "POST", "/jobs/bulk", gin.H{"phase": "scan", "mode": "all"}, 400,
+			"phase must be one of: metadata, thumbnail, sprites, animated_thumbnails, fingerprint, integrity"},
 		{"too many scenes", a.admin, "POST", "/jobs/bulk", gin.H{"phase": "thumbnail", "mode": "all", "scene_ids": tooMany}, 400, "scene_ids must not exceed 1000 items"},
 		{"fingerprints are off", a.admin, "POST", "/jobs/bulk", gin.H{"phase": "fingerprint", "mode": "all"}, 400,
 			"fingerprint processing requires duplication detection to be enabled"},

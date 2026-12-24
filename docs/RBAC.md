@@ -90,7 +90,7 @@ grant (superuser roles never get a grant row).
 | `scenes:upload` | Scenes | Upload scenes (upload block, upload indicator) | existing (revoked from `user` by migration 094) |
 | `scenes:edit` | Scenes | Edit scene details, tags, actors, studio, thumbnail | moderator |
 | `scenes:trash` | Scenes | Move scenes to the trash | existing |
-| `scenes:delete` | Scenes | Delete scenes and their files (explorer bulk delete) | existing |
+| `scenes:delete` | Scenes | Delete scenes and their files (explorer bulk delete, permanent deletion on the watch page; the latter also with `trash:manage`) | existing |
 | `scenes:reprocess` | Scenes | Reprocess a scene | existing |
 | `scenes:share` | Scenes | Create and delete share links (also starting at a time, or playing a marker range: `docs/MESSAGES.md`, "Share links") | from `scenes:view` |
 | `markers:create` | Markers | Create, edit and delete one's own markers and marker tags | from `scenes:view` |
