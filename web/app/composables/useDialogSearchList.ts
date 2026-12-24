@@ -23,24 +23,29 @@ export const useDialogSearchList = <T>(
     // Show skeleton only on first load; subsequent fetches keep the list visible
     const showSkeleton = computed(() => loadingItems.value && initialLoad.value);
 
+    // Only the last request counts, and none once the dialog is closed
+    let lastRequest = 0;
     const load = async () => {
+        const request = ++lastRequest;
         loadingItems.value = true;
         error.value = null;
         try {
             const res = await fetchItems(searchQuery.value || undefined);
+            if (request !== lastRequest) return;
             items.value = res.data || [];
             initialLoad.value = false;
         } catch (err) {
+            if (request !== lastRequest) return;
             error.value = err instanceof Error ? err.message : failure;
         } finally {
-            loadingItems.value = false;
+            if (request === lastRequest) loadingItems.value = false;
         }
     };
 
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
     watch(searchQuery, () => {
         if (searchTimeout) clearTimeout(searchTimeout);
-        searchTimeout = setTimeout(load, 300);
+        if (visible()) searchTimeout = setTimeout(load, 300);
     });
 
     watch(
@@ -50,6 +55,9 @@ export const useDialogSearchList = <T>(
                 load();
                 nextTick(() => searchInputRef.value?.focus());
             } else {
+                lastRequest++;
+                loadingItems.value = false;
+                if (searchTimeout) clearTimeout(searchTimeout);
                 searchQuery.value = '';
                 error.value = null;
                 initialLoad.value = true;

@@ -90,3 +90,33 @@ test('closing empties the list and lets the dialog reset the rest', async () => 
     expect(list.error.value).toBeNull();
     expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+test('an answer older than the last search is ignored', async () => {
+    visible.value = true;
+    const list = setup();
+    list.load();
+    requests[1]!.done(['new']);
+    await settle();
+    requests[0]!.done(['old']);
+    await settle();
+    expect(list.items.value).toEqual(['new']);
+    expect(list.loadingItems.value).toBe(false);
+});
+
+test('a closed dialog loads nothing and forgets the answers under way', async () => {
+    visible.value = true;
+    const list = setup();
+    list.searchQuery.value = 'x';
+    await settle();
+    visible.value = false;
+    await settle();
+    requests[0]!.done(['late']);
+    jest.advanceTimersByTime(1000);
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(list.items.value).toEqual([]);
+    // Opened again: the skeleton, then the list
+    visible.value = true;
+    await settle();
+    expect(list.showSkeleton.value).toBe(true);
+});
