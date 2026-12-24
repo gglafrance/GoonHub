@@ -1,13 +1,4 @@
-import {
-    afterAll,
-    afterEach,
-    beforeAll,
-    beforeEach,
-    describe,
-    expect,
-    jest,
-    test,
-} from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { ref } from 'vue';
 import { useTvPlayer } from '../app/composables/useTvPlayer';
 import type { TvChannel, TvEntry, TvEntryKind } from '../app/types/tv';
@@ -197,7 +188,7 @@ describe('TV player', () => {
     test('a channel left while unavailable does not disturb the next one', async () => {
         schedule = [entry(0, 30, 1, 'unavailable')];
         await mounted.result.tune(channel);
-        const reading = deferred<void>();
+        const reading = deferred();
         gate = reading.promise;
         const tuned = mounted.result.tune({ id: 8 } as TvChannel);
         await pass(6000);

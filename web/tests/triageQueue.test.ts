@@ -198,7 +198,7 @@ describe('triage queue', () => {
 
     test('a move of the queue left meanwhile does not end the new one', async () => {
         await queue.open(A, 1, 45);
-        const held = deferred<void>();
+        const held = deferred();
         gate = held.promise;
         for (let i = 0; i < 5; i++) void queue.next();
         // Last scene loaded: this move waits for the next page
@@ -212,7 +212,7 @@ describe('triage queue', () => {
     });
 
     test('the answers of a queue left meanwhile are dropped', async () => {
-        const held = deferred<void>();
+        const held = deferred();
         gate = held.promise;
         const first = queue.open(A, 1, null);
         await settle();

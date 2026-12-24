@@ -98,8 +98,7 @@ beforeEach(() => {
     unmount = mounted.unmount;
 });
 
-const startOf = (url: string) =>
-    Number(new URLSearchParams(url.split('?')[1]).get('start') ?? 0);
+const startOf = (url: string) => Number(new URLSearchParams(url.split('?')[1]).get('start') ?? 0);
 const source = () => [video.src.split('/')[4], startOf(video.src)];
 
 describe('playback of a tile', () => {

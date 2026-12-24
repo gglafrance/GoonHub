@@ -1,13 +1,4 @@
-import {
-    afterAll,
-    afterEach,
-    beforeAll,
-    beforeEach,
-    describe,
-    expect,
-    jest,
-    test,
-} from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { seededShuffle, usePlaylistPlayer } from '../app/composables/usePlaylistPlayer';
 import type { PlaylistDetail } from '../app/types/playlist';
 import * as playlistQueue from '../app/utils/playlistQueue';

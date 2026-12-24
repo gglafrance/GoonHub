@@ -60,7 +60,7 @@ beforeAll(async () => {
         time: {},
     };
     mock.module('video.js', () => ({ default: videojs }));
-    mock.module('~/utils/mseConversion', () => ({ MseSession: class {}, mseAvailable: () => false }));
+    mock.module('~/utils/mseConversion', () => ({ MseSession: Object, mseAvailable: () => false }));
     restore = stubGlobals({
         ...vueGlobals(),
         ...playbackPlan,

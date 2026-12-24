@@ -5,7 +5,7 @@ import { deferred, settle } from './helpers/composable';
 describe('serial edits', () => {
     test('an edit starts from the result of the one before, whatever is shown', async () => {
         const edit = createSerialEdits<number[]>();
-        const first = deferred<void>();
+        const first = deferred();
         const seen: number[][] = [];
         const add = (n: number, wait?: Promise<void>) => async (value: number[]) => {
             seen.push(value);

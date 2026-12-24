@@ -1,13 +1,4 @@
-import {
-    afterAll,
-    afterEach,
-    beforeAll,
-    beforeEach,
-    describe,
-    expect,
-    jest,
-    test,
-} from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { ref } from 'vue';
 import { useTogetherSocket } from '../app/composables/useTogetherSocket';
 import * as together from '../app/utils/together';
