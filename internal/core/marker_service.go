@@ -25,23 +25,27 @@ import (
 const maxMarkersPerScene = 50
 
 type MarkerService struct {
-	markerRepo                  data.MarkerRepository
-	labelRepo                   data.MarkerLabelRepository
-	sceneRepo                   data.SceneRepository
-	tagRepo                     data.TagRepository
-	markerThumbnailDir          string
-	markerThumbnailMaxDim       int
-	markerThumbnailQuality      int
+	markerRepo             data.MarkerRepository
+	labelRepo              data.MarkerLabelRepository
+	sceneRepo              data.SceneRepository
+	tagRepo                data.TagRepository
+	markerThumbnailDir     string
+	markerThumbnailMaxDim  int
+	markerThumbnailQuality int
+	scenePreviewDir        string
+	scenePreviewMaxDim     int
+	logger                 *zap.Logger
+	// settingsMu guards the settings below, changed by ApplyQualityConfig while the workers
+	// run: read them with qualitySettings
+	settingsMu                  sync.RWMutex
 	markerAnimatedDuration      int
 	markerThumbnailType         string
 	scenePreviewEnabled         bool
 	scenePreviewSegments        int
 	scenePreviewSegmentDuration float64
-	scenePreviewDir             string
-	scenePreviewMaxDim          int
 	markerPreviewCRF            int
 	scenePreviewCRF             int
-	logger                      *zap.Logger
+
 	// activity records the new markers for the friends feed (nil: not recorded)
 	activity *ActivityService
 
@@ -757,7 +761,7 @@ func (s *MarkerService) runThumbnailTask(task markerThumbnailTask) {
 
 // makeThumbnail makes the thumbnail type the server is configured for.
 func (s *MarkerService) makeThumbnail(marker *data.UserSceneMarker, scene *data.Scene) {
-	if s.markerThumbnailType == "animated" {
+	if s.qualitySettings().MarkerThumbnailType == "animated" {
 		if err := s.generateAnimatedThumbnail(marker, scene); err != nil {
 			s.logger.Warn("failed to generate animated marker thumbnail",
 				zap.Uint("markerID", marker.ID), zap.Uint("sceneID", scene.ID), zap.Error(err))
@@ -832,8 +836,9 @@ func (s *MarkerService) generateAnimatedThumbnail(marker *data.UserSceneMarker, 
 	animatedFilename := workerproto.MarkerClipName(marker.ID)
 	animatedPath := filepath.Join(s.markerThumbnailDir, animatedFilename)
 
+	settings := s.qualitySettings()
 	if err := compute.MarkerClip(context.Background(), compute.Env{}, scene.StoredPath, animatedPath,
-		marker.Timestamp, s.markerAnimatedDuration, s.markerThumbnailMaxDim, s.markerPreviewCRF,
+		marker.Timestamp, settings.MarkerAnimatedDuration, s.markerThumbnailMaxDim, settings.MarkerPreviewCRF,
 		workerproto.DefaultMarkerClipTimeoutSec*time.Second); err != nil {
 		return err
 	}
@@ -865,7 +870,8 @@ func (s *MarkerService) PrepareAnimatedThumbnails(sceneID uint, forceTarget stri
 		return nil, fmt.Errorf("failed to query markers for animated thumbnails: %w", err)
 	}
 
-	previewEnabled := s.scenePreviewEnabled
+	settings := s.qualitySettings()
+	previewEnabled := settings.ScenePreviewEnabled
 	if len(markers) == 0 && !previewEnabled {
 		return nil, nil
 	}
@@ -886,14 +892,14 @@ func (s *MarkerService) PrepareAnimatedThumbnails(sceneID uint, forceTarget stri
 		SceneID:          sceneID,
 		Markers:          make([]workerproto.MarkerClipSpec, 0, len(markers)),
 		MarkerWidth:      s.markerThumbnailMaxDim,
-		MarkerCRF:        s.markerPreviewCRF,
+		MarkerCRF:        settings.MarkerPreviewCRF,
 		MarkerTimeoutSec: workerproto.DefaultMarkerClipTimeoutSec,
 	}
 	for _, m := range markers {
 		params.Markers = append(params.Markers, workerproto.MarkerClipSpec{
 			MarkerID:     m.ID,
 			TimestampSec: m.Timestamp,
-			DurationSec:  s.markerAnimatedDuration,
+			DurationSec:  settings.MarkerAnimatedDuration,
 			Output:       workerproto.MarkerClipName(m.ID),
 		})
 	}
@@ -902,10 +908,10 @@ func (s *MarkerService) PrepareAnimatedThumbnails(sceneID uint, forceTarget stri
 	if previewEnabled && (scene.PreviewVideoPath == "" || forcePreview) {
 		params.Preview = &workerproto.ScenePreviewSpec{
 			Output:          workerproto.ScenePreviewName(scene.ID),
-			Segments:        s.scenePreviewSegments,
-			SegmentDuration: s.scenePreviewSegmentDuration,
+			Segments:        settings.ScenePreviewSegments,
+			SegmentDuration: settings.ScenePreviewSegmentDuration,
 			Width:           s.scenePreviewMaxDim,
-			CRF:             s.scenePreviewCRF,
+			CRF:             settings.ScenePreviewCRF,
 			WithAudio:       scene.AudioCodec != "",
 		}
 	}
@@ -950,19 +956,25 @@ func SceneVideoInfo(scene *data.Scene) workerproto.VideoInfo {
 	}
 }
 
+// qualitySettings returns the settings changed by ApplyQualityConfig, all from the same
+// configuration.
+func (s *MarkerService) qualitySettings() ProcessingQualityConfig {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return ProcessingQualityConfig{
+		MarkerThumbnailType:         s.markerThumbnailType,
+		MarkerAnimatedDuration:      s.markerAnimatedDuration,
+		MarkerPreviewCRF:            s.markerPreviewCRF,
+		ScenePreviewEnabled:         s.scenePreviewEnabled,
+		ScenePreviewSegments:        s.scenePreviewSegments,
+		ScenePreviewSegmentDuration: s.scenePreviewSegmentDuration,
+		ScenePreviewCRF:             s.scenePreviewCRF,
+	}
+}
+
 // GetMarkerThumbnailType returns the current marker thumbnail type setting
 func (s *MarkerService) GetMarkerThumbnailType() string {
-	return s.markerThumbnailType
-}
-
-// SetMarkerThumbnailType updates the marker thumbnail type setting
-func (s *MarkerService) SetMarkerThumbnailType(thumbnailType string) {
-	s.markerThumbnailType = thumbnailType
-}
-
-// SetMarkerAnimatedDuration updates the animated duration setting
-func (s *MarkerService) SetMarkerAnimatedDuration(duration int) {
-	s.markerAnimatedDuration = duration
+	return s.qualitySettings().MarkerThumbnailType
 }
 
 // GetMarkerTags returns tags for a specific marker
@@ -1000,59 +1012,36 @@ func (s *MarkerService) SetMarkerTags(userID, markerID uint, tagIDs []uint) erro
 	return nil
 }
 
-// SetScenePreviewEnabled updates the scene preview enabled setting
-func (s *MarkerService) SetScenePreviewEnabled(enabled bool) {
-	s.scenePreviewEnabled = enabled
-}
-
-// SetScenePreviewSegments updates the scene preview segments setting
-func (s *MarkerService) SetScenePreviewSegments(segments int) {
-	s.scenePreviewSegments = segments
-}
-
-// SetScenePreviewSegmentDuration updates the scene preview segment duration setting
-func (s *MarkerService) SetScenePreviewSegmentDuration(duration float64) {
-	s.scenePreviewSegmentDuration = duration
-}
-
-// SetMarkerPreviewCRF updates the marker preview CRF setting
-func (s *MarkerService) SetMarkerPreviewCRF(crf int) {
-	s.markerPreviewCRF = crf
-}
-
-// SetScenePreviewCRF updates the scene preview CRF setting
-func (s *MarkerService) SetScenePreviewCRF(crf int) {
-	s.scenePreviewCRF = crf
-}
-
 // ApplyQualityConfig copies the marker thumbnail and scene preview settings from the
 // processing quality config. It runs at startup, so settings saved to the DB survive a
 // restart, and again whenever the config is updated. Zero values leave the current setting.
 func (s *MarkerService) ApplyQualityConfig(cfg ProcessingQualityConfig) {
-	s.SetScenePreviewEnabled(cfg.ScenePreviewEnabled)
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	s.scenePreviewEnabled = cfg.ScenePreviewEnabled
 	if cfg.ScenePreviewSegments > 0 {
-		s.SetScenePreviewSegments(cfg.ScenePreviewSegments)
+		s.scenePreviewSegments = cfg.ScenePreviewSegments
 	}
 	if cfg.ScenePreviewSegmentDuration > 0 {
-		s.SetScenePreviewSegmentDuration(cfg.ScenePreviewSegmentDuration)
+		s.scenePreviewSegmentDuration = cfg.ScenePreviewSegmentDuration
 	}
 	if cfg.MarkerThumbnailType != "" {
-		s.SetMarkerThumbnailType(cfg.MarkerThumbnailType)
+		s.markerThumbnailType = cfg.MarkerThumbnailType
 	}
 	if cfg.MarkerAnimatedDuration > 0 {
-		s.SetMarkerAnimatedDuration(cfg.MarkerAnimatedDuration)
+		s.markerAnimatedDuration = cfg.MarkerAnimatedDuration
 	}
 	if cfg.MarkerPreviewCRF > 0 {
-		s.SetMarkerPreviewCRF(cfg.MarkerPreviewCRF)
+		s.markerPreviewCRF = cfg.MarkerPreviewCRF
 	}
 	if cfg.ScenePreviewCRF > 0 {
-		s.SetScenePreviewCRF(cfg.ScenePreviewCRF)
+		s.scenePreviewCRF = cfg.ScenePreviewCRF
 	}
 }
 
 // GetScenePreviewEnabled returns whether scene preview generation is enabled
 func (s *MarkerService) GetScenePreviewEnabled() bool {
-	return s.scenePreviewEnabled
+	return s.qualitySettings().ScenePreviewEnabled
 }
 
 // AddMarkerTags adds individual tags to a marker
