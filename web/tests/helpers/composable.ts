@@ -56,7 +56,10 @@ const { createApp } = vue.createRenderer<object, object>({
 });
 
 /** Mounts a component that only calls `setup`; returns what it gave and the unmount. */
-export function mountComposable<T>(setup: () => T): { result: T; unmount: () => void } {
+export function mountComposable<T>(
+    setup: () => T,
+    provided: Record<string | symbol, unknown> = {},
+): { result: T; unmount: () => void } {
     let result: T;
     const app = createApp({
         setup() {
@@ -64,6 +67,7 @@ export function mountComposable<T>(setup: () => T): { result: T; unmount: () => 
             return () => null;
         },
     });
+    for (const key of Reflect.ownKeys(provided)) app.provide(key, provided[key]);
     app.mount({});
     return { result: result!, unmount: () => app.unmount() };
 }
