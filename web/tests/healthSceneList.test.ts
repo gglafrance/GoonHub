@@ -65,3 +65,23 @@ test('a failure shows its message', async () => {
     expect(list.error.value).toBe('network');
     expect(list.loading.value).toBe(false);
 });
+
+test('an answer older than the last request is ignored (filter changed meanwhile)', async () => {
+    const list = useHealthSceneList(fetchPage);
+    list.goTo(3);
+    list.goTo(1);
+    requests[1]!.done(['new'], 1);
+    await settle();
+    // Late: it must not replace the rows, nor ask for another page
+    requests[0]!.done(['old'], 2);
+    await settle();
+    expect(list.rows.value).toEqual(['new']);
+    expect(list.totalPages.value).toBe(1);
+    expect(requests).toHaveLength(2);
+    list.load();
+    list.load();
+    requests[2]!.fail();
+    await settle();
+    expect(list.error.value).toBe('');
+    expect(list.loading.value).toBe(true);
+});

@@ -14,11 +14,15 @@ export const useHealthSceneList = <T>(
     const loading = ref(false);
     const error = ref('');
 
+    let lastRequest = 0;
     const load = async () => {
+        const request = ++lastRequest;
         loading.value = true;
         error.value = '';
         try {
             const data = await fetchPage(page.value, PAGE_SIZE);
+            // A newer load replaced this one
+            if (request !== lastRequest) return;
             rows.value = data.data;
             total.value = data.pagination.total_items;
             totalPages.value = data.pagination.total_pages;
@@ -28,9 +32,10 @@ export const useHealthSceneList = <T>(
                 await load();
             }
         } catch (e: unknown) {
+            if (request !== lastRequest) return;
             error.value = e instanceof Error ? e.message : 'Failed to load scenes';
         } finally {
-            loading.value = false;
+            if (request === lastRequest) loading.value = false;
         }
     };
 
