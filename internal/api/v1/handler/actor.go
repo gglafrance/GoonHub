@@ -1,19 +1,15 @@
 package handler
 
 import (
-	"fmt"
 	"goonhub/internal/api/v1/request"
 	"goonhub/internal/api/v1/response"
 	"goonhub/internal/apperrors"
 	"goonhub/internal/core"
 	"goonhub/internal/data"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -34,9 +30,7 @@ func NewActorHandler(service *core.ActorService, actorImageDir string, maxItemsP
 }
 
 func (h *ActorHandler) ListActors(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.MaxItemsPerPage)
+	page, limit := pageQuery(c, h.MaxItemsPerPage)
 	query := c.Query("q")
 	sort := c.Query("sort")
 	var genders []string
@@ -51,47 +45,32 @@ func (h *ActorHandler) ListActors(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"data":  toActorListItems(actors),
+		"data":  toActorListItems(actors, query),
 		"total": total,
 		"page":  page,
 		"limit": limit,
 	})
 }
 
-func toActorListItems(actors []data.ActorWithCount) []response.ActorListItem {
-	items := make([]response.ActorListItem, len(actors))
-	for i, a := range actors {
-		aliases := []string(a.Aliases)
-		if aliases == nil {
-			aliases = []string{}
-		}
-		items[i] = response.ActorListItem{
-			ID:         a.ID,
-			UUID:       a.UUID,
-			Name:       a.Name,
-			Aliases:    aliases,
-			ImageURL:   a.ImageURL,
-			Gender:     a.Gender,
-			SceneCount: a.SceneCount,
-		}
-	}
-	return items
-}
-
-func (h *ActorHandler) GetActorByUUID(c *gin.Context) {
+// byUUID returns the actor of the :uuid path parameter, or answers the error.
+func (h *ActorHandler) byUUID(c *gin.Context) (*data.ActorWithCount, bool) {
 	uuidStr := c.Param("uuid")
 	if _, err := uuid.Parse(uuidStr); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid actor UUID"})
-		return
+		return nil, false
 	}
 
 	actor, err := h.Service.GetByUUID(uuidStr)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get actor"})
+		notFoundOrFailed(c, err, "Actor not found", "Failed to get actor")
+		return nil, false
+	}
+	return actor, true
+}
+
+func (h *ActorHandler) GetActorByUUID(c *gin.Context) {
+	actor, ok := h.byUUID(c)
+	if !ok {
 		return
 	}
 
@@ -99,25 +78,11 @@ func (h *ActorHandler) GetActorByUUID(c *gin.Context) {
 }
 
 func (h *ActorHandler) GetActorScenes(c *gin.Context) {
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid actor UUID"})
+	actor, ok := h.byUUID(c)
+	if !ok {
 		return
 	}
-
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.MaxItemsPerPage)
-
-	actor, err := h.Service.GetByUUID(uuidStr)
-	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get actor"})
-		return
-	}
+	page, limit := pageQuery(c, h.MaxItemsPerPage)
 
 	scenes, total, err := h.Service.GetActorScenes(actor.ID, page, limit)
 	if err != nil {
@@ -126,7 +91,7 @@ func (h *ActorHandler) GetActorScenes(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"data":  response.ToSceneListItems(scenes),
+		"data":  response.ToSceneListItems(scenes, fileVisibility(c)),
 		"total": total,
 		"page":  page,
 		"limit": limit,
@@ -145,6 +110,8 @@ func (h *ActorHandler) CreateActor(c *gin.Context) {
 		Aliases:         req.Aliases,
 		ImageURL:        req.ImageURL,
 		Gender:          req.Gender,
+		Birthday:        optionalDate(req.Birthday),
+		DateOfDeath:     optionalDate(req.DateOfDeath),
 		Astrology:       req.Astrology,
 		Birthplace:      req.Birthplace,
 		Ethnicity:       req.Ethnicity,
@@ -161,23 +128,14 @@ func (h *ActorHandler) CreateActor(c *gin.Context) {
 		Piercings:       req.Piercings,
 		FakeBoobs:       req.FakeBoobs,
 		SameSexOnly:     req.SameSexOnly,
-	}
-
-	if req.Birthday != nil && *req.Birthday != "" {
-		t, err := time.Parse("2006-01-02", *req.Birthday)
-		if err == nil {
-			input.Birthday = &t
-		}
-	}
-	if req.DateOfDeath != nil && *req.DateOfDeath != "" {
-		t, err := time.Parse("2006-01-02", *req.DateOfDeath)
-		if err == nil {
-			input.DateOfDeath = &t
-		}
+		Strict:          strictQuery(c),
 	}
 
 	actor, err := h.Service.Create(input)
 	if err != nil {
+		if writeEntityConflict(c, err) {
+			return
+		}
 		if apperrors.IsValidation(err) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
@@ -190,10 +148,8 @@ func (h *ActorHandler) CreateActor(c *gin.Context) {
 }
 
 func (h *ActorHandler) UpdateActor(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid actor ID"})
+	id, ok := pathID(c, "id", "Invalid actor ID")
+	if !ok {
 		return
 	}
 
@@ -208,6 +164,8 @@ func (h *ActorHandler) UpdateActor(c *gin.Context) {
 		Aliases:         req.Aliases,
 		ImageURL:        req.ImageURL,
 		Gender:          req.Gender,
+		Birthday:        optionalDate(req.Birthday),
+		DateOfDeath:     optionalDate(req.DateOfDeath),
 		Astrology:       req.Astrology,
 		Birthplace:      req.Birthplace,
 		Ethnicity:       req.Ethnicity,
@@ -224,23 +182,14 @@ func (h *ActorHandler) UpdateActor(c *gin.Context) {
 		Piercings:       req.Piercings,
 		FakeBoobs:       req.FakeBoobs,
 		SameSexOnly:     req.SameSexOnly,
+		Strict:          strictQuery(c),
 	}
 
-	if req.Birthday != nil && *req.Birthday != "" {
-		t, err := time.Parse("2006-01-02", *req.Birthday)
-		if err == nil {
-			input.Birthday = &t
-		}
-	}
-	if req.DateOfDeath != nil && *req.DateOfDeath != "" {
-		t, err := time.Parse("2006-01-02", *req.DateOfDeath)
-		if err == nil {
-			input.DateOfDeath = &t
-		}
-	}
-
-	actor, err := h.Service.Update(uint(id), input)
+	actor, err := h.Service.Update(id, input)
 	if err != nil {
+		if writeEntityConflict(c, err) {
+			return
+		}
 		if apperrors.IsNotFound(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
 			return
@@ -257,94 +206,35 @@ func (h *ActorHandler) UpdateActor(c *gin.Context) {
 }
 
 func (h *ActorHandler) DeleteActor(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid actor ID"})
+	id, ok := pathID(c, "id", "Invalid actor ID")
+	if !ok {
 		return
 	}
 
-	if err := h.Service.Delete(uint(id)); err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete actor"})
+	if err := h.Service.Delete(id); err != nil {
+		notFoundOrFailed(c, err, "Actor not found", "Failed to delete actor")
 		return
 	}
 
 	c.JSON(http.StatusNoContent, nil)
 }
 
-var allowedImageExtensions = map[string]bool{
-	".jpg":  true,
-	".jpeg": true,
-	".png":  true,
-	".webp": true,
-	".gif":  true,
-}
-
 func (h *ActorHandler) UploadActorImage(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
+	id, ok := pathID(c, "id", "Invalid actor ID")
+	if !ok {
+		return
+	}
+
+	filename, ok := saveEntityImage(c, "image", h.ActorImageDir)
+	if !ok {
+		return
+	}
+
+	imageURL := "/actor-images/" + filename
+	actor, err := h.Service.UpdateImageURL(id, imageURL)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid actor ID"})
-		return
-	}
-
-	file, err := c.FormFile("image")
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Image file is required"})
-		return
-	}
-
-	if file.Size > 10*1024*1024 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "File size must be less than 10MB"})
-		return
-	}
-
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	if !allowedImageExtensions[ext] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid image extension. Allowed: jpg, jpeg, png, webp, gif"})
-		return
-	}
-
-	if err := os.MkdirAll(h.ActorImageDir, 0755); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create image directory"})
-		return
-	}
-
-	filename := fmt.Sprintf("%s%s", uuid.New().String(), ext)
-	destPath := filepath.Join(h.ActorImageDir, filename)
-
-	src, err := file.Open()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to open uploaded file"})
-		return
-	}
-	defer src.Close()
-
-	dst, err := os.Create(destPath)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create destination file"})
-		return
-	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, src); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save image"})
-		return
-	}
-
-	imageURL := fmt.Sprintf("/actor-images/%s", filename)
-	actor, err := h.Service.UpdateImageURL(uint(id), imageURL)
-	if err != nil {
-		os.Remove(destPath)
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update actor image"})
+		os.Remove(filepath.Join(h.ActorImageDir, filename))
+		notFoundOrFailed(c, err, "Actor not found", "Failed to update actor image")
 		return
 	}
 
@@ -352,20 +242,14 @@ func (h *ActorHandler) UploadActorImage(c *gin.Context) {
 }
 
 func (h *ActorHandler) GetSceneActors(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	id, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
-	actors, err := h.Service.GetSceneActors(uint(id))
+	actors, err := h.Service.GetSceneActors(id)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get scene actors"})
+		notFoundOrFailed(c, err, "Scene not found", "Failed to get scene actors")
 		return
 	}
 
@@ -373,10 +257,8 @@ func (h *ActorHandler) GetSceneActors(c *gin.Context) {
 }
 
 func (h *ActorHandler) SetSceneActors(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	id, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
@@ -386,13 +268,9 @@ func (h *ActorHandler) SetSceneActors(c *gin.Context) {
 		return
 	}
 
-	actors, err := h.Service.SetSceneActors(uint(id), req.ActorIDs)
+	actors, err := h.Service.SetSceneActors(id, req.ActorIDs)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to set scene actors"})
+		notFoundOrFailed(c, err, "Scene not found", "Failed to set scene actors")
 		return
 	}
 

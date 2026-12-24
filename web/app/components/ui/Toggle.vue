@@ -9,7 +9,9 @@ defineProps<{
 <template>
     <button
         type="button"
-        class="relative h-5 w-9 rounded-full transition-colors"
+        role="switch"
+        :aria-checked="model"
+        class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
         :class="[
             model ? 'bg-emerald' : 'bg-border',
             disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',

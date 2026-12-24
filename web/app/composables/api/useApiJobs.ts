@@ -1,5 +1,17 @@
+import type {
+    BulkCancelPhase,
+    BulkCancelResponse,
+    FailingActionResult,
+    FailingBulkRequest,
+    FailingSceneList,
+    HistoryPurgeInfo,
+    HistoryPurgeResponse,
+    JobScheduleConfig,
+    JobScheduleResponse,
+} from '~/types/jobs';
+
 /**
- * Job-related API operations: history, pool config, processing config, triggers.
+ * Job-related API operations: history, pool config, processing config, triggers, scheduling.
  */
 export const useApiJobs = () => {
     const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
@@ -31,8 +43,26 @@ export const useApiJobs = () => {
         sprites_workers: number;
         animated_thumbnails_workers: number;
         fingerprint_workers: number;
+        integrity_workers?: number;
     }) => {
         const response = await fetch('/api/v1/admin/pool-config', {
+            method: 'PUT',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(config),
+        });
+        return handleResponse(response);
+    };
+
+    const fetchJobSchedule = async (): Promise<JobScheduleResponse> => {
+        const response = await fetch('/api/v1/admin/job-schedule', {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const updateJobSchedule = async (config: JobScheduleConfig): Promise<JobScheduleResponse> => {
+        const response = await fetch('/api/v1/admin/job-schedule', {
             method: 'PUT',
             headers: getAuthHeaders(),
             body: JSON.stringify(config),
@@ -108,10 +138,13 @@ export const useApiJobs = () => {
         mode: string,
         forceTarget?: string,
         sceneIds?: number[],
+        includeFailing?: boolean,
     ) => {
         const body: Record<string, unknown> = { phase, mode };
         if (forceTarget) body.force_target = forceTarget;
         if (sceneIds?.length) body.scene_ids = sceneIds;
+        // "missing" runs skip the failing scenes unless asked to include them
+        if (includeFailing) body.include_failing = true;
         const response = await fetch('/api/v1/admin/jobs/bulk', {
             method: 'POST',
             headers: getAuthHeaders(),
@@ -197,10 +230,84 @@ export const useApiJobs = () => {
         return handleResponse(response);
     };
 
+    const cancelJobsBulk = async (
+        phase: BulkCancelPhase,
+        includeRunning: boolean,
+    ): Promise<BulkCancelResponse> => {
+        const response = await fetch('/api/v1/admin/jobs/cancel-bulk', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ phase, include_running: includeRunning }),
+        });
+        return handleResponse(response);
+    };
+
+    const fetchHistoryPurge = async (): Promise<HistoryPurgeInfo> => {
+        const response = await fetch('/api/v1/admin/jobs/history-purge', {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const purgeHistory = async (): Promise<HistoryPurgeResponse> => {
+        const response = await fetch('/api/v1/admin/jobs/history-purge', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    // Failing scenes: failures in a row on an unchanged file, skipped by the "missing" runs and
+    // the automatic retries. queryString comes from failingQueryString (utils/failingScenes).
+    const fetchFailingScenes = async (queryString: string): Promise<FailingSceneList> => {
+        const response = await fetch(`/api/v1/admin/jobs/failing?${queryString}`, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const retryFailingScene = async (id: number): Promise<{ result: FailingActionResult }> => {
+        const response = await fetch(`/api/v1/admin/jobs/failing/${id}/retry`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const clearFailingScene = async (id: number): Promise<{ result: FailingActionResult }> => {
+        const response = await fetch(`/api/v1/admin/jobs/failing/${id}/clear`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+        });
+        return handleResponse(response);
+    };
+
+    const bulkFailingScenes = async (
+        body: FailingBulkRequest,
+    ): Promise<{ result: FailingActionResult }> => {
+        const response = await fetch('/api/v1/admin/jobs/failing/bulk', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(body),
+        });
+        return handleResponse(response);
+    };
+
     return {
+        fetchFailingScenes,
+        retryFailingScene,
+        clearFailingScene,
+        bulkFailingScenes,
         fetchJobs,
         fetchPoolConfig,
         updatePoolConfig,
+        fetchJobSchedule,
+        updateJobSchedule,
         fetchProcessingConfig,
         updateProcessingConfig,
         fetchTriggerConfig,
@@ -215,5 +322,8 @@ export const useApiJobs = () => {
         retryAllFailed,
         retryBatchJobs,
         clearFailedJobs,
+        cancelJobsBulk,
+        fetchHistoryPurge,
+        purgeHistory,
     };
 };

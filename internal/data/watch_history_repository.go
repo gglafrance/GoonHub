@@ -2,6 +2,7 @@ package data
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -12,6 +13,9 @@ type WatchHistoryRepository interface {
 	RecordWatch(userID, sceneID uint, duration, position int, completed bool) error
 	GetLastWatch(userID, sceneID uint) (*UserSceneWatch, error)
 	ListUserHistory(userID uint, page, limit int) ([]UserSceneWatch, int64, error)
+	// ListUserLatestWatches returns the latest watch of each scene the user watched, most
+	// recent first: the first page of ListUserHistory, without counting the scenes.
+	ListUserLatestWatches(userID uint, limit int) ([]UserSceneWatch, error)
 	ListUserHistoryByDateRange(userID uint, since time.Time, limit int) ([]UserSceneWatch, error)
 	ListUserHistoryByTimeRange(userID uint, since, until time.Time, limit int) ([]UserSceneWatch, error)
 	GetDailyActivityCounts(userID uint, since time.Time) ([]DailyActivityCount, error)
@@ -21,6 +25,16 @@ type WatchHistoryRepository interface {
 	// This prevents race conditions from concurrent requests.
 	TryIncrementViewCount(userID, sceneID uint) (bool, error)
 	GetWatchedSceneIDs(userID uint, limit int) ([]uint, error)
+	// ListInProgress returns, among sceneIDs, the scenes whose latest watch by the user stopped
+	// partway (not completed, position > 0), with the scene duration.
+	ListInProgress(userID uint, sceneIDs []uint) ([]SceneWatchProgress, error)
+}
+
+// SceneWatchProgress is how far the latest watch of a scene got.
+type SceneWatchProgress struct {
+	SceneID      uint
+	LastPosition int
+	Duration     int
 }
 
 type WatchHistoryRepositoryImpl struct {
@@ -91,7 +105,6 @@ func (r *WatchHistoryRepositoryImpl) GetLastWatch(userID, sceneID uint) (*UserSc
 }
 
 func (r *WatchHistoryRepositoryImpl) ListUserHistory(userID uint, page, limit int) ([]UserSceneWatch, int64, error) {
-	var watches []UserSceneWatch
 	var total int64
 
 	offset := (page - 1) * limit
@@ -105,24 +118,44 @@ func (r *WatchHistoryRepositoryImpl) ListUserHistory(userID uint, page, limit in
 		return nil, 0, err
 	}
 
+	watches, err := r.latestWatches(userID, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return watches, total, nil
+}
+
+func (r *WatchHistoryRepositoryImpl) ListUserLatestWatches(userID uint, limit int) ([]UserSceneWatch, error) {
+	return r.latestWatches(userID, limit, 0)
+}
+
+// latestWatches returns the most recent watch of each scene of the user, most recent first,
+// paginated.
+func (r *WatchHistoryRepositoryImpl) latestWatches(userID uint, limit, offset int) ([]UserSceneWatch, error) {
+	if watches, ok, err := recentWatches(r.DB, userID, offset+limit, ""); err != nil {
+		return nil, err
+	} else if ok {
+		return watches[min(offset, len(watches)):], nil
+	}
+	var watches []UserSceneWatch
 	// Get most recent watch for each scene using window function with proper ordering and pagination
 	err := r.DB.Raw(`
 		WITH ranked AS (
-			SELECT *, ROW_NUMBER() OVER (PARTITION BY scene_id ORDER BY watched_at DESC) as rn
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY scene_id ORDER BY watched_at DESC, id DESC) as rn
 			FROM user_scene_watches
 			WHERE user_id = ?
 		)
 		SELECT id, user_id, scene_id, watched_at, watch_duration, last_position, completed, created_at, updated_at
 		FROM ranked
 		WHERE rn = 1
-		ORDER BY watched_at DESC
+		ORDER BY watched_at DESC, id DESC
 		LIMIT ? OFFSET ?
 	`, userID, limit, offset).Scan(&watches).Error
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-
-	return watches, total, nil
+	return watches, nil
 }
 
 func (r *WatchHistoryRepositoryImpl) ListSceneWatches(userID, sceneID uint, limit int) ([]UserSceneWatch, error) {
@@ -242,6 +275,11 @@ func (r *WatchHistoryRepositoryImpl) GetDailyActivityCounts(userID uint, since t
 }
 
 func (r *WatchHistoryRepositoryImpl) GetWatchedSceneIDs(userID uint, limit int) ([]uint, error) {
+	if watches, ok, err := recentWatches(r.DB, userID, limit, ""); err != nil {
+		return nil, err
+	} else if ok {
+		return sceneIDsOfWatches(watches), nil
+	}
 	var ids []uint
 	err := r.DB.Raw(`
 		SELECT scene_id FROM user_scene_watches
@@ -257,3 +295,23 @@ func (r *WatchHistoryRepositoryImpl) GetWatchedSceneIDs(userID uint, limit int) 
 }
 
 var _ WatchHistoryRepository = (*WatchHistoryRepositoryImpl)(nil)
+
+func (r *WatchHistoryRepositoryImpl) ListInProgress(userID uint, sceneIDs []uint) ([]SceneWatchProgress, error) {
+	rows := []SceneWatchProgress{}
+	if len(sceneIDs) == 0 {
+		return rows, nil
+	}
+	err := r.DB.Raw(`
+		SELECT scene_id, last_position, duration FROM (
+			SELECT DISTINCT ON (w.scene_id) w.scene_id, w.last_position, w.completed, s.duration
+			FROM user_scene_watches w
+			JOIN scenes s ON s.id = w.scene_id
+			WHERE w.user_id = ? AND w.scene_id IN ?
+			ORDER BY w.scene_id, w.watched_at DESC
+		) latest
+		WHERE NOT completed AND last_position > 0 AND duration > 0`, userID, sceneIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the watch progress of the scenes: %w", err)
+	}
+	return rows, nil
+}

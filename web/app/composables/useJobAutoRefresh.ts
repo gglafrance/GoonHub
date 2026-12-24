@@ -3,30 +3,19 @@
  */
 export const useJobAutoRefresh = (options: { onRefresh: () => void; intervalMs?: number }) => {
     const autoRefresh = ref(localStorage.getItem('jobs-auto-refresh') === 'true');
-    const autoRefreshInterval = ref<ReturnType<typeof setInterval> | null>(null);
-
     const intervalMs = options.intervalMs ?? 5000;
 
-    const cleanup = () => {
-        if (autoRefreshInterval.value) {
-            clearInterval(autoRefreshInterval.value);
-            autoRefreshInterval.value = null;
-        }
-    };
+    const poll = useVisibleInterval(options.onRefresh, intervalMs);
 
     watch(
         autoRefresh,
         (enabled) => {
             localStorage.setItem('jobs-auto-refresh', String(enabled));
-            cleanup();
-            if (enabled) {
-                autoRefreshInterval.value = setInterval(options.onRefresh, intervalMs);
-            }
+            if (enabled) poll.start();
+            else poll.stop();
         },
         { immediate: true },
     );
-
-    onUnmounted(cleanup);
 
     const toggle = () => {
         autoRefresh.value = !autoRefresh.value;

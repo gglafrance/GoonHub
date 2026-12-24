@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Tag } from '~/types/tag';
 import type { WatchPageData } from '~/composables/useWatchPageData';
 import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
 
@@ -8,7 +7,9 @@ const props = defineProps<{
 }>();
 
 const router = useRouter();
-const { fetchTags, setSceneTags } = useApiTags();
+const { setSceneTags } = useApiTags();
+const perms = useMyPermissions();
+const canEdit = computed(() => perms.has('scenes:edit'));
 
 function navigateToTagSearch(tagName: string) {
     router.push({ path: '/search', query: { tags: tagName } });
@@ -18,43 +19,16 @@ function navigateToTagSearch(tagName: string) {
 const watchPageData = inject<WatchPageData>(WATCH_PAGE_DATA_KEY);
 
 const error = ref<string | null>(null);
-const allTags = ref<Tag[]>([]);
-const allTagsLoaded = ref(false);
-const loadingAllTags = ref(false);
-const showTagPicker = ref(false);
 const anchorRef = ref<HTMLElement | null>(null);
 
 // Use centralized data for loading state and scene tags
 const loading = computed(() => watchPageData?.loading.details ?? false);
 const sceneTags = computed(() => watchPageData?.tags.value ?? []);
 
-const availableTags = computed(() =>
-    allTags.value.filter((t) => !sceneTags.value.some((st) => st.id === t.id)),
+const { availableTags, loadingAllTags, showTagPicker, onAddTagClick } = useAddTagPicker(
+    sceneTags,
+    error,
 );
-
-async function loadAllTags() {
-    if (allTagsLoaded.value || loadingAllTags.value) return;
-    loadingAllTags.value = true;
-
-    try {
-        const res = await fetchTags();
-        allTags.value = res.data || [];
-        allTagsLoaded.value = true;
-    } catch (err: unknown) {
-        error.value = err instanceof Error ? err.message : 'Failed to load tags';
-    } finally {
-        loadingAllTags.value = false;
-    }
-}
-
-async function onAddTagClick() {
-    if (showTagPicker.value) {
-        showTagPicker.value = false;
-        return;
-    }
-    await loadAllTags();
-    showTagPicker.value = true;
-}
 
 async function addTag(tagId: number) {
     error.value = null;
@@ -106,6 +80,8 @@ defineExpose({ reload });
             <LoadingSpinner />
         </div>
 
+        <p v-else-if="sceneTags.length === 0 && !canEdit" class="text-dim py-1 text-sm">No tags</p>
+
         <div v-else class="flex flex-wrap items-center gap-1.5">
             <!-- Applied tags -->
             <span
@@ -129,6 +105,7 @@ defineExpose({ reload });
                     {{ tag.name }}
                 </span>
                 <span
+                    v-if="canEdit"
                     class="cursor-pointer opacity-0 transition-opacity group-hover:opacity-60
                         hover:opacity-100!"
                     @click="removeTag(tag.id)"
@@ -139,6 +116,7 @@ defineExpose({ reload });
 
             <!-- Add tag button -->
             <button
+                v-if="canEdit"
                 ref="anchorRef"
                 class="border-border hover:border-border-hover flex h-5 w-5 items-center
                     justify-center rounded-full border transition-colors"

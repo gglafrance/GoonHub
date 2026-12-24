@@ -1,20 +1,22 @@
 /**
  * Centralized data loading composable for the watch page.
  *
- * Orchestrates all API requests with explicit priority tiers:
+ * Loads the data of the page in tiers (each needs only the scene id), P0 to P2 at once:
  * - P0: Scene (critical - blocks rendering)
  * - P1: Markers + Resume position (player experience)
  * - P2: Interactions + Studio + Tags + Actors (details tab)
- * - P3: Related scenes + PornDB status (below fold / admin only)
+ * - P3: Related scenes + similar scenes + PornDB status (below fold / admin only)
  *
  * Child components inject data instead of fetching independently,
  * eliminating network congestion and ensuring predictable load order.
  */
+import type { CardSidecarMaps } from '~/utils/cardSidecars';
 import type { Scene, SceneListItem } from '~/types/scene';
 import type { Marker } from '~/types/marker';
 import type { Studio } from '~/types/studio';
 import type { Tag } from '~/types/tag';
 import type { Actor } from '~/types/actor';
+import type { SimilarScenesResponse } from '~/types/duplicates';
 
 export interface SceneInteractions {
     rating: number;
@@ -43,6 +45,10 @@ export interface WatchPageData {
 
     // Below fold
     relatedScenes: Ref<SceneListItem[]>;
+    // the user's interactions with the related scenes, for their card badges
+    relatedSidecars: Ref<CardSidecarMaps>;
+    // Scenes sharing the duplicate group (fingerprint match) of this one (Similar tab)
+    similar: Ref<SimilarScenesResponse | null>;
     pornDBConfigured: Ref<boolean>;
 
     // Loading states per tier (reactive object for proper template unwrapping)
@@ -70,9 +76,13 @@ export interface WatchPageData {
 export const WATCH_PAGE_DATA_KEY = 'watchPageData';
 
 export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
-    const authStore = useAuthStore();
-    const { fetchScene, fetchSceneInteractions, getResumePosition, fetchRelatedScenes } =
-        useApiScenes();
+    const {
+        fetchScene,
+        fetchSceneInteractions,
+        getResumePosition,
+        fetchRelatedScenes,
+        fetchSimilarScenes,
+    } = useApiScenes();
     const { fetchMarkers } = useApiMarkers();
     const { fetchSceneStudio } = useApiStudios();
     const { fetchSceneTags } = useApiTags();
@@ -92,6 +102,8 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
 
     // Below fold
     const relatedScenes = ref<SceneListItem[]>([]);
+    const relatedSidecars = ref<CardSidecarMaps>(emptyCardSidecars());
+    const similar = ref<SimilarScenesResponse | null>(null);
     const pornDBConfigured = ref(false);
 
     // Loading states (reactive for proper template unwrapping)
@@ -105,7 +117,8 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
     // Error state
     const error = ref<string | null>(null);
 
-    const isAdmin = computed(() => authStore.user?.role === 'admin');
+    const perms = useMyPermissions();
+    const canUsePornDB = computed(() => perms.has('porndb:use'));
 
     // P0: Critical - fetch scene
     async function loadP0(): Promise<boolean> {
@@ -123,79 +136,104 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         }
     }
 
-    // P1: Player experience - markers + resume position
-    async function loadP1(): Promise<void> {
+    // A request sent before its answer is awaited: a failure is handled where it is awaited
+    function sent<T>(request: Promise<T>): Promise<T> {
+        request.catch(() => {});
+        return request;
+    }
+
+    // Each part of the page takes the answer of its request; a failure leaves it as it is
+    async function applyMarkers(request: ReturnType<typeof fetchMarkers>): Promise<void> {
+        try {
+            markers.value = (await request).markers || [];
+        } catch {
+            // Silent fail - markers are optional
+        }
+    }
+
+    async function applyResume(request: ReturnType<typeof getResumePosition>): Promise<void> {
+        try {
+            const { position } = await request;
+            resumePosition.value = position > 0 ? position : 0;
+        } catch {
+            // Silent fail - resume is optional
+        }
+    }
+
+    async function applyInteractions(
+        request: ReturnType<typeof fetchSceneInteractions>,
+    ): Promise<void> {
+        try {
+            const res = await request;
+            interactions.value = {
+                rating: res.rating || 0,
+                liked: res.liked || false,
+                jizzed_count: res.jizzed_count || 0,
+            };
+        } catch {
+            // Silent fail
+        }
+    }
+
+    async function applyStudio(request: ReturnType<typeof fetchSceneStudio>): Promise<void> {
+        try {
+            studio.value = (await request).data || null;
+        } catch (err: unknown) {
+            // 404 means no studio assigned, that's fine; other errors silently fail
+            if (err instanceof Error && err.message.includes('not found')) {
+                studio.value = null;
+            }
+        }
+    }
+
+    async function applyTags(request: ReturnType<typeof fetchSceneTags>): Promise<void> {
+        try {
+            tags.value = (await request).data || [];
+        } catch {
+            // Silent fail
+        }
+    }
+
+    async function applyActors(request: ReturnType<typeof fetchSceneActors>): Promise<void> {
+        try {
+            actors.value = (await request).data || [];
+        } catch {
+            // Silent fail
+        }
+    }
+
+    // P1: Player experience - markers + resume position. Requested together with the scene,
+    // applied once it is loaded (nothing when it fails, as when they were requested after it).
+    async function loadP1(sceneLoaded: Promise<boolean>): Promise<void> {
+        const markersRequest = sent(fetchMarkers(sceneId.value));
+        const resumeRequest = sent(getResumePosition(sceneId.value));
+        if (!(await sceneLoaded)) return;
         loading.player = true;
 
-        const markersPromise = fetchMarkers(sceneId.value)
-            .then((data) => {
-                markers.value = data.markers || [];
-            })
-            .catch(() => {
-                // Silent fail - markers are optional
-            });
-
-        const resumePromise = getResumePosition(sceneId.value)
-            .then((res) => {
-                resumePosition.value = res.position > 0 ? res.position : 0;
-            })
-            .catch(() => {
-                // Silent fail - resume is optional
-            });
-
-        await Promise.all([markersPromise, resumePromise]);
+        await Promise.all([applyMarkers(markersRequest), applyResume(resumeRequest)]);
         loading.player = false;
     }
 
-    // P2: Details tab - interactions, studio, tags, actors
-    async function loadP2(): Promise<void> {
+    // P2: Details tab - interactions, studio, tags, actors. Requested together with the scene,
+    // applied once it is loaded (nothing when it fails).
+    async function loadP2(sceneLoaded: Promise<boolean>): Promise<void> {
+        const interactionsRequest = sent(fetchSceneInteractions(sceneId.value));
+        const studioRequest = sent(fetchSceneStudio(sceneId.value));
+        const tagsRequest = sent(fetchSceneTags(sceneId.value));
+        const actorsRequest = sent(fetchSceneActors(sceneId.value));
+        if (!(await sceneLoaded)) return;
         loading.details = true;
 
-        const interactionsPromise = fetchSceneInteractions(sceneId.value)
-            .then((res) => {
-                interactions.value = {
-                    rating: res.rating || 0,
-                    liked: res.liked || false,
-                    jizzed_count: res.jizzed_count || 0,
-                };
-            })
-            .catch(() => {
-                // Silent fail
-            });
-
-        const studioPromise = fetchSceneStudio(sceneId.value)
-            .then((res) => {
-                studio.value = res.data || null;
-            })
-            .catch((err: unknown) => {
-                // 404 means no studio assigned, that's fine
-                if (err instanceof Error && err.message.includes('not found')) {
-                    studio.value = null;
-                }
-                // Other errors silently fail
-            });
-
-        const tagsPromise = fetchSceneTags(sceneId.value)
-            .then((res) => {
-                tags.value = res.data || [];
-            })
-            .catch(() => {
-                // Silent fail
-            });
-
-        const actorsPromise = fetchSceneActors(sceneId.value)
-            .then((res) => {
-                actors.value = res.data || [];
-            })
-            .catch(() => {
-                // Silent fail
-            });
-
-        await Promise.all([interactionsPromise, studioPromise, tagsPromise, actorsPromise]);
+        await Promise.all([
+            applyInteractions(interactionsRequest),
+            applyStudio(studioRequest),
+            applyTags(tagsRequest),
+            applyActors(actorsRequest),
+        ]);
         loading.details = false;
     }
 
-    // P3: Below fold - related scenes + PornDB status (deferred)
+    // P3: Below fold - related scenes, similar scenes + PornDB status (deferred)
     async function loadP3(): Promise<void> {
         loading.related = true;
 
@@ -204,13 +242,25 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         const relatedPromise = fetchRelatedScenes(sceneId.value, RELATED_LIMIT)
             .then((res) => {
                 relatedScenes.value = res.data || [];
+                relatedSidecars.value = mergeCardSidecars(emptyCardSidecars(), [res], false);
             })
             .catch(() => {
                 // Silent fail
             });
 
-        // Only check PornDB status for admins
-        const pornDBPromise = isAdmin.value
+        // Similar scenes (Similar tab, shown only when there are some); kept only if the
+        // scene did not change meanwhile
+        const similarFor = sceneId.value;
+        const similarPromise = fetchSimilarScenes(similarFor)
+            .then((res) => {
+                if (sceneId.value === similarFor) similar.value = res;
+            })
+            .catch(() => {
+                // Silent fail: no Similar tab
+            });
+
+        // Only check PornDB status for users allowed to use it
+        const pornDBPromise = canUsePornDB.value
             ? getPornDBStatus()
                   .then((status) => {
                       pornDBConfigured.value = status.configured;
@@ -220,7 +270,7 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
                   })
             : Promise.resolve();
 
-        await Promise.all([relatedPromise, pornDBPromise]);
+        await Promise.all([relatedPromise, similarPromise, pornDBPromise]);
         loading.related = false;
     }
 
@@ -234,17 +284,20 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         tags.value = [];
         actors.value = [];
         relatedScenes.value = [];
+        relatedSidecars.value = emptyCardSidecars();
+        similar.value = null;
         pornDBConfigured.value = false;
 
-        // P0: Scene (critical)
-        const sceneLoaded = await loadP0();
-        if (!sceneLoaded) return;
+        // The tiers only need the scene id: the scene, the player data and the details are
+        // requested at once, the scene first (one round trip instead of three in a row). P1 and
+        // P2 are applied once the scene is loaded, not at all when it fails (the page shows the
+        // error). The heavier below-the-fold tier still waits for them, as before.
+        const sceneLoaded = loadP0();
+        const playerLoaded = loadP1(sceneLoaded);
+        const detailsLoaded = loadP2(sceneLoaded);
 
-        // P1: Player data (after scene loads)
-        await loadP1();
-
-        // P2: Details data (after player data)
-        await loadP2();
+        if (!(await sceneLoaded)) return;
+        await Promise.all([playerLoaded, detailsLoaded]);
 
         // P3: Below fold (deferred via queueMicrotask for better UX)
         queueMicrotask(() => {
@@ -253,56 +306,11 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
     }
 
     // Individual refresh functions for child components
-    async function refreshMarkers(): Promise<void> {
-        try {
-            const data = await fetchMarkers(sceneId.value);
-            markers.value = data.markers || [];
-        } catch {
-            // Silent fail
-        }
-    }
-
-    async function refreshStudio(): Promise<void> {
-        try {
-            const res = await fetchSceneStudio(sceneId.value);
-            studio.value = res.data || null;
-        } catch (err: unknown) {
-            if (err instanceof Error && err.message.includes('not found')) {
-                studio.value = null;
-            }
-        }
-    }
-
-    async function refreshTags(): Promise<void> {
-        try {
-            const res = await fetchSceneTags(sceneId.value);
-            tags.value = res.data || [];
-        } catch {
-            // Silent fail
-        }
-    }
-
-    async function refreshActors(): Promise<void> {
-        try {
-            const res = await fetchSceneActors(sceneId.value);
-            actors.value = res.data || [];
-        } catch {
-            // Silent fail
-        }
-    }
-
-    async function refreshInteractions(): Promise<void> {
-        try {
-            const res = await fetchSceneInteractions(sceneId.value);
-            interactions.value = {
-                rating: res.rating || 0,
-                liked: res.liked || false,
-                jizzed_count: res.jizzed_count || 0,
-            };
-        } catch {
-            // Silent fail
-        }
-    }
+    const refreshMarkers = () => applyMarkers(fetchMarkers(sceneId.value));
+    const refreshStudio = () => applyStudio(fetchSceneStudio(sceneId.value));
+    const refreshTags = () => applyTags(fetchSceneTags(sceneId.value));
+    const refreshActors = () => applyActors(fetchSceneActors(sceneId.value));
+    const refreshInteractions = () => applyInteractions(fetchSceneInteractions(sceneId.value));
 
     // Setters for optimistic updates
     function setScene(newScene: Scene): void {
@@ -335,6 +343,8 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         tags,
         actors,
         relatedScenes,
+        relatedSidecars,
+        similar,
         pornDBConfigured,
 
         // Loading states

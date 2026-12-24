@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { HomepageSection, SectionType } from '~/types/homepage';
+import type { Component } from 'vue';
+import type { HomepageSection, SectionCategory, SectionType } from '~/types/homepage';
 import {
     SECTION_TYPE_LABELS,
     SORT_OPTIONS,
@@ -7,6 +8,9 @@ import {
     SECTION_ICONS,
     SECTION_COLORS_WITH_BORDER,
     SECTION_DESCRIPTIONS,
+    SECTION_TYPE_META,
+    SECTION_CATEGORY_LABELS,
+    sectionTypeComponentName,
 } from '~/types/homepage';
 
 const props = defineProps<{
@@ -53,21 +57,55 @@ onMounted(() => {
     onUnmounted(() => window.removeEventListener('keydown', handleEscape));
 });
 
+const allowedType = useHomepageSectionAccess();
+
 // Section type options with icons and descriptions
 const typeOptions = computed(() => {
-    return Object.entries(SECTION_TYPE_LABELS).map(([value, label]) => ({
-        value: value as SectionType,
-        label,
-        icon: SECTION_ICONS[value as SectionType] || 'heroicons:squares-2x2',
-        color:
-            SECTION_COLORS_WITH_BORDER[value as SectionType] ||
-            'text-dim bg-white/5 border-white/10',
-        description: SECTION_DESCRIPTIONS[value as SectionType] || '',
-    }));
+    return Object.entries(SECTION_TYPE_LABELS)
+        .filter(([value]) => allowedType(value as SectionType))
+        .map(([value, label]) => ({
+            value: value as SectionType,
+            label,
+            icon: SECTION_ICONS[value as SectionType] || 'heroicons:squares-2x2',
+            color:
+                SECTION_COLORS_WITH_BORDER[value as SectionType] ||
+                'text-dim bg-white/5 border-white/10',
+            description: SECTION_DESCRIPTIONS[value as SectionType] || '',
+            category: SECTION_TYPE_META[value as SectionType]?.category ?? 'scenes',
+        }));
+});
+
+// Type options grouped by category
+const typeGroups = computed(() =>
+    (Object.keys(SECTION_CATEGORY_LABELS) as SectionCategory[])
+        .map((category) => ({
+            category,
+            label: SECTION_CATEGORY_LABELS[category],
+            options: typeOptions.value.filter((o) => o.category === category),
+        }))
+        .filter((g) => g.options.length > 0),
+);
+
+const meta = computed(() => SECTION_TYPE_META[type.value]);
+
+// Widget config forms: components/settings/homepage/widget-config/<PascalType>.vue (v-model)
+const widgetConfigModules = import.meta.glob('./widget-config/*.vue');
+const widgetConfigComponent = computed<Component | null>(() => {
+    const loader =
+        widgetConfigModules[`./widget-config/${sectionTypeComponentName(type.value)}.vue`];
+    return loader ? defineAsyncComponent(loader as () => Promise<Component>) : null;
+});
+
+const hideHeader = computed({
+    get: () => config.value.hide_header === true,
+    set: (v: boolean) => (config.value = { ...config.value, hide_header: v }),
 });
 
 const requiresConfig = computed(() => {
-    return ['actor', 'studio', 'tag', 'saved_search'].includes(type.value);
+    return (
+        ['actor', 'studio', 'tag', 'saved_search'].includes(type.value) ||
+        !!widgetConfigComponent.value
+    );
 });
 
 // Check if required config fields are present
@@ -104,10 +142,11 @@ const currentTypeOption = computed(() => {
 
 // When type changes, update title, reset config, and adjust sort options
 watch(type, (newType) => {
-    // Update title and config for new sections
+    // Update title, config and item count for new sections
     if (!props.section) {
         title.value = SECTION_TYPE_LABELS[newType] || newType;
         config.value = {};
+        limit.value = SECTION_TYPE_META[newType]?.defaultLimit ?? 12;
     }
 
     // Reset sort to appropriate default for the new type
@@ -144,253 +183,180 @@ function handleClose() {
 
 <template>
     <Teleport to="body">
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <!-- Backdrop -->
-            <div class="bg-void/80 absolute inset-0 backdrop-blur-sm" @click="handleClose"></div>
-
-            <!-- Modal -->
-            <Transition
-                appear
-                enter-active-class="transition-all duration-200"
-                enter-from-class="opacity-0 scale-95"
+        <div
+            class="settings-page fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3
+                sm:p-4"
+            @click.self="handleClose"
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                class="border-border bg-panel flex max-h-[90dvh] w-full max-w-2xl flex-col
+                    rounded-xl border shadow-2xl"
             >
-                <div
-                    class="bg-surface border-border relative z-10 w-full max-w-lg rounded-xl border
-                        shadow-2xl"
-                >
-                    <!-- Header -->
-                    <div class="border-border flex items-center justify-between border-b px-6 py-4">
-                        <div class="flex items-center gap-3">
-                            <div
-                                v-if="currentTypeOption"
-                                class="flex h-8 w-8 items-center justify-center rounded-lg border"
-                                :class="currentTypeOption.color"
-                            >
-                                <Icon :name="currentTypeOption.icon" size="16" />
-                            </div>
-                            <div>
-                                <h2 class="text-sm font-semibold text-white">
-                                    {{ isEditing ? 'Edit Section' : 'Add Section' }}
-                                </h2>
-                                <p class="text-dim text-[11px]">
-                                    {{
-                                        isEditing
-                                            ? 'Modify section settings'
-                                            : 'Configure a new homepage section'
-                                    }}
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            class="text-dim -m-2 flex items-center justify-center rounded-lg p-2
-                                transition-all hover:bg-white/10 hover:text-white"
-                            @click="handleClose"
-                        >
-                            <Icon name="heroicons:x-mark" size="20" />
-                        </button>
+                <header class="border-border flex items-center gap-3 border-b px-5 py-4">
+                    <div
+                        v-if="currentTypeOption"
+                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
+                        :class="currentTypeOption.color"
+                    >
+                        <Icon :name="currentTypeOption.icon" size="18" />
                     </div>
+                    <div class="min-w-0 flex-1">
+                        <h2 class="text-base font-semibold text-white">
+                            {{ isEditing ? 'Edit the section' : 'Add a section' }}
+                        </h2>
+                        <p v-if="currentTypeOption" class="text-dim truncate text-[13px]">
+                            {{ currentTypeOption.label }}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Close"
+                        class="text-dim -mr-1 flex h-9 w-9 items-center justify-center rounded-lg
+                            transition-colors hover:bg-white/10 hover:text-white"
+                        @click="handleClose"
+                    >
+                        <Icon name="heroicons:x-mark" size="20" />
+                    </button>
+                </header>
 
-                    <!-- Body -->
-                    <div class="max-h-[60vh] space-y-5 overflow-y-auto p-6">
-                        <!-- Section Type Selection (only for new sections) -->
-                        <div v-if="!isEditing">
-                            <label
-                                class="text-dim mb-2 block text-[11px] font-medium tracking-wider
-                                    uppercase"
-                            >
-                                Section Type
-                            </label>
-                            <div class="grid grid-cols-2 gap-2">
+                <div class="min-h-0 flex-1 space-y-7 overflow-y-auto p-5">
+                    <!-- Type (new sections only) -->
+                    <div
+                        v-if="!isEditing"
+                        class="border-border max-h-[40dvh] space-y-5 overflow-y-auto rounded-lg
+                            border p-3"
+                    >
+                        <div v-for="group in typeGroups" :key="group.category">
+                            <h3 class="mb-2 text-[13px] font-medium text-white">
+                                {{ group.label }}
+                            </h3>
+                            <div class="grid gap-2 sm:grid-cols-2">
                                 <button
-                                    v-for="option in typeOptions"
+                                    v-for="option in group.options"
                                     :key="option.value"
+                                    type="button"
                                     class="flex items-start gap-3 rounded-lg border p-3 text-left
-                                        transition-all"
+                                        transition-colors"
                                     :class="
                                         type === option.value
-                                            ? 'border-lava/40 bg-lava/5'
-                                            : 'border-border hover:border-white/20 hover:bg-white/2'
+                                            ? 'border-lava/60 bg-lava/8'
+                                            : `border-border hover:border-border-hover
+                                                hover:bg-white/[0.02]`
                                     "
+                                    :aria-pressed="type === option.value"
                                     @click="type = option.value"
                                 >
-                                    <div
-                                        class="mt-0.5 flex h-7 w-7 shrink-0 items-center
+                                    <span
+                                        class="mt-0.5 flex h-8 w-8 shrink-0 items-center
                                             justify-center rounded-md border"
                                         :class="option.color"
                                     >
-                                        <Icon :name="option.icon" size="14" />
-                                    </div>
-                                    <div class="min-w-0">
-                                        <div
-                                            class="text-xs font-medium"
-                                            :class="
-                                                type === option.value
-                                                    ? 'text-white'
-                                                    : 'text-white/80'
-                                            "
-                                        >
+                                        <Icon :name="option.icon" size="16" />
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="block text-sm font-medium text-white">
                                             {{ option.label }}
-                                        </div>
-                                        <div class="text-dim mt-0.5 line-clamp-2 text-[10px]">
+                                        </span>
+                                        <span
+                                            class="text-dim mt-0.5 line-clamp-2 text-[13px]
+                                                leading-snug"
+                                        >
                                             {{ option.description }}
-                                        </div>
-                                    </div>
+                                        </span>
+                                    </span>
                                 </button>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- Section Details -->
-                        <div class="border-border space-y-4 rounded-lg border p-4">
-                            <h3
-                                class="text-dim -mt-1 text-[11px] font-medium tracking-wider
-                                    uppercase"
-                            >
-                                Section Details
-                            </h3>
-
-                            <!-- Title -->
-                            <div>
-                                <label
-                                    class="text-dim mb-1.5 block text-[11px] font-medium
-                                        tracking-wider uppercase"
-                                >
-                                    Display Title
-                                </label>
-                                <input
-                                    v-model="title"
-                                    type="text"
-                                    maxlength="100"
-                                    placeholder="Enter section title..."
-                                    class="border-border bg-void/80 focus:border-lava/40
-                                        focus:ring-lava/20 placeholder:text-dim/50 w-full rounded-lg
-                                        border px-3.5 py-2.5 text-sm text-white transition-all
-                                        focus:ring-1 focus:outline-none"
-                                />
-                            </div>
-
-                            <!-- Limit & Sort Row -->
-                            <div class="flex gap-4">
-                                <!-- Limit -->
-                                <div class="w-28">
-                                    <label
-                                        class="text-dim mb-1.5 block text-[11px] font-medium
-                                            tracking-wider uppercase"
-                                    >
-                                        Show
-                                    </label>
-                                    <div class="relative">
-                                        <input
-                                            v-model.number="limit"
-                                            type="number"
-                                            min="1"
-                                            max="50"
-                                            class="border-border bg-void/80 focus:border-lava/40
-                                                focus:ring-lava/20 w-full rounded-lg border px-3.5
-                                                py-2.5 pr-12 text-sm text-white transition-all
-                                                focus:ring-1 focus:outline-none"
-                                        />
-                                        <span
-                                            class="text-dim pointer-events-none absolute top-1/2
-                                                right-3 -translate-y-1/2 text-xs"
-                                            >items</span
-                                        >
-                                    </div>
-                                </div>
-
-                                <!-- Sort -->
-                                <div v-if="canSort" class="flex-1">
-                                    <label
-                                        class="text-dim mb-1.5 block text-[11px] font-medium
-                                            tracking-wider uppercase"
-                                    >
-                                        Sort Order
-                                    </label>
-                                    <UiSelectMenu v-model="sort" :options="availableSortOptions" />
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Type-specific config -->
-                        <div
-                            v-if="requiresConfig"
-                            class="border-border space-y-4 rounded-lg border p-4"
-                        >
-                            <h3
-                                class="text-dim -mt-1 text-[11px] font-medium tracking-wider
-                                    uppercase"
-                            >
-                                Content Source
-                            </h3>
-
-                            <SettingsHomepageActorConfig v-if="type === 'actor'" v-model="config" />
-                            <SettingsHomepageStudioConfig
-                                v-if="type === 'studio'"
-                                v-model="config"
+                    <div class="space-y-4">
+                        <label class="block">
+                            <span class="mb-1.5 block text-[13px] font-medium text-white">
+                                Title
+                            </span>
+                            <input
+                                v-model="title"
+                                type="text"
+                                maxlength="100"
+                                class="settings-input w-full"
                             />
-                            <SettingsHomepageTagConfig v-if="type === 'tag'" v-model="config" />
-                            <SettingsHomepageSavedSearchConfig
-                                v-if="type === 'saved_search'"
-                                v-model="config"
-                            />
-
-                            <!-- Validation Message -->
-                            <div
-                                v-if="!isConfigValid"
-                                class="bg-lava/5 border-lava/20 flex items-center gap-2 rounded-lg
-                                    border px-3 py-2"
-                            >
-                                <Icon
-                                    name="heroicons:exclamation-triangle"
-                                    size="14"
-                                    class="text-lava"
-                                />
-                                <span class="text-lava text-xs">
-                                    Please select a {{ type.replace('_', ' ') }} to continue.
+                        </label>
+                        <div class="flex gap-4">
+                            <label v-if="meta?.usesLimit !== false" class="block w-28">
+                                <span class="mb-1.5 block text-[13px] font-medium text-white">
+                                    Items
                                 </span>
-                            </div>
-                        </div>
-
-                        <!-- Visibility Toggle -->
-                        <div class="border-border rounded-lg border p-4">
-                            <div class="flex items-center justify-between">
-                                <div>
-                                    <span class="block text-xs font-medium text-white"
-                                        >Section Enabled</span
+                                <input
+                                    v-model.number="limit"
+                                    type="number"
+                                    min="1"
+                                    max="50"
+                                    class="settings-input w-full"
+                                />
+                            </label>
+                            <label v-if="canSort" class="block min-w-0 flex-1">
+                                <span class="mb-1.5 block text-[13px] font-medium text-white">
+                                    Order
+                                </span>
+                                <select v-model="sort" class="settings-select w-full">
+                                    <option
+                                        v-for="o in availableSortOptions"
+                                        :key="o.value"
+                                        :value="o.value"
                                     >
-                                    <span class="text-dim text-[11px]"
-                                        >Show this section on the homepage</span
-                                    >
-                                </div>
-                                <UiToggle v-model="enabled" />
-                            </div>
+                                        {{ o.label }}
+                                    </option>
+                                </select>
+                            </label>
                         </div>
                     </div>
 
-                    <!-- Footer -->
-                    <div
-                        class="border-border flex items-center justify-end gap-3 border-t px-6 py-4"
-                    >
-                        <button
-                            class="border-border rounded-lg border px-4 py-2.5 text-xs font-medium
-                                text-white transition-colors hover:bg-white/5"
-                            @click="handleClose"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            :disabled="!title.trim() || !isConfigValid"
-                            class="bg-lava hover:bg-lava-glow flex items-center gap-2 rounded-lg
-                                px-5 py-2.5 text-xs font-semibold text-white transition-all
-                                hover:scale-[1.02] active:scale-[0.98] disabled:cursor-not-allowed
-                                disabled:opacity-40 disabled:hover:scale-100"
-                            @click="handleSave"
-                        >
-                            <Icon name="heroicons:check" size="14" />
-                            {{ isEditing ? 'Save Changes' : 'Add Section' }}
-                        </button>
+                    <!-- Options of this type of section -->
+                    <div v-if="requiresConfig" class="space-y-4">
+                        <SettingsHomepageActorConfig v-if="type === 'actor'" v-model="config" />
+                        <SettingsHomepageStudioConfig v-if="type === 'studio'" v-model="config" />
+                        <SettingsHomepageTagConfig v-if="type === 'tag'" v-model="config" />
+                        <SettingsHomepageSavedSearchConfig
+                            v-if="type === 'saved_search'"
+                            v-model="config"
+                        />
+                        <component
+                            :is="widgetConfigComponent"
+                            v-if="widgetConfigComponent"
+                            v-model="config"
+                        />
+                        <p v-if="!isConfigValid" class="text-dim text-[13px]">
+                            Pick a {{ type.replace('_', ' ') }} to continue.
+                        </p>
+                    </div>
+
+                    <div class="settings-panel divide-border divide-y">
+                        <SettingsSwitch
+                            v-if="meta?.widget"
+                            v-model="hideHeader"
+                            label="Hide the title bar"
+                            hint="The widget shows without its title and refresh button."
+                        />
+                        <SettingsSwitch v-model="enabled" label="Show on the homepage" />
                     </div>
                 </div>
-            </Transition>
+
+                <footer class="border-border flex justify-end gap-2 border-t px-5 py-4">
+                    <button type="button" class="settings-button" @click="handleClose">
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="!title.trim() || !isConfigValid"
+                        class="settings-button-primary"
+                        @click="handleSave"
+                    >
+                        {{ isEditing ? 'Done' : 'Add the section' }}
+                    </button>
+                </footer>
+            </div>
         </div>
     </Teleport>
 </template>

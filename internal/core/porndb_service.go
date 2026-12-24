@@ -66,25 +66,25 @@ type PornDBPerformerDetails struct {
 	Image           string   `json:"image,omitempty"`
 	Bio             string   `json:"bio,omitempty"`
 	Aliases         []string `json:"aliases,omitempty"`
-	Gender          string `json:"gender,omitempty"`
-	Birthday        string `json:"birthday,omitempty"`
-	Deathday        string `json:"deathday,omitempty"`
-	Birthplace      string `json:"birthplace,omitempty"`
-	Astrology       string `json:"astrology,omitempty"`
-	Ethnicity       string `json:"ethnicity,omitempty"`
-	Nationality     string `json:"nationality,omitempty"`
-	HairColour      string `json:"hair_colour,omitempty"`
-	EyeColour       string `json:"eye_colour,omitempty"`
-	Height          *int   `json:"height,omitempty"`
-	Weight          *int   `json:"weight,omitempty"`
-	Measurements    string `json:"measurements,omitempty"`
-	Cupsize         string `json:"cupsize,omitempty"`
-	Tattoos         string `json:"tattoos,omitempty"`
-	Piercings       string `json:"piercings,omitempty"`
-	CareerStartYear *int   `json:"career_start_year,omitempty"`
-	CareerEndYear   *int   `json:"career_end_year,omitempty"`
-	FakeBoobs       *bool  `json:"fake_boobs,omitempty"`
-	SameSexOnly     *bool  `json:"same_sex_only,omitempty"`
+	Gender          string   `json:"gender,omitempty"`
+	Birthday        string   `json:"birthday,omitempty"`
+	Deathday        string   `json:"deathday,omitempty"`
+	Birthplace      string   `json:"birthplace,omitempty"`
+	Astrology       string   `json:"astrology,omitempty"`
+	Ethnicity       string   `json:"ethnicity,omitempty"`
+	Nationality     string   `json:"nationality,omitempty"`
+	HairColour      string   `json:"hair_colour,omitempty"`
+	EyeColour       string   `json:"eye_colour,omitempty"`
+	Height          *int     `json:"height,omitempty"`
+	Weight          *int     `json:"weight,omitempty"`
+	Measurements    string   `json:"measurements,omitempty"`
+	Cupsize         string   `json:"cupsize,omitempty"`
+	Tattoos         string   `json:"tattoos,omitempty"`
+	Piercings       string   `json:"piercings,omitempty"`
+	CareerStartYear *int     `json:"career_start_year,omitempty"`
+	CareerEndYear   *int     `json:"career_end_year,omitempty"`
+	FakeBoobs       *bool    `json:"fake_boobs,omitempty"`
+	SameSexOnly     *bool    `json:"same_sex_only,omitempty"`
 }
 
 // PornDBScene represents a scene from ThePornDB
@@ -150,10 +150,6 @@ type PornDBMarker struct {
 	CreatedAt string `json:"created_at,omitempty"`
 }
 
-type pornDBSearchResponse struct {
-	Data []PornDBPerformer `json:"data"`
-}
-
 // pornDBPerformerSiteRaw is the raw API response structure for a performer site
 type pornDBPerformerSiteRaw struct {
 	ID        string `json:"id"`
@@ -161,10 +157,6 @@ type pornDBPerformerSiteRaw struct {
 	Bio       string `json:"bio,omitempty"`
 	Image     string `json:"image,omitempty"`
 	Thumbnail string `json:"thumbnail,omitempty"`
-}
-
-type pornDBPerformerSitesSearchResponse struct {
-	Data []pornDBPerformerSiteRaw `json:"data"`
 }
 
 // pornDBPerformerSiteExtras contains the nested extra data from performer-sites API
@@ -195,14 +187,6 @@ type pornDBPerformerSiteDetailRaw struct {
 	Thumbnail string                     `json:"thumbnail,omitempty"`
 	Aliases   []string                   `json:"aliases,omitempty"`
 	Extra     *pornDBPerformerSiteExtras `json:"extra,omitempty"` // Note: "extra" not "extras"
-}
-
-type pornDBPerformerSiteDetailResponse struct {
-	Data pornDBPerformerSiteDetailRaw `json:"data"`
-}
-
-type pornDBPerformerResponse struct {
-	Data pornDBPerformerRaw `json:"data"`
 }
 
 // pornDBSceneRaw is the raw API response structure for a scene
@@ -242,14 +226,6 @@ type pornDBSceneRaw struct {
 	} `json:"markers,omitempty"`
 }
 
-type pornDBSceneSearchResponse struct {
-	Data []pornDBSceneRaw `json:"data"`
-}
-
-type pornDBSceneResponse struct {
-	Data pornDBSceneRaw `json:"data"`
-}
-
 // PornDBService handles communication with ThePornDB API
 type PornDBService struct {
 	apiKey string
@@ -271,6 +247,72 @@ func NewPornDBService(apiKey string, logger *zap.Logger) *PornDBService {
 // IsConfigured returns true if the API key is configured
 func (s *PornDBService) IsConfigured() bool {
 	return s.apiKey != ""
+}
+
+// get sends a request to the API.
+func (s *PornDBService) get(path string) (*http.Response, error) {
+	req, err := http.NewRequest("GET", pornDBBaseURL+path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+s.apiKey)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute request: %w", err)
+	}
+	return resp, nil
+}
+
+// searchPornDB reads the entries (T) of a search answer. failure is logged when the API
+// refuses the request.
+func searchPornDB[T any](s *PornDBService, path string, params url.Values, failure string) ([]T, error) {
+	resp, err := s.get(path + "?" + params.Encode())
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body) // only logged
+		s.logger.Warn(failure, zap.Int("status", resp.StatusCode), zap.String("body", string(body)))
+		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
+	}
+
+	var result struct {
+		Data []T `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
+	}
+	return result.Data, nil
+}
+
+// getPornDB reads the entry (T) named id of a collection. failure is logged when the API
+// refuses the request.
+func getPornDB[T any](s *PornDBService, collection, id, failure string) (T, error) {
+	var result struct {
+		Data T `json:"data"`
+	}
+	resp, err := s.get(collection + "/" + id)
+	if err != nil {
+		return result.Data, err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result.Data, fmt.Errorf("failed to read response body: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		s.logger.Warn(failure, zap.String("id", id), zap.Int("status", resp.StatusCode), zap.String("body", string(body)))
+		return result.Data, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return result.Data, fmt.Errorf("failed to decode response: %w", err)
+	}
+	return result.Data, nil
 }
 
 // SearchPerformers searches for performers by name, querying both /performers and /performer-sites endpoints
@@ -302,76 +344,19 @@ func (s *PornDBService) SearchPerformers(query string) ([]PornDBPerformer, error
 
 // searchPerformersEndpoint searches the /performers API endpoint
 func (s *PornDBService) searchPerformersEndpoint(query string) ([]PornDBPerformer, error) {
-	params := url.Values{}
-	params.Set("q", query)
-
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/performers?%s", pornDBBaseURL, params.Encode()), nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Warn("PornDB performers search failed",
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBSearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	return result.Data, nil
+	return searchPornDB[PornDBPerformer](s, "/performers", url.Values{"q": {query}}, "PornDB performers search failed")
 }
 
 // searchPerformerSites searches the /performer-sites API endpoint
 func (s *PornDBService) searchPerformerSites(query string) ([]PornDBPerformer, error) {
-	params := url.Values{}
-	params.Set("q", query)
-
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/performer-sites?%s", pornDBBaseURL, params.Encode()), nil)
+	sites, err := searchPornDB[pornDBPerformerSiteRaw](s, "/performer-sites", url.Values{"q": {query}}, "PornDB performer-sites search failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Warn("PornDB performer-sites search failed",
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBPerformerSitesSearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+		return nil, err
 	}
 
 	// Convert performer-sites results to PornDBPerformer format
-	performers := make([]PornDBPerformer, 0, len(result.Data))
-	for _, raw := range result.Data {
+	performers := make([]PornDBPerformer, 0, len(sites))
+	for _, raw := range sites {
 		image := raw.Image
 		if image == "" && raw.Thumbnail != "" {
 			image = raw.Thumbnail
@@ -408,17 +393,14 @@ func mergePerformers(primary, secondary []PornDBPerformer) []PornDBPerformer {
 	return result
 }
 
+var firstNumber = regexp.MustCompile(`\d+`)
+
 // parseNumericValue extracts a number from a string like "160cm" or "50kg"
 func parseNumericValue(s string) *int {
 	if s == "" {
 		return nil
 	}
-	re := regexp.MustCompile(`(\d+)`)
-	matches := re.FindStringSubmatch(s)
-	if len(matches) < 2 {
-		return nil
-	}
-	val, err := strconv.Atoi(matches[1])
+	val, err := strconv.Atoi(firstNumber.FindString(s))
 	if err != nil {
 		return nil
 	}
@@ -431,41 +413,12 @@ func (s *PornDBService) GetPerformerDetails(id string) (*PornDBPerformerDetails,
 		return nil, fmt.Errorf("PornDB API key is not configured")
 	}
 
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/performers/%s", pornDBBaseURL, id), nil)
+	raw, err := getPornDB[pornDBPerformerRaw](s, "/performers", id, "PornDB get performer failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		s.logger.Warn("PornDB get performer failed",
-			zap.String("id", id),
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBPerformerResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+		return nil, err
 	}
 
 	// Flatten the response for the frontend
-	raw := result.Data
 	details := &PornDBPerformerDetails{
 		ID:      raw.ID,
 		Slug:    raw.Slug,
@@ -511,41 +464,12 @@ func (s *PornDBService) GetPerformerSiteDetails(id string) (*PornDBPerformerDeta
 		return nil, fmt.Errorf("PornDB API key is not configured")
 	}
 
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/performer-sites/%s", pornDBBaseURL, id), nil)
+	raw, err := getPornDB[pornDBPerformerSiteDetailRaw](s, "/performer-sites", id, "PornDB get performer-site failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		s.logger.Warn("PornDB get performer-site failed",
-			zap.String("id", id),
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBPerformerSiteDetailResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
+		return nil, err
 	}
 
 	// Convert to the same PornDBPerformerDetails format for consistency
-	raw := result.Data
 	image := raw.Image
 	if image == "" && raw.Thumbnail != "" {
 		image = raw.Thumbnail
@@ -656,36 +580,13 @@ func (s *PornDBService) SearchScenes(opts SceneSearchOptions) ([]PornDBScene, er
 	if opts.Title != "" {
 		params.Set("parse", opts.Title)
 	}
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/scenes?%s", pornDBBaseURL, params.Encode()), nil)
+	raws, err := searchPornDB[pornDBSceneRaw](s, "/scenes", params, "PornDB scene search failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Warn("PornDB scene search failed",
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBSceneSearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	scenes := make([]PornDBScene, 0, len(result.Data))
-	for _, raw := range result.Data {
+	scenes := make([]PornDBScene, 0, len(raws))
+	for _, raw := range raws {
 		scenes = append(scenes, convertRawSceneToScene(raw))
 	}
 
@@ -698,40 +599,12 @@ func (s *PornDBService) GetSceneDetails(id string) (*PornDBScene, error) {
 		return nil, fmt.Errorf("PornDB API key is not configured")
 	}
 
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/scenes/%s", pornDBBaseURL, id), nil)
+	raw, err := getPornDB[pornDBSceneRaw](s, "/scenes", id, "PornDB get scene failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		s.logger.Warn("PornDB get scene failed",
-			zap.String("id", id),
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBSceneResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	scene := convertRawSceneToScene(result.Data)
+	scene := convertRawSceneToScene(raw)
 	return &scene, nil
 }
 
@@ -756,14 +629,6 @@ type pornDBSiteRaw struct {
 		ID   json.Number `json:"id"`
 		Name string      `json:"name"`
 	} `json:"parent,omitempty"`
-}
-
-type pornDBSiteSearchResponse struct {
-	Data []pornDBSiteRaw `json:"data"`
-}
-
-type pornDBSiteResponse struct {
-	Data pornDBSiteRaw `json:"data"`
 }
 
 func convertRawSiteToSiteDetails(raw pornDBSiteRaw) PornDBSiteDetails {
@@ -805,39 +670,13 @@ func (s *PornDBService) SearchSites(query string) ([]PornDBSiteDetails, error) {
 		return nil, fmt.Errorf("PornDB API key is not configured")
 	}
 
-	params := url.Values{}
-	params.Set("q", query)
-
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/sites?%s", pornDBBaseURL, params.Encode()), nil)
+	raws, err := searchPornDB[pornDBSiteRaw](s, "/sites", url.Values{"q": {query}}, "PornDB site search failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		s.logger.Warn("PornDB site search failed",
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBSiteSearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	sites := make([]PornDBSiteDetails, 0, len(result.Data))
-	for _, raw := range result.Data {
+	sites := make([]PornDBSiteDetails, 0, len(raws))
+	for _, raw := range raws {
 		sites = append(sites, convertRawSiteToSiteDetails(raw))
 	}
 
@@ -850,39 +689,11 @@ func (s *PornDBService) GetSiteDetails(id string) (*PornDBSiteDetails, error) {
 		return nil, fmt.Errorf("PornDB API key is not configured")
 	}
 
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/sites/%s", pornDBBaseURL, id), nil)
+	raw, err := getPornDB[pornDBSiteRaw](s, "/sites", id, "PornDB get site failed")
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, err
 	}
 
-	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", s.apiKey))
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to execute request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		s.logger.Warn("PornDB get site failed",
-			zap.String("id", id),
-			zap.Int("status", resp.StatusCode),
-			zap.String("body", string(body)),
-		)
-		return nil, fmt.Errorf("PornDB API returned status %d", resp.StatusCode)
-	}
-
-	var result pornDBSiteResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	site := convertRawSiteToSiteDetails(result.Data)
+	site := convertRawSiteToSiteDetails(raw)
 	return &site, nil
 }

@@ -55,8 +55,8 @@ func defaultAppSettings() *data.AppSettingsRecord {
 }
 
 func TestNonCrawlerPassesThrough(t *testing.T) {
-	mw, _, _, _, _, appSettingsRepo := setupOGTest(t)
-	appSettingsRepo.EXPECT().Get().Return(defaultAppSettings(), nil)
+	// A browser request doesn't read the app settings (no Get call expected)
+	mw, _, _, _, _, _ := setupOGTest(t)
 	c, _ := makeRequest("/watch/42", browserUA)
 
 	handled := mw.ServeIfCrawler(c)
@@ -580,7 +580,7 @@ func TestSceneURLFormat(t *testing.T) {
 	mw.ServeIfCrawler(c)
 
 	body := w.Body.String()
-	expected := fmt.Sprintf("https://myhost.com/watch/42")
+	expected := "https://myhost.com/watch/42"
 	if !strings.Contains(body, expected) {
 		t.Fatalf("expected og:url %q in body", expected)
 	}

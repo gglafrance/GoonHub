@@ -353,12 +353,21 @@ clickhouse:
   volumes:
     - clickhousedata:/var/lib/clickhouse
     - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql
+    - ./clickhouse/config.d/goonhub.xml:/etc/clickhouse-server/config.d/goonhub.xml:ro
   healthcheck:
-    test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
-    interval: 5s
-    timeout: 3s
+    test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"]
+    interval: 30s
+    timeout: 5s
     retries: 5
+    start_period: 60s
+    start_interval: 2s
 ```
+
+`docker/clickhouse/config.d/goonhub.xml` turns off the `system.*_log` tables, the trace level log
+file and the per second metrics of ClickHouse. GoonHub reads none of them, and an idle server with
+the stock configuration keeps writing and merging them (tens of gigabytes a day after a few weeks).
+On an existing installation, the tables already written stay on disk until dropped
+(`DROP TABLE system.text_log`, `query_log`, `trace_log`...).
 
 ### Tables
 
@@ -397,26 +406,12 @@ ORDER BY (chunk_index, chunk_value, scene_id, frame_offset);
 | `NewClient(cfg, logger)` | Connects via native protocol. Returns `nil, nil` if host is empty. |
 | `InsertAudioFingerprints(ctx, sceneID, hashes)` | Batch inserts `(sub_hash, scene_id, offset)` rows. |
 | `InsertVisualFingerprints(ctx, sceneID, hashes)` | Splits each 64-bit hash into 4 x 16-bit chunks, batch inserts. |
-| `LookupAudioHashes(ctx, hashes)` | `WHERE sub_hash IN (?)`, returns `map[int32][]AudioHit`. |
-| `LookupVisualChunks(ctx, chunks, chunkIndex)` | `WHERE chunk_index = ? AND chunk_value IN (?)`, returns `[]VisualHit`. |
-| `DeleteSceneFingerprints(ctx, sceneID)` | `ALTER TABLE ... DELETE WHERE scene_id = ?` on both tables. |
+| `LookupAudioHashes(ctx, hashes)` | Positions of the hashes (sent as an external table), returns `map[int32][]matching.AudioHit`. |
+| `LookupAudioHashesFiltered(ctx, hashes, maxSceneFreq)` | Same without the hashes found in more than `maxSceneFreq` scenes. One read of the index: the server groups the positions by hash and drops the popular ones. |
+| `LookupVisualChunks(ctx, query, chunkIndex, maxDistance)` | Frames sharing a chunk value with a query frame and within `maxDistance` bits of it. The distance is checked by the server: a lookup used to return a million frames for a handful of useful ones. |
+| `DeleteSceneFingerprints(ctx, sceneID)` | Lightweight `DELETE FROM ... WHERE scene_id = ?` on both tables: the rows are masked, the data parts are not rewritten. |
 | `Health(ctx)` | Connectivity check. |
 | `Close()` | Closes the connection. |
-
-**File:** `internal/infrastructure/clickhouse/types.go`
-
-```go
-type AudioHit struct {
-    SceneID uint
-    Offset  uint32
-}
-
-type VisualHit struct {
-    SceneID     uint
-    FrameOffset uint32
-    FullHash    uint64
-}
-```
 
 ---
 
@@ -670,9 +665,34 @@ type DuplicateService struct {
    - Collect all unique tags from all duplicate scenes.
    - Collect all unique actors from all duplicate scenes.
    - Add any missing tags/actors to the best scene.
+   - Move every user's markers to the best scene, shifted by the offset between the scenes (see
+     "Marker merge" below), then fold the duplicate markers this creates.
+   - Carry the duels, the "never show again" and the tier list entries of every user over to the
+     best scene, with their other interactions, and compute the ratings again (`docs/DUELS.md`,
+     "Undo and recomputation"). Without `mergeMetadata` they stay on the trashed scenes.
 3. Update `is_best` flags on all members.
 4. Move all non-best scenes to trash via `sceneRepo.MoveToTrash()`.
 5. Set group status to `"resolved"` with a `resolved_at` timestamp.
+
+**Marker merge** (`core/marker_merge.go`, `DuplicateService.mergeMarkers`): a time `t` in a
+trashed scene becomes `t - other_start + this_start` in the kept scene, using the segment mapped
+between both scenes by `similarMatch` (direct, inverted, or through a shared reference):
+
+- no segment: identical pairs (the pair's relation, or every member of the group identical) keep
+  the same times; other pairs can't place their markers;
+- start inside the matching part (1 s tolerance at the edges): shifted, an end past the matching
+  part clamped to it (to the kept scene's duration for identical pairs);
+- start outside: kept only for identical pairs, when the shifted time is inside the kept scene.
+
+Markers that can't be placed stay on the trashed scene (restoring it brings them back): they
+are counted (`left_behind`) and logged with their IDs and labels. Marker tags follow their
+marker; moved markers whose time changed get new thumbnails. Then the kept scene's markers are
+deduplicated per user (`planMarkerDedup`): same label (case and spacing aside, or one without
+label) and starts at most 2 s apart (`markerDuplicateToleranceSeconds`). The one with an end,
+else with more tags, else the earliest created, is kept with the tags of the others (and their
+label when it has none); the others are deleted. A failing deduplication is logged and does
+not fail the resolution. The response of the resolve endpoints carries
+`markers: {moved, shifted, deduplicated, left_behind}`.
 
 Every metadata, best-member, and trash operation must succeed before resolution is reported. A failure returns an error without marking the group resolved, so the operation can be retried. Earlier successful operations may already have been applied; metadata merging and trash updates support retry.
 
@@ -793,7 +813,7 @@ type MatchingService interface {
 
 All endpoints are admin-only (require RBAC admin role), registered under `/api/v1/admin/duplicates`.
 
-**File:** `internal/api/v1/handler/duplicate_handler.go`
+**File:** `internal/api/v1/handler/duplicate.go`
 
 | Method | Path | Handler | Description |
 |--------|------|---------|-------------|
@@ -802,7 +822,8 @@ All endpoints are admin-only (require RBAC admin role), registered under `/api/v
 | GET | `/duplicates/config` | `GetConfig` | Returns current matching thresholds (defaults if no DB record). |
 | PUT | `/duplicates/config` | `UpdateConfig` | Updates matching thresholds. Body: `DuplicationConfigResponse`. |
 | GET | `/duplicates/:id` | `GetGroup` | Single group with full member scene details. |
-| POST | `/duplicates/:id/resolve` | `ResolveGroup` | Body: `{best_scene_id: uint, merge_metadata: bool}`. Keeps best, trashes others. |
+| POST | `/duplicates/:id/resolve` | `ResolveGroup` | Body: `{best_scene_id: uint, merge_metadata: bool}`. Keeps best, trashes others. Returns `{message, markers: {moved, shifted, deduplicated, left_behind}}`. |
+| POST | `/markers/deduplicate` | `MarkerHandler.DeduplicateMarkers` | Body: `{scene_ids: uint[]}` or `{all: true}`, `dry_run` (default true). Folds duplicate markers (e.g. left by earlier merges); returns `{dry_run, scenes_scanned, scenes, groups, removed, merges[], truncated}`. |
 | POST | `/duplicates/:id/dismiss` | `DismissGroup` | Sets status to "dismissed". |
 | PUT | `/duplicates/:id/best` | `SetBest` | Body: `{scene_id: uint}`. Changes best variant. |
 
@@ -1036,7 +1057,6 @@ The `MatchingService` is late-bound to the `ResultHandler` via `SetMatchingServi
 | **Infrastructure** | |
 | `docker/clickhouse/init.sql` | ClickHouse table definitions |
 | `internal/infrastructure/clickhouse/client.go` | ClickHouse native client wrapper |
-| `internal/infrastructure/clickhouse/types.go` | AudioHit, VisualHit types |
 | **Migrations** | |
 | `migrations/000056_add_fingerprint_columns.{up,down}.sql` | Scene fingerprint columns |
 | `migrations/000057_create_duplicate_groups.{up,down}.sql` | Duplicate group tables |
@@ -1048,8 +1068,7 @@ The `MatchingService` is late-bound to the `ResultHandler` via `SetMatchingServi
 | `migrations/000063_add_fingerprint_mode.{up,down}.sql` | Fingerprint mode column on config |
 | **Data Layer** | |
 | `internal/data/duplication_models.go` | DuplicateGroup, Member, Config models |
-| `internal/data/duplication_repository.go` | Repository interfaces |
-| `internal/data/duplication_repository_impl.go` | GORM implementations |
+| `internal/data/duplication_repository.go` | Repository interfaces and GORM implementations |
 | **Fingerprint Extraction** | |
 | `pkg/chromaprint/chromaprint.go` | fpcalc binary check |
 | `pkg/chromaprint/fingerprint.go` | Audio fingerprint extraction |
@@ -1062,7 +1081,7 @@ The `MatchingService` is late-bound to the `ResultHandler` via `SetMatchingServi
 | **Business Logic** | |
 | `internal/core/duplicate_service.go` | Group CRUD, resolution, metadata merge |
 | **API** | |
-| `internal/api/v1/handler/duplicate_handler.go` | HTTP handler |
+| `internal/api/v1/handler/duplicate.go` | HTTP handler |
 | `internal/api/v1/response/duplicate.go` | Response DTOs |
 | **Frontend** | |
 | `web/app/types/duplicates.ts` | TypeScript interfaces |

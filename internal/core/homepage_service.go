@@ -24,12 +24,15 @@ type HomepageSectionData struct {
 	WatchProgress map[uint]WatchProgress `json:"watch_progress,omitempty"`
 	Ratings       map[uint]float64       `json:"ratings,omitempty"`
 	Playlists     []PlaylistListItem     `json:"playlists,omitempty"`
+	// Widget is the payload of widget sections (see homepage_widgets.go)
+	Widget any `json:"widget,omitempty"`
 }
 
 // HomepageResponse represents the full homepage data
 type HomepageResponse struct {
-	Config   data.HomepageConfig   `json:"config"`
-	Sections []HomepageSectionData `json:"sections"`
+	Config      data.HomepageConfig   `json:"config"`
+	ActiveTabID string                `json:"active_tab_id"`
+	Sections    []HomepageSectionData `json:"sections"`
 }
 
 // HomepageService handles fetching homepage section data
@@ -45,6 +48,7 @@ type HomepageService struct {
 	actorRepo          data.ActorRepository
 	studioRepo         data.StudioRepository
 	logger             *zap.Logger
+	widgetDeps         HomepageWidgetDeps
 }
 
 // NewHomepageService creates a new HomepageService
@@ -76,31 +80,46 @@ func NewHomepageService(
 	}
 }
 
-// GetHomepageData fetches the full homepage data for a user
-func (s *HomepageService) GetHomepageData(userID uint) (*HomepageResponse, error) {
-	config, err := s.settingsService.GetHomepageConfig(userID)
+// GetHomepageData fetches the homepage data of one tab for a user (tabID empty: default tab).
+func (s *HomepageService) GetHomepageData(userID uint, tabID string) (*HomepageResponse, error) {
+	stored, err := s.settingsService.GetHomepageConfig(userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get homepage config: %w", err)
 	}
+	config := *stored
+	config.Normalize()
+
+	tab := config.FindTab(tabID)
+	if tab == nil {
+		tab = config.FindTab(config.DefaultTabID)
+	}
 
 	// Sort sections by order
-	sections := make([]data.HomepageSection, len(config.Sections))
-	copy(sections, config.Sections)
+	sections := make([]data.HomepageSection, len(tab.Sections))
+	copy(sections, tab.Sections)
 	sort.Slice(sections, func(i, j int) bool {
 		return sections[i].Order < sections[j].Order
 	})
 
 	// Fetch data for each enabled section
 	response := &HomepageResponse{
-		Config:   *config,
-		Sections: make([]HomepageSectionData, 0, len(sections)),
+		Config:      config,
+		ActiveTabID: tab.ID,
+		Sections:    make([]HomepageSectionData, 0, len(sections)),
 	}
 
+	enabled := make([]data.HomepageSection, 0, len(sections))
 	for _, section := range sections {
-		if !section.Enabled {
-			continue
+		if section.Enabled {
+			enabled = append(enabled, section)
 		}
+	}
 
+	// The sections are independent: they are fetched a few at a time, each result kept at its
+	// position
+	results := make([]HomepageSectionData, len(enabled))
+	runBounded(len(enabled), pageFetchConcurrency, func(i int) {
+		section := enabled[i]
 		sectionData, err := s.fetchSectionData(userID, section)
 		if err != nil {
 			s.logger.Warn("failed to fetch section data",
@@ -115,8 +134,9 @@ func (s *HomepageService) GetHomepageData(userID uint) (*HomepageResponse, error
 				Total:   0,
 			}
 		}
-		response.Sections = append(response.Sections, *sectionData)
-	}
+		results[i] = *sectionData
+	})
+	response.Sections = append(response.Sections, results...)
 
 	return response, nil
 }
@@ -128,14 +148,7 @@ func (s *HomepageService) GetSectionData(userID uint, sectionID string) (*Homepa
 		return nil, fmt.Errorf("failed to get homepage config: %w", err)
 	}
 
-	var section *data.HomepageSection
-	for i := range config.Sections {
-		if config.Sections[i].ID == sectionID {
-			section = &config.Sections[i]
-			break
-		}
-	}
-
+	section := config.FindSection(sectionID)
 	if section == nil {
 		return nil, fmt.Errorf("section not found: %s", sectionID)
 	}
@@ -146,6 +159,12 @@ func (s *HomepageService) GetSectionData(userID uint, sectionID string) (*Homepa
 func (s *HomepageService) fetchSectionData(userID uint, section data.HomepageSection) (*HomepageSectionData, error) {
 	var sectionData *HomepageSectionData
 	var err error
+
+	// A size sort stored before migration 094 falls back to the section default for a user
+	// without files:view_size
+	if IsSizeSort(section.Sort) && !s.userHas(userID, PermFilesViewSize) {
+		section.Sort = ""
+	}
 
 	switch section.Type {
 	case "latest":
@@ -167,7 +186,11 @@ func (s *HomepageService) fetchSectionData(userID uint, section data.HomepageSec
 	case "playlist":
 		sectionData, err = s.fetchPlaylistSection(userID, section)
 	default:
-		return nil, fmt.Errorf("unknown section type: %s", section.Type)
+		spec, ok := homepageWidgets[section.Type]
+		if !ok {
+			return nil, fmt.Errorf("unknown section type: %s", section.Type)
+		}
+		sectionData, err = spec.Fetch(s, userID, section)
 	}
 
 	if err != nil {
@@ -345,6 +368,16 @@ func (s *HomepageService) fetchTagSection(userID uint, section data.HomepageSect
 	}, nil
 }
 
+// homepageViewer gives the permissions of the user of a homepage.
+type homepageViewer struct {
+	service *HomepageService
+	userID  uint
+}
+
+func (v homepageViewer) Has(permission string) bool {
+	return v.service.userHas(v.userID, permission)
+}
+
 func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.HomepageSection) (*HomepageSectionData, error) {
 	savedSearchUUID, ok := section.Config["saved_search_uuid"].(string)
 	if !ok || savedSearchUUID == "" {
@@ -355,64 +388,16 @@ func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.Home
 	if err != nil {
 		return nil, fmt.Errorf("saved search not found: %w", err)
 	}
-
-	sortOrder := section.Sort
-	if sortOrder == "" && savedSearch.Filters.Sort != "" {
-		sortOrder = savedSearch.Filters.Sort
+	filters := savedSearch.Filters
+	if section.Sort != "" {
+		filters.Sort = section.Sort
 	}
-	if sortOrder == "" {
-		sortOrder = "created_at_desc"
+	params, ok, err := sceneSearchParamsFromFilters(filters, userID, homepageViewer{s, userID}, s.tagRepo, 1, section.Limit)
+	if err != nil {
+		return nil, err
 	}
-
-	// Convert saved search filters to SceneSearchParams
-	params := data.SceneSearchParams{
-		Page:   1,
-		Limit:  section.Limit,
-		Sort:   sortOrder,
-		Query:  savedSearch.Filters.Query,
-		Studio: savedSearch.Filters.Studio,
-		UserID: userID,
-	}
-
-	if savedSearch.Filters.MatchType != "" {
-		params.MatchingStrategy = savedSearch.Filters.MatchType
-	}
-
-	// Convert tag names to tag IDs
-	if len(savedSearch.Filters.SelectedTags) > 0 {
-		tagIDs, err := s.tagRepo.GetIDsByNames(savedSearch.Filters.SelectedTags)
-		if err != nil {
-			s.logger.Warn("failed to get tag IDs", zap.Error(err))
-		} else {
-			params.TagIDs = tagIDs
-		}
-	}
-
-	if len(savedSearch.Filters.SelectedActors) > 0 {
-		params.Actors = savedSearch.Filters.SelectedActors
-	}
-
-	if savedSearch.Filters.MinDuration != nil {
-		params.MinDuration = *savedSearch.Filters.MinDuration
-	}
-	if savedSearch.Filters.MaxDuration != nil {
-		params.MaxDuration = *savedSearch.Filters.MaxDuration
-	}
-
-	if savedSearch.Filters.Liked != nil {
-		params.Liked = savedSearch.Filters.Liked
-	}
-	if savedSearch.Filters.MinRating != nil {
-		params.MinRating = *savedSearch.Filters.MinRating
-	}
-	if savedSearch.Filters.MaxRating != nil {
-		params.MaxRating = *savedSearch.Filters.MaxRating
-	}
-	if savedSearch.Filters.MinJizzCount != nil {
-		params.MinJizzCount = *savedSearch.Filters.MinJizzCount
-	}
-	if savedSearch.Filters.MaxJizzCount != nil {
-		params.MaxJizzCount = *savedSearch.Filters.MaxJizzCount
+	if !ok {
+		return &HomepageSectionData{Section: section, Scenes: []data.Scene{}}, nil
 	}
 
 	result, err := s.searchService.Search(params)
@@ -431,7 +416,7 @@ func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.Home
 func (s *HomepageService) fetchContinueWatchingSection(userID uint, section data.HomepageSection) (*HomepageSectionData, error) {
 	// Get scenes with resume positions (not completed)
 	// Fetch more than needed to filter for incomplete watches
-	watches, _, err := s.watchHistoryRepo.ListUserHistory(userID, 1, section.Limit*3)
+	watches, err := s.watchHistoryRepo.ListUserLatestWatches(userID, section.Limit*3)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get watch history: %w", err)
 	}
@@ -567,7 +552,15 @@ func (s *HomepageService) fetchPlaylistSection(userID uint, section data.Homepag
 		Limit:      section.Limit,
 	}
 
-	items, total, err := s.playlistService.List(userID, params)
+	// The section lists what the user can see: their permissions decide whether other users'
+	// playlists are included, and how the smart playlist cards are resolved
+	var granted []string
+	for _, perm := range []string{PermPlaylistsPublic, PermScenesView, PermFilesViewSize, PermFilesViewPaths} {
+		if s.userHas(userID, perm) {
+			granted = append(granted, perm)
+		}
+	}
+	items, total, err := s.playlistService.List(NewUserAccess(userID, "", false, granted...), params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list playlists: %w", err)
 	}

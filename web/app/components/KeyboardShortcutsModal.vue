@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const props = defineProps<{
     visible: boolean;
+    // Lists the triage shortcuts first (opened from the triage page)
+    triageFirst?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -8,8 +10,66 @@ const emit = defineEmits<{
 }>();
 
 const { layout, displayKeys } = useKeyboardLayout();
+const { modifierLabel } = useCommandPalette();
+const slashEnabled = useCommandPaletteSlashEnabled();
 
-const shortcuts = computed(() => [
+// Alt+M is Option+M on macOS
+const startKey = computed(() => (modifierLabel.value === 'Ctrl' ? 'Alt M' : '⌥ M'));
+
+const paletteKeys = computed(() =>
+    slashEnabled.value ? [`${modifierLabel.value} K`, '/'] : [`${modifierLabel.value} K`],
+);
+
+const triageSection = computed(() => ({
+    category: 'Triage mode',
+    items: TRIAGE_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
+// Shortcuts of the mosaic page, listed first while on it (docs/MOSAIC.md)
+const route = useRoute();
+const mosaicSection = computed(() => ({
+    category: 'Mosaic',
+    items: MOSAIC_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
+// Shortcuts of the swipe screen, listed first while on it (docs/SWIPE_MATCH.md)
+const swipeSection = { category: 'Swipe Match', items: SWIPE_SHORTCUTS };
+
+// Shortcuts of the duel page, listed first while on it (docs/DUELS.md)
+const duelSection = computed(() => ({
+    category: 'Duels',
+    items: DUEL_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
+// Shortcuts of a tier list and its viewer, listed first while on it (docs/TIER_LISTS.md)
+const tierListSection = computed(() => ({
+    category: 'Tier list',
+    items: TIER_LIST_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
+const tvSection = computed(() => ({
+    category: 'TV',
+    items: TV_SHORTCUTS.map((s) => ({ keys: s.keys, description: s.description })),
+}));
+
+const shortcuts = computed(() => {
+    const player = playerSections.value;
+    if (isSwipePath(route.path)) return [swipeSection, ...player, triageSection.value];
+    if (route.path.startsWith('/duels/'))
+        return [duelSection.value, ...player, triageSection.value];
+    if (route.path.startsWith('/tier-lists/'))
+        return [tierListSection.value, ...player, triageSection.value];
+    if (route.path === TV_PATH) return [tvSection.value, ...player, triageSection.value];
+    if (isMosaicPlayerPath(route.path))
+        return [mosaicSection.value, ...player, triageSection.value];
+    return props.triageFirst ? [triageSection.value, ...player] : [...player, triageSection.value];
+});
+
+const playerSections = computed(() => [
+    {
+        category: 'General',
+        items: [{ keys: paletteKeys.value, description: 'Command palette' }],
+    },
     {
         category: 'Playback',
         items: [
@@ -17,6 +77,10 @@ const shortcuts = computed(() => [
             { keys: ['F'], description: 'Toggle fullscreen' },
             { keys: ['T'], description: 'Toggle theater mode' },
             { keys: ['P'], description: 'Picture-in-Picture' },
+            { keys: ['W'], description: 'Add to / remove from Watch later' },
+            { keys: ['Shift O'], description: 'Add to a mosaic (the A-B loop when set)' },
+            { keys: ['Shift N'], description: 'Next item of the playlist' },
+            { keys: ['Shift P'], description: 'Previous item of the playlist' },
         ],
     },
     {
@@ -47,7 +111,11 @@ const shortcuts = computed(() => [
     },
     {
         category: 'Markers',
-        items: [{ keys: ['M'], description: 'Add marker at current time' }],
+        items: [
+            { keys: ['M'], description: 'Quick marker: label, then sub-labels' },
+            { keys: ['Shift M'], description: 'Set the end of the last marker' },
+            { keys: [startKey.value], description: 'Set the start of the last marker' },
+        ],
     },
     {
         category: 'Navigation',
@@ -108,7 +176,7 @@ onUnmounted(() => {
                             <div>
                                 <h2 class="text-sm font-semibold text-white">Keyboard Shortcuts</h2>
                                 <p class="text-dim text-[11px]">
-                                    Scene player controls
+                                    App, scene player and triage controls
                                     <span class="text-lava ml-1 uppercase">{{ layout }}</span>
                                 </p>
                             </div>

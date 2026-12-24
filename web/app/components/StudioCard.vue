@@ -20,11 +20,11 @@ const logoUrl = computed(() => {
         <div class="bg-void relative aspect-square w-full">
             <img
                 v-if="logoUrl"
+                loading="lazy"
                 :src="logoUrl"
                 class="absolute inset-0 h-full w-full object-contain p-4 transition-transform
                     duration-300 group-hover:scale-[1.03]"
                 :alt="studio.name"
-                loading="lazy"
             />
 
             <div
@@ -60,7 +60,14 @@ const logoUrl = computed(() => {
                 {{ studio.name }}
             </h3>
             <p
-                v-if="studio.short_name"
+                v-if="studio.matched_alias"
+                class="text-lava/80 truncate text-[11px]"
+                :title="(studio.aliases || []).join(', ')"
+            >
+                aka {{ studio.matched_alias }}
+            </p>
+            <p
+                v-else-if="studio.short_name"
                 class="text-dim truncate text-[11px]"
                 :title="studio.short_name"
             >

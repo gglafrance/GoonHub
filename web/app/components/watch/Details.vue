@@ -6,14 +6,13 @@ import { WATCH_PAGE_DATA_KEY } from '~/composables/useWatchPageData';
 const scene = inject<Ref<Scene | null>>('watchScene');
 const thumbnailVersion = inject<Ref<number>>('thumbnailVersion');
 const detailsRefreshKey = inject<Ref<number>>('detailsRefreshKey');
-const authStore = useAuthStore();
+const perms = useMyPermissions();
 const { updateSceneDetails, fetchScene } = useApi();
 
 // Inject centralized watch page data
 const watchPageData = inject<WatchPageData>(WATCH_PAGE_DATA_KEY);
 
 const error = ref<string | null>(null);
-const saving = ref(false);
 const saved = ref(false);
 let savedTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -30,7 +29,9 @@ const router = useRouter();
 // Tag manager ref for reloading
 const tagManagerRef = ref<{ reload: () => void } | null>(null);
 
-const isAdmin = computed(() => authStore.user?.role === 'admin');
+const canEdit = computed(() => perms.has('scenes:edit'));
+const canUsePornDB = computed(() => perms.has('porndb:use'));
+const canTrash = computed(() => perms.has('scenes:trash'));
 
 // Loading state for interactions
 const interactionsLoading = computed(() => watchPageData?.loading.details ?? true);
@@ -49,7 +50,7 @@ const sceneForSearch = computed(() => {
     return {
         ...scene.value,
         actors: watchPageData?.actors.value.map((a) => a.name) || [],
-        studio: watchPageData?.studio.value?.name || null,
+        studio: watchPageData?.studio.value?.name || undefined,
     };
 });
 
@@ -83,59 +84,62 @@ async function handleMetadataApplied() {
     }
 }
 
-async function saveTitle(title: string) {
-    if (!scene?.value) return;
-    await saveDetails(title, scene.value.description || '');
-}
-
-async function saveDescription(description: string) {
-    if (!scene?.value) return;
-    await saveDetails(scene.value.title || '', description);
-}
-
-async function saveReleaseDate(releaseDate: string | null) {
+// Saves an edit of the details, then takes back from the answer what it changed
+async function save(
+    send: (current: Scene) => Promise<Scene>,
+    apply: (current: Scene, updated: Scene) => void,
+    failure: string,
+) {
     if (!scene?.value) return;
 
-    saving.value = true;
     error.value = null;
 
     try {
-        const updated = await updateSceneDetails(
-            scene.value.id,
-            scene.value.title,
-            scene.value.description || '',
-            releaseDate,
-        );
-        if (scene.value) {
-            scene.value.release_date = updated.release_date;
-        }
+        const updated = await send(scene.value);
+        if (scene.value) apply(scene.value, updated);
         showSavedIndicator();
     } catch (err: unknown) {
-        error.value = err instanceof Error ? err.message : 'Failed to save release date';
-    } finally {
-        saving.value = false;
+        error.value = err instanceof Error ? err.message : failure;
     }
 }
 
-async function saveDetails(title: string, description: string) {
-    if (!scene?.value) return;
+const saveTitle = (title: string) =>
+    save(
+        (s) => updateSceneDetails(s.id, title, s.description || ''),
+        applyDetails,
+        'Failed to save details',
+    );
 
-    saving.value = true;
-    error.value = null;
+const saveDescription = (description: string) =>
+    save(
+        (s) => updateSceneDetails(s.id, s.title || '', description),
+        applyDetails,
+        'Failed to save details',
+    );
 
-    try {
-        const updated = await updateSceneDetails(scene.value.id, title, description);
-        if (scene.value) {
-            scene.value.title = updated.title;
-            scene.value.description = updated.description;
-        }
-        showSavedIndicator();
-    } catch (err: unknown) {
-        error.value = err instanceof Error ? err.message : 'Failed to save details';
-    } finally {
-        saving.value = false;
-    }
+function applyDetails(current: Scene, updated: Scene) {
+    current.title = updated.title;
+    current.description = updated.description;
 }
+
+const saveSourceUrl = (sourceUrl: string) =>
+    save(
+        (s) => updateSceneDetails(s.id, s.title, s.description || '', undefined, sourceUrl),
+        (current, updated) => {
+            current.source_url = updated.source_url;
+            current.source_site = updated.source_site;
+        },
+        'Failed to save the source',
+    );
+
+const saveReleaseDate = (releaseDate: string | null) =>
+    save(
+        (s) => updateSceneDetails(s.id, s.title, s.description || '', releaseDate),
+        (current, updated) => {
+            current.release_date = updated.release_date;
+        },
+        'Failed to save release date',
+    );
 
 function showSavedIndicator() {
     saved.value = true;
@@ -171,13 +175,30 @@ function handleSceneDeleted() {
                     <WatchDetailsTitleEditor
                         :title="scene?.title || ''"
                         :saved="saved"
+                        :readonly="!canEdit"
                         @save="saveTitle"
+                    />
+
+                    <!-- Names of the deleted copies (files:view_paths, hidden when none) -->
+                    <WatchDetailsAlternativeTitles
+                        v-if="scene"
+                        :scene-id="scene.id"
+                        class="-mt-2"
                     />
 
                     <!-- Description -->
                     <WatchDetailsDescriptionEditor
                         :description="scene?.description || ''"
+                        :readonly="!canEdit"
                         @save="saveDescription"
+                    />
+
+                    <!-- Source -->
+                    <WatchDetailsSourceEditor
+                        :source-url="scene?.source_url || ''"
+                        :source-site="scene?.source_site || ''"
+                        :readonly="!canEdit"
+                        @save="saveSourceUrl"
                     />
                 </div>
             </div>
@@ -207,6 +228,7 @@ function handleSceneDeleted() {
                     :scene-id="scene.id"
                     :initial-rating="initialRating"
                 />
+                <DuelsRankBadge v-if="scene" :id="scene.id" type="scene" />
 
                 <div class="bg-border/50 h-px w-full" />
 
@@ -239,6 +261,7 @@ function handleSceneDeleted() {
             <div class="border-border/50 bg-surface/30 w-40 shrink-0 rounded-lg border p-3">
                 <WatchDetailsReleaseDateEditor
                     :release-date="scene?.release_date || null"
+                    :readonly="!canEdit"
                     @save="saveReleaseDate"
                 />
             </div>
@@ -269,7 +292,7 @@ function handleSceneDeleted() {
                     <p v-else class="text-dim text-xs">Not linked</p>
                     <!-- Fetch/Refresh button -->
                     <button
-                        v-if="isAdmin && pornDBConfigured"
+                        v-if="canUsePornDB && pornDBConfigured"
                         class="hover:border-lava/40 hover:text-lava text-dim flex w-full
                             items-center justify-center gap-2 rounded-md border border-dashed
                             border-white/10 px-2 py-1.5 text-xs transition-colors"
@@ -304,7 +327,7 @@ function handleSceneDeleted() {
                 Add to Playlist
             </button>
             <button
-                v-if="isAdmin"
+                v-if="canTrash"
                 class="hover:border-lava/40 hover:text-lava text-dim flex items-center gap-2
                     rounded-md border border-dashed border-white/10 px-3 py-1.5 text-xs
                     transition-colors"

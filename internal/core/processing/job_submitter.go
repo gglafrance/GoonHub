@@ -16,7 +16,13 @@ type JobSubmitter struct {
 	poolManager  *PoolManager
 	phaseTracker *PhaseTracker
 	jobQueue     JobQueueRecorder
+	failing      FailingChecker
 	logger       *zap.Logger
+}
+
+// SetFailingChecker sets what tells the failing scenes of a phase ("missing" runs skip them).
+func (js *JobSubmitter) SetFailingChecker(checker FailingChecker) {
+	js.failing = checker
 }
 
 // NewJobSubmitter creates a new JobSubmitter
@@ -45,7 +51,7 @@ func (js *JobSubmitter) SubmitScene(sceneID uint, scenePath string) error {
 	)
 
 	// Check if metadata trigger is on_import
-	metaTrigger := js.phaseTracker.GetTriggerForPhase("metadata")
+	metaTrigger := js.phaseTracker.GetTriggerForPhase(data.PhaseMetadata)
 	if metaTrigger != nil && metaTrigger.TriggerType != "on_import" {
 		js.logger.Info("Metadata trigger is not on_import, skipping auto-submit",
 			zap.Uint("scene_id", sceneID),
@@ -54,7 +60,7 @@ func (js *JobSubmitter) SubmitScene(sceneID uint, scenePath string) error {
 		return nil
 	}
 
-	return js.createPendingJob(sceneID, "metadata")
+	return js.createPendingJob(sceneID, data.PhaseMetadata)
 }
 
 // SubmitPhase submits a specific phase for a scene.
@@ -63,55 +69,68 @@ func (js *JobSubmitter) SubmitPhase(sceneID uint, phase string) error {
 	return js.SubmitPhaseWithRetry(sceneID, phase, 0, 0)
 }
 
+// checkPhase refuses an unknown phase, and fingerprints without duplication detection.
+func (js *JobSubmitter) checkPhase(phase string) error {
+	switch phase {
+	case data.PhaseMetadata, data.PhaseThumbnail, data.PhaseSprites, data.PhaseAnimatedThumbnails, data.PhaseIntegrity:
+		return nil
+	case data.PhaseFingerprint:
+		return js.checkFingerprintEnabled(phase)
+	}
+	return fmt.Errorf("unknown phase: %s", phase)
+}
+
+func (js *JobSubmitter) checkFingerprintEnabled(phase string) error {
+	if phase == data.PhaseFingerprint && !js.poolManager.IsDuplicationEnabled() {
+		return fmt.Errorf("fingerprint processing requires duplication detection to be enabled")
+	}
+	return nil
+}
+
+// needsMetadata reports whether a phase works from the extracted metadata. The integrity check
+// does not: it is most useful on files without any.
+func needsMetadata(phase string) bool {
+	switch phase {
+	case data.PhaseThumbnail, data.PhaseSprites, data.PhaseAnimatedThumbnails, data.PhaseFingerprint:
+		return true
+	}
+	return false
+}
+
+func errMetadataMissing(phase string) error {
+	return fmt.Errorf("metadata must be extracted before %s generation", phase)
+}
+
+// checkSubmission refuses a phase that cannot run on the scene.
+func (js *JobSubmitter) checkSubmission(sceneID uint, phase string) error {
+	if err := js.checkPhase(phase); err != nil {
+		return err
+	}
+	if !needsMetadata(phase) {
+		return nil
+	}
+	scene, err := js.repo.GetByID(sceneID)
+	if err != nil {
+		return fmt.Errorf("failed to get scene: %w", err)
+	}
+	if scene.Duration == 0 {
+		return errMetadataMissing(phase)
+	}
+	return nil
+}
+
 // SubmitPhaseWithPriority submits a phase with a specific priority (higher = processed first).
 // Used for manual triggers and DLQ retries.
 func (js *JobSubmitter) SubmitPhaseWithPriority(sceneID uint, phase string, priority int) error {
-	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
-	default:
-		return fmt.Errorf("unknown phase: %s", phase)
-	}
-
-	if phase == "fingerprint" && !js.poolManager.IsDuplicationEnabled() {
-		return fmt.Errorf("fingerprint processing requires duplication detection to be enabled")
-	}
-
-	if phase == "thumbnail" || phase == "sprites" || phase == "animated_thumbnails" || phase == "fingerprint" {
-		scene, err := js.repo.GetByID(sceneID)
-		if err != nil {
-			return fmt.Errorf("failed to get scene: %w", err)
-		}
-		if scene.Duration == 0 {
-			return fmt.Errorf("metadata must be extracted before %s generation", phase)
-		}
-	}
-
-	return js.createPendingJobWithPriority(sceneID, phase, priority, "")
+	return js.SubmitPhaseWithForce(sceneID, phase, priority, "")
 }
 
 // SubmitPhaseWithForce submits a phase with priority and an optional force target.
 // Used for manual per-scene triggers where force regeneration is requested.
 func (js *JobSubmitter) SubmitPhaseWithForce(sceneID uint, phase string, priority int, forceTarget string) error {
-	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
-	default:
-		return fmt.Errorf("unknown phase: %s", phase)
+	if err := js.checkSubmission(sceneID, phase); err != nil {
+		return err
 	}
-
-	if phase == "fingerprint" && !js.poolManager.IsDuplicationEnabled() {
-		return fmt.Errorf("fingerprint processing requires duplication detection to be enabled")
-	}
-
-	if phase == "thumbnail" || phase == "sprites" || phase == "animated_thumbnails" || phase == "fingerprint" {
-		scene, err := js.repo.GetByID(sceneID)
-		if err != nil {
-			return fmt.Errorf("failed to get scene: %w", err)
-		}
-		if scene.Duration == 0 {
-			return fmt.Errorf("metadata must be extracted before %s generation", phase)
-		}
-	}
-
 	return js.createPendingJobWithPriority(sceneID, phase, priority, forceTarget)
 }
 
@@ -120,27 +139,8 @@ func (js *JobSubmitter) SubmitPhaseWithForce(sceneID uint, phase string, priorit
 // retryCount is the current retry attempt (0 for first attempt).
 // maxRetries is the maximum number of retries allowed (0 uses default from config).
 func (js *JobSubmitter) SubmitPhaseWithRetry(sceneID uint, phase string, retryCount, maxRetries int) error {
-	// Validate the phase
-	switch phase {
-	case "metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint":
-		// Valid phases
-	default:
-		return fmt.Errorf("unknown phase: %s", phase)
-	}
-
-	if phase == "fingerprint" && !js.poolManager.IsDuplicationEnabled() {
-		return fmt.Errorf("fingerprint processing requires duplication detection to be enabled")
-	}
-
-	// For thumbnail/sprites/animated_thumbnails/fingerprint, check if metadata is available
-	if phase == "thumbnail" || phase == "sprites" || phase == "animated_thumbnails" || phase == "fingerprint" {
-		scene, err := js.repo.GetByID(sceneID)
-		if err != nil {
-			return fmt.Errorf("failed to get scene: %w", err)
-		}
-		if scene.Duration == 0 {
-			return fmt.Errorf("metadata must be extracted before %s generation", phase)
-		}
+	if err := js.checkSubmission(sceneID, phase); err != nil {
+		return err
 	}
 
 	// For first attempts (no retry info), use the standard path
@@ -156,14 +156,13 @@ func (js *JobSubmitter) createPendingJob(sceneID uint, phase string) error {
 	return js.createPendingJobWithPriority(sceneID, phase, 0, "")
 }
 
-// createPendingJobWithRetry creates a pending job with retry tracking information.
-// Used when resubmitting a failed job so the new job inherits the retry state.
-func (js *JobSubmitter) createPendingJobWithRetry(sceneID uint, phase string, retryCount, maxRetries int) error {
+// newPendingJob returns the ID and the scene title of a job to create, or an empty ID when the
+// scene already has a pending or running job of the phase.
+func (js *JobSubmitter) newPendingJob(sceneID uint, phase string) (jobID, sceneTitle string, err error) {
 	if js.jobQueue == nil {
-		return fmt.Errorf("job queue recorder not configured")
+		return "", "", fmt.Errorf("job queue recorder not configured")
 	}
 
-	// Check for deduplication: skip if there's already a pending or running job
 	exists, err := js.jobQueue.ExistsPendingOrRunning(sceneID, phase)
 	if err != nil {
 		js.logger.Error("Failed to check for existing job",
@@ -171,24 +170,29 @@ func (js *JobSubmitter) createPendingJobWithRetry(sceneID uint, phase string, re
 			zap.String("phase", phase),
 			zap.Error(err),
 		)
-		return fmt.Errorf("failed to check for existing job: %w", err)
+		return "", "", fmt.Errorf("failed to check for existing job: %w", err)
 	}
 	if exists {
 		js.logger.Debug("Job already pending or running, skipping",
 			zap.Uint("scene_id", sceneID),
 			zap.String("phase", phase),
 		)
-		return nil
+		return "", "", nil
 	}
 
-	// Get scene title for the job record
-	sceneTitle := ""
 	if s, err := js.repo.GetByID(sceneID); err == nil {
 		sceneTitle = s.Title
 	}
+	return uuid.New().String(), sceneTitle, nil
+}
 
-	// Generate a new job ID
-	jobID := uuid.New().String()
+// createPendingJobWithRetry creates a pending job with retry tracking information.
+// Used when resubmitting a failed job so the new job inherits the retry state.
+func (js *JobSubmitter) createPendingJobWithRetry(sceneID uint, phase string, retryCount, maxRetries int) error {
+	jobID, sceneTitle, err := js.newPendingJob(sceneID, phase)
+	if err != nil || jobID == "" {
+		return err
+	}
 
 	if createErr := js.jobQueue.CreatePendingJobWithRetry(jobID, sceneID, sceneTitle, phase, retryCount, maxRetries, ""); createErr != nil {
 		js.logger.Error("Failed to create pending job with retry info",
@@ -215,36 +219,10 @@ func (js *JobSubmitter) createPendingJobWithRetry(sceneID uint, phase string, re
 // createPendingJobWithPriority creates a pending job in the database with a specific priority.
 // Higher priority values are claimed first by the feeder.
 func (js *JobSubmitter) createPendingJobWithPriority(sceneID uint, phase string, priority int, forceTarget string) error {
-	if js.jobQueue == nil {
-		return fmt.Errorf("job queue recorder not configured")
+	jobID, sceneTitle, err := js.newPendingJob(sceneID, phase)
+	if err != nil || jobID == "" {
+		return err
 	}
-
-	// Check for deduplication: skip if there's already a pending or running job
-	exists, err := js.jobQueue.ExistsPendingOrRunning(sceneID, phase)
-	if err != nil {
-		js.logger.Error("Failed to check for existing job",
-			zap.Uint("scene_id", sceneID),
-			zap.String("phase", phase),
-			zap.Error(err),
-		)
-		return fmt.Errorf("failed to check for existing job: %w", err)
-	}
-	if exists {
-		js.logger.Debug("Job already pending or running, skipping",
-			zap.Uint("scene_id", sceneID),
-			zap.String("phase", phase),
-		)
-		return nil
-	}
-
-	// Get scene title for the job record
-	sceneTitle := ""
-	if s, err := js.repo.GetByID(sceneID); err == nil {
-		sceneTitle = s.Title
-	}
-
-	// Generate a new job ID
-	jobID := uuid.New().String()
 
 	// Create the pending job in the database
 	var createErr error
@@ -272,14 +250,120 @@ func (js *JobSubmitter) createPendingJobWithPriority(sceneID uint, phase string,
 	return nil
 }
 
+// bulkJobChunk is the number of jobs inserted per statement by the bulk runs.
+const bulkJobChunk = 1000
+
+// createPendingJobs creates a pending job of the phase (priority 0) for each scene, skipping the
+// scenes that already have a pending or running job of the phase, and returns the number of
+// scenes handled (job created or already active) and of scenes in error. With a
+// BulkJobQueueRecorder the jobs are inserted by chunks of bulkJobChunk in one statement each
+// (the scene titles come from the scenes given); otherwise one scene at a time.
+func (js *JobSubmitter) createPendingJobs(phase, forceTarget string, scenes []data.Scene) (submitted, errors int) {
+	bulk, ok := js.jobQueue.(BulkJobQueueRecorder)
+	if !ok {
+		for _, scene := range scenes {
+			var submitErr error
+			if forceTarget != "" {
+				submitErr = js.createPendingJobWithPriority(scene.ID, phase, 0, forceTarget)
+			} else {
+				submitErr = js.createPendingJob(scene.ID, phase)
+			}
+			if submitErr != nil {
+				js.logger.Warn("Failed to submit bulk phase job",
+					zap.Uint("scene_id", scene.ID),
+					zap.String("phase", phase),
+					zap.Error(submitErr),
+				)
+				errors++
+			} else {
+				submitted++
+			}
+		}
+		return submitted, errors
+	}
+
+	for start := 0; start < len(scenes); start += bulkJobChunk {
+		chunk := scenes[start:min(start+bulkJobChunk, len(scenes))]
+		specs := make([]PendingJobSpec, len(chunk))
+		for i, scene := range chunk {
+			specs[i] = PendingJobSpec{
+				JobID:       uuid.New().String(),
+				SceneID:     scene.ID,
+				SceneTitle:  scene.Title,
+				Phase:       phase,
+				ForceTarget: forceTarget,
+			}
+		}
+		if err := bulk.CreatePendingJobs(specs); err != nil {
+			js.logger.Warn("Failed to submit bulk phase jobs",
+				zap.String("phase", phase),
+				zap.Int("count", len(chunk)),
+				zap.Uint("first_scene_id", chunk[0].ID),
+				zap.Error(err),
+			)
+			errors += len(chunk)
+			continue
+		}
+		submitted += len(chunk)
+	}
+	js.logger.Info("Pending jobs created",
+		zap.String("phase", phase),
+		zap.Int("scenes", submitted),
+	)
+	return submitted, errors
+}
+
+// SubmitPhaseForScenes queues the phase for scenes listed by GetScenesNeedingPhase (scheduled
+// triggers): like SubmitPhase on each scene, in batches. A scene without metadata is not queued
+// for a phase that needs it. Returns the number of scenes in error.
+func (js *JobSubmitter) SubmitPhaseForScenes(phase string, scenes []data.Scene) int {
+	if err := js.checkPhase(phase); err != nil {
+		js.logger.Error("Failed to submit phase jobs", zap.String("phase", phase), zap.Error(err))
+		return len(scenes)
+	}
+	targets := make([]data.Scene, 0, len(scenes))
+	failed := 0
+	for _, scene := range scenes {
+		if needsMetadata(phase) && scene.Duration == 0 {
+			js.logger.Error("Failed to submit phase job",
+				zap.Uint("scene_id", scene.ID),
+				zap.String("phase", phase),
+				zap.Error(errMetadataMissing(phase)),
+			)
+			failed++
+			continue
+		}
+		targets = append(targets, scene)
+	}
+	_, errors := js.createPendingJobs(phase, "", targets)
+	return failed + errors
+}
+
+// SubmitTargets queues the phase (priority 0, with forceTarget) for the scenes given as they
+// are (the caller selected them), in batches. Scenes with a pending or running job of the phase
+// are skipped.
+func (js *JobSubmitter) SubmitTargets(phase, forceTarget string, scenes []data.Scene) *BulkPhaseResult {
+	result := &BulkPhaseResult{}
+	result.Submitted, result.Errors = js.createPendingJobs(phase, forceTarget, scenes)
+	js.logger.Info("Phase jobs queued for selected scenes",
+		zap.String("phase", phase),
+		zap.String("force_target", forceTarget),
+		zap.Int("submitted", result.Submitted),
+		zap.Int("errors", result.Errors),
+	)
+	return result
+}
+
 // SubmitBulkPhase submits a processing phase for multiple scenes
 // mode can be "missing" (only scenes needing the phase) or "all" (all scenes)
 // forceTarget is only used for animated_thumbnails phase to control what gets regenerated
 // sceneIDs optionally scopes the operation to specific scenes (nil = all scenes)
-func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget string, sceneIDs []uint) (*BulkPhaseResult, error) {
+// In "missing" mode, the scenes failing for the phase (failures in a row on an unchanged file)
+// are skipped and counted in SkippedFailing, unless includeFailing is set.
+func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget string, sceneIDs []uint, includeFailing bool) (*BulkPhaseResult, error) {
 	// Prevent creating fingerprint jobs when duplication is disabled
-	if phase == "fingerprint" && !js.poolManager.IsDuplicationEnabled() {
-		return nil, fmt.Errorf("fingerprint processing requires duplication detection to be enabled")
+	if err := js.checkFingerprintEnabled(phase); err != nil {
+		return nil, err
 	}
 
 	var scenes []data.Scene
@@ -291,7 +375,7 @@ func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget s
 			return nil, fmt.Errorf("failed to get scenes by IDs: %w", err)
 		}
 	} else if mode == "all" {
-		scenes, err = js.repo.GetAll()
+		scenes, err = js.repo.GetAllJobTargets()
 		if err != nil {
 			return nil, fmt.Errorf("failed to get scenes: %w", err)
 		}
@@ -305,36 +389,37 @@ func (js *JobSubmitter) SubmitBulkPhase(phase string, mode string, forceTarget s
 
 	result := &BulkPhaseResult{}
 
-	for _, scene := range scenes {
-		// For thumbnail/sprites/animated_thumbnails/fingerprint in "all" mode, skip scenes without metadata
-		if mode == "all" && (phase == "thumbnail" || phase == "sprites" || phase == "animated_thumbnails" || phase == "fingerprint") && scene.Duration == 0 {
-			result.Skipped++
-			continue
-		}
-
-		var submitErr error
-		if forceTarget != "" {
-			submitErr = js.createPendingJobWithPriority(scene.ID, phase, 0, forceTarget)
-		} else {
-			submitErr = js.createPendingJob(scene.ID, phase)
-		}
-		if submitErr != nil {
-			js.logger.Warn("Failed to submit bulk phase job",
-				zap.Uint("scene_id", scene.ID),
-				zap.String("phase", phase),
-				zap.Error(submitErr),
-			)
-			result.Errors++
-		} else {
-			result.Submitted++
+	var failing map[uint]bool
+	if mode != "all" && !includeFailing && js.failing != nil {
+		failing, err = js.failing.FailingSceneIDs(phase)
+		if err != nil {
+			// Not blocking: the run goes on without skipping the failing scenes
+			js.logger.Warn("Failed to get the failing scenes, none skipped",
+				zap.String("phase", phase), zap.Error(err))
 		}
 	}
 
+	targets := make([]data.Scene, 0, len(scenes))
+	for _, scene := range scenes {
+		if failing[scene.ID] {
+			result.SkippedFailing++
+			continue
+		}
+		// In "all" mode, skip the scenes without the metadata the phase needs
+		if mode == "all" && needsMetadata(phase) && scene.Duration == 0 {
+			result.Skipped++
+			continue
+		}
+		targets = append(targets, scene)
+	}
+
+	result.Submitted, result.Errors = js.createPendingJobs(phase, forceTarget, targets)
 	js.logger.Info("Bulk phase submission completed",
 		zap.String("phase", phase),
 		zap.String("mode", mode),
 		zap.Int("submitted", result.Submitted),
 		zap.Int("skipped", result.Skipped),
+		zap.Int("skipped_failing", result.SkippedFailing),
 		zap.Int("errors", result.Errors),
 	)
 

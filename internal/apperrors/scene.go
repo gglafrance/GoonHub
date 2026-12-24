@@ -46,11 +46,6 @@ func ErrTagNotFound(id uint) *NotFoundError {
 	return NewNotFoundError("tag", id)
 }
 
-// ErrTagNotFoundByName creates a NotFoundError for a tag by name.
-func ErrTagNotFoundByName(name string) *NotFoundError {
-	return NewNotFoundError("tag", name)
-}
-
 // ErrActorNotFound creates a NotFoundError for an actor.
 func ErrActorNotFound(id uint) *NotFoundError {
 	return NewNotFoundError("actor", id)
@@ -66,11 +61,6 @@ func ErrTagAlreadyExists(name string) *ConflictError {
 	return NewConflictError("tag", fmt.Sprintf("tag '%s' already exists", name))
 }
 
-// ErrActorAlreadyExists is returned when trying to create a duplicate actor.
-func ErrActorAlreadyExists(name string) *ConflictError {
-	return NewConflictError("actor", fmt.Sprintf("actor '%s' already exists", name))
-}
-
 // ErrStudioNotFound creates a NotFoundError for a studio.
 func ErrStudioNotFound(id uint) *NotFoundError {
 	return NewNotFoundError("studio", id)
@@ -81,25 +71,15 @@ func ErrStudioNotFoundByName(name string) *NotFoundError {
 	return NewNotFoundError("studio", name)
 }
 
-// ErrStudioAlreadyExists is returned when trying to create a duplicate studio.
-func ErrStudioAlreadyExists(name string) *ConflictError {
-	return NewConflictError("studio", fmt.Sprintf("studio '%s' already exists", name))
-}
-
-// ErrSceneProcessingFailed creates an internal error for processing failures.
-func ErrSceneProcessingFailed(sceneID uint, cause error) *InternalError {
-	return NewInternalError(fmt.Sprintf("failed to process scene %d", sceneID), cause)
-}
-
-// ErrSceneFileNotFound is returned when the scene file doesn't exist on disk.
-func ErrSceneFileNotFound(path string) *NotFoundError {
-	return &NotFoundError{
+// ErrStoragePathReadOnly is returned when an operation would delete, move, rename or write a
+// media file under a read-only storage path.
+func ErrStoragePathReadOnly(name string) *ValidationError {
+	return &ValidationError{
 		baseError: baseError{
-			message:    "scene file not found",
-			code:       "SCENE_FILE_NOT_FOUND",
-			httpStatus: http.StatusNotFound,
+			message:    fmt.Sprintf("storage path %q is read-only: GoonHub does not modify its files", name),
+			code:       CodeStoragePathReadOnly,
+			httpStatus: http.StatusBadRequest,
 		},
-		Resource: "scene_file",
-		ID:       path,
+		Field: "storage_path",
 	}
 }

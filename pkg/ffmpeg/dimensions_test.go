@@ -4,12 +4,12 @@ import "testing"
 
 func TestCalculateTileDimensions(t *testing.T) {
 	tests := []struct {
-		name          string
-		videoWidth    int
-		videoHeight   int
-		maxDimension  int
-		wantTileW     int
-		wantTileH     int
+		name         string
+		videoWidth   int
+		videoHeight  int
+		maxDimension int
+		wantTileW    int
+		wantTileH    int
 	}{
 		{
 			name:         "landscape 16:9",

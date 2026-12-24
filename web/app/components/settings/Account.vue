@@ -1,9 +1,16 @@
 <script setup lang="ts">
+import type SessionsPanel from '~/components/settings/account/Sessions.vue';
+
 const { changePassword, changeUsername } = useApi();
 const authStore = useAuthStore();
+const perms = useMyPermissions();
 const { message, error, clearMessages } = useSettingsMessage();
+const sessionsPanel = ref<InstanceType<typeof SessionsPanel> | null>(null);
 
-const newUsername = ref('');
+const newUsername = ref(authStore.user?.username ?? '');
+const usernameChanged = computed(
+    () => !!newUsername.value && newUsername.value !== authStore.user?.username,
+);
 const currentPassword = ref('');
 const newPassword = ref('');
 const confirmPassword = ref('');
@@ -18,9 +25,8 @@ const handleChangeUsername = async () => {
     accountLoading.value = true;
     try {
         await changeUsername(newUsername.value);
-        message.value = 'Username changed successfully';
+        message.value = 'Username changed';
         authStore.user!.username = newUsername.value;
-        newUsername.value = '';
     } catch (e: unknown) {
         error.value = e instanceof Error ? e.message : 'Failed to change username';
     } finally {
@@ -31,21 +37,23 @@ const handleChangeUsername = async () => {
 const handleChangePassword = async () => {
     clearMessages();
     if (!currentPassword.value || !newPassword.value) {
-        error.value = 'All password fields are required';
+        error.value = 'Fill in the current and the new password';
         return;
     }
     if (newPassword.value !== confirmPassword.value) {
-        error.value = 'New passwords do not match';
+        error.value = 'The new passwords do not match';
         return;
     }
     if (newPassword.value.length < 6) {
-        error.value = 'New password must be at least 6 characters';
+        error.value = 'The new password must be at least 6 characters';
         return;
     }
     accountLoading.value = true;
     try {
         await changePassword(currentPassword.value, newPassword.value);
-        message.value = 'Password changed successfully';
+        // the server signs the other sessions out (docs/SESSIONS.md)
+        message.value = 'Password changed. Your other sessions were signed out.';
+        void sessionsPanel.value?.reload();
         currentPassword.value = '';
         newPassword.value = '';
         confirmPassword.value = '';
@@ -58,57 +66,32 @@ const handleChangePassword = async () => {
 </script>
 
 <template>
-    <div class="space-y-6">
-        <div
-            v-if="message"
-            class="border-emerald/20 bg-emerald/5 text-emerald rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ message }}
-        </div>
-        <div
-            v-if="error"
-            class="border-lava/20 bg-lava/5 text-lava rounded-lg border px-3 py-2 text-xs"
-        >
-            {{ error }}
-        </div>
+    <div class="space-y-9">
+        <SettingsNotice v-if="message" tone="success" :message="message" />
+        <SettingsNotice v-if="error" tone="error" :message="error" />
 
-        <!-- Username Change -->
-        <div class="glass-panel p-5">
-            <h3 class="mb-4 text-sm font-semibold text-white">Change Username</h3>
-            <form class="space-y-3" @submit.prevent="handleChangeUsername">
-                <div>
-                    <label
-                        class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                            uppercase"
-                    >
-                        New Username
-                    </label>
-                    <input
-                        v-model="newUsername"
-                        type="text"
-                        :disabled="accountLoading"
-                        class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                            focus:ring-lava/20 w-full rounded-lg border px-3.5 py-2.5 text-sm
-                            text-white transition-all focus:ring-1 focus:outline-none
-                            disabled:opacity-50"
-                        placeholder="Enter new username"
-                    />
-                </div>
-                <button
-                    type="submit"
-                    :disabled="accountLoading || !newUsername"
-                    class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-2 text-xs font-semibold
-                        text-white transition-all disabled:cursor-not-allowed disabled:opacity-40"
+        <SettingsSection title="Username">
+            <form @submit.prevent="handleChangeUsername">
+                <SettingsText
+                    v-model="newUsername"
+                    label="Username"
+                    hint="At least 3 characters. You sign in with it."
+                    autocomplete="username"
+                    :disabled="accountLoading"
                 >
-                    Update Username
-                </button>
+                    <button
+                        type="submit"
+                        class="settings-button"
+                        :disabled="accountLoading || !usernameChanged"
+                    >
+                        Rename
+                    </button>
+                </SettingsText>
             </form>
-        </div>
+        </SettingsSection>
 
-        <!-- Password Change -->
-        <div class="glass-panel p-5">
-            <h3 class="mb-4 text-sm font-semibold text-white">Change Password</h3>
-            <form class="space-y-3" @submit.prevent="handleChangePassword">
+        <SettingsSection title="Password" description="Changing it signs out your other devices.">
+            <form class="divide-border divide-y" @submit.prevent="handleChangePassword">
                 <input
                     type="text"
                     :value="authStore.user?.username"
@@ -117,74 +100,42 @@ const handleChangePassword = async () => {
                     aria-hidden="true"
                     tabindex="-1"
                 />
-                <div>
-                    <label
-                        class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                            uppercase"
+                <SettingsText
+                    v-model="currentPassword"
+                    label="Current password"
+                    type="password"
+                    autocomplete="current-password"
+                    :disabled="accountLoading"
+                />
+                <SettingsText
+                    v-model="newPassword"
+                    label="New password"
+                    hint="At least 6 characters."
+                    type="password"
+                    autocomplete="new-password"
+                    :disabled="accountLoading"
+                />
+                <SettingsText
+                    v-model="confirmPassword"
+                    label="New password again"
+                    type="password"
+                    autocomplete="new-password"
+                    :disabled="accountLoading"
+                />
+                <div class="flex justify-end px-4 py-3 sm:px-5">
+                    <button
+                        type="submit"
+                        class="settings-button"
+                        :disabled="
+                            accountLoading || !currentPassword || !newPassword || !confirmPassword
+                        "
                     >
-                        Current Password
-                    </label>
-                    <input
-                        v-model="currentPassword"
-                        type="password"
-                        :disabled="accountLoading"
-                        class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                            focus:ring-lava/20 w-full rounded-lg border px-3.5 py-2.5 text-sm
-                            text-white transition-all focus:ring-1 focus:outline-none
-                            disabled:opacity-50"
-                        placeholder="Enter current password"
-                        autocomplete="current-password"
-                    />
+                        Change password
+                    </button>
                 </div>
-                <div>
-                    <label
-                        class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                            uppercase"
-                    >
-                        New Password
-                    </label>
-                    <input
-                        v-model="newPassword"
-                        type="password"
-                        :disabled="accountLoading"
-                        class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                            focus:ring-lava/20 w-full rounded-lg border px-3.5 py-2.5 text-sm
-                            text-white transition-all focus:ring-1 focus:outline-none
-                            disabled:opacity-50"
-                        placeholder="Enter new password"
-                        autocomplete="new-password"
-                    />
-                </div>
-                <div>
-                    <label
-                        class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider
-                            uppercase"
-                    >
-                        Confirm New Password
-                    </label>
-                    <input
-                        v-model="confirmPassword"
-                        type="password"
-                        :disabled="accountLoading"
-                        class="border-border bg-void/80 placeholder-dim/50 focus:border-lava/40
-                            focus:ring-lava/20 w-full rounded-lg border px-3.5 py-2.5 text-sm
-                            text-white transition-all focus:ring-1 focus:outline-none
-                            disabled:opacity-50"
-                        placeholder="Confirm new password"
-                        autocomplete="new-password"
-                    />
-                </div>
-                <button
-                    type="submit"
-                    :disabled="
-                        accountLoading || !currentPassword || !newPassword || !confirmPassword
-                    "
-                    class="bg-lava hover:bg-lava-glow rounded-lg px-4 py-2 text-xs font-semibold
-                        text-white transition-all disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                    Update Password
-                </button>
             </form>
-        </div>
+        </SettingsSection>
+
+        <SettingsAccountSessions v-if="perms.has('sessions:view_own')" ref="sessionsPanel" />
     </div>
 </template>

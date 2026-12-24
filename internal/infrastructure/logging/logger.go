@@ -39,14 +39,6 @@ func New(cfg *config.Config) (*Logger, error) {
 	return &Logger{Logger: logger}, nil
 }
 
-// Default returns a basic logger for when config isn't available yet
-func Default() *Logger {
-	config := zap.NewDevelopmentConfig()
-	config.EncoderConfig = getEnhancedEncoderConfig()
-	logger, _ := config.Build()
-	return &Logger{Logger: logger}
-}
-
 func getEnhancedEncoderConfig() zapcore.EncoderConfig {
 	encConfig := zapcore.EncoderConfig{
 		TimeKey:        "T",

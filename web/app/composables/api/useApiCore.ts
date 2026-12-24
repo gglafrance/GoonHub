@@ -1,4 +1,10 @@
 /**
+ * For the requests of the header (badges, state of the features): the browser sends them after the
+ * ones of the page when both wait for a connection (6 per host in HTTP/1.1).
+ */
+export const LOW_PRIORITY: RequestInit = { priority: 'low' };
+
+/**
  * Core API utilities shared across all domain-specific API composables.
  * Provides fetch wrapper with authentication and error handling.
  */
@@ -28,12 +34,48 @@ export const useApiCore = () => {
         }
 
         if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || 'Request failed');
+            let error: { error?: string } | null = null;
+            try {
+                error = (await readResponseBody(response)) as { error?: string } | null;
+            } catch {
+                // not JSON: the status says enough
+            }
+            // status and body let callers handle specific answers (e.g. 409 with the existing entity)
+            throw Object.assign(
+                new Error(error?.error || `Request failed with status ${response.status}`),
+                {
+                    status: response.status,
+                    body: error,
+                },
+            );
         }
 
-        return response.json();
+        // 204 No Content (DELETE endpoints) and empty bodies give null
+        return readResponseBody(response);
     };
+
+    /** Request with the auth cookies: the decoded JSON (null without content), throws on errors. */
+    const request = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
+        const response = await fetch(url, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+            ...init,
+        });
+        return handleResponse(response);
+    };
+
+    /** `request` with a method and a JSON body (none when undefined). */
+    const send = <T>(
+        method: string,
+        url: string,
+        body?: unknown,
+        init: RequestInit = {},
+    ): Promise<T> =>
+        request<T>(url, {
+            ...init,
+            method,
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
 
     // Handle responses that may return 204 No Content
     const handleResponseWithNoContent = async (response: Response) => {
@@ -54,5 +96,7 @@ export const useApiCore = () => {
         getAuthHeaders,
         handleResponse,
         handleResponseWithNoContent,
+        request,
+        send,
     };
 };

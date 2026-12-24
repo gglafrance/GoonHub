@@ -196,3 +196,26 @@ func TestGenerateVtt_FirstFrameAt0_0(t *testing.T) {
 		t.Fatal("first frame cue should start at 00:00:00.000 with position 0,0")
 	}
 }
+
+// Frames that stop before the end of the video: one cue per frame, the last one runs to the end.
+func TestGenerateVttFileFrames_LastCueRunsToTheEnd(t *testing.T) {
+	vttPath := filepath.Join(t.TempDir(), "test.vtt")
+	// 81 s file, video stream ends at 77 s: 26 frames every 3 s (0..75 s)
+	if err := GenerateVttFileFrames(vttPath, []string{"1_sheet_001.webp", "1_sheet_002.webp"}, 26, 81, 3, 4, 4, 160, 90); err != nil {
+		t.Fatalf("GenerateVttFileFrames failed: %v", err)
+	}
+	content, err := os.ReadFile(vttPath)
+	if err != nil {
+		t.Fatalf("failed to read VTT file: %v", err)
+	}
+	vtt := string(content)
+	if n := strings.Count(vtt, "-->"); n != 26 {
+		t.Fatalf("expected 26 cues, got %d", n)
+	}
+	if !strings.Contains(vtt, "00:01:15.000 --> 00:01:21.000\n/sprites/1_sheet_002.webp#xywh=160,180,160,90") {
+		t.Fatalf("last cue must run to 81 s on frame 26:\n%s", vtt)
+	}
+	if !strings.Contains(vtt, "00:01:12.000 --> 00:01:15.000\n") {
+		t.Fatalf("other cues keep the interval:\n%s", vtt)
+	}
+}

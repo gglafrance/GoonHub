@@ -1,0 +1,722 @@
+# Who may call each route, checked by TestRouteAccess (route_access_test.go):
+#   public     no session: the route has its own protection, or none
+#   worker     the bearer token of a remote worker
+#   signed-in  any user with a session (the service checks what belongs to whom)
+#   a & b|c    a session with permission a, and b or c
+GET /api/v1/actors signed-in
+GET /api/v1/actors/:uuid signed-in
+GET /api/v1/actors/:uuid/interactions signed-in
+POST /api/v1/actors/:uuid/like signed-in
+POST /api/v1/actors/:uuid/merge actors:merge
+GET /api/v1/actors/:uuid/merge-preview actors:merge
+DELETE /api/v1/actors/:uuid/rating signed-in
+PUT /api/v1/actors/:uuid/rating signed-in
+GET /api/v1/actors/:uuid/scenes scenes:view
+GET /api/v1/actors/resolve signed-in
+POST /api/v1/admin/actors actors:manage
+DELETE /api/v1/admin/actors/:id actors:manage
+PUT /api/v1/admin/actors/:id actors:manage
+POST /api/v1/admin/actors/:id/image actors:manage
+GET /api/v1/admin/app-settings settings:manage
+PUT /api/v1/admin/app-settings settings:manage
+PUT /api/v1/admin/appearance appearance:manage_default
+GET /api/v1/admin/dlq jobs:manage
+POST /api/v1/admin/dlq/:job_id/abandon jobs:manage
+POST /api/v1/admin/dlq/:job_id/retry jobs:manage
+GET /api/v1/admin/duel-settings settings:manage
+PUT /api/v1/admin/duel-settings settings:manage
+GET /api/v1/admin/duplicates duplicates:manage
+GET /api/v1/admin/duplicates/:id duplicates:manage
+PUT /api/v1/admin/duplicates/:id/best duplicates:manage
+POST /api/v1/admin/duplicates/:id/cancel-deletion duplicates:manage
+POST /api/v1/admin/duplicates/:id/dismiss duplicates:manage
+POST /api/v1/admin/duplicates/:id/exclude duplicates:manage
+POST /api/v1/admin/duplicates/:id/resolve duplicates:manage
+POST /api/v1/admin/duplicates/:id/trash-all duplicates:manage
+POST /api/v1/admin/duplicates/auto-select duplicates:manage
+GET /api/v1/admin/duplicates/config duplicates:manage
+PUT /api/v1/admin/duplicates/config duplicates:manage
+GET /api/v1/admin/duplicates/copies duplicates:manage
+POST /api/v1/admin/duplicates/copies/:id/delete-file duplicates:manage
+POST /api/v1/admin/duplicates/copies/:id/forget duplicates:manage
+POST /api/v1/admin/duplicates/copies/:id/make-main duplicates:manage
+POST /api/v1/admin/duplicates/copies/:id/separate duplicates:manage
+POST /api/v1/admin/duplicates/copies/delete-files-bulk duplicates:manage
+POST /api/v1/admin/duplicates/copies/forget-bulk duplicates:manage
+GET /api/v1/admin/duplicates/copies/ids duplicates:manage
+POST /api/v1/admin/duplicates/copies/scenes/:id/keep duplicates:manage
+POST /api/v1/admin/duplicates/resolve-bulk duplicates:manage
+GET /api/v1/admin/duplicates/selectable-ids duplicates:manage
+GET /api/v1/admin/duplicates/stats duplicates:manage
+POST /api/v1/admin/duplicates/trash-all-bulk duplicates:manage
+GET /api/v1/admin/import/capabilities import:use
+POST /api/v1/admin/import/markers import:use
+POST /api/v1/admin/import/scenes import:use
+POST /api/v1/admin/import/scenes/summary import:use
+GET /api/v1/admin/integrity integrity:view
+POST /api/v1/admin/integrity/check integrity:run
+GET /api/v1/admin/integrity/scenes integrity:view
+POST /api/v1/admin/integrity/scenes/:id/check integrity:run
+GET /api/v1/admin/job-schedule jobs:manage
+PUT /api/v1/admin/job-schedule jobs:manage
+GET /api/v1/admin/jobs jobs:manage
+POST /api/v1/admin/jobs/:id/cancel jobs:manage
+POST /api/v1/admin/jobs/:id/retry jobs:manage
+POST /api/v1/admin/jobs/bulk jobs:manage
+POST /api/v1/admin/jobs/cancel-bulk jobs:manage
+DELETE /api/v1/admin/jobs/failed jobs:manage
+GET /api/v1/admin/jobs/failing jobs:manage
+POST /api/v1/admin/jobs/failing/:id/clear jobs:manage
+POST /api/v1/admin/jobs/failing/:id/retry jobs:manage
+POST /api/v1/admin/jobs/failing/bulk jobs:manage
+GET /api/v1/admin/jobs/history-purge jobs:manage
+POST /api/v1/admin/jobs/history-purge jobs:manage
+GET /api/v1/admin/jobs/recent-failed jobs:manage
+POST /api/v1/admin/jobs/retry-all-failed jobs:manage
+POST /api/v1/admin/jobs/retry-batch jobs:manage
+GET /api/v1/admin/library-health library:health
+GET /api/v1/admin/library-health/preview library:health
+GET /api/v1/admin/library-health/scenes library:health
+POST /api/v1/admin/library-health/tasks library:health
+POST /api/v1/admin/library-health/tasks/cancel library:health
+GET /api/v1/admin/library-health/tasks/status library:health
+GET /api/v1/admin/library-map/settings library_map:manage
+PUT /api/v1/admin/library-map/settings library_map:manage
+POST /api/v1/admin/markers/deduplicate duplicates:manage
+GET /api/v1/admin/permissions users:manage|roles:manage
+GET /api/v1/admin/pmv/settings pmv:manage
+PUT /api/v1/admin/pmv/settings pmv:manage
+GET /api/v1/admin/pool-config jobs:manage
+PUT /api/v1/admin/pool-config jobs:manage
+GET /api/v1/admin/porndb/performer-sites/:id porndb:use
+GET /api/v1/admin/porndb/performers porndb:use
+GET /api/v1/admin/porndb/performers/:id porndb:use
+GET /api/v1/admin/porndb/scenes porndb:use
+GET /api/v1/admin/porndb/scenes/:id porndb:use
+GET /api/v1/admin/porndb/sites porndb:use
+GET /api/v1/admin/porndb/sites/:id porndb:use
+GET /api/v1/admin/porndb/status porndb:use
+GET /api/v1/admin/processing-config jobs:manage
+PUT /api/v1/admin/processing-config jobs:manage
+GET /api/v1/admin/retry-config jobs:manage
+PUT /api/v1/admin/retry-config jobs:manage
+GET /api/v1/admin/roles users:manage|roles:manage
+POST /api/v1/admin/roles roles:manage
+DELETE /api/v1/admin/roles/:id roles:manage
+PUT /api/v1/admin/roles/:id roles:manage
+GET /api/v1/admin/roles/:id/effective roles:manage
+PUT /api/v1/admin/roles/:id/permissions roles:manage
+POST /api/v1/admin/scan storage:manage
+POST /api/v1/admin/scan/cancel storage:manage
+GET /api/v1/admin/scan/history storage:manage
+GET /api/v1/admin/scan/status storage:manage
+POST /api/v1/admin/scenes/:id/process/:phase jobs:manage
+PUT /api/v1/admin/scenes/:id/scene-metadata porndb:use
+GET /api/v1/admin/search/config settings:manage
+PUT /api/v1/admin/search/config settings:manage
+POST /api/v1/admin/search/reindex settings:manage
+GET /api/v1/admin/search/status settings:manage
+GET /api/v1/admin/sessions sessions:view_all
+DELETE /api/v1/admin/sessions/:id sessions:revoke_all
+POST /api/v1/admin/sessions/revoke-everyone sessions:revoke_everyone
+GET /api/v1/admin/storage-paths storage:manage
+POST /api/v1/admin/storage-paths storage:manage
+DELETE /api/v1/admin/storage-paths/:id storage:manage
+PUT /api/v1/admin/storage-paths/:id storage:manage
+POST /api/v1/admin/storage-paths/validate storage:manage
+GET /api/v1/admin/stream-stats stats:view_streams
+POST /api/v1/admin/studios studios:manage
+DELETE /api/v1/admin/studios/:id studios:manage
+PUT /api/v1/admin/studios/:id studios:manage
+POST /api/v1/admin/studios/:id/logo studios:manage
+GET /api/v1/admin/swipe-settings swipe:configure
+PUT /api/v1/admin/swipe-settings swipe:configure
+GET /api/v1/admin/torrents/indexer/accounts torrents:indexer_manage
+PUT /api/v1/admin/torrents/indexer/accounts/:tracker torrents:indexer_manage
+POST /api/v1/admin/torrents/indexer/accounts/:tracker/crawl torrents:indexer_manage
+POST /api/v1/admin/torrents/indexer/accounts/:tracker/test torrents:indexer_manage
+GET /api/v1/admin/torrents/indexer/exclusions torrents:indexer_manage
+POST /api/v1/admin/torrents/indexer/exclusions torrents:indexer_manage
+DELETE /api/v1/admin/torrents/indexer/exclusions/:id torrents:indexer_manage
+GET /api/v1/admin/torrents/indexer/proxies torrents:indexer_manage
+POST /api/v1/admin/torrents/indexer/proxies torrents:indexer_manage
+DELETE /api/v1/admin/torrents/indexer/proxies/:id torrents:indexer_manage
+PUT /api/v1/admin/torrents/indexer/proxies/:id torrents:indexer_manage
+POST /api/v1/admin/torrents/indexer/proxies/test torrents:indexer_manage
+GET /api/v1/admin/torrents/link-settings torrents:link
+PUT /api/v1/admin/torrents/link-settings torrents:link
+GET /api/v1/admin/torrents/ops-settings torrents:policies
+PUT /api/v1/admin/torrents/ops-settings torrents:policies
+GET /api/v1/admin/torrents/preferences torrents:client_settings
+PATCH /api/v1/admin/torrents/preferences torrents:client_settings
+GET /api/v1/admin/torrents/preview-settings torrents:preview|torrents:integration
+PUT /api/v1/admin/torrents/preview-settings torrents:integration
+GET /api/v1/admin/torrents/seeding torrents:policies
+PUT /api/v1/admin/torrents/seeding torrents:policies
+POST /api/v1/admin/torrents/seeding/policies torrents:policies
+DELETE /api/v1/admin/torrents/seeding/policies/:id torrents:policies
+PUT /api/v1/admin/torrents/seeding/policies/:id torrents:policies
+GET /api/v1/admin/torrents/settings torrents:integration
+PUT /api/v1/admin/torrents/settings torrents:integration
+POST /api/v1/admin/torrents/settings/test torrents:integration
+GET /api/v1/admin/tracklists/hidden tracklist:edit
+POST /api/v1/admin/tracklists/hidden tracklist:edit
+POST /api/v1/admin/tracklists/hidden/restore tracklist:edit
+POST /api/v1/admin/tracklists/run analysis:manage
+POST /api/v1/admin/tracklists/run/cancel analysis:manage
+POST /api/v1/admin/tracklists/run/pause analysis:manage
+POST /api/v1/admin/tracklists/run/resume analysis:manage
+POST /api/v1/admin/tracklists/scenes/:id/analyze analysis:manage
+GET /api/v1/admin/tracklists/settings analysis:manage
+PUT /api/v1/admin/tracklists/settings analysis:manage
+GET /api/v1/admin/tracklists/status analysis:manage
+DELETE /api/v1/admin/transcode-cache jobs:manage
+GET /api/v1/admin/transcode-cache jobs:manage
+DELETE /api/v1/admin/trash trash:manage
+GET /api/v1/admin/trash trash:manage
+DELETE /api/v1/admin/trash/:id trash:manage
+POST /api/v1/admin/trash/:id/restore trash:manage
+POST /api/v1/admin/trash/delete-bulk trash:manage
+GET /api/v1/admin/trash/facets trash:manage
+GET /api/v1/admin/trash/ids trash:manage
+POST /api/v1/admin/trash/restore-bulk trash:manage
+GET /api/v1/admin/trigger-config jobs:manage
+PUT /api/v1/admin/trigger-config jobs:manage
+GET /api/v1/admin/tv/channels scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/channels scenes:view & tv:manage_channels
+DELETE /api/v1/admin/tv/channels/:id scenes:view & tv:manage_channels
+GET /api/v1/admin/tv/channels/:id scenes:view & tv:manage_channels
+PUT /api/v1/admin/tv/channels/:id scenes:view & tv:manage_channels
+DELETE /api/v1/admin/tv/channels/:id/chat/:messageId scenes:view & tv:watch & tv:moderate_chat
+POST /api/v1/admin/tv/channels/:id/duplicate scenes:view & tv:manage_channels
+DELETE /api/v1/admin/tv/channels/:id/logo scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/channels/:id/logo scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/channels/:id/preview scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/channels/:id/regenerate scenes:view & tv:manage_channels
+GET /api/v1/admin/tv/channels/:id/schedule scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/channels/from-template scenes:view & tv:manage_channels
+PUT /api/v1/admin/tv/channels/order scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/channels/preview scenes:view & tv:manage_channels
+POST /api/v1/admin/tv/regenerate tv:manage_settings
+GET /api/v1/admin/tv/settings tv:manage_settings
+PUT /api/v1/admin/tv/settings tv:manage_settings
+GET /api/v1/admin/users users:manage
+POST /api/v1/admin/users users:manage
+DELETE /api/v1/admin/users/:id users:manage
+PUT /api/v1/admin/users/:id/password users:manage
+GET /api/v1/admin/users/:id/permissions users:manage
+PUT /api/v1/admin/users/:id/permissions users:manage
+PUT /api/v1/admin/users/:id/role users:manage
+DELETE /api/v1/admin/users/:id/sessions sessions:revoke_all
+PUT /api/v1/admin/users/:id/share-markers users:manage
+GET /api/v1/admin/webhooks webhooks:view|webhooks:manage
+POST /api/v1/admin/webhooks webhooks:manage
+DELETE /api/v1/admin/webhooks/:id webhooks:manage
+PUT /api/v1/admin/webhooks/:id webhooks:manage
+GET /api/v1/admin/webhooks/:id/deliveries webhooks:view|webhooks:manage
+POST /api/v1/admin/webhooks/:id/test webhooks:manage
+POST /api/v1/admin/webhooks/preview webhooks:view|webhooks:manage
+GET /api/v1/admin/worker-routing jobs:manage
+PUT /api/v1/admin/worker-routing jobs:manage
+GET /api/v1/admin/workers jobs:manage
+POST /api/v1/admin/workers jobs:manage
+DELETE /api/v1/admin/workers/:id jobs:manage
+PATCH /api/v1/admin/workers/:id jobs:manage
+POST /api/v1/admin/workers/:id/token jobs:manage
+GET /api/v1/announcements announcements:publish|announcements:manage
+POST /api/v1/announcements announcements:publish
+DELETE /api/v1/announcements/:id announcements:publish|announcements:manage
+PUT /api/v1/announcements/:id announcements:publish|announcements:manage
+GET /api/v1/appearance public
+GET /api/v1/audit audit:view|audit:view_own
+GET /api/v1/audit/:id audit:view|audit:view_own
+GET /api/v1/audit/export audit:export & audit:view|audit:view_own
+GET /api/v1/audit/facets audit:view|audit:view_own
+POST /api/v1/auth/login public
+POST /api/v1/auth/logout signed-in
+GET /api/v1/auth/me signed-in
+GET /api/v1/auth/permissions signed-in
+GET /api/v1/auth/sessions sessions:view_own
+DELETE /api/v1/auth/sessions/:id sessions:revoke_own
+POST /api/v1/auth/sessions/revoke-others sessions:revoke_own
+GET /api/v1/duels/config signed-in
+GET /api/v1/duels/hidden/:type scenes:view & duels:use
+DELETE /api/v1/duels/hidden/:type/:id scenes:view & duels:use
+POST /api/v1/duels/pool-preview scenes:view & duels:use
+GET /api/v1/duels/rank/:type/:id scenes:view & duels:use
+GET /api/v1/duels/ranking/:type scenes:view & duels:use
+GET /api/v1/duels/ranking/:type/ratings scenes:view & duels:use
+POST /api/v1/duels/ranking/:type/ratings scenes:view & duels:use
+GET /api/v1/duels/sessions scenes:view & duels:use
+POST /api/v1/duels/sessions scenes:view & duels:use
+DELETE /api/v1/duels/sessions/:uuid scenes:view & duels:use
+GET /api/v1/duels/sessions/:uuid scenes:view & duels:use
+POST /api/v1/duels/sessions/:uuid/next scenes:view & duels:use
+POST /api/v1/duels/sessions/:uuid/results scenes:view & duels:use
+POST /api/v1/duels/sessions/:uuid/undo scenes:view & duels:use
+GET /api/v1/events public
+POST /api/v1/explorer/bulk/actors scenes:edit & explorer:access
+DELETE /api/v1/explorer/bulk/scenes scenes:delete & explorer:access
+POST /api/v1/explorer/bulk/studio scenes:edit & explorer:access
+POST /api/v1/explorer/bulk/tags scenes:edit & explorer:access
+POST /api/v1/explorer/folder/scene-ids explorer:access
+GET /api/v1/explorer/folders/:storagePathID/*path explorer:access
+POST /api/v1/explorer/scenes/match-info explorer:access
+POST /api/v1/explorer/search explorer:access
+GET /api/v1/explorer/storage-paths explorer:access
+GET /api/v1/history scenes:view
+GET /api/v1/history/activity scenes:view
+GET /api/v1/history/by-date scenes:view
+GET /api/v1/history/progress scenes:view
+GET /api/v1/homepage scenes:view
+GET /api/v1/homepage/sections/:id scenes:view
+GET /api/v1/invite-links/:code public
+POST /api/v1/invite-links/:code/accept public
+GET /api/v1/invites invites:create|invites:manage_all
+POST /api/v1/invites invites:create
+DELETE /api/v1/invites/:id invites:create|invites:manage_all
+POST /api/v1/invites/:id/revoke invites:create|invites:manage_all
+GET /api/v1/invites/options invites:create|invites:manage_all
+GET /api/v1/library-map scenes:view & library_map:use
+GET /api/v1/library-map/compare scenes:view & library_map:use & library_map:compare
+GET /api/v1/library-map/discoveries scenes:view & library_map:use
+GET /api/v1/library-map/expedition scenes:view & library_map:use & library_map:expedition
+GET /api/v1/library-map/expedition/summary scenes:view & library_map:use & library_map:expedition
+GET /api/v1/library-map/people scenes:view & library_map:use & library_map:compare
+GET /api/v1/library-map/scenes scenes:view & library_map:use
+GET /api/v1/library-map/status library_map:use
+POST /api/v1/library-map/together scenes:view & library_map:use & library_map:compare & goon2gether:host
+GET /api/v1/marker-filters signed-in
+POST /api/v1/marker-filters signed-in
+DELETE /api/v1/marker-filters/:uuid signed-in
+PUT /api/v1/marker-filters/:uuid signed-in
+GET /api/v1/marker-labels marker_labels:manage
+POST /api/v1/marker-labels marker_labels:manage
+DELETE /api/v1/marker-labels/:labelID marker_labels:manage
+PUT /api/v1/marker-labels/:labelID marker_labels:manage
+GET /api/v1/marker-labels/:labelID/tags marker_labels:manage
+PUT /api/v1/marker-labels/:labelID/tags marker_labels:manage
+POST /api/v1/marker-labels/delete marker_labels:manage
+POST /api/v1/marker-labels/merge marker_labels:manage
+GET /api/v1/markers signed-in
+GET /api/v1/markers/:markerID/tags signed-in
+POST /api/v1/markers/:markerID/tags markers:create
+PUT /api/v1/markers/:markerID/tags markers:create
+GET /api/v1/markers/all signed-in
+GET /api/v1/markers/by-label signed-in
+GET /api/v1/markers/label-tags signed-in
+PUT /api/v1/markers/label-tags marker_labels:manage
+GET /api/v1/markers/labels signed-in
+GET /api/v1/messages/conversations signed-in
+GET /api/v1/messages/conversations/:id signed-in
+GET /api/v1/messages/conversations/:id/messages signed-in
+POST /api/v1/messages/conversations/:id/messages messages:use
+DELETE /api/v1/messages/conversations/:id/messages/:messageId signed-in
+PATCH /api/v1/messages/conversations/:id/messages/:messageId messages:use
+POST /api/v1/messages/conversations/:id/messages/:messageId/join-lobby signed-in
+DELETE /api/v1/messages/conversations/:id/messages/:messageId/reactions signed-in
+POST /api/v1/messages/conversations/:id/messages/:messageId/reactions messages:use
+PUT /api/v1/messages/conversations/:id/mute signed-in
+POST /api/v1/messages/conversations/:id/read signed-in
+POST /api/v1/messages/conversations/:id/typing messages:use
+POST /api/v1/messages/direct/:userId/messages messages:use
+GET /api/v1/messages/settings signed-in
+PUT /api/v1/messages/settings signed-in
+POST /api/v1/messages/share messages:use
+GET /api/v1/messages/unread signed-in
+GET /api/v1/messages/with/:username signed-in
+GET /api/v1/mosaics scenes:view & mosaic:use & mosaic:save
+POST /api/v1/mosaics scenes:view & mosaic:use & mosaic:save
+DELETE /api/v1/mosaics/:uuid mosaic:use & mosaic:save
+GET /api/v1/mosaics/:uuid scenes:view & mosaic:use & mosaic:save
+PUT /api/v1/mosaics/:uuid scenes:view & mosaic:use & mosaic:save
+POST /api/v1/mosaics/:uuid/duplicate scenes:view & mosaic:use & mosaic:save
+POST /api/v1/mosaics/:uuid/opened scenes:view & mosaic:use & mosaic:save
+POST /api/v1/mosaics/:uuid/tiles scenes:view & mosaic:use & mosaic:save
+POST /api/v1/mosaics/:uuid/tiles/remove scenes:view & mosaic:use & mosaic:save
+GET /api/v1/playlists signed-in
+POST /api/v1/playlists playlists:create
+DELETE /api/v1/playlists/:uuid playlists:delete
+GET /api/v1/playlists/:uuid scenes:view
+PUT /api/v1/playlists/:uuid playlists:edit|playlists:collaborate
+GET /api/v1/playlists/:uuid/collaborators signed-in
+POST /api/v1/playlists/:uuid/collaborators playlists:invite_collaborators
+DELETE /api/v1/playlists/:uuid/collaborators/:userId playlists:edit|playlists:collaborate
+PATCH /api/v1/playlists/:uuid/collaborators/:userId playlists:invite_collaborators
+GET /api/v1/playlists/:uuid/collaborators/candidates playlists:invite_collaborators
+POST /api/v1/playlists/:uuid/duplicate playlists:create & playlists:duplicate
+POST /api/v1/playlists/:uuid/invitation/accept playlists:collaborate
+POST /api/v1/playlists/:uuid/invitation/decline signed-in
+POST /api/v1/playlists/:uuid/leave signed-in
+GET /api/v1/playlists/:uuid/like signed-in
+POST /api/v1/playlists/:uuid/like playlists:like
+POST /api/v1/playlists/:uuid/markers playlists:edit|playlists:collaborate
+DELETE /api/v1/playlists/:uuid/markers/:markerId playlists:edit|playlists:collaborate
+POST /api/v1/playlists/:uuid/markers/from-filter playlists:edit|playlists:collaborate
+POST /api/v1/playlists/:uuid/markers/remove playlists:edit|playlists:collaborate
+PUT /api/v1/playlists/:uuid/markers/reorder playlists:edit|playlists:collaborate
+GET /api/v1/playlists/:uuid/progress signed-in
+PUT /api/v1/playlists/:uuid/progress signed-in
+POST /api/v1/playlists/:uuid/scenes playlists:edit|playlists:collaborate
+DELETE /api/v1/playlists/:uuid/scenes/:sceneId playlists:edit|playlists:collaborate
+POST /api/v1/playlists/:uuid/scenes/remove playlists:edit|playlists:collaborate
+PUT /api/v1/playlists/:uuid/scenes/reorder playlists:edit|playlists:collaborate
+GET /api/v1/playlists/:uuid/shares signed-in
+PUT /api/v1/playlists/:uuid/shares playlists:edit
+PUT /api/v1/playlists/:uuid/smart playlists:edit & playlists:smart_create
+GET /api/v1/playlists/:uuid/tags signed-in
+PUT /api/v1/playlists/:uuid/tags playlists:edit|playlists:collaborate
+POST /api/v1/playlists/:uuid/unpublish playlists:moderate
+GET /api/v1/playlists/invitations playlists:collaborate
+POST /api/v1/playlists/smart/preview scenes:view & playlists:smart_create
+POST /api/v1/pmv/alternatives scenes:view & pmv:use
+GET /api/v1/pmv/config scenes:view & pmv:use
+POST /api/v1/pmv/generate scenes:view & pmv:use
+GET /api/v1/pmv/projects scenes:view & pmv:use
+POST /api/v1/pmv/projects scenes:view & pmv:use
+DELETE /api/v1/pmv/projects/:uuid scenes:view & pmv:use
+GET /api/v1/pmv/projects/:uuid scenes:view & pmv:use
+PUT /api/v1/pmv/projects/:uuid scenes:view & pmv:use
+GET /api/v1/pmv/projects/:uuid/audio scenes:view & pmv:use
+POST /api/v1/pmv/projects/:uuid/duplicate scenes:view & pmv:use
+POST /api/v1/pmv/projects/:uuid/unpublish scenes:view & pmv:use & pmv:moderate
+PUT /api/v1/pmv/projects/:uuid/visibility scenes:view & pmv:use
+POST /api/v1/pmv/resolve scenes:view & pmv:use
+GET /api/v1/pmv/tracks scenes:view & pmv:use
+POST /api/v1/pmv/tracks scenes:view & pmv:use & pmv:upload_music
+DELETE /api/v1/pmv/tracks/:uuid scenes:view & pmv:use
+GET /api/v1/pmv/tracks/:uuid scenes:view & pmv:use
+PUT /api/v1/pmv/tracks/:uuid scenes:view & pmv:use
+GET /api/v1/pmv/tracks/:uuid/audio scenes:view & pmv:use
+GET /api/v1/profiles/avatar/:userId/:size signed-in
+GET /api/v1/profiles/banner/:userId/:size signed-in
+GET /api/v1/profiles/me signed-in
+PATCH /api/v1/profiles/me profiles:edit
+DELETE /api/v1/profiles/me/avatar signed-in
+POST /api/v1/profiles/me/avatar profiles:upload_images
+DELETE /api/v1/profiles/me/banner signed-in
+POST /api/v1/profiles/me/banner profiles:upload_images
+PUT /api/v1/profiles/me/banner signed-in
+POST /api/v1/profiles/me/blocks/preview profiles:customize_layout
+PUT /api/v1/profiles/me/editor signed-in
+PUT /api/v1/profiles/me/layout profiles:customize_layout
+GET /api/v1/profiles/me/lists scenes:view
+POST /api/v1/profiles/me/lists scenes:view
+DELETE /api/v1/profiles/me/lists/:id signed-in
+PUT /api/v1/profiles/me/lists/:id scenes:view
+GET /api/v1/profiles/me/marker-candidates scenes:view
+POST /api/v1/profiles/me/preview signed-in
+PUT /api/v1/profiles/me/showcases/markers scenes:view & profiles:edit
+PUT /api/v1/profiles/me/showcases/scenes scenes:view & profiles:edit
+PUT /api/v1/profiles/me/tabs profiles:customize_layout
+GET /api/v1/profiles/users/:username signed-in
+GET /api/v1/profiles/users/:username/jizz scenes:view
+GET /api/v1/profiles/users/:username/likes scenes:view
+GET /api/v1/profiles/users/:username/lists/:id scenes:view
+GET /api/v1/profiles/users/:username/ratings scenes:view
+GET /api/v1/profiles/users/:username/ratings/histogram scenes:view
+GET /api/v1/saved-searches signed-in
+POST /api/v1/saved-searches signed-in
+DELETE /api/v1/saved-searches/:uuid signed-in
+GET /api/v1/saved-searches/:uuid signed-in
+PUT /api/v1/saved-searches/:uuid signed-in
+GET /api/v1/scenes scenes:view
+POST /api/v1/scenes scenes:upload
+DELETE /api/v1/scenes/:id scenes:trash
+GET /api/v1/scenes/:id scenes:view
+GET /api/v1/scenes/:id/actors scenes:view
+PUT /api/v1/scenes/:id/actors scenes:edit
+GET /api/v1/scenes/:id/alternative-titles scenes:view & files:view_paths
+GET /api/v1/scenes/:id/copies scenes:view & files:view_paths
+PUT /api/v1/scenes/:id/details scenes:edit
+GET /api/v1/scenes/:id/heatmap scenes:view
+POST /api/v1/scenes/:id/heatmap scenes:view
+GET /api/v1/scenes/:id/history scenes:view
+GET /api/v1/scenes/:id/integrity scenes:view & integrity:view
+GET /api/v1/scenes/:id/interactions signed-in
+GET /api/v1/scenes/:id/jizzed signed-in
+POST /api/v1/scenes/:id/jizzed signed-in
+GET /api/v1/scenes/:id/like signed-in
+POST /api/v1/scenes/:id/like signed-in
+GET /api/v1/scenes/:id/markers scenes:view
+POST /api/v1/scenes/:id/markers markers:create
+DELETE /api/v1/scenes/:id/markers/:markerID markers:create
+PUT /api/v1/scenes/:id/markers/:markerID markers:create
+DELETE /api/v1/scenes/:id/rating signed-in
+GET /api/v1/scenes/:id/rating signed-in
+PUT /api/v1/scenes/:id/rating signed-in
+GET /api/v1/scenes/:id/related scenes:view
+GET /api/v1/scenes/:id/reprocess scenes:reprocess
+GET /api/v1/scenes/:id/resume scenes:view
+GET /api/v1/scenes/:id/shares scenes:view
+POST /api/v1/scenes/:id/shares scenes:share
+GET /api/v1/scenes/:id/similar scenes:view
+GET /api/v1/scenes/:id/stream public
+GET /api/v1/scenes/:id/studio scenes:view
+PUT /api/v1/scenes/:id/studio scenes:edit
+GET /api/v1/scenes/:id/tags scenes:view
+PUT /api/v1/scenes/:id/tags scenes:edit
+PUT /api/v1/scenes/:id/thumbnail scenes:edit
+POST /api/v1/scenes/:id/thumbnail/upload scenes:edit
+GET /api/v1/scenes/:id/tracklist scenes:view & tracklist:view
+PUT /api/v1/scenes/:id/tracklist/compilation scenes:view & tracklist:view & tracklist:edit
+POST /api/v1/scenes/:id/tracklist/markers scenes:view & tracklist:view & markers:create
+POST /api/v1/scenes/:id/tracklist/playlist scenes:view & tracklist:view & playlists:create
+GET /api/v1/scenes/:id/transcode public
+HEAD /api/v1/scenes/:id/transcode public
+POST /api/v1/scenes/:id/watch scenes:view
+GET /api/v1/scenes/filters scenes:view
+POST /api/v1/scenes/jizzed/bulk scenes:view
+POST /api/v1/scenes/jizzed/bulk/undo scenes:view
+GET /api/v1/scenes/source-sites scenes:view
+GET /api/v1/settings signed-in
+PATCH /api/v1/settings signed-in
+PUT /api/v1/settings signed-in
+GET /api/v1/settings/appearance signed-in
+DELETE /api/v1/settings/navigation signed-in
+GET /api/v1/settings/navigation signed-in
+PUT /api/v1/settings/navigation signed-in
+GET /api/v1/settings/parsing-rules signed-in
+PUT /api/v1/settings/parsing-rules signed-in
+PUT /api/v1/settings/password signed-in
+PUT /api/v1/settings/username signed-in
+DELETE /api/v1/shares/:id scenes:share
+GET /api/v1/shares/:token public
+GET /api/v1/shares/:token/stream public
+GET /api/v1/shares/:token/transcode public
+HEAD /api/v1/shares/:token/transcode public
+GET /api/v1/social/feed feed:view
+GET /api/v1/social/feed/people feed:view
+POST /api/v1/social/feed/seen feed:view
+GET /api/v1/social/feed/unread feed:view
+DELETE /api/v1/social/follows/:userId signed-in
+POST /api/v1/social/follows/:userId social:use
+GET /api/v1/social/friend-requests signed-in
+POST /api/v1/social/friend-requests social:use
+DELETE /api/v1/social/friend-requests/:userId signed-in
+POST /api/v1/social/friend-requests/:userId/accept social:use
+POST /api/v1/social/friend-requests/:userId/decline signed-in
+DELETE /api/v1/social/friends/:userId signed-in
+GET /api/v1/social/me signed-in
+GET /api/v1/social/presence signed-in
+DELETE /api/v1/social/presence/activity signed-in
+PUT /api/v1/social/presence/activity signed-in
+POST /api/v1/social/presence/heartbeat signed-in
+GET /api/v1/social/presence/settings signed-in
+PUT /api/v1/social/presence/settings signed-in
+GET /api/v1/social/presence/users/:userId signed-in
+GET /api/v1/social/privacy signed-in
+PUT /api/v1/social/privacy signed-in
+GET /api/v1/social/users signed-in
+GET /api/v1/social/users/:username signed-in
+GET /api/v1/social/users/:username/followers signed-in
+GET /api/v1/social/users/:username/following signed-in
+GET /api/v1/social/users/:username/friends signed-in
+GET /api/v1/studios signed-in
+GET /api/v1/studios/:uuid signed-in
+GET /api/v1/studios/:uuid/interactions signed-in
+POST /api/v1/studios/:uuid/like signed-in
+POST /api/v1/studios/:uuid/merge studios:merge
+GET /api/v1/studios/:uuid/merge-preview studios:merge
+DELETE /api/v1/studios/:uuid/rating signed-in
+PUT /api/v1/studios/:uuid/rating signed-in
+GET /api/v1/studios/:uuid/scenes scenes:view
+GET /api/v1/studios/resolve signed-in
+GET /api/v1/swipe/candidates scenes:view & swipe:use
+GET /api/v1/swipe/config scenes:view & swipe:use
+GET /api/v1/swipe/sessions scenes:view & swipe:use
+POST /api/v1/swipe/sessions scenes:view & swipe:use & swipe:create
+DELETE /api/v1/swipe/sessions/:id scenes:view & swipe:use
+GET /api/v1/swipe/sessions/:id scenes:view & swipe:use
+GET /api/v1/swipe/sessions/:id/deck scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/end scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/extend scenes:view & swipe:use & swipe:create
+POST /api/v1/swipe/sessions/:id/join scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/leave scenes:view & swipe:use
+GET /api/v1/swipe/sessions/:id/matches scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/participants scenes:view & swipe:use & swipe:invite
+DELETE /api/v1/swipe/sessions/:id/participants/:userId scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/room scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/room/join scenes:view & swipe:use
+POST /api/v1/swipe/sessions/:id/undo scenes:view & swipe:use
+PUT /api/v1/swipe/sessions/:id/votes/:sceneId scenes:view & swipe:use
+GET /api/v1/swipe/summary scenes:view & swipe:use
+GET /api/v1/tags signed-in
+POST /api/v1/tags tags:manage
+DELETE /api/v1/tags/:id tags:manage
+PUT /api/v1/tags/:id tags:manage
+GET /api/v1/tags/duplicates tags:manage
+POST /api/v1/tags/merge tags:manage
+GET /api/v1/tier-lists scenes:view & tier_lists:view
+POST /api/v1/tier-lists scenes:view & tier_lists:view & tier_lists:create
+DELETE /api/v1/tier-lists/:uuid scenes:view & tier_lists:view
+GET /api/v1/tier-lists/:uuid scenes:view & tier_lists:view
+PUT /api/v1/tier-lists/:uuid scenes:view & tier_lists:view & tier_lists:create
+GET /api/v1/tier-lists/:uuid/compare/:other scenes:view & tier_lists:view
+POST /api/v1/tier-lists/:uuid/duplicate scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/items scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/items/move scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/items/remove scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/items/unpin scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/playlist scenes:view & playlists:create & tier_lists:view
+GET /api/v1/tier-lists/:uuid/refresh scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/refresh scenes:view & tier_lists:view & tier_lists:create
+POST /api/v1/tier-lists/:uuid/unpublish scenes:view & tier_lists:view & tier_lists:moderate
+GET /api/v1/together/emotes goon2gether:use
+POST /api/v1/together/emotes goon2gether:use & emotes:manage
+DELETE /api/v1/together/emotes/:id goon2gether:use & emotes:manage
+PUT /api/v1/together/emotes/:id goon2gether:use & emotes:manage
+POST /api/v1/together/join goon2gether:use
+GET /api/v1/together/lobbies goon2gether:use
+POST /api/v1/together/lobbies goon2gether:use & goon2gether:host
+DELETE /api/v1/together/lobbies/:id goon2gether:use
+GET /api/v1/together/lobbies/:id goon2gether:use
+POST /api/v1/together/lobbies/:id/invite-code goon2gether:use
+POST /api/v1/together/lobbies/:id/join goon2gether:use
+POST /api/v1/together/lobbies/:id/leave goon2gether:use
+POST /api/v1/together/lobbies/:id/queue scenes:view & goon2gether:use
+GET /api/v1/together/lobbies/:id/ws goon2gether:use
+GET /api/v1/together/public-count goon2gether:use
+GET /api/v1/torrents torrents:view
+GET /api/v1/torrents/:id torrents:view
+POST /api/v1/torrents/:id/adopt torrents:link
+GET /api/v1/torrents/:id/files torrents:view
+POST /api/v1/torrents/:id/files/link torrents:link
+PUT /api/v1/torrents/:id/files/priority torrents:manage
+POST /api/v1/torrents/:id/files/unlink torrents:link
+POST /api/v1/torrents/:id/files/verify torrents:link
+GET /api/v1/torrents/:id/library torrents:view
+POST /api/v1/torrents/:id/link/run torrents:link
+GET /api/v1/torrents/:id/metainfo torrents:trackers
+GET /api/v1/torrents/:id/pieces torrents:view
+GET /api/v1/torrents/:id/preview torrents:preview
+POST /api/v1/torrents/:id/preview/done torrents:preview
+GET /api/v1/torrents/:id/preview/images/:index torrents:preview
+GET /api/v1/torrents/:id/preview/peeks torrents:preview
+DELETE /api/v1/torrents/:id/preview/peeks/:index torrents:preview
+POST /api/v1/torrents/:id/preview/peeks/:index torrents:preview
+POST /api/v1/torrents/:id/preview/peeks/:index/discard torrents:preview
+GET /api/v1/torrents/:id/preview/peeks/:index/frames/:n torrents:preview
+POST /api/v1/torrents/:id/preview/start torrents:preview
+GET /api/v1/torrents/:id/seeding torrents:view
+PUT /api/v1/torrents/:id/seeding torrents:policies
+GET /api/v1/torrents/:id/trackers torrents:view
+POST /api/v1/torrents/add torrents:add
+GET /api/v1/torrents/add-options torrents:add
+POST /api/v1/torrents/bulk torrents:manage|torrents:delete
+POST /api/v1/torrents/category torrents:manage
+GET /api/v1/torrents/category-list torrents:view
+POST /api/v1/torrents/category-list torrents:manage
+PUT /api/v1/torrents/category-list torrents:manage
+POST /api/v1/torrents/category-list/delete torrents:manage
+POST /api/v1/torrents/delete torrents:delete
+GET /api/v1/torrents/disk torrents:add|torrents:policies|torrents:health
+POST /api/v1/torrents/disk/release torrents:policies
+GET /api/v1/torrents/health torrents:health
+GET /api/v1/torrents/health/items torrents:health
+POST /api/v1/torrents/health/repair torrents:health
+POST /api/v1/torrents/health/run torrents:health
+GET /api/v1/torrents/indexer/facets torrents:indexer
+GET /api/v1/torrents/indexer/image torrents:indexer
+GET /api/v1/torrents/indexer/saved-searches torrents:indexer
+POST /api/v1/torrents/indexer/saved-searches torrents:indexer
+DELETE /api/v1/torrents/indexer/saved-searches/:id torrents:indexer
+PUT /api/v1/torrents/indexer/saved-searches/:id torrents:indexer
+GET /api/v1/torrents/indexer/search torrents:indexer
+GET /api/v1/torrents/indexer/status torrents:indexer
+GET /api/v1/torrents/indexer/torrents/:tracker/:eid torrents:indexer
+GET /api/v1/torrents/indexer/torrents/:tracker/:eid/files torrents:indexer
+POST /api/v1/torrents/indexer/torrents/:tracker/:eid/inspect torrents:add & torrents:indexer
+GET /api/v1/torrents/indexer/wishlist torrents:indexer
+POST /api/v1/torrents/indexer/wishlist torrents:indexer
+DELETE /api/v1/torrents/indexer/wishlist/:id torrents:indexer
+PATCH /api/v1/torrents/indexer/wishlist/:id torrents:indexer
+POST /api/v1/torrents/inspect torrents:add
+GET /api/v1/torrents/link/backfill torrents:link
+POST /api/v1/torrents/link/backfill torrents:link
+POST /api/v1/torrents/link/backfill/cancel torrents:link
+GET /api/v1/torrents/notifications torrents:view
+GET /api/v1/torrents/preview-summary torrents:preview
+POST /api/v1/torrents/reannounce torrents:manage
+POST /api/v1/torrents/recheck torrents:manage
+GET /api/v1/torrents/rss torrents:rss
+GET /api/v1/torrents/rss/articles torrents:rss
+POST /api/v1/torrents/rss/articles/add torrents:add & torrents:rss
+POST /api/v1/torrents/rss/articles/inspect torrents:add & torrents:rss
+POST /api/v1/torrents/rss/feeds torrents:rss
+POST /api/v1/torrents/rss/feeds/refresh torrents:rss
+POST /api/v1/torrents/rss/feeds/remove torrents:rss
+GET /api/v1/torrents/rss/follows torrents:rss
+POST /api/v1/torrents/rss/follows torrents:rss
+DELETE /api/v1/torrents/rss/follows/:id torrents:rss
+POST /api/v1/torrents/rss/follows/sync torrents:rss
+GET /api/v1/torrents/rss/rules torrents:rss
+PUT /api/v1/torrents/rss/rules torrents:rss
+GET /api/v1/torrents/rss/rules/matching torrents:rss
+POST /api/v1/torrents/rss/rules/preview torrents:rss
+POST /api/v1/torrents/rss/rules/remove torrents:rss
+GET /api/v1/torrents/scenes/:id/source torrents:view
+GET /api/v1/torrents/seeding/log torrents:view
+GET /api/v1/torrents/seeding/preview torrents:policies
+POST /api/v1/torrents/seeding/run torrents:policies
+POST /api/v1/torrents/share-limits torrents:manage
+POST /api/v1/torrents/start torrents:manage
+GET /api/v1/torrents/status torrents:view
+POST /api/v1/torrents/stop torrents:manage
+GET /api/v1/torrents/tag-list torrents:view
+POST /api/v1/torrents/tag-list torrents:manage
+POST /api/v1/torrents/tag-list/delete torrents:manage
+POST /api/v1/torrents/tags torrents:manage
+POST /api/v1/torrents/toggle-first-last torrents:manage
+POST /api/v1/torrents/toggle-sequential torrents:manage
+GET /api/v1/torrents/trackers torrents:view
+GET /api/v1/tv/channels scenes:view & tv:watch
+GET /api/v1/tv/channels/:id scenes:view & tv:watch
+GET /api/v1/tv/channels/:id/chat scenes:view & tv:watch
+POST /api/v1/tv/channels/:id/chat scenes:view & tv:watch & tv:chat
+DELETE /api/v1/tv/channels/:id/chat/:messageId scenes:view & tv:watch
+DELETE /api/v1/tv/channels/:id/chat/:messageId/reactions scenes:view & tv:watch
+POST /api/v1/tv/channels/:id/chat/:messageId/reactions scenes:view & tv:watch & tv:react
+POST /api/v1/tv/channels/:id/heartbeat scenes:view & tv:watch
+GET /api/v1/tv/channels/:id/logo tv:watch|tv:manage_channels
+POST /api/v1/tv/channels/:id/reactions scenes:view & tv:watch & tv:react
+POST /api/v1/tv/channels/:id/watch scenes:view & tv:watch
+GET /api/v1/tv/guide scenes:view & tv:watch
+POST /api/v1/tv/leave scenes:view & tv:watch
+GET /api/v1/tv/personal/channels scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels scenes:view & tv:watch & tv:personal
+DELETE /api/v1/tv/personal/channels/:id scenes:view & tv:watch & tv:personal
+GET /api/v1/tv/personal/channels/:id scenes:view & tv:watch & tv:personal
+PUT /api/v1/tv/personal/channels/:id scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels/:id/duplicate scenes:view & tv:watch & tv:personal
+DELETE /api/v1/tv/personal/channels/:id/logo scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels/:id/logo scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels/:id/preview scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels/:id/regenerate scenes:view & tv:watch & tv:personal
+GET /api/v1/tv/personal/channels/:id/schedule scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels/from-template scenes:view & tv:watch & tv:personal
+PUT /api/v1/tv/personal/channels/order scenes:view & tv:watch & tv:personal
+POST /api/v1/tv/personal/channels/preview scenes:view & tv:watch & tv:personal
+GET /api/v1/tv/status scenes:view & tv:watch
+DELETE /api/v1/watch-later watch_later:use
+GET /api/v1/watch-later scenes:view & watch_later:use
+POST /api/v1/watch-later scenes:view & watch_later:use
+GET /api/v1/watch-later/ids scenes:view & watch_later:use
+POST /api/v1/watch-later/markers/:markerId/watched watch_later:use & watch_later:markers
+PUT /api/v1/watch-later/order watch_later:use
+POST /api/v1/watch-later/remove watch_later:use
+GET /api/v1/whats-new signed-in
+POST /api/v1/whats-new/read signed-in
+GET /api/v1/whats-new/status signed-in
+POST /api/v1/workers/claim worker
+POST /api/v1/workers/heartbeat worker
+GET /api/v1/workers/jobs/:job_id/artifacts/:name worker
+PUT /api/v1/workers/jobs/:job_id/artifacts/:name worker
+POST /api/v1/workers/jobs/:job_id/complete worker
+POST /api/v1/workers/jobs/:job_id/fail worker
+POST /api/v1/workers/jobs/:job_id/media-url worker
+POST /api/v1/workers/jobs/:job_id/release worker
+GET /api/v1/workers/media/:job_id worker
+HEAD /api/v1/workers/media/:job_id worker
+POST /api/v1/workers/register worker
+POST /api/v1/workers/release-all worker

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"testing"
 
 	"goonhub/internal/data"
@@ -399,4 +400,87 @@ func TestHandleRandomSort_AutoGenerateSeed(t *testing.T) {
 
 func boolPtr(b bool) *bool {
 	return &b
+}
+
+// randomPage returns the IDs of a page of the random sort of ids with the seed.
+func randomPage(t *testing.T, ids []uint, seed int64, page, limit int) []uint {
+	t.Helper()
+	ctrl := gomock.NewController(t)
+	repo := mocks.NewMockSceneRepository(ctrl)
+	repo.EXPECT().GetByIDs(gomock.Any()).DoAndReturn(func(ids []uint) ([]data.Scene, error) {
+		scenes := make([]data.Scene, len(ids))
+		for i, id := range ids {
+			scenes[i].ID = id
+		}
+		return scenes, nil
+	}).AnyTimes()
+	service := &SearchService{sceneRepo: repo, logger: zap.NewNop()}
+	res, err := service.handleRandomSort(append([]uint(nil), ids...), data.SceneSearchParams{Page: page, Limit: limit, Seed: seed})
+	if err != nil {
+		t.Fatalf("handleRandomSort() error: %v", err)
+	}
+	out := make([]uint, len(res.Scenes))
+	for i, s := range res.Scenes {
+		out[i] = s.ID
+	}
+	return out
+}
+
+// With the same seed, deleting a scene keeps the order of the others: the scenes after it move
+// up by one, nothing is reshuffled. The order of the IDs given by the search does not matter.
+func TestHandleRandomSort_StableWhenAScenesIsRemoved(t *testing.T) {
+	ids := make([]uint, 500)
+	for i := range ids {
+		ids[i] = uint(i + 1)
+	}
+	const seed = 1234567
+	before := randomPage(t, ids, seed, 1, 50)
+
+	removed := before[10]
+	var rest []uint
+	for _, id := range ids {
+		if id != removed {
+			rest = append(rest, id)
+		}
+	}
+	after := randomPage(t, rest, seed, 1, 50)
+
+	want := append(append([]uint(nil), before[:10]...), before[11:]...)
+	if fmt.Sprint(after[:49]) != fmt.Sprint(want) {
+		t.Fatalf("order changed after removing %d:\nbefore %v\nafter  %v", removed, before, after)
+	}
+
+	// Same set in another order (as Meilisearch may return it): same page
+	reversed := make([]uint, len(ids))
+	for i, id := range ids {
+		reversed[len(ids)-1-i] = id
+	}
+	if got := randomPage(t, reversed, seed, 1, 50); fmt.Sprint(got) != fmt.Sprint(before) {
+		t.Fatalf("order depends on the input order:\n%v\n%v", before, got)
+	}
+}
+
+// The pages of a random sort cover every ID exactly once.
+func TestHandleRandomSort_PagesCoverEveryID(t *testing.T) {
+	ids := make([]uint, 95)
+	for i := range ids {
+		ids[i] = uint(i*7 + 3)
+	}
+	seen := map[uint]int{}
+	for page := 1; page <= 5; page++ {
+		for _, id := range randomPage(t, ids, 99, page, 20) {
+			seen[id]++
+		}
+	}
+	if len(seen) != len(ids) {
+		t.Fatalf("pages cover %d IDs, want %d", len(seen), len(ids))
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("ID %d on %d pages", id, n)
+		}
+	}
+	if got := randomPage(t, ids, 99, 6, 20); len(got) != 0 {
+		t.Fatalf("page past the end: %v", got)
+	}
 }

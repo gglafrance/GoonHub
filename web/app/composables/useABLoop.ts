@@ -1,3 +1,4 @@
+import type { ShallowRef } from 'vue';
 import type videojs from 'video.js';
 
 type Player = ReturnType<typeof videojs>;
@@ -6,6 +7,25 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
     const enabled = ref(false);
     const pointA = ref<number | null>(null);
     const pointB = ref<number | null>(null);
+
+    // Player duration as a reactive value, so that the progress bar overlay is placed once the
+    // metadata is loaded (points can be set before, e.g. when opening a marker link).
+    const duration = ref(0);
+    const updateDuration = () => {
+        duration.value = player.value?.duration() ?? 0;
+    };
+    watch(
+        player,
+        (p, previous) => {
+            previous?.off('durationchange', updateDuration);
+            previous?.off('loadedmetadata', updateDuration);
+            if (!p) return;
+            p.on('durationchange', updateDuration);
+            p.on('loadedmetadata', updateDuration);
+            updateDuration();
+        },
+        { immediate: true },
+    );
 
     const formatTime = (seconds: number | null): string => {
         if (seconds === null) return '--:--';
@@ -34,14 +54,12 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         }
     };
 
-    const bindTimeUpdate = () => {
-        const p = player.value;
-        if (p) p.on('timeupdate', onTimeUpdate);
-    };
-
-    const unbindTimeUpdate = () => {
-        const p = player.value;
-        if (p) p.off('timeupdate', onTimeUpdate);
+    // The player is listened to only while the loop is on
+    const setEnabled = (on: boolean) => {
+        if (enabled.value === on) return;
+        enabled.value = on;
+        if (on) player.value?.on('timeupdate', onTimeUpdate);
+        else player.value?.off('timeupdate', onTimeUpdate);
     };
 
     // Set start point to current player time (left-click on start button)
@@ -53,10 +71,7 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         if (pointB.value !== null && currentTime >= pointB.value) return;
         pointA.value = currentTime;
         // Auto-enable if both points are set
-        if (pointB.value !== null && !enabled.value) {
-            enabled.value = true;
-            bindTimeUpdate();
-        }
+        if (pointB.value !== null) setEnabled(true);
     };
 
     // Set end point to current player time (left-click on end button)
@@ -68,37 +83,34 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         if (pointA.value !== null && currentTime <= pointA.value) return;
         pointB.value = currentTime;
         // Auto-enable if both points are set
-        if (pointA.value !== null && !enabled.value) {
-            enabled.value = true;
-            bindTimeUpdate();
-        }
+        if (pointA.value !== null) setEnabled(true);
     };
 
-    // Seek to start point (right-click on start button)
+    // Set both points at once (used for marker ranges). With enable, looping starts right away;
+    // otherwise the points are set and the loop stays off until toggled.
+    const setRange = (start: number, end: number, enable = true) => {
+        if (end <= start) return;
+        pointA.value = start;
+        pointB.value = end;
+        setEnabled(enable);
+    };
+
+    // Seek to start point (right-click on start button), or to the beginning when A is unset
     const seekToStart = () => {
         const p = player.value;
-        if (p && pointA.value !== null) {
-            p.currentTime(pointA.value);
-        }
+        if (p) p.currentTime(pointA.value ?? 0);
     };
 
-    // Seek to end point (right-click on end button)
+    // Seek to end point (right-click on end button), or to the beginning when B is unset
     const seekToEnd = () => {
         const p = player.value;
-        if (p && pointB.value !== null) {
-            p.currentTime(pointB.value);
-        }
+        if (p) p.currentTime(pointB.value ?? 0);
     };
 
     // Toggle looping on/off (the loop enable button)
     const toggleEnabled = () => {
-        if (enabled.value) {
-            enabled.value = false;
-            unbindTimeUpdate();
-        } else if (pointA.value !== null && pointB.value !== null) {
-            enabled.value = true;
-            bindTimeUpdate();
-        }
+        if (enabled.value) setEnabled(false);
+        else if (pointA.value !== null && pointB.value !== null) setEnabled(true);
     };
 
     // 3-press toggle for keyboard shortcut (O key): set A -> set B + enable -> clear
@@ -116,25 +128,20 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
     };
 
     const clear = () => {
-        unbindTimeUpdate();
-        enabled.value = false;
+        setEnabled(false);
         pointA.value = null;
         pointB.value = null;
     };
 
     // Percentage positions for progress bar overlay
     const progressA = computed(() => {
-        if (pointA.value === null || !player.value) return null;
-        const duration = player.value.duration() ?? 0;
-        if (duration <= 0) return null;
-        return (pointA.value / duration) * 100;
+        if (pointA.value === null || duration.value <= 0) return null;
+        return (pointA.value / duration.value) * 100;
     });
 
     const progressB = computed(() => {
-        if (pointB.value === null || !player.value) return null;
-        const duration = player.value.duration() ?? 0;
-        if (duration <= 0) return null;
-        return (pointB.value / duration) * 100;
+        if (pointB.value === null || duration.value <= 0) return null;
+        return (pointB.value / duration.value) * 100;
     });
 
     const hasPoints = computed(() => pointA.value !== null || pointB.value !== null);
@@ -154,6 +161,7 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         hasPoints,
         setStart,
         setEnd,
+        setRange,
         seekToStart,
         seekToEnd,
         toggleEnabled,

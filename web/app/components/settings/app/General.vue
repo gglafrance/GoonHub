@@ -1,118 +1,111 @@
 <script setup lang="ts">
+import type { DateFormat, MarkerView, PaginationPosition } from '~/types/settings';
+
 const settingsStore = useSettingsStore();
-const { layout: keyboardLayout, setLayout: setKeyboardLayout } = useKeyboardLayout();
 
-const appVideosPerPage = computed({
-    get: () => settingsStore.draft?.videos_per_page ?? 20,
+const perPage = useDraftSetting('videos_per_page', 20);
+// Only valid sizes reach the draft; the field shows the bounds meanwhile
+const videosPerPage = computed<number>({
+    get: () => perPage.value,
     set: (v) => {
-        if (settingsStore.draft) {
-            settingsStore.draft.videos_per_page = Math.min(
-                Math.max(1, v),
-                settingsStore.maxItemsPerPage,
-            );
-        }
+        if (Number.isInteger(v) && v >= 1 && v <= settingsStore.maxItemsPerPage) perPage.value = v;
     },
 });
+const pageSizeSelector = useDraftSetting('show_page_size_selector', false);
+const paginationPosition = useDraftSetting('pagination_position', 'bottom');
+const paginationPositions: { value: PaginationPosition; label: string }[] = [
+    { value: 'top', label: 'Top' },
+    { value: 'bottom', label: 'Bottom' },
+    { value: 'both', label: 'Both' },
+];
 
-const appMarkerThumbnailCycling = computed({
-    get: () => settingsStore.draft?.marker_thumbnail_cycling ?? true,
-    set: (v) => {
-        if (settingsStore.draft) settingsStore.draft.marker_thumbnail_cycling = v;
-    },
-});
+const markerView = useDraftSetting('default_marker_view', 'grouped');
+const markerViews: { value: MarkerView; label: string }[] = [
+    { value: 'grouped', label: 'By label' },
+    { value: 'all', label: 'All markers' },
+];
+const markerCycling = useDraftSetting('marker_thumbnail_cycling', true);
+const markerFilters = useDraftSetting('advanced_marker_filters', false);
 
-const appShowPageSizeSelector = computed({
-    get: () => settingsStore.draft?.show_page_size_selector ?? false,
-    set: (v) => {
-        if (settingsStore.draft) settingsStore.draft.show_page_size_selector = v;
-    },
+const dateFormat = useDraftSetting('date_format', DEFAULT_DATE_FORMAT);
+// Each format shown on today's date, so that the choice is concrete
+const dateFormats = computed<{ value: DateFormat; label: string }[]>(() => {
+    const today = new Date();
+    return DATE_FORMATS.map((value) => ({
+        value,
+        label: `${value === 'auto' ? 'Browser' : value} (${formatDateWith(today, value)})`,
+    }));
 });
+const whatsNew = useDraftSetting('whats_new_auto_open', true);
+
+// The keyboard layout belongs to this browser, not to the account
+const { layout, setLayout } = useKeyboardLayout();
+const keyboard = ref(layout.value);
+watch(layout, (v) => (keyboard.value = v));
+useSettingsForm({
+    dirty: () => keyboard.value !== layout.value,
+    save: async () => setLayout(keyboard.value),
+    discard: () => (keyboard.value = layout.value),
+});
+const keyboards = [
+    { value: 'qwerty', label: 'QWERTY' },
+    { value: 'azerty', label: 'AZERTY' },
+] as const;
 </script>
 
 <template>
-    <div class="glass-panel p-5">
-        <h3 class="mb-5 text-sm font-semibold text-white">App Preferences</h3>
-        <div class="space-y-5">
-            <!-- Videos Per Page -->
-            <div>
-                <label
-                    class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase"
-                >
-                    Videos Per Page
-                </label>
-                <input
-                    v-model.number="appVideosPerPage"
-                    type="number"
-                    min="1"
-                    :max="settingsStore.maxItemsPerPage"
-                    class="border-border bg-void/80 focus:border-lava/40 focus:ring-lava/20 w-full
-                        max-w-32 rounded-lg border px-3.5 py-2.5 text-sm text-white transition-all
-                        focus:ring-1 focus:outline-none"
-                />
-                <p class="text-dim mt-1.5 text-[11px]">
-                    Value between 1 and {{ settingsStore.maxItemsPerPage }}
-                </p>
-            </div>
+    <div class="space-y-9">
+        <SettingsSection title="Pages">
+            <SettingsNumber
+                v-model="videosPerPage"
+                label="Videos per page"
+                :min="1"
+                :max="settingsStore.maxItemsPerPage"
+            />
+            <SettingsSwitch
+                v-model="pageSizeSelector"
+                label="Page size menu"
+                hint="Change the number of videos from the list itself."
+            />
+            <SettingsChoice
+                v-model="paginationPosition"
+                label="Page buttons"
+                hint="Where they are shown on a list."
+                :options="paginationPositions"
+            />
+        </SettingsSection>
 
-            <!-- Page Size Selector -->
-            <div class="flex items-center justify-between">
-                <div>
-                    <label class="text-sm font-medium text-white"> Page Size Selector </label>
-                    <p class="text-dim mt-0.5 text-xs">
-                        Show a page size dropdown on paginated pages
-                    </p>
-                </div>
-                <UiToggle v-model="appShowPageSizeSelector" />
-            </div>
+        <SettingsSection title="Markers">
+            <SettingsChoice
+                v-model="markerView"
+                label="Markers page opens on"
+                :options="markerViews"
+            />
+            <SettingsSwitch
+                v-model="markerCycling"
+                label="Cycle the thumbnails"
+                hint="The cards of the labels show their markers one after the other."
+            />
+            <SettingsSwitch
+                v-model="markerFilters"
+                label="Advanced marker filters"
+                hint="Filter by label, tag, actor, studio and markers that have an end."
+            />
+        </SettingsSection>
 
-            <!-- Keyboard Layout -->
-            <div>
-                <label
-                    class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase"
-                >
-                    Keyboard Layout
-                </label>
-                <p class="text-dim mb-3 text-xs">
-                    Adjusts keyboard shortcuts for your keyboard layout
-                </p>
-                <div class="flex gap-2">
-                    <button
-                        :class="[
-                            'rounded-lg border px-4 py-2 text-xs font-medium transition-all',
-                            keyboardLayout === 'qwerty'
-                                ? 'border-lava bg-lava/10 text-lava'
-                                : `border-border hover:border-border-hover text-muted
-                                    hover:text-white`,
-                        ]"
-                        @click="setKeyboardLayout('qwerty')"
-                    >
-                        QWERTY
-                    </button>
-                    <button
-                        :class="[
-                            'rounded-lg border px-4 py-2 text-xs font-medium transition-all',
-                            keyboardLayout === 'azerty'
-                                ? 'border-lava bg-lava/10 text-lava'
-                                : `border-border hover:border-border-hover text-muted
-                                    hover:text-white`,
-                        ]"
-                        @click="setKeyboardLayout('azerty')"
-                    >
-                        AZERTY
-                    </button>
-                </div>
-            </div>
-
-            <!-- Marker Thumbnail Cycling -->
-            <div class="flex items-center justify-between">
-                <div>
-                    <label class="text-sm font-medium text-white"> Marker Thumbnail Cycling </label>
-                    <p class="text-dim mt-0.5 text-xs">
-                        Automatically cycle through thumbnails on marker label cards
-                    </p>
-                </div>
-                <UiToggle v-model="appMarkerThumbnailCycling" />
-            </div>
-        </div>
+        <SettingsSection title="Everywhere">
+            <SettingsSelect v-model="dateFormat" label="Date format" :options="dateFormats" />
+            <SettingsChoice
+                v-model="keyboard"
+                label="Keyboard"
+                hint="Places the shortcuts on the right keys. For this browser only."
+                :options="keyboards"
+            />
+            <SettingsSwitch
+                v-model="whatsNew"
+                label="Show what's new after an update"
+                hint="Off, only a dot shows on the What's new entry."
+            />
+        </SettingsSection>
     </div>
 </template>

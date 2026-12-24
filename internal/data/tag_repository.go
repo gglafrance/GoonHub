@@ -1,9 +1,6 @@
 package data
 
-import (
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
-)
+import "gorm.io/gorm"
 
 type TagWithCount struct {
 	Tag
@@ -18,7 +15,12 @@ type TagRepository interface {
 	GetByNames(names []string) ([]Tag, error)
 	GetIDsByNames(names []string) ([]uint, error)
 	Create(tag *Tag) error
+	Update(tag *Tag) error
 	Delete(id uint) error
+	// MergeTags merges sources into target (see TagRepositoryImpl.MergeTags).
+	MergeTags(target Tag, sources []Tag, dryRun bool) (*TagMergeStats, []uint, error)
+	// RenameTag saves a renamed tag with its name references (see TagRepositoryImpl.RenameTag).
+	RenameTag(tag Tag, oldName string) (int64, []uint, error)
 	GetSceneTags(sceneID uint) ([]Tag, error)
 	GetSceneTagsMultiple(sceneIDs []uint) (map[uint][]Tag, error)
 	SetSceneTags(sceneID uint, tagIDs []uint) error
@@ -50,10 +52,13 @@ func (r *TagRepositoryImpl) ListWithCounts() ([]TagWithCount, error) {
 	var tags []TagWithCount
 	err := r.DB.
 		Table("tags").
-		Select("tags.*, COALESCE(COUNT(scenes.id), 0) as scene_count").
-		Joins("LEFT JOIN scene_tags ON scene_tags.tag_id = tags.id").
-		Joins("LEFT JOIN scenes ON scenes.id = scene_tags.scene_id AND scenes.deleted_at IS NULL").
-		Group("tags.id").
+		Select("tags.*, COALESCE(live.n, 0) as scene_count").
+		// scene_tags.scene_id is a foreign key to scenes, so "the scene exists and is not
+		// deleted" is "no deleted scene has this id": the few deleted scenes are read from
+		// their index instead of joining every scene row.
+		Joins(`LEFT JOIN (SELECT st.tag_id, COUNT(*) AS n FROM scene_tags st
+			WHERE NOT EXISTS (SELECT 1 FROM scenes s WHERE s.id = st.scene_id AND s.deleted_at IS NOT NULL)
+			GROUP BY st.tag_id) live ON live.tag_id = tags.id`).
 		Order("tags.name asc").
 		Find(&tags).Error
 	if err != nil {
@@ -168,25 +173,7 @@ func (r *TagRepositoryImpl) GetSceneTagsMultiple(sceneIDs []uint) (map[uint][]Ta
 }
 
 func (r *TagRepositoryImpl) SetSceneTags(sceneID uint, tagIDs []uint) error {
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("scene_id = ?", sceneID).Delete(&SceneTag{}).Error; err != nil {
-			return err
-		}
-
-		if len(tagIDs) == 0 {
-			return nil
-		}
-
-		sceneTags := make([]SceneTag, len(tagIDs))
-		for i, tagID := range tagIDs {
-			sceneTags[i] = SceneTag{
-				SceneID: sceneID,
-				TagID:   tagID,
-			}
-		}
-
-		return tx.Create(&sceneTags).Error
-	})
+	return replaceSceneLinks(r.DB, []uint{sceneID}, tagIDs, newSceneTag)
 }
 
 // GetSceneIDsByTag returns scene IDs that have the given tag.
@@ -209,23 +196,7 @@ func (r *TagRepositoryImpl) GetSceneIDsByTag(tagID uint, limit int) ([]uint, err
 
 // BulkAddTagsToScenes adds tags to multiple scenes (skips existing associations)
 func (r *TagRepositoryImpl) BulkAddTagsToScenes(sceneIDs []uint, tagIDs []uint) error {
-	if len(sceneIDs) == 0 || len(tagIDs) == 0 {
-		return nil
-	}
-
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		sceneTags := make([]SceneTag, 0, len(sceneIDs)*len(tagIDs))
-		for _, sceneID := range sceneIDs {
-			for _, tagID := range tagIDs {
-				sceneTags = append(sceneTags, SceneTag{
-					SceneID: sceneID,
-					TagID:   tagID,
-				})
-			}
-		}
-
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&sceneTags).Error
-	})
+	return addSceneLinks(r.DB, sceneIDs, tagIDs, newSceneTag)
 }
 
 // BulkRemoveTagsFromScenes removes specific tags from multiple scenes
@@ -242,29 +213,5 @@ func (r *TagRepositoryImpl) BulkRemoveTagsFromScenes(sceneIDs []uint, tagIDs []u
 
 // BulkReplaceTagsForScenes replaces all tags for multiple scenes
 func (r *TagRepositoryImpl) BulkReplaceTagsForScenes(sceneIDs []uint, tagIDs []uint) error {
-	if len(sceneIDs) == 0 {
-		return nil
-	}
-
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("scene_id IN ?", sceneIDs).Delete(&SceneTag{}).Error; err != nil {
-			return err
-		}
-
-		if len(tagIDs) == 0 {
-			return nil
-		}
-
-		sceneTags := make([]SceneTag, 0, len(sceneIDs)*len(tagIDs))
-		for _, sceneID := range sceneIDs {
-			for _, tagID := range tagIDs {
-				sceneTags = append(sceneTags, SceneTag{
-					SceneID: sceneID,
-					TagID:   tagID,
-				})
-			}
-		}
-
-		return tx.Create(&sceneTags).Error
-	})
+	return replaceSceneLinks(r.DB, sceneIDs, tagIDs, newSceneTag)
 }

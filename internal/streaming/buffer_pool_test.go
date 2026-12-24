@@ -7,9 +7,9 @@ import (
 
 func TestNewBufferPool(t *testing.T) {
 	tests := []struct {
-		name       string
-		size       int
-		wantSize   int
+		name     string
+		size     int
+		wantSize int
 	}{
 		{"default size for zero", 0, 262144},
 		{"default size for negative", -1, 262144},
@@ -103,18 +103,6 @@ func BenchmarkBufferPoolGetPut(b *testing.B) {
 		for pb.Next() {
 			buf := bp.Get()
 			bp.Put(buf)
-		}
-	})
-}
-
-func BenchmarkNewBufferEveryTime(b *testing.B) {
-	const bufSize = 262144 // 256KB
-
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			buf := make([]byte, bufSize)
-			_ = buf
 		}
 	})
 }

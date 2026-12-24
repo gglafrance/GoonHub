@@ -52,9 +52,7 @@ const studioOptions = computed(() =>
 
 <template>
     <div>
-        <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-            Studio
-        </label>
+        <label class="mb-1.5 block text-[13px] font-medium text-white"> Studio </label>
         <div v-if="loading" class="text-dim text-xs">Loading studios...</div>
         <div v-else-if="studios.length === 0" class="text-dim text-xs">No studios found</div>
         <UiSelectMenu v-else v-model="selectedStudioUUID" :options="studioOptions" searchable />

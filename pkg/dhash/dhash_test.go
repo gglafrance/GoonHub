@@ -116,53 +116,6 @@ func TestComputeDHash_KnownPixels(t *testing.T) {
 	}
 }
 
-func TestHammingDistance_Identical(t *testing.T) {
-	values := []uint64{0, 1, 0xDEADBEEFCAFEBABE, 0xFFFFFFFFFFFFFFFF}
-	for _, v := range values {
-		got := HammingDistance(v, v)
-		if got != 0 {
-			t.Errorf("HammingDistance(0x%016x, 0x%016x) = %d, want 0", v, v, got)
-		}
-	}
-}
-
-func TestHammingDistance_AllDifferent(t *testing.T) {
-	got := HammingDistance(0x0, 0xFFFFFFFFFFFFFFFF)
-	if got != 64 {
-		t.Fatalf("HammingDistance(0x0, 0xFFFFFFFFFFFFFFFF) = %d, want 64", got)
-	}
-}
-
-func TestHammingDistance_OneBit(t *testing.T) {
-	// Differ by exactly one bit at each possible position
-	for i := uint(0); i < 64; i++ {
-		a := uint64(0)
-		b := uint64(1) << i
-		got := HammingDistance(a, b)
-		if got != 1 {
-			t.Errorf("HammingDistance(0, 1<<%d) = %d, want 1", i, got)
-		}
-	}
-}
-
-func TestHammingDistance_Symmetric(t *testing.T) {
-	pairs := [][2]uint64{
-		{0x0, 0xFFFFFFFFFFFFFFFF},
-		{0x123456789ABCDEF0, 0xFEDCBA9876543210},
-		{0xAAAAAAAAAAAAAAAA, 0x5555555555555555},
-		{42, 0},
-	}
-
-	for _, p := range pairs {
-		ab := HammingDistance(p[0], p[1])
-		ba := HammingDistance(p[1], p[0])
-		if ab != ba {
-			t.Errorf("HammingDistance(0x%016x, 0x%016x) = %d but reverse = %d",
-				p[0], p[1], ab, ba)
-		}
-	}
-}
-
 func TestHammingDistance_TableDriven(t *testing.T) {
 	tests := []struct {
 		name string

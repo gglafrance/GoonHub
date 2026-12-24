@@ -73,6 +73,26 @@ func IsValidSceneType(sceneType string) bool {
 	return false
 }
 
+// SceneResolutionSideSQL is the short side of the frame of the scene aliased "s": its
+// resolution class in any orientation (a portrait 1080x1920 video is 1080p, not 1440p). It is
+// the height when the width is unknown. Resolution filters compare it, as the search index does
+// with Scene.ResolutionSide.
+const SceneResolutionSideSQL = "(CASE WHEN s.width > 0 AND s.width < s.height THEN s.width ELSE s.height END)"
+
+// ResolutionSide is the short side of the frame (see SceneResolutionSideSQL).
+func (s *Scene) ResolutionSide() int {
+	return ResolutionSide(s.Width, s.Height)
+}
+
+// ResolutionSide is the short side of a width x height frame, the height when the width is
+// unknown.
+func ResolutionSide(width, height int) int {
+	if width > 0 && width < height {
+		return width
+	}
+	return height
+}
+
 type Scene struct {
 	ID               uint           `gorm:"primarykey" json:"id"`
 	CreatedAt        time.Time      `json:"created_at"`
@@ -109,15 +129,16 @@ type Scene struct {
 	StudioID         *uint          `json:"studio_id"`
 	ReleaseDate      *time.Time     `json:"release_date" gorm:"type:date"`
 	PornDBSceneID    string         `json:"porndb_scene_id" gorm:"column:porndb_scene_id"`
+	SourceURL        string         `json:"source_url" gorm:"column:source_url"`
 	Origin           string         `json:"origin" gorm:"size:100"`
 	Type             string         `json:"type" gorm:"size:50"`
 	PreviewVideoPath string         `json:"preview_video_path"`
-	IsCorrupted       bool           `json:"is_corrupted" gorm:"default:false"`
-	TrashedAt         *time.Time     `json:"trashed_at,omitempty" gorm:"index"`
-	AudioFingerprint  []byte         `json:"-" gorm:"column:audio_fingerprint"`
-	VisualFingerprint []byte         `json:"-" gorm:"column:visual_fingerprint"`
-	FingerprintType   *string        `json:"fingerprint_type,omitempty" gorm:"column:fingerprint_type;size:10"`
-	FingerprintAt     *time.Time     `json:"fingerprint_at,omitempty" gorm:"column:fingerprint_at"`
+	IsCorrupted      bool           `json:"is_corrupted" gorm:"default:false"`
+	TrashedAt        *time.Time     `json:"trashed_at,omitempty" gorm:"index"`
+	// The audio/visual fingerprint columns (most of the table size) are not mapped: they
+	// are written by UpdateFingerprint and read by GetFingerprints only.
+	FingerprintType *string    `json:"fingerprint_type,omitempty" gorm:"column:fingerprint_type;size:10"`
+	FingerprintAt   *time.Time `json:"fingerprint_at,omitempty" gorm:"column:fingerprint_at"`
 }
 
 func (Scene) TableName() string {

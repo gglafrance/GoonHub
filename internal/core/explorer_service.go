@@ -3,8 +3,6 @@ package core
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
@@ -27,6 +25,8 @@ type ExplorerService struct {
 	metadataPath     string
 	searchService    *SearchService
 	fingerprintIndex SceneFingerprintIndex
+	studioResolver   StudioNameResolver
+	mediaGuard       *MediaFileGuard
 }
 
 // NewExplorerService creates a new ExplorerService
@@ -41,6 +41,7 @@ func NewExplorerService(
 	logger *zap.Logger,
 	metadataPath string,
 	fingerprintIndex SceneFingerprintIndex,
+	mediaGuard *MediaFileGuard,
 ) *ExplorerService {
 	return &ExplorerService{
 		explorerRepo:     explorerRepo,
@@ -53,6 +54,7 @@ func NewExplorerService(
 		logger:           logger,
 		metadataPath:     metadataPath,
 		fingerprintIndex: fingerprintIndex,
+		mediaGuard:       mediaGuard,
 	}
 }
 
@@ -87,6 +89,21 @@ func (s *ExplorerService) GetStoragePathsWithCounts() ([]data.StoragePathWithCou
 	return paths, nil
 }
 
+// findStoragePath returns the storage path of a folder request.
+func (s *ExplorerService) findStoragePath(id uint) (*data.StoragePath, error) {
+	storagePath, err := s.storagePathRepo.GetByID(id)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NewNotFoundError("storage path", id)
+		}
+		return nil, apperrors.NewInternalError("failed to get storage path", err)
+	}
+	if storagePath == nil {
+		return nil, apperrors.NewNotFoundError("storage path", id)
+	}
+	return storagePath, nil
+}
+
 // GetFolderContents returns the contents of a folder (subfolders and scenes)
 func (s *ExplorerService) GetFolderContents(storagePathID uint, folderPath string, page, limit int) (*FolderContentsResponse, error) {
 	if page < 1 {
@@ -96,16 +113,9 @@ func (s *ExplorerService) GetFolderContents(storagePathID uint, folderPath strin
 		limit = 24
 	}
 
-	// Verify storage path exists
-	storagePath, err := s.storagePathRepo.GetByID(storagePathID)
+	storagePath, err := s.findStoragePath(storagePathID)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, apperrors.NewNotFoundError("storage path", storagePathID)
-		}
-		return nil, apperrors.NewInternalError("failed to get storage path", err)
-	}
-	if storagePath == nil {
-		return nil, apperrors.NewNotFoundError("storage path", storagePathID)
+		return nil, err
 	}
 
 	// Get subfolders
@@ -153,16 +163,8 @@ func (s *ExplorerService) GetFolderSceneIDs(storagePathID uint, folderPath strin
 
 // GetFolderSceneIDsFiltered returns scene IDs in a folder with optional filters applied
 func (s *ExplorerService) GetFolderSceneIDsFiltered(req FolderSceneIDsRequest) ([]uint, error) {
-	// Verify storage path exists
-	storagePath, err := s.storagePathRepo.GetByID(req.StoragePathID)
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, apperrors.NewNotFoundError("storage path", req.StoragePathID)
-		}
-		return nil, apperrors.NewInternalError("failed to get storage path", err)
-	}
-	if storagePath == nil {
-		return nil, apperrors.NewNotFoundError("storage path", req.StoragePathID)
+	if _, err := s.findStoragePath(req.StoragePathID); err != nil {
+		return nil, err
 	}
 
 	// Get all scene IDs in the folder first
@@ -232,76 +234,16 @@ type BulkUpdateTagsRequest struct {
 
 // BulkUpdateTags updates tags for multiple scenes using batch operations
 func (s *ExplorerService) BulkUpdateTags(req BulkUpdateTagsRequest) (int, error) {
-	if len(req.SceneIDs) == 0 {
-		return 0, apperrors.NewValidationError("at least one scene ID is required")
-	}
-
-	if req.Mode != "add" && req.Mode != "remove" && req.Mode != "replace" {
-		return 0, apperrors.NewValidationError("mode must be 'add', 'remove', or 'replace'")
-	}
-
-	// Verify all scenes exist
-	scenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
-	if err != nil {
-		return 0, apperrors.NewInternalError("failed to verify scenes", err)
-	}
-	if len(scenes) != len(req.SceneIDs) {
-		return 0, apperrors.NewValidationError("one or more scenes not found")
-	}
-
-	// Verify tags exist for add/replace modes
-	if (req.Mode == "add" || req.Mode == "replace") && len(req.TagIDs) > 0 {
-		tags, err := s.tagRepo.GetByIDs(req.TagIDs)
-		if err != nil {
-			return 0, apperrors.NewInternalError("failed to verify tags", err)
-		}
-		if len(tags) != len(req.TagIDs) {
-			return 0, apperrors.NewValidationError("one or more tags not found")
-		}
-	}
-
-	// Perform bulk operation based on mode
-	switch req.Mode {
-	case "add":
-		if err := s.tagRepo.BulkAddTagsToScenes(req.SceneIDs, req.TagIDs); err != nil {
-			return 0, apperrors.NewInternalError("failed to add tags", err)
-		}
-	case "remove":
-		if err := s.tagRepo.BulkRemoveTagsFromScenes(req.SceneIDs, req.TagIDs); err != nil {
-			return 0, apperrors.NewInternalError("failed to remove tags", err)
-		}
-	case "replace":
-		if err := s.tagRepo.BulkReplaceTagsForScenes(req.SceneIDs, req.TagIDs); err != nil {
-			return 0, apperrors.NewInternalError("failed to replace tags", err)
-		}
-	}
-
-	// Batch update search index
-	if s.indexer != nil {
-		// Refresh scenes with updated associations
-		updatedScenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
-		if err != nil {
-			s.logger.Warn("Failed to fetch scenes for index update", zap.Error(err))
-		} else if err := s.indexer.BulkUpdateSceneIndex(updatedScenes); err != nil {
-			s.logger.Warn("Failed to bulk update search index", zap.Error(err))
-		}
-	}
-
-	// Emit single bulk update event
-	if s.eventBus != nil {
-		s.eventBus.Publish(SceneEvent{
-			Type:    "scenes_bulk_updated",
-			SceneID: 0, // Bulk operation
-		})
-	}
-
-	s.logger.Info("Bulk tag update completed",
-		zap.Int("updated", len(req.SceneIDs)),
-		zap.Int("total", len(req.SceneIDs)),
-		zap.String("mode", req.Mode),
-	)
-
-	return len(req.SceneIDs), nil
+	return s.bulkUpdateAssociations(req.SceneIDs, req.TagIDs, req.Mode, bulkAssociation{
+		kind: "tag",
+		count: func(ids []uint) (int, error) {
+			tags, err := s.tagRepo.GetByIDs(ids)
+			return len(tags), err
+		},
+		add:     s.tagRepo.BulkAddTagsToScenes,
+		remove:  s.tagRepo.BulkRemoveTagsFromScenes,
+		replace: s.tagRepo.BulkReplaceTagsForScenes,
+	})
 }
 
 // BulkUpdateActorsRequest represents a request to bulk update actors
@@ -313,76 +255,89 @@ type BulkUpdateActorsRequest struct {
 
 // BulkUpdateActors updates actors for multiple scenes using batch operations
 func (s *ExplorerService) BulkUpdateActors(req BulkUpdateActorsRequest) (int, error) {
-	if len(req.SceneIDs) == 0 {
+	return s.bulkUpdateAssociations(req.SceneIDs, req.ActorIDs, req.Mode, bulkAssociation{
+		kind: "actor",
+		count: func(ids []uint) (int, error) {
+			actors, err := s.actorRepo.GetByIDs(ids)
+			return len(actors), err
+		},
+		add:     s.actorRepo.BulkAddActorsToScenes,
+		remove:  s.actorRepo.BulkRemoveActorsFromScenes,
+		replace: s.actorRepo.BulkReplaceActorsForScenes,
+	})
+}
+
+// bulkAssociation is a kind of entity linked to scenes ("tag", "actor") for the bulk updates.
+type bulkAssociation struct {
+	kind string
+	// count returns how many of the entities exist
+	count                func(ids []uint) (int, error)
+	add, remove, replace func(sceneIDs, entityIDs []uint) error
+}
+
+// bulkUpdateAssociations adds, removes or replaces (mode) the entities of the scenes, then
+// updates the search index and tells the clients.
+func (s *ExplorerService) bulkUpdateAssociations(sceneIDs, entityIDs []uint, mode string, a bulkAssociation) (int, error) {
+	if len(sceneIDs) == 0 {
 		return 0, apperrors.NewValidationError("at least one scene ID is required")
 	}
 
-	if req.Mode != "add" && req.Mode != "remove" && req.Mode != "replace" {
+	if mode != "add" && mode != "remove" && mode != "replace" {
 		return 0, apperrors.NewValidationError("mode must be 'add', 'remove', or 'replace'")
 	}
 
 	// Verify all scenes exist
-	scenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
+	scenes, err := s.sceneRepo.GetByIDs(sceneIDs)
 	if err != nil {
 		return 0, apperrors.NewInternalError("failed to verify scenes", err)
 	}
-	if len(scenes) != len(req.SceneIDs) {
+	if len(scenes) != len(sceneIDs) {
 		return 0, apperrors.NewValidationError("one or more scenes not found")
 	}
 
-	// Verify actors exist for add/replace modes
-	if (req.Mode == "add" || req.Mode == "replace") && len(req.ActorIDs) > 0 {
-		actors, err := s.actorRepo.GetByIDs(req.ActorIDs)
+	// Verify the tags or actors exist for add/replace modes
+	if mode != "remove" && len(entityIDs) > 0 {
+		found, err := a.count(entityIDs)
 		if err != nil {
-			return 0, apperrors.NewInternalError("failed to verify actors", err)
+			return 0, apperrors.NewInternalError("failed to verify "+a.kind+"s", err)
 		}
-		if len(actors) != len(req.ActorIDs) {
-			return 0, apperrors.NewValidationError("one or more actors not found")
-		}
-	}
-
-	// Perform bulk operation based on mode
-	switch req.Mode {
-	case "add":
-		if err := s.actorRepo.BulkAddActorsToScenes(req.SceneIDs, req.ActorIDs); err != nil {
-			return 0, apperrors.NewInternalError("failed to add actors", err)
-		}
-	case "remove":
-		if err := s.actorRepo.BulkRemoveActorsFromScenes(req.SceneIDs, req.ActorIDs); err != nil {
-			return 0, apperrors.NewInternalError("failed to remove actors", err)
-		}
-	case "replace":
-		if err := s.actorRepo.BulkReplaceActorsForScenes(req.SceneIDs, req.ActorIDs); err != nil {
-			return 0, apperrors.NewInternalError("failed to replace actors", err)
+		if found != len(entityIDs) {
+			return 0, apperrors.NewValidationError("one or more " + a.kind + "s not found")
 		}
 	}
 
-	// Batch update search index
+	write := map[string]func(sceneIDs, entityIDs []uint) error{"add": a.add, "remove": a.remove, "replace": a.replace}[mode]
+	if err := write(sceneIDs, entityIDs); err != nil {
+		return 0, apperrors.NewInternalError("failed to "+mode+" "+a.kind+"s", err)
+	}
+
+	// Batch update search index. The scene rows are unchanged (only their associations, which
+	// the indexer reads itself): the scenes verified above are indexed.
 	if s.indexer != nil {
-		// Refresh scenes with updated associations
-		updatedScenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
-		if err != nil {
-			s.logger.Warn("Failed to fetch scenes for index update", zap.Error(err))
-		} else if err := s.indexer.BulkUpdateSceneIndex(updatedScenes); err != nil {
+		if err := s.indexer.BulkUpdateSceneIndex(scenes); err != nil {
 			s.logger.Warn("Failed to bulk update search index", zap.Error(err))
 		}
 	}
 
-	// Emit single bulk update event
+	s.publishBulkEvent("scenes_bulk_updated")
+
+	s.logger.Info("Bulk "+a.kind+" update completed",
+		zap.Int("updated", len(sceneIDs)),
+		zap.Int("total", len(sceneIDs)),
+		zap.String("mode", mode),
+	)
+
+	return len(sceneIDs), nil
+}
+
+// publishBulkEvent tells the clients that several scenes changed.
+func (s *ExplorerService) publishBulkEvent(eventType string) {
 	if s.eventBus != nil {
 		s.eventBus.Publish(SceneEvent{
-			Type:    "scenes_bulk_updated",
+			Type:    eventType,
 			SceneID: 0, // Bulk operation
 		})
 	}
-
-	s.logger.Info("Bulk actor update completed",
-		zap.Int("updated", len(req.SceneIDs)),
-		zap.Int("total", len(req.SceneIDs)),
-		zap.String("mode", req.Mode),
-	)
-
-	return len(req.SceneIDs), nil
 }
 
 // BulkUpdateStudioRequest represents a request to bulk update studio
@@ -397,16 +352,17 @@ func (s *ExplorerService) BulkUpdateStudio(req BulkUpdateStudioRequest) (int, er
 		return 0, apperrors.NewValidationError("at least one scene ID is required")
 	}
 
-	// Verify all scenes exist
-	scenes, err := s.sceneRepo.GetByIDs(req.SceneIDs)
+	// Verify all scenes exist (their rows are read after the update, for the index)
+	allExist, err := s.sceneRepo.AllExist(req.SceneIDs)
 	if err != nil {
 		return 0, apperrors.NewInternalError("failed to verify scenes", err)
 	}
-	if len(scenes) != len(req.SceneIDs) {
+	if !allExist {
 		return 0, apperrors.NewValidationError("one or more scenes not found")
 	}
 
-	// Perform bulk update
+	// Perform bulk update (an alias becomes the studio's name)
+	req.Studio = canonicalStudioName(s.studioResolver, req.Studio)
 	if err := s.sceneRepo.BulkUpdateStudio(req.SceneIDs, req.Studio); err != nil {
 		return 0, apperrors.NewInternalError("failed to update studio", err)
 	}
@@ -422,13 +378,7 @@ func (s *ExplorerService) BulkUpdateStudio(req BulkUpdateStudioRequest) (int, er
 		}
 	}
 
-	// Emit single bulk update event
-	if s.eventBus != nil {
-		s.eventBus.Publish(SceneEvent{
-			Type:    "scenes_bulk_updated",
-			SceneID: 0, // Bulk operation
-		})
-	}
+	s.publishBulkEvent("scenes_bulk_updated")
 
 	s.logger.Info("Bulk studio update completed",
 		zap.Int("updated", len(req.SceneIDs)),
@@ -441,7 +391,8 @@ func (s *ExplorerService) BulkUpdateStudio(req BulkUpdateStudioRequest) (int, er
 
 // BulkDeleteScenes deletes multiple scenes.
 // If permanent is false, scenes are moved to trash (files preserved).
-// If permanent is true, scenes are hard deleted (files removed).
+// If permanent is true, scenes are hard deleted (files removed, except video files under a
+// read-only storage path, which are kept).
 func (s *ExplorerService) BulkDeleteScenes(sceneIDs []uint, permanent bool) (int, error) {
 	if len(sceneIDs) == 0 {
 		return 0, apperrors.NewValidationError("at least one scene ID is required")
@@ -492,6 +443,7 @@ func (s *ExplorerService) BulkDeleteScenes(sceneIDs []uint, permanent bool) (int
 				)
 				continue
 			}
+			s.mediaGuard.NotifySceneTrashed(scene.ID)
 		}
 
 		deletedIDs = append(deletedIDs, scene.ID)
@@ -513,12 +465,7 @@ func (s *ExplorerService) BulkDeleteScenes(sceneIDs []uint, permanent bool) (int
 	if permanent {
 		eventType = "scenes_bulk_deleted"
 	}
-	if s.eventBus != nil {
-		s.eventBus.Publish(SceneEvent{
-			Type:    eventType,
-			SceneID: 0, // Bulk operation
-		})
-	}
+	s.publishBulkEvent(eventType)
 
 	action := "trashed"
 	if permanent {
@@ -536,56 +483,19 @@ func (s *ExplorerService) BulkDeleteScenes(sceneIDs []uint, permanent bool) (int
 	return deleted, nil
 }
 
-// deleteSceneFiles removes all physical files associated with a scene
+// deleteSceneFiles removes all physical files associated with a scene. The video file is kept
+// when it is under a read-only storage path; generated files are always removed.
 func (s *ExplorerService) deleteSceneFiles(scene *data.Scene) {
-	// Remove scene file
-	if scene.StoredPath != "" {
-		if err := os.Remove(scene.StoredPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("Failed to delete scene file",
-				zap.Uint("id", scene.ID),
-				zap.String("path", scene.StoredPath),
-				zap.Error(err),
-			)
-		}
-	}
+	// Remove scene file (unless protected by a read-only storage path)
+	s.mediaGuard.RemoveSceneFile(scene)
 
-	// Remove thumbnail
-	if scene.ThumbnailPath != "" {
-		if err := os.Remove(scene.ThumbnailPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("Failed to delete thumbnail",
-				zap.Uint("id", scene.ID),
-				zap.String("path", scene.ThumbnailPath),
-				zap.Error(err),
-			)
-		}
-	}
-
-	// Remove sprite sheets (pattern: {id}_sheet_*.jpg)
-	if scene.SpriteSheetPath != "" && s.metadataPath != "" {
-		spriteDir := filepath.Join(s.metadataPath, "sprites")
-		spritePattern := filepath.Join(spriteDir, fmt.Sprintf("%d_sheet_*.jpg", scene.ID))
-		files, _ := filepath.Glob(spritePattern)
-		for _, file := range files {
-			if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
-				s.logger.Warn("Failed to delete sprite sheet",
-					zap.Uint("id", scene.ID),
-					zap.String("path", file),
-					zap.Error(err),
-				)
-			}
-		}
-	}
-
-	// Remove VTT file
-	if scene.VttPath != "" {
-		if err := os.Remove(scene.VttPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("Failed to delete VTT file",
-				zap.Uint("id", scene.ID),
-				zap.String("path", scene.VttPath),
-				zap.Error(err),
-			)
-		}
-	}
+	removeGeneratedSceneFiles(s.metadataPath, scene, func(path string, err error) {
+		s.logger.Warn("Failed to delete a generated file",
+			zap.Uint("scene_id", scene.ID),
+			zap.String("path", path),
+			zap.Error(err),
+		)
+	})
 }
 
 // FolderSearchRequest represents a request to search within a folder
@@ -615,14 +525,18 @@ type FolderSearchResponse struct {
 
 // SceneMatchInfo contains minimal data for bulk PornDB matching
 type SceneMatchInfo struct {
-	ID               uint     `json:"id"`
-	Title            string   `json:"title"`
-	OriginalFilename string   `json:"original_filename"`
+	ID    uint   `json:"id"`
+	Title string `json:"title"`
+	// OriginalFilename and Size are omitted by the API without files:view_paths /
+	// files:view_size
+	OriginalFilename *string  `json:"original_filename,omitempty"`
 	PornDBSceneID    *string  `json:"porndb_scene_id"`
 	Actors           []string `json:"actors"`
 	Studio           *string  `json:"studio"`
 	ThumbnailPath    string   `json:"thumbnail_path"`
 	Duration         int      `json:"duration"`
+	// Size is the file size in bytes (0 when unknown), summed by the bulk toolbar
+	Size *int64 `json:"size,omitempty"`
 }
 
 // GetScenesMatchInfo returns minimal scene data needed for bulk PornDB matching
@@ -669,12 +583,13 @@ func (s *ExplorerService) GetScenesMatchInfo(sceneIDs []uint) ([]SceneMatchInfo,
 		result = append(result, SceneMatchInfo{
 			ID:               scene.ID,
 			Title:            scene.Title,
-			OriginalFilename: scene.OriginalFilename,
+			OriginalFilename: &scene.OriginalFilename,
 			PornDBSceneID:    porndbID,
 			Actors:           actorNames,
 			Studio:           studio,
 			ThumbnailPath:    scene.ThumbnailPath,
 			Duration:         scene.Duration,
+			Size:             &scene.Size,
 		})
 	}
 
@@ -695,16 +610,8 @@ func (s *ExplorerService) SearchInFolder(req FolderSearchRequest) (*FolderSearch
 		req.Limit = 24
 	}
 
-	// Verify storage path exists
-	storagePath, err := s.storagePathRepo.GetByID(req.StoragePathID)
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, apperrors.NewNotFoundError("storage path", req.StoragePathID)
-		}
-		return nil, apperrors.NewInternalError("failed to get storage path", err)
-	}
-	if storagePath == nil {
-		return nil, apperrors.NewNotFoundError("storage path", req.StoragePathID)
+	if _, err := s.findStoragePath(req.StoragePathID); err != nil {
+		return nil, err
 	}
 
 	// Get all scene IDs in the folder

@@ -2,11 +2,14 @@ import type {
     PlaylistListItem,
     PlaylistDetail,
     CreatePlaylistInput,
+    CreatePlaylistResult,
     UpdatePlaylistInput,
     PlaylistSortOption,
     PlaylistOwnerFilter,
     PlaylistVisibilityFilter,
+    PlaylistKindFilter,
 } from '~/types/playlist';
+import type { SavedSearchFilters } from '~/types/saved_search';
 
 export const usePlaylistStore = defineStore('playlist', () => {
     const api = useApiPlaylists();
@@ -25,17 +28,47 @@ export const usePlaylistStore = defineStore('playlist', () => {
     const isLoadingDetail = ref(false);
     const detailError = ref('');
 
+    // Rules handed from the search page to a new smart playlist ("Smart playlist" button)
+    const smartDraft = ref<SavedSearchFilters | null>(null);
+
+    // Edits of a collaborative playlist (docs/COLLABORATIVE_PLAYLISTS.md): a reorder or bulk
+    // removal made on an older version of the items is refused (409); the playlist is reloaded
+    // and this notice tells the user
+    const editNotice = ref('');
+    const versionOf = (uuid: string) =>
+        currentPlaylist.value?.uuid === uuid ? currentPlaylist.value.items_version : undefined;
+    const editFailed = async (uuid: string, e: unknown, failure: string) => {
+        if (isPlaylistVersionConflict(e)) {
+            editNotice.value =
+                'Someone else changed this playlist meanwhile: it was reloaded, try again.';
+        } else {
+            error.value = e instanceof Error ? e.message : failure;
+            editNotice.value = error.value;
+        }
+        if (currentPlaylist.value?.uuid === uuid) await loadPlaylist(uuid, true);
+    };
+
     // Filters
     const ownerFilter = ref<PlaylistOwnerFilter>('me');
+    // The user listed by the 'user' scope (a profile's "See all")
+    const userIdFilter = ref(0);
     const visibilityFilter = ref<PlaylistVisibilityFilter>('');
+    const kindFilter = ref<PlaylistKindFilter>('');
     const sortOrder = ref<PlaylistSortOption>('created_at_desc');
     const tagFilter = ref<number[]>([]);
     const searchQuery = ref('');
 
     const totalPages = computed(() => Math.ceil(total.value / limit.value));
 
+    // Params and data version of the list held: back on the same list (Back from a playlist or
+    // a scene), it stays on screen while it refreshes instead of flashing a spinner
+    let listKey = '';
+    let listVersion = -1;
+    let listSeq = 0;
+
     const loadPlaylists = async () => {
-        isLoading.value = true;
+        const version = currentDataVersion();
+        const seq = ++listSeq;
         error.value = '';
 
         try {
@@ -45,9 +78,15 @@ export const usePlaylistStore = defineStore('playlist', () => {
                 owner: ownerFilter.value,
                 sort: sortOrder.value,
             };
+            if (ownerFilter.value === 'user') {
+                params.user_id = userIdFilter.value;
+            }
 
             if (visibilityFilter.value) {
                 params.visibility = visibilityFilter.value;
+            }
+            if (kindFilter.value) {
+                params.kind = kindFilter.value;
             }
             if (tagFilter.value.length > 0) {
                 params.tag_ids = tagFilter.value.join(',');
@@ -56,22 +95,41 @@ export const usePlaylistStore = defineStore('playlist', () => {
                 params.search = searchQuery.value;
             }
 
+            const key = JSON.stringify(params);
+            if (key !== listKey || version !== listVersion) isLoading.value = true;
             const result = await api.fetchPlaylists(params);
+            if (seq !== listSeq) return;
             playlists.value = result.data;
             total.value = result.pagination.total_items;
+            listKey = key;
+            listVersion = version;
         } catch (e: unknown) {
+            if (seq !== listSeq) return;
             error.value = e instanceof Error ? e.message : 'Failed to load playlists';
+            listKey = '';
         } finally {
-            isLoading.value = false;
+            if (seq === listSeq) isLoading.value = false;
         }
     };
 
-    const loadPlaylist = async (uuid: string) => {
-        isLoadingDetail.value = true;
+    let detailVersion = -1;
+
+    // inPlace: a reload after an edit made on the playlist page (reorder, remove, rules): the
+    // playlist stays on screen meanwhile, so its player and scroll position are kept
+    const loadPlaylist = async (uuid: string, inPlace = false) => {
+        const version = currentDataVersion();
+        // Same playlist already held and nothing edited since: refresh it in place
+        const held = currentPlaylist.value?.uuid === uuid && (inPlace || version === detailVersion);
+        if (!held) {
+            currentPlaylist.value = null;
+            isLoadingDetail.value = true;
+        }
         detailError.value = '';
 
         try {
-            currentPlaylist.value = await api.fetchPlaylist(uuid);
+            const result = await api.fetchPlaylist(uuid);
+            currentPlaylist.value = result;
+            detailVersion = version;
         } catch (e: unknown) {
             detailError.value = e instanceof Error ? e.message : 'Failed to load playlist';
         } finally {
@@ -79,7 +137,9 @@ export const usePlaylistStore = defineStore('playlist', () => {
         }
     };
 
-    const createPlaylist = async (input: CreatePlaylistInput): Promise<PlaylistListItem | null> => {
+    const createPlaylist = async (
+        input: CreatePlaylistInput,
+    ): Promise<CreatePlaylistResult | null> => {
         try {
             const result = await api.createPlaylist(input);
             await loadPlaylists();
@@ -146,6 +206,8 @@ export const usePlaylistStore = defineStore('playlist', () => {
                     (s) => s.scene.id !== sceneID,
                 );
                 currentPlaylist.value.scene_count--;
+                // The items version moved on
+                void loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
@@ -156,30 +218,82 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     const removeScenes = async (uuid: string, sceneIDs: number[]): Promise<boolean> => {
         try {
-            await api.removeScenes(uuid, sceneIDs);
+            await api.removeScenes(uuid, sceneIDs, versionOf(uuid));
             if (currentPlaylist.value?.uuid === uuid) {
                 const removedSet = new Set(sceneIDs);
                 currentPlaylist.value.scenes = currentPlaylist.value.scenes.filter(
                     (s) => !removedSet.has(s.scene.id),
                 );
                 currentPlaylist.value.scene_count -= sceneIDs.length;
+                void loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
-            error.value = e instanceof Error ? e.message : 'Failed to remove scenes';
+            await editFailed(uuid, e, 'Failed to remove scenes');
             return false;
         }
     };
 
     const reorderScenes = async (uuid: string, sceneIDs: number[]): Promise<boolean> => {
+        const held = currentPlaylist.value;
+        if (held?.uuid === uuid) {
+            // Moves the rows right away; the server order is reloaded after
+            const byId = new Map(held.scenes.map((s) => [s.scene.id, s]));
+            const next = sceneIDs.map((id) => byId.get(id)).filter((s) => s !== undefined);
+            if (next.length === held.scenes.length) held.scenes = next;
+        }
         try {
-            await api.reorderScenes(uuid, sceneIDs);
+            await api.reorderScenes(
+                uuid,
+                sceneIDs,
+                held?.uuid === uuid ? held.items_version : undefined,
+            );
             if (currentPlaylist.value?.uuid === uuid) {
-                await loadPlaylist(uuid);
+                await loadPlaylist(uuid, true);
             }
             return true;
         } catch (e: unknown) {
-            error.value = e instanceof Error ? e.message : 'Failed to reorder scenes';
+            await editFailed(uuid, e, 'Failed to reorder scenes');
+            return false;
+        }
+    };
+
+    // Marker playlists
+    const removeMarkers = async (uuid: string, markerIDs: number[]): Promise<boolean> => {
+        try {
+            if (markerIDs.length === 1) await api.removeMarker(uuid, markerIDs[0]!);
+            else await api.removeMarkers(uuid, markerIDs, versionOf(uuid));
+            if (currentPlaylist.value?.uuid === uuid) {
+                // Counts and duration come from the server
+                await loadPlaylist(uuid, true);
+            }
+            return true;
+        } catch (e: unknown) {
+            await editFailed(uuid, e, 'Failed to remove markers');
+            return false;
+        }
+    };
+
+    const reorderMarkers = async (uuid: string, markerIDs: number[]): Promise<boolean> => {
+        const held = currentPlaylist.value;
+        if (held?.uuid === uuid) {
+            // Moves the rows right away; the server order is reloaded after
+            const byId = new Map(held.markers.map((m) => [m.marker.id, m]));
+            const next = markerIDs.map((id) => byId.get(id)).filter((m) => m !== undefined);
+            if (next.length === held.markers.length) held.markers = next;
+        }
+        try {
+            await api.reorderMarkers(
+                uuid,
+                markerIDs,
+                held?.uuid === uuid ? held.items_version : undefined,
+            );
+            if (currentPlaylist.value?.uuid === uuid) {
+                await loadPlaylist(uuid, true);
+            }
+            return true;
+        } catch (e: unknown) {
+            await editFailed(uuid, e, 'Failed to reorder markers');
             return false;
         }
     };
@@ -220,7 +334,9 @@ export const usePlaylistStore = defineStore('playlist', () => {
 
     const resetFilters = () => {
         ownerFilter.value = 'me';
+        userIdFilter.value = 0;
         visibilityFilter.value = '';
+        kindFilter.value = '';
         sortOrder.value = 'created_at_desc';
         tagFilter.value = [];
         searchQuery.value = '';
@@ -242,9 +358,14 @@ export const usePlaylistStore = defineStore('playlist', () => {
         isLoadingDetail,
         detailError,
 
+        smartDraft,
+        editNotice,
+
         // Filters
         ownerFilter,
+        userIdFilter,
         visibilityFilter,
+        kindFilter,
         sortOrder,
         tagFilter,
         searchQuery,
@@ -259,6 +380,8 @@ export const usePlaylistStore = defineStore('playlist', () => {
         removeScene,
         removeScenes,
         reorderScenes,
+        removeMarkers,
+        reorderMarkers,
         toggleLike,
         updateProgress,
         resetFilters,

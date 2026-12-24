@@ -20,21 +20,21 @@ func newTestFeeder(t *testing.T) (*JobQueueFeeder, *mocks.MockJobHistoryReposito
 
 	tmpDir := t.TempDir()
 	cfg := config.ProcessingConfig{
-		ThumbnailDir:          tmpDir,
-		SpriteDir:             tmpDir,
-		VttDir:                tmpDir,
-		MetadataWorkers:       1,
-		ThumbnailWorkers:      1,
-		SpritesWorkers:        1,
-		MaxFrameDimension:     320,
+		ThumbnailDir:           tmpDir,
+		SpriteDir:              tmpDir,
+		VttDir:                 tmpDir,
+		MetadataWorkers:        1,
+		ThumbnailWorkers:       1,
+		SpritesWorkers:         1,
+		MaxFrameDimension:      320,
 		MaxFrameDimensionLarge: 960,
-		FrameQuality:          75,
-		FrameQualityLg:        85,
-		FrameQualitySprites:   60,
-		SpritesConcurrency:    2,
-		FrameInterval:         5,
-		GridCols:              5,
-		GridRows:              5,
+		FrameQuality:           75,
+		FrameQualityLg:         85,
+		FrameQualitySprites:    60,
+		SpritesConcurrency:     2,
+		FrameInterval:          5,
+		GridCols:               5,
+		GridRows:               5,
 	}
 
 	poolManager := processing.NewPoolManager(cfg, zap.NewNop(), nil, nil, nil)
@@ -116,7 +116,9 @@ func TestSubmitJobToPool_AnimatedThumbnailsDurationZero(t *testing.T) {
 }
 
 func TestSubmitJobToPool_ThumbnailWithDuration(t *testing.T) {
-	feeder, _, _ := newTestFeeder(t)
+	feeder, _, sceneRepo := newTestFeeder(t)
+	// The worker may start the job before the pool stops; without ffmpeg it then fails.
+	sceneRepo.EXPECT().UpdateProcessingStatus(gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 
 	// Start the pool so submissions work
 	feeder.poolManager.Start()
@@ -141,7 +143,9 @@ func TestSubmitJobToPool_ThumbnailWithDuration(t *testing.T) {
 }
 
 func TestSubmitJobToPool_SpritesWithDuration(t *testing.T) {
-	feeder, _, _ := newTestFeeder(t)
+	feeder, _, sceneRepo := newTestFeeder(t)
+	// The worker may start the job before the pool stops; without ffmpeg it then fails.
+	sceneRepo.EXPECT().UpdateProcessingStatus(gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
 
 	// Start the pool so submissions work
 	feeder.poolManager.Start()

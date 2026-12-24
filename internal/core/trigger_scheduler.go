@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"goonhub/internal/data"
 	"sync"
@@ -86,7 +87,7 @@ func (s *TriggerScheduler) loadSchedules() error {
 	}
 
 	for _, cfg := range configs {
-		if cfg.Phase == "fingerprint" && !s.processingService.IsDuplicationEnabled() {
+		if cfg.Phase == data.PhaseFingerprint && !s.processingService.IsDuplicationEnabled() {
 			continue
 		}
 		if cfg.TriggerType != "scheduled" || cfg.CronExpression == nil {
@@ -119,7 +120,7 @@ func (s *TriggerScheduler) loadSchedules() error {
 }
 
 func (s *TriggerScheduler) runScheduledPhase(phase string) {
-	if phase == "fingerprint" && !s.processingService.IsDuplicationEnabled() {
+	if phase == data.PhaseFingerprint && !s.processingService.IsDuplicationEnabled() {
 		s.logger.Debug("Skipping scheduled fingerprint phase because duplication detection is disabled")
 		return
 	}
@@ -150,14 +151,11 @@ func (s *TriggerScheduler) runScheduledPhase(phase string) {
 		zap.Int("count", len(scenes)),
 	)
 
-	for _, scene := range scenes {
-		if err := s.processingService.SubmitPhase(scene.ID, phase); err != nil {
-			s.logger.Error("Failed to submit scheduled phase job",
-				zap.Uint("scene_id", scene.ID),
-				zap.String("phase", phase),
-				zap.Error(err),
-			)
-		}
+	if failed := s.processingService.SubmitPhaseForScenes(phase, scenes); failed > 0 {
+		s.logger.Error("Failed to submit scheduled phase jobs",
+			zap.String("phase", phase),
+			zap.Int("failed", failed),
+		)
 	}
 }
 
@@ -175,7 +173,7 @@ func (s *TriggerScheduler) runScheduledScan() {
 	}
 
 	s.logger.Info("Starting scheduled library scan")
-	if _, err := s.scanService.StartScan(nil); err != nil {
+	if _, err := s.scanService.StartScan(context.Background()); err != nil {
 		s.logger.Error("Failed to start scheduled library scan", zap.Error(err))
 	}
 }

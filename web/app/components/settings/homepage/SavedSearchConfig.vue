@@ -52,9 +52,7 @@ const searchOptions = computed(() =>
 
 <template>
     <div>
-        <label class="text-dim mb-1.5 block text-[11px] font-medium tracking-wider uppercase">
-            Saved Search
-        </label>
+        <label class="mb-1.5 block text-[13px] font-medium text-white"> Saved Search </label>
         <div v-if="loading" class="text-dim text-xs">Loading saved searches...</div>
         <div v-else-if="savedSearches.length === 0" class="text-dim text-xs">
             No saved searches found. Create one from the search page first.

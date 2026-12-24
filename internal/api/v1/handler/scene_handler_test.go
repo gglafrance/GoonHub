@@ -218,7 +218,7 @@ func TestStreamScene_FileNotOnDisk(t *testing.T) {
 	handler, sceneRepo, _ := newTestSceneHandler(t)
 
 	scene := &data.Scene{ID: 1, StoredPath: "/nonexistent/path/video.mp4"}
-	sceneRepo.EXPECT().GetByID(uint(1)).Return(scene, nil)
+	sceneRepo.EXPECT().GetByID(uint(1)).Return(scene, nil).MinTimes(1)
 
 	router := gin.New()
 	router.GET("/stream/:id", handler.StreamScene)

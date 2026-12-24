@@ -3,6 +3,7 @@ package matching
 import (
 	"fmt"
 	"math/bits"
+	"reflect"
 	"testing"
 )
 
@@ -11,13 +12,13 @@ import (
 // For each incoming chunk value at the given chunkIdx, the corresponding
 // VisualHit slice is returned.
 func makeLookupFn(hitsByChunkIdx map[uint8]map[uint16][]VisualHit) VisualLookupFn {
-	return func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) {
+	return func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) {
 		chunkHits, ok := hitsByChunkIdx[chunkIdx]
 		if !ok {
 			return nil, nil
 		}
 		var result []VisualHit
-		for _, c := range chunks {
+		for c := range query {
 			if hits, found := chunkHits[c]; found {
 				result = append(result, hits...)
 			}
@@ -35,14 +36,6 @@ func buildHash(chunk0, chunk1, chunk2, chunk3 uint16) uint64 {
 		(uint64(chunk3) << 48)
 }
 
-// flipBits flips exactly n bits in the given hash, starting from the lowest bit positions.
-func flipBits(hash uint64, n int) uint64 {
-	for i := 0; i < n; i++ {
-		hash ^= 1 << i
-	}
-	return hash
-}
-
 func TestFindVisualMatches_EmptyInputs(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -52,12 +45,12 @@ func TestFindVisualMatches_EmptyInputs(t *testing.T) {
 		{
 			name:        "nil hashes",
 			queryHashes: nil,
-			lookupFn:    func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
+			lookupFn:    func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
 		},
 		{
 			name:        "empty hashes",
 			queryHashes: []uint64{},
-			lookupFn:    func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
+			lookupFn:    func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) { return nil, nil },
 		},
 		{
 			name:        "nil lookupFn",
@@ -113,22 +106,6 @@ func hitsByChunkIdxForScene(sceneID uint, hashes []uint64, offsetShift int) map[
 		m[chunkIdx] = chunkMap
 	}
 	return m
-}
-
-// mergeHitMaps merges multiple hit maps into one.
-func mergeHitMaps(maps ...map[uint8]map[uint16][]VisualHit) map[uint8]map[uint16][]VisualHit {
-	result := make(map[uint8]map[uint16][]VisualHit)
-	for _, m := range maps {
-		for chunkIdx, chunkMap := range m {
-			if result[chunkIdx] == nil {
-				result[chunkIdx] = make(map[uint16][]VisualHit)
-			}
-			for cv, hits := range chunkMap {
-				result[chunkIdx][cv] = append(result[chunkIdx][cv], hits...)
-			}
-		}
-	}
-	return result
 }
 
 func TestFindVisualMatches_ExactMatch(t *testing.T) {
@@ -296,7 +273,7 @@ func TestFindVisualMatches_LookupError(t *testing.T) {
 	queryHashes := []uint64{buildHash(0x1111, 0x2222, 0x3333, 0x4444)}
 	expectedErr := fmt.Errorf("index lookup failed")
 
-	errorLookup := func(chunks []uint16, chunkIdx uint8) ([]VisualHit, error) {
+	errorLookup := func(query VisualQuery, chunkIdx uint8) ([]VisualHit, error) {
 		return nil, expectedErr
 	}
 
@@ -405,11 +382,13 @@ func TestFindVisualMatches_ChunkPartitioning(t *testing.T) {
 					tt.chunkIdx, expectedChunks[tt.chunkIdx], extracted)
 			}
 
-			// Create enough query hashes for minFrames
+			// Create enough query hashes for minFrames. Frames differ in another chunk (identical
+			// frames are ignored as static) but share the chunk under test.
 			numFrames := 10
+			otherChunk := (tt.chunkIdx + 1) % 4
 			queryHashes := make([]uint64, numFrames)
 			for i := range queryHashes {
-				queryHashes[i] = hash
+				queryHashes[i] = hash ^ (uint64(i+1) << (otherChunk * 16))
 			}
 
 			candidateSceneID := uint(100 + tt.chunkIdx)
@@ -424,7 +403,7 @@ func TestFindVisualMatches_ChunkPartitioning(t *testing.T) {
 					VisualHit{
 						SceneID:     candidateSceneID,
 						FrameOffset: uint32(frameIdx),
-						FullHash:    hash,
+						FullHash:    queryHashes[frameIdx],
 					},
 				)
 			}
@@ -487,5 +466,73 @@ func TestFindVisualMatches_MinSpan(t *testing.T) {
 	}
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result with minSpan=8 (span=10), got %d", len(results))
+	}
+}
+
+func TestFindVisualMatches_StaticFramesAreIgnored(t *testing.T) {
+	// A black screen gives the same dHash on every frame.
+	black := buildHash(0, 0, 0, 0)
+	queryHashes := make([]uint64, 50)
+	for i := range queryHashes {
+		queryHashes[i] = black
+	}
+	candidate := make([]uint64, 50)
+	copy(candidate, queryHashes)
+	lookup := hitsByChunkIdxForScene(2, candidate, 0)
+
+	results, err := FindVisualMatches(1, queryHashes, makeLookupFn(lookup), 0, 5, 0.5, 2, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 0 {
+		t.Fatalf("static frames must not match, got %+v", results)
+	}
+}
+
+// The index may leave out the frames too far from every query frame of their chunk value.
+func TestFindVisualMatches_QueryHashesAllowFilteringTheLookup(t *testing.T) {
+	const hammingMax = 5
+	query := make([]uint64, 40)
+	for i := range query {
+		query[i] = buildHash(0x1000+uint16(i%7), 0x2000+uint16(i), 0x3000+uint16(i*3), 0x4000+uint16(i*5))
+	}
+	all := make(map[uint8]map[uint16][]VisualHit)
+	for idx := uint8(0); idx < 4; idx++ {
+		all[idx] = make(map[uint16][]VisualHit)
+		for i, h := range query {
+			value := uint16(h >> (idx * 16))
+			near, far := h^(1<<((idx+1)%4*16)), h^(0xFFF<<((idx+1)%4*16))
+			all[idx][value] = append(all[idx][value],
+				VisualHit{SceneID: 2, FrameOffset: uint32(i + 3), FullHash: near},
+				VisualHit{SceneID: 3, FrameOffset: uint32(i), FullHash: far})
+		}
+	}
+	full := makeLookupFn(all)
+	filtered := func(q VisualQuery, idx uint8) ([]VisualHit, error) {
+		hits, _ := full(q, idx)
+		var kept []VisualHit
+		for _, hit := range hits {
+			for _, h := range q[uint16(hit.FullHash>>(idx*16))] {
+				if bits.OnesCount64(h^hit.FullHash) <= hammingMax {
+					kept = append(kept, hit)
+					break
+				}
+			}
+		}
+		if len(kept) == 0 || len(kept) == len(hits) {
+			t.Fatalf("chunk %d: kept %d of %d candidates, expected some of them", idx, len(kept), len(hits))
+		}
+		return kept, nil
+	}
+	want, err := FindVisualMatches(1, query, full, hammingMax, 5, 0.5, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := FindVisualMatches(1, query, filtered, hammingMax, 5, 0.5, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want) != 1 || want[0].SceneID != 2 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

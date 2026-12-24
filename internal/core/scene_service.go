@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"goonhub/internal/apperrors"
 	"goonhub/internal/data"
+	"goonhub/internal/scenethumb"
 	"goonhub/pkg/ffmpeg"
 	"io"
 	"mime/multipart"
@@ -38,6 +39,8 @@ type SceneService struct {
 	dlqRepo           data.DLQRepository
 	appSettingsRepo   data.AppSettingsRepository
 	fingerprintIndex  SceneFingerprintIndex
+	studioResolver    StudioNameResolver
+	mediaGuard        *MediaFileGuard
 }
 
 func NewSceneService(
@@ -51,6 +54,7 @@ func NewSceneService(
 	dlqRepo data.DLQRepository,
 	appSettingsRepo data.AppSettingsRepository,
 	fingerprintIndex SceneFingerprintIndex,
+	mediaGuard *MediaFileGuard,
 ) *SceneService {
 	// Ensure scene directory exists
 	if err := os.MkdirAll(scenePath, 0755); err != nil {
@@ -77,6 +81,7 @@ func NewSceneService(
 		dlqRepo:           dlqRepo,
 		appSettingsRepo:   appSettingsRepo,
 		fingerprintIndex:  fingerprintIndex,
+		mediaGuard:        mediaGuard,
 	}
 }
 
@@ -115,6 +120,11 @@ func (s *SceneService) UploadScene(file *multipart.FileHeader, title string) (*d
 	// Generate unique filename
 	uniqueName := fmt.Sprintf("%s_%s", uuid.New().String(), file.Filename)
 	storedPath := filepath.Join(s.ScenePath, uniqueName)
+
+	// Never write into a read-only storage path
+	if err := s.mediaGuard.CheckModifiable(nil, storedPath); err != nil {
+		return nil, err
+	}
 
 	// Save file
 	dst, err := os.Create(storedPath)
@@ -214,6 +224,9 @@ func (s *SceneService) UpdateSceneDetails(id uint, title, description string, re
 	}
 
 	scene, err := s.Repo.GetByID(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperrors.ErrSceneNotFound(id)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -232,6 +245,7 @@ func (s *SceneService) UpdateSceneDetails(id uint, title, description string, re
 }
 
 func (s *SceneService) UpdateSceneMetadata(id uint, title, description, studio string, releaseDate *time.Time, porndbSceneID string) (*data.Scene, error) {
+	studio = canonicalStudioName(s.studioResolver, studio)
 	if err := s.Repo.UpdateSceneMetadata(id, title, description, studio, releaseDate, porndbSceneID); err != nil {
 		return nil, fmt.Errorf("failed to update scene metadata: %w", err)
 	}
@@ -251,6 +265,39 @@ func (s *SceneService) UpdateSceneMetadata(id uint, title, description, studio s
 		}
 	}
 
+	return scene, nil
+}
+
+// UpdateSceneSourceURL sets where a scene comes from (empty clears it). The
+// URL is validated by NormalizeSourceURL.
+func (s *SceneService) UpdateSceneSourceURL(id uint, sourceURL string) (*data.Scene, error) {
+	normalized, err := NormalizeSourceURL(sourceURL)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.Repo.GetByID(id); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrSceneNotFound(id)
+		}
+		return nil, apperrors.NewInternalError("failed to get scene", err)
+	}
+	if err := s.Repo.UpdateSourceURL(id, normalized); err != nil {
+		return nil, apperrors.NewInternalError("failed to update scene source", err)
+	}
+	scene, err := s.Repo.GetByID(id)
+	if err != nil {
+		return nil, apperrors.NewInternalError("failed to get scene", err)
+	}
+
+	// The search index holds the source site
+	if s.indexer != nil {
+		if err := s.indexer.UpdateSceneIndex(scene); err != nil {
+			s.logger.Warn("Failed to update scene in search index",
+				zap.Uint("scene_id", id),
+				zap.Error(err),
+			)
+		}
+	}
 	return scene, nil
 }
 
@@ -277,24 +324,9 @@ func (s *SceneService) DeleteScene(id uint) error {
 		}
 	}
 
-	os.Remove(scene.StoredPath)
+	s.mediaGuard.RemoveSceneFile(scene)
 
-	if scene.ThumbnailPath != "" {
-		os.Remove(scene.ThumbnailPath)
-	}
-
-	if scene.SpriteSheetPath != "" {
-		spriteDir := filepath.Join(s.MetadataPath, "sprites")
-		spritePattern := filepath.Join(spriteDir, fmt.Sprintf("%d_sheet_*.jpg", id))
-		files, _ := filepath.Glob(spritePattern)
-		for _, file := range files {
-			os.Remove(file)
-		}
-	}
-
-	if scene.VttPath != "" {
-		os.Remove(scene.VttPath)
-	}
+	s.removeGeneratedFiles(scene)
 
 	return nil
 }
@@ -332,6 +364,7 @@ func (s *SceneService) SetThumbnailFromTimecode(sceneID uint, timecode float64) 
 	seekPos := strconv.FormatFloat(timecode, 'f', 3, 64)
 	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", sceneID))
 	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", sceneID))
+	_, _ = scenethumb.AdoptLegacy(thumbnailDir, strconv.FormatUint(uint64(sceneID), 10))
 
 	if err := ffmpeg.ExtractThumbnail(scene.StoredPath, smPath, seekPos, tileWidthSm, tileHeightSm, qualityConfig.FrameQualitySm); err != nil {
 		return fmt.Errorf("failed to extract small thumbnail: %w", err)
@@ -454,6 +487,7 @@ func (s *SceneService) processAndSaveThumbnail(sceneID uint, scene *data.Scene, 
 
 	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", sceneID))
 	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", sceneID))
+	_, _ = scenethumb.AdoptLegacy(thumbnailDir, strconv.FormatUint(uint64(sceneID), 10))
 
 	if err := ffmpeg.ResizeImageToWebp(srcPath, smPath, tileWidthSm, tileHeightSm, qualityConfig.FrameQualitySm); err != nil {
 		return fmt.Errorf("failed to resize to small thumbnail: %w", err)
@@ -515,6 +549,7 @@ func (s *SceneService) MoveSceneToTrash(id uint) (*time.Time, error) {
 		if err != nil {
 			return nil, apperrors.NewInternalError("failed to move scene to trash", err)
 		}
+		s.mediaGuard.NotifySceneTrashed(id)
 	}
 
 	// Remove from search index
@@ -563,13 +598,8 @@ func (s *SceneService) RestoreSceneFromTrash(id uint) error {
 		return apperrors.NewInternalError("failed to get scene", err)
 	}
 
-	if scene.TrashedAt == nil {
-		return apperrors.NewValidationError("scene is not in trash")
-	}
-
-	// Restore from trash
-	if err := s.Repo.RestoreFromTrash(id); err != nil {
-		return apperrors.NewInternalError("failed to restore scene from trash", err)
+	if err := s.restoreTrashedScene(scene); err != nil {
+		return err
 	}
 
 	// Re-index in search engine
@@ -583,21 +613,36 @@ func (s *SceneService) RestoreSceneFromTrash(id uint) error {
 		}
 	}
 
-	// Publish SSE event
+	s.publishSceneRestored(scene)
+	return nil
+}
+
+// restoreTrashedScene takes a trashed scene out of the trash (without re-indexing it).
+func (s *SceneService) restoreTrashedScene(scene *data.Scene) error {
+	if scene.TrashedAt == nil {
+		return apperrors.NewValidationError("scene is not in trash")
+	}
+	if err := s.Repo.RestoreFromTrash(scene.ID); err != nil {
+		return apperrors.NewInternalError("failed to restore scene from trash", err)
+	}
+	return nil
+}
+
+// publishSceneRestored publishes the SSE event of a scene restored from the trash.
+func (s *SceneService) publishSceneRestored(scene *data.Scene) {
 	if s.EventBus != nil {
 		s.EventBus.Publish(SceneEvent{
 			Type:    "scene:restored",
-			SceneID: id,
+			SceneID: scene.ID,
 			Data: map[string]any{
 				"title": scene.Title,
 			},
 		})
 	}
-
-	return nil
 }
 
-// HardDeleteScene permanently deletes a scene and all associated files.
+// HardDeleteScene permanently deletes a scene and all associated files. The video file of a
+// scene under a read-only storage path is kept (only the scene row and generated files go).
 func (s *SceneService) HardDeleteScene(id uint) error {
 	// Delete DLQ entries for this scene
 	if s.dlqRepo != nil {
@@ -628,6 +673,9 @@ func (s *SceneService) HardDeleteScene(id uint) error {
 
 	// Hard delete from DB
 	deletedScene, err := s.Repo.HardDelete(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return apperrors.ErrSceneNotFound(id)
+	}
 	if err != nil {
 		return apperrors.NewInternalError("failed to hard delete scene", err)
 	}
@@ -659,43 +707,23 @@ func (s *SceneService) HardDeleteScene(id uint) error {
 	return nil
 }
 
-// deleteSceneFiles deletes all files associated with a scene.
+// deleteSceneFiles deletes all files associated with a scene. The video file is kept when it
+// is under a read-only storage path; generated files are always deleted.
 func (s *SceneService) deleteSceneFiles(scene *data.Scene) {
-	// Delete video file
-	if scene.StoredPath != "" {
-		if err := os.Remove(scene.StoredPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("Failed to delete video file",
-				zap.Uint("scene_id", scene.ID),
-				zap.String("path", scene.StoredPath),
-				zap.Error(err),
-			)
-		}
-	}
+	// Delete video file (unless protected by a read-only storage path)
+	s.mediaGuard.RemoveSceneFile(scene)
 
-	// Delete thumbnails (sm and lg)
-	thumbnailDir := filepath.Join(s.MetadataPath, "thumbnails")
-	smPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_sm.webp", scene.ID))
-	lgPath := filepath.Join(thumbnailDir, fmt.Sprintf("%d_thumb_lg.webp", scene.ID))
-	os.Remove(smPath)
-	os.Remove(lgPath)
+	s.removeGeneratedFiles(scene)
+}
 
-	// Also try the old thumbnail path if different
-	if scene.ThumbnailPath != "" && scene.ThumbnailPath != smPath {
-		os.Remove(scene.ThumbnailPath)
-	}
-
-	// Delete sprite sheets
-	spriteDir := filepath.Join(s.MetadataPath, "sprites")
-	spritePattern := filepath.Join(spriteDir, fmt.Sprintf("%d_sheet_*.jpg", scene.ID))
-	files, _ := filepath.Glob(spritePattern)
-	for _, file := range files {
-		os.Remove(file)
-	}
-
-	// Delete VTT file
-	if scene.VttPath != "" {
-		os.Remove(scene.VttPath)
-	}
+func (s *SceneService) removeGeneratedFiles(scene *data.Scene) {
+	removeGeneratedSceneFiles(s.MetadataPath, scene, func(path string, err error) {
+		s.logger.Warn("Failed to delete a generated file",
+			zap.Uint("scene_id", scene.ID),
+			zap.String("path", path),
+			zap.Error(err),
+		)
+	})
 }
 
 // ListTrashedScenes returns paginated list of trashed scenes.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TagSort } from '~/types/settings';
 import type { StudioListItem } from '~/types/studio';
 
 const props = defineProps<{
@@ -16,9 +17,11 @@ const emit = defineEmits<{
 }>();
 
 const searchQuery = ref('');
-const sortMode = ref<'az' | 'za' | 'most' | 'least'>('az');
+// Creating a studio needs studios:manage
+const perms = useMyPermissions();
+const sortMode = ref<TagSort>('az');
 
-const sortLabels: Record<string, string> = {
+const sortLabels: Record<TagSort, string> = {
     az: 'A-Z',
     za: 'Z-A',
     most: 'Most scenes',
@@ -26,13 +29,11 @@ const sortLabels: Record<string, string> = {
 };
 
 function cycleSortMode() {
-    const modes: Array<'az' | 'za' | 'most' | 'least'> = ['az', 'za', 'most', 'least'];
-    const idx = modes.indexOf(sortMode.value);
-    sortMode.value = modes[(idx + 1) % modes.length] || 'az';
+    sortMode.value = nextCountSort(sortMode.value);
 }
 
 const filteredStudios = computed(() => {
-    let studios = [...props.studios];
+    let studios = props.studios;
 
     // Filter out the currently assigned studio
     if (props.currentStudioId) {
@@ -41,84 +42,23 @@ const filteredStudios = computed(() => {
 
     if (searchQuery.value) {
         const q = searchQuery.value.toLowerCase();
-        studios = studios.filter((s) => s.name.toLowerCase().includes(q));
+        studios = studios.filter(
+            (s) =>
+                s.name.toLowerCase().includes(q) ||
+                (s.aliases || []).some((a) => a.toLowerCase().includes(q)),
+        );
     }
 
-    switch (sortMode.value) {
-        case 'az':
-            studios.sort((a, b) => a.name.localeCompare(b.name));
-            break;
-        case 'za':
-            studios.sort((a, b) => b.name.localeCompare(a.name));
-            break;
-        case 'most':
-            studios.sort(
-                (a, b) =>
-                    (b.scene_count || 0) - (a.scene_count || 0) || a.name.localeCompare(b.name),
-            );
-            break;
-        case 'least':
-            studios.sort(
-                (a, b) =>
-                    (a.scene_count || 0) - (b.scene_count || 0) || a.name.localeCompare(b.name),
-            );
-            break;
-    }
-
-    return studios;
+    return sortByNameOrCount(studios, sortMode.value);
 });
 
-const dropdownStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' });
-const dropdownRef = ref<HTMLElement | null>(null);
-let clickTimeout: ReturnType<typeof setTimeout> | null = null;
-
-function updatePosition() {
-    if (!props.anchorEl) return;
-    const rect = props.anchorEl.getBoundingClientRect();
-    dropdownStyle.value = {
-        top: `${rect.bottom + 6}px`,
-        left: `${rect.left}px`,
-    };
-}
-
-function onClickOutside(event: MouseEvent) {
-    const target = event.target as Node;
-    if (
-        dropdownRef.value &&
-        !dropdownRef.value.contains(target) &&
-        props.anchorEl &&
-        !props.anchorEl.contains(target)
-    ) {
-        emit('close');
-    }
-}
-
-watch(
-    () => props.visible,
-    (open) => {
-        if (open) {
-            updatePosition();
-            clickTimeout = setTimeout(() => document.addEventListener('click', onClickOutside), 0);
-            window.addEventListener('scroll', updatePosition, true);
-        } else {
-            if (clickTimeout) {
-                clearTimeout(clickTimeout);
-                clickTimeout = null;
-            }
-            document.removeEventListener('click', onClickOutside);
-            window.removeEventListener('scroll', updatePosition, true);
-            searchQuery.value = '';
-        }
+const { dropdownRef, dropdownStyle } = useAnchoredDropdown({
+    visible: () => props.visible,
+    anchor: () => props.anchorEl,
+    close: () => emit('close'),
+    onClosed: () => {
+        searchQuery.value = '';
     },
-);
-
-onBeforeUnmount(() => {
-    if (clickTimeout) {
-        clearTimeout(clickTimeout);
-        clickTimeout = null;
-    }
-    document.removeEventListener('click', onClickOutside);
-    window.removeEventListener('scroll', updatePosition, true);
 });
 </script>
 
@@ -167,7 +107,7 @@ onBeforeUnmount(() => {
                     {{ searchQuery ? 'No matching studios' : 'No studios available' }}
                 </p>
                 <button
-                    v-if="searchQuery"
+                    v-if="searchQuery && perms.has('studios:manage')"
                     class="text-lava hover:bg-lava/10 mt-2 flex w-full items-center gap-1.5
                         rounded-md px-2 py-1.5 text-left text-[11px] transition-colors"
                     @click="emit('create', searchQuery)"

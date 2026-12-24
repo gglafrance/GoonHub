@@ -6,6 +6,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// Statuses of a scan. It leaves running once, for one of the others.
+const (
+	ScanStatusRunning   = "running"
+	ScanStatusCompleted = "completed"
+	ScanStatusFailed    = "failed"
+	ScanStatusCancelled = "cancelled"
+)
+
 type ScanHistory struct {
 	ID            uint       `gorm:"primarykey" json:"id"`
 	Status        string     `gorm:"not null;default:'running'" json:"status"`
@@ -17,6 +25,7 @@ type ScanHistory struct {
 	VideosSkipped int        `gorm:"not null;default:0" json:"videos_skipped"`
 	VideosRemoved int        `gorm:"not null;default:0" json:"videos_removed"`
 	VideosMoved   int        `gorm:"not null;default:0" json:"videos_moved"`
+	CopiesFound   int        `gorm:"not null;default:0" json:"copies_found"` // files recognised as copies of an existing scene
 	Errors        int        `gorm:"not null;default:0" json:"errors"`
 	ErrorMessage  *string    `gorm:"type:text" json:"error_message,omitempty"`
 	CurrentPath   *string    `gorm:"size:500" json:"current_path,omitempty"`
@@ -80,7 +89,7 @@ func (r *ScanHistoryRepositoryImpl) GetLatest() (*ScanHistory, error) {
 
 func (r *ScanHistoryRepositoryImpl) GetRunning() (*ScanHistory, error) {
 	var scan ScanHistory
-	err := r.DB.Where("status = ?", "running").First(&scan).Error
+	err := r.DB.Where("status = ?", ScanStatusRunning).First(&scan).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
 			return nil, nil
@@ -111,7 +120,7 @@ func (r *ScanHistoryRepositoryImpl) MarkInterruptedAsFailedOnStartup() error {
 	now := time.Now()
 	errMsg := "Scan interrupted by server restart"
 	return r.DB.Model(&ScanHistory{}).
-		Where("status = ?", "running").
+		Where("status = ?", ScanStatusRunning).
 		Updates(map[string]any{
 			"status":        "failed",
 			"completed_at":  now,

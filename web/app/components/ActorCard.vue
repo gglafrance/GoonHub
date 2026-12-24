@@ -42,11 +42,11 @@ const genderInfo = computed(() => {
         <div class="bg-void relative aspect-2/3 w-full">
             <img
                 v-if="imageUrl"
+                loading="lazy"
                 :src="imageUrl"
                 class="absolute inset-0 h-full w-full object-cover transition-transform duration-300
                     group-hover:scale-[1.03]"
                 :alt="actor.name"
-                loading="lazy"
             />
 
             <div
@@ -92,7 +92,14 @@ const genderInfo = computed(() => {
                 {{ actor.name }}
             </h3>
             <p
-                v-if="actor.aliases?.length"
+                v-if="actor.matched_alias"
+                class="text-lava/80 mt-0.5 truncate text-[11px]"
+                :title="actor.aliases.join(', ')"
+            >
+                aka {{ actor.matched_alias }}
+            </p>
+            <p
+                v-else-if="actor.aliases?.length"
                 class="text-dim mt-0.5 truncate text-[11px]"
                 :title="actor.aliases.join(', ')"
             >

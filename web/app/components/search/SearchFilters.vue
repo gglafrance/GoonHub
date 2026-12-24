@@ -1,5 +1,11 @@
 <script setup lang="ts">
-const searchStore = useSearchStore();
+// neutral: only the criteria that mean the same for everyone (the rules of a TV channel,
+// docs/TV_CHANNELS.md): nothing about the user's own activity, no file size
+defineProps<{ neutral?: boolean }>();
+
+const searchStore = useSearchContext();
+// The size filter needs files:view_size
+const perms = useMyPermissions();
 
 const showFilters = ref(true);
 
@@ -30,14 +36,11 @@ const resolutionOptions = [
         </div>
 
         <div v-show="showFilters" class="space-y-1">
-            <!-- Match Type -->
-            <SearchFiltersFilterMatchType />
-
             <!-- Tags -->
             <SearchFiltersFilterTags />
 
             <!-- Marker Labels -->
-            <SearchFiltersFilterMarkerLabels />
+            <SearchFiltersFilterMarkerLabels v-if="!neutral" />
 
             <!-- Actors -->
             <SearchFiltersFilterActors />
@@ -45,8 +48,17 @@ const resolutionOptions = [
             <!-- Studio -->
             <SearchFiltersFilterStudio />
 
+            <!-- Source site -->
+            <SearchFiltersFilterSource />
+
             <!-- Duration -->
             <SearchFiltersFilterDuration />
+
+            <!-- File size -->
+            <SearchFiltersFilterSize v-if="!neutral && perms.has('files:view_size')" />
+
+            <!-- Library status -->
+            <SearchFiltersFilterStatus :neutral="neutral" />
 
             <!-- Date Range -->
             <SearchFiltersFilterDateRange />
@@ -61,13 +73,13 @@ const resolutionOptions = [
             />
 
             <!-- Liked -->
-            <SearchFiltersFilterLiked />
+            <SearchFiltersFilterLiked v-if="!neutral" />
 
             <!-- Rating -->
-            <SearchFiltersFilterRatingRange />
+            <SearchFiltersFilterRatingRange v-if="!neutral" />
 
             <!-- Jizz Count -->
-            <SearchFiltersFilterJizzRange />
+            <SearchFiltersFilterJizzRange v-if="!neutral" />
 
             <!-- Reset -->
             <button
