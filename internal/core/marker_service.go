@@ -53,9 +53,12 @@ type MarkerService struct {
 	// must show at once). Nil queue (Start not called, as in tests): made inline.
 	thumbnailWorkers int
 	thumbnailQueue   chan markerThumbnailTask
-	thumbnailWG      sync.WaitGroup
-	startOnce        sync.Once
-	stopOnce         sync.Once
+	// queueMu keeps Stop from closing the queue during a send; queueClosed is set by Stop
+	queueMu     sync.RWMutex
+	queueClosed bool
+	thumbnailWG sync.WaitGroup
+	startOnce   sync.Once
+	stopOnce    sync.Once
 }
 
 // markerThumbnailTask asks for the thumbnail of a marker, made from its current row.
@@ -716,7 +719,10 @@ func (s *MarkerService) Stop(timeout time.Duration) {
 		if s.thumbnailQueue == nil {
 			return
 		}
+		s.queueMu.Lock()
+		s.queueClosed = true
 		close(s.thumbnailQueue)
+		s.queueMu.Unlock()
 		done := make(chan struct{})
 		go func() {
 			s.thumbnailWG.Wait()
@@ -733,15 +739,26 @@ func (s *MarkerService) Stop(timeout time.Duration) {
 // queueThumbnail has the marker's thumbnail made by a worker, or inline when the workers
 // aren't running or their queue is full.
 func (s *MarkerService) queueThumbnail(marker *data.UserSceneMarker, scene *data.Scene) {
-	if s.thumbnailQueue != nil {
-		select {
-		case s.thumbnailQueue <- markerThumbnailTask{markerID: marker.ID}:
-			return
-		default:
-			s.logger.Warn("Marker thumbnail queue full, making it inline", zap.Uint("markerID", marker.ID))
-		}
+	if !s.enqueueThumbnail(marker.ID) {
+		s.makeThumbnail(marker, scene)
 	}
-	s.makeThumbnail(marker, scene)
+}
+
+// enqueueThumbnail hands the marker to the workers, false when they aren't running or their
+// queue is full.
+func (s *MarkerService) enqueueThumbnail(markerID uint) bool {
+	s.queueMu.RLock()
+	defer s.queueMu.RUnlock()
+	if s.thumbnailQueue == nil || s.queueClosed {
+		return false
+	}
+	select {
+	case s.thumbnailQueue <- markerThumbnailTask{markerID: markerID}:
+		return true
+	default:
+		s.logger.Warn("Marker thumbnail queue full, making it inline", zap.Uint("markerID", markerID))
+		return false
+	}
 }
 
 // runThumbnailTask makes a queued thumbnail from the marker's current row (its time may
