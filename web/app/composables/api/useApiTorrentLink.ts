@@ -16,22 +16,7 @@ import type {
  * Errors carry `status` and `body.code` like useApiTorrents (TORRENTS_DISABLED...).
  */
 export const useApiTorrentLink = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
-
-    const get = async <T>(path: string): Promise<T> => {
-        const response = await fetch(path, { headers: getAuthHeaders(), ...fetchOptions() });
-        return handleResponse(response);
-    };
-
-    const send = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-        const response = await fetch(path, {
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-            ...fetchOptions(),
-        });
-        return handleResponse(response);
-    };
+    const { request: get, send } = useApiCore();
 
     const base = '/api/v1/torrents';
     const admin = '/api/v1/admin/torrents';

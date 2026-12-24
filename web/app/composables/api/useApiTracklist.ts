@@ -2,17 +2,10 @@ import type { HiddenSegment, Tracklist, TracklistMarkersResult } from '~/types/t
 
 /** Tracklists of the compilations (docs/TRACKLISTS.md); the analysis is in useApiAnalysis. */
 export const useApiTracklist = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const send = async (method: string, path: string, body?: unknown) => {
-        const response = await fetch(`/api/v1${path}`, {
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-            ...fetchOptions(),
-        });
-        return handleResponse(response);
-    };
+    const send = <T>(method: string, path: string, body?: unknown) =>
+        api.send<T>(method, `/api/v1${path}`, body);
 
     return {
         getTracklist: (sceneId: number): Promise<Tracklist> =>
