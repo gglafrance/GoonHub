@@ -283,8 +283,10 @@ func TestPreviewPeekTimeoutAndFailure(t *testing.T) {
 	waitFor(t, "downloading", func() bool { return peekStatus(pe, f.id, f.video) == data.TorrentPeekDownloading })
 	f.clock.Advance(6 * time.Minute)
 	waitFor(t, "failed", func() bool { return peekStatus(pe, f.id, f.video) == data.TorrentPeekFailed })
+	// the failure is saved first, the priority is set back right after
+	waitFor(t, "priority given back", func() bool { p, _ := pe.prev.GetPeek(f.id, f.video); return !p.Raised })
 	p, _ := pe.prev.GetPeek(f.id, f.video)
-	if !strings.Contains(p.Error, "timed out") || p.Raised {
+	if !strings.Contains(p.Error, "timed out") {
 		t.Fatalf("peek %+v", p)
 	}
 	waitFor(t, "restored after a timeout", func() bool {
