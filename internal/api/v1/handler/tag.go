@@ -5,7 +5,6 @@ import (
 	"goonhub/internal/apperrors"
 	"goonhub/internal/core"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
@@ -58,19 +57,13 @@ func (h *TagHandler) CreateTag(c *gin.Context) {
 }
 
 func (h *TagHandler) DeleteTag(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid tag ID"})
+	id, ok := pathID(c, "id", "Invalid tag ID")
+	if !ok {
 		return
 	}
 
-	if err := h.Service.DeleteTag(uint(id)); err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Tag not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete tag"})
+	if err := h.Service.DeleteTag(id); err != nil {
+		notFoundOrFailed(c, err, "Tag not found", "Failed to delete tag")
 		return
 	}
 
@@ -78,20 +71,14 @@ func (h *TagHandler) DeleteTag(c *gin.Context) {
 }
 
 func (h *TagHandler) GetSceneTags(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	id, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
-	tags, err := h.Service.GetSceneTags(uint(id))
+	tags, err := h.Service.GetSceneTags(id)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get scene tags"})
+		notFoundOrFailed(c, err, "Scene not found", "Failed to get scene tags")
 		return
 	}
 
@@ -103,10 +90,8 @@ type setSceneTagsRequest struct {
 }
 
 func (h *TagHandler) SetSceneTags(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	id, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
@@ -116,13 +101,9 @@ func (h *TagHandler) SetSceneTags(c *gin.Context) {
 		return
 	}
 
-	tags, err := h.Service.SetSceneTags(uint(id), req.TagIDs)
+	tags, err := h.Service.SetSceneTags(id, req.TagIDs)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to set scene tags"})
+		notFoundOrFailed(c, err, "Scene not found", "Failed to set scene tags")
 		return
 	}
 
@@ -138,9 +119,8 @@ type updateTagRequest struct {
 // A name used by another tag (also ignoring case and extra spaces) answers 409 with that
 // tag in "existing", to merge into it instead.
 func (h *TagHandler) UpdateTag(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid tag ID"})
+	id, ok := pathID(c, "id", "Invalid tag ID")
+	if !ok {
 		return
 	}
 	var req updateTagRequest
@@ -148,7 +128,7 @@ func (h *TagHandler) UpdateTag(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 		return
 	}
-	tag, err := h.Service.UpdateTag(uint(id), core.TagUpdate{Name: req.Name, Color: req.Color})
+	tag, err := h.Service.UpdateTag(id, core.TagUpdate{Name: req.Name, Color: req.Color})
 	if err != nil {
 		if writeEntityConflict(c, err) {
 			return

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"fmt"
-	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/request"
 	"goonhub/internal/api/v1/response"
 	"goonhub/internal/apperrors"
@@ -35,15 +34,8 @@ func NewWatchHistoryHandler(service *core.WatchHistoryService, heatmapService *c
 }
 
 func (h *WatchHistoryHandler) RecordWatch(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-		return
-	}
-
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	userID, sceneID, ok := userAndScene(c)
+	if !ok {
 		return
 	}
 
@@ -59,34 +51,27 @@ func (h *WatchHistoryHandler) RecordWatch(c *gin.Context) {
 			return h.Service.RecordWatchKeepResume(userID, sceneID, duration)
 		}
 	}
-	if err := record(payload.UserID, uint(sceneID), req.Duration, req.Position, req.Completed); err != nil {
+	if err := record(userID, sceneID, req.Duration, req.Position, req.Completed); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to record watch"})
 		return
 	}
-	h.LibraryMap.OnWatched(payload.UserID)
+	h.LibraryMap.OnWatched(userID)
 	// Watched to the end: its watch later item is removed or marked watched (not for the
 	// Goon2gether lobbies, which keep the resume position)
 	if req.Completed && !req.KeepResume && h.WatchLater != nil {
-		h.WatchLater.OnSceneCompleted(payload.UserID, uint(sceneID))
+		h.WatchLater.OnSceneCompleted(userID, sceneID)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
 func (h *WatchHistoryHandler) GetResumePosition(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, sceneID, ok := userAndScene(c)
+	if !ok {
 		return
 	}
 
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
-		return
-	}
-
-	position, err := h.Service.GetResumePosition(payload.UserID, uint(sceneID))
+	position, err := h.Service.GetResumePosition(userID, sceneID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get resume position"})
 		return
@@ -99,9 +84,8 @@ func (h *WatchHistoryHandler) GetResumePosition(c *gin.Context) {
 // duration}}} for the scenes watched partway (cards progress bar). A GET so that it stays out
 // of the audit log.
 func (h *WatchHistoryHandler) GetProgress(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, ok := currentUserID(c)
+	if !ok {
 		return
 	}
 	var ids []uint
@@ -120,7 +104,7 @@ func (h *WatchHistoryHandler) GetProgress(c *gin.Context) {
 			ids = append(ids, uint(id))
 		}
 	}
-	progress, err := h.Service.GetProgress(payload.UserID, ids)
+	progress, err := h.Service.GetProgress(userID, ids)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -129,30 +113,14 @@ func (h *WatchHistoryHandler) GetProgress(c *gin.Context) {
 }
 
 func (h *WatchHistoryHandler) GetSceneHistory(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, sceneID, ok := userAndScene(c)
+	if !ok {
 		return
 	}
 
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
-		return
-	}
+	limit := min(intQuery(c, "limit", 10, 1), 100)
 
-	const maxLimit = 100
-	limit := 10
-	if limitStr := c.Query("limit"); limitStr != "" {
-		if parsed, err := strconv.Atoi(limitStr); err == nil && parsed > 0 {
-			limit = parsed
-			if limit > maxLimit {
-				limit = maxLimit
-			}
-		}
-	}
-
-	watches, err := h.Service.GetSceneHistory(payload.UserID, uint(sceneID), limit)
+	watches, err := h.Service.GetSceneHistory(userID, sceneID, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get scene history"})
 		return
@@ -162,32 +130,15 @@ func (h *WatchHistoryHandler) GetSceneHistory(c *gin.Context) {
 }
 
 func (h *WatchHistoryHandler) GetUserHistory(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, ok := currentUserID(c)
+	if !ok {
 		return
 	}
 
-	const maxLimit = 100
-	page := 1
-	limit := 20
+	page := intQuery(c, "page", 1, 1)
+	limit := min(intQuery(c, "limit", 20, 1), 100)
 
-	if pageStr := c.Query("page"); pageStr != "" {
-		if parsed, err := strconv.Atoi(pageStr); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-
-	if limitStr := c.Query("limit"); limitStr != "" {
-		if parsed, err := strconv.Atoi(limitStr); err == nil && parsed > 0 {
-			limit = parsed
-			if limit > maxLimit {
-				limit = maxLimit
-			}
-		}
-	}
-
-	entries, total, err := h.Service.GetUserHistory(payload.UserID, page, limit)
+	entries, total, err := h.Service.GetUserHistory(userID, page, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get history"})
 		return
@@ -201,22 +152,17 @@ func (h *WatchHistoryHandler) GetUserHistory(c *gin.Context) {
 	})
 }
 
+// rangeQuery returns the range query parameter: how many days back (30 by default), 0 for the
+// whole history.
+func rangeQuery(c *gin.Context) int { return intQuery(c, "range", 30, 0) }
+
 func (h *WatchHistoryHandler) GetUserHistoryByDateRange(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, ok := currentUserID(c)
+	if !ok {
 		return
 	}
 
-	limit := 2000
-	if limitStr := c.Query("limit"); limitStr != "" {
-		if parsed, err := strconv.Atoi(limitStr); err == nil && parsed > 0 {
-			limit = parsed
-			if limit > 5000 {
-				limit = 5000
-			}
-		}
-	}
+	limit := min(intQuery(c, "limit", 2000, 1), 5000)
 
 	// Custom date range takes precedence over range param
 	sinceStr := c.Query("since")
@@ -235,47 +181,32 @@ func (h *WatchHistoryHandler) GetUserHistoryByDateRange(c *gin.Context) {
 		// Set until to end of day
 		untilTime = untilTime.Add(24*time.Hour - time.Nanosecond)
 
-		entries, err := h.Service.GetUserHistoryByTimeRange(payload.UserID, sinceTime, untilTime, limit)
+		entries, err := h.Service.GetUserHistoryByTimeRange(userID, sinceTime, untilTime, limit)
 		if err != nil {
 			response.InternalError(c, "Failed to get history")
 			return
 		}
 
-		response.OK(c, h.historyEntriesResponse(c, entries, payload.UserID))
+		response.OK(c, h.historyEntriesResponse(c, entries, userID))
 		return
 	}
 
-	rangeDays := 30
-	if rangeStr := c.Query("range"); rangeStr != "" {
-		if parsed, err := strconv.Atoi(rangeStr); err == nil && parsed >= 0 {
-			rangeDays = parsed
-		}
-	}
-
-	entries, err := h.Service.GetUserHistoryByDateRange(payload.UserID, rangeDays, limit)
+	entries, err := h.Service.GetUserHistoryByDateRange(userID, rangeQuery(c), limit)
 	if err != nil {
 		response.InternalError(c, "Failed to get history")
 		return
 	}
 
-	response.OK(c, h.historyEntriesResponse(c, entries, payload.UserID))
+	response.OK(c, h.historyEntriesResponse(c, entries, userID))
 }
 
 func (h *WatchHistoryHandler) GetDailyActivity(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, ok := currentUserID(c)
+	if !ok {
 		return
 	}
 
-	rangeDays := 30
-	if rangeStr := c.Query("range"); rangeStr != "" {
-		if parsed, err := strconv.Atoi(rangeStr); err == nil && parsed >= 0 {
-			rangeDays = parsed
-		}
-	}
-
-	counts, err := h.Service.GetDailyActivity(payload.UserID, rangeDays)
+	counts, err := h.Service.GetDailyActivity(userID, rangeQuery(c))
 	if err != nil {
 		response.InternalError(c, "Failed to get activity data")
 		return
@@ -289,15 +220,8 @@ func (h *WatchHistoryHandler) GetDailyActivity(c *gin.Context) {
 // RecordReplayHeatmap adds watched ranges of a scene to the current user's "most replayed"
 // histogram and returns the updated histogram.
 func (h *WatchHistoryHandler) RecordReplayHeatmap(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-		return
-	}
-
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid scene ID")
+	userID, sceneID, ok := userAndScene(c)
+	if !ok {
 		return
 	}
 
@@ -312,7 +236,7 @@ func (h *WatchHistoryHandler) RecordReplayHeatmap(c *gin.Context) {
 		ranges[i] = core.WatchedRange{Start: r[0], End: r[1]}
 	}
 
-	result, err := h.HeatmapService.Record(payload.UserID, uint(sceneID), ranges, req.Duration)
+	result, err := h.HeatmapService.Record(userID, sceneID, ranges, req.Duration)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -323,19 +247,12 @@ func (h *WatchHistoryHandler) RecordReplayHeatmap(c *gin.Context) {
 
 // GetReplayHeatmap returns the current user's "most replayed" histogram of a scene.
 func (h *WatchHistoryHandler) GetReplayHeatmap(c *gin.Context) {
-	payload, err := middleware.GetUserFromContext(c)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+	userID, sceneID, ok := userAndScene(c)
+	if !ok {
 		return
 	}
 
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid scene ID")
-		return
-	}
-
-	heatmap, err := h.HeatmapService.Get(payload.UserID, uint(sceneID))
+	heatmap, err := h.HeatmapService.Get(userID, sceneID)
 	if err != nil {
 		response.Error(c, err)
 		return

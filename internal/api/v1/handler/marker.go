@@ -36,19 +36,27 @@ func (h *MarkerHandler) requireAuth(c *gin.Context) (uint, bool) {
 	return payload.UserID, true
 }
 
+// userAndMarker returns the signed-in user and the marker of the :markerID path parameter.
+func (h *MarkerHandler) userAndMarker(c *gin.Context) (userID, markerID uint, ok bool) {
+	if userID, ok = h.requireAuth(c); !ok {
+		return 0, 0, false
+	}
+	markerID, ok = pathID(c, "markerID", "Invalid marker ID")
+	return userID, markerID, ok
+}
+
 func (h *MarkerHandler) ListMarkers(c *gin.Context) {
 	userID, ok := h.requireAuth(c)
 	if !ok {
 		return
 	}
 
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid scene ID")
+	sceneID, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
-	markers, err := h.service.ListMarkers(userID, uint(sceneID))
+	markers, err := h.service.ListMarkers(userID, sceneID)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -63,9 +71,8 @@ func (h *MarkerHandler) CreateMarker(c *gin.Context) {
 		return
 	}
 
-	sceneID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid scene ID")
+	sceneID, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
@@ -75,7 +82,7 @@ func (h *MarkerHandler) CreateMarker(c *gin.Context) {
 		return
 	}
 
-	marker, err := h.service.CreateMarker(userID, uint(sceneID), req.Timestamp, req.EndTimestamp, req.Label, req.Color,
+	marker, err := h.service.CreateMarker(userID, sceneID, req.Timestamp, req.EndTimestamp, req.Label, req.Color,
 		middleware.HasPermission(c, core.PermMarkerLabelsManage))
 	if err != nil {
 		response.Error(c, err)
@@ -86,14 +93,8 @@ func (h *MarkerHandler) CreateMarker(c *gin.Context) {
 }
 
 func (h *MarkerHandler) UpdateMarker(c *gin.Context) {
-	userID, ok := h.requireAuth(c)
+	userID, markerID, ok := h.userAndMarker(c)
 	if !ok {
-		return
-	}
-
-	markerID, err := strconv.ParseUint(c.Param("markerID"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid marker ID")
 		return
 	}
 
@@ -103,7 +104,7 @@ func (h *MarkerHandler) UpdateMarker(c *gin.Context) {
 		return
 	}
 
-	marker, err := h.service.UpdateMarker(userID, uint(markerID), req.Label, req.Color, req.Timestamp, req.EndTimestamp, req.ClearEndTimestamp,
+	marker, err := h.service.UpdateMarker(userID, markerID, req.Label, req.Color, req.Timestamp, req.EndTimestamp, req.ClearEndTimestamp,
 		middleware.HasPermission(c, core.PermMarkerLabelsManage))
 	if err != nil {
 		response.Error(c, err)
@@ -114,18 +115,12 @@ func (h *MarkerHandler) UpdateMarker(c *gin.Context) {
 }
 
 func (h *MarkerHandler) DeleteMarker(c *gin.Context) {
-	userID, ok := h.requireAuth(c)
+	userID, markerID, ok := h.userAndMarker(c)
 	if !ok {
 		return
 	}
 
-	markerID, err := strconv.ParseUint(c.Param("markerID"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid marker ID")
-		return
-	}
-
-	if err := h.service.DeleteMarker(userID, uint(markerID)); err != nil {
+	if err := h.service.DeleteMarker(userID, markerID); err != nil {
 		response.Error(c, err)
 		return
 	}
@@ -213,9 +208,7 @@ func (h *MarkerHandler) ListLabelGroups(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.maxItemsPerPage)
+	page, limit := pageQuery(c, h.maxItemsPerPage)
 	opts := markerListOptions(c, "count_desc")
 
 	groups, total, err := h.service.GetLabelGroups(userID, page, limit, opts)
@@ -239,9 +232,7 @@ func (h *MarkerHandler) ListMarkersByLabel(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.maxItemsPerPage)
+	page, limit := pageQuery(c, h.maxItemsPerPage)
 
 	markers, total, err := h.service.GetMarkersByLabel(userID, label, page, limit, markerListOptions(c, ""))
 	if err != nil {
@@ -259,9 +250,7 @@ func (h *MarkerHandler) ListAllMarkers(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.maxItemsPerPage)
+	page, limit := pageQuery(c, h.maxItemsPerPage)
 	opts := markerListOptions(c, "label_asc")
 
 	markers, total, err := h.service.GetAllMarkers(userID, page, limit, opts)
@@ -322,18 +311,12 @@ func (h *MarkerHandler) SetLabelTags(c *gin.Context) {
 
 // GetMarkerTags returns tags for a specific marker
 func (h *MarkerHandler) GetMarkerTags(c *gin.Context) {
-	userID, ok := h.requireAuth(c)
+	userID, markerID, ok := h.userAndMarker(c)
 	if !ok {
 		return
 	}
 
-	markerID, err := strconv.ParseUint(c.Param("markerID"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid marker ID")
-		return
-	}
-
-	tags, err := h.service.GetMarkerTags(userID, uint(markerID))
+	tags, err := h.service.GetMarkerTags(userID, markerID)
 	if err != nil {
 		response.Error(c, err)
 		return
@@ -343,49 +326,15 @@ func (h *MarkerHandler) GetMarkerTags(c *gin.Context) {
 }
 
 // SetMarkerTags sets individual tags on a marker
-func (h *MarkerHandler) SetMarkerTags(c *gin.Context) {
-	userID, ok := h.requireAuth(c)
-	if !ok {
-		return
-	}
-
-	markerID, err := strconv.ParseUint(c.Param("markerID"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid marker ID")
-		return
-	}
-
-	var req request.SetMarkerTagsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request body")
-		return
-	}
-
-	if err := h.service.SetMarkerTags(userID, uint(markerID), req.TagIDs); err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	// Return the updated tags
-	tags, err := h.service.GetMarkerTags(userID, uint(markerID))
-	if err != nil {
-		response.Error(c, err)
-		return
-	}
-
-	response.OK(c, gin.H{"tags": tags})
-}
+func (h *MarkerHandler) SetMarkerTags(c *gin.Context) { h.changeMarkerTags(c, h.service.SetMarkerTags) }
 
 // AddMarkerTags adds tags to a marker
-func (h *MarkerHandler) AddMarkerTags(c *gin.Context) {
-	userID, ok := h.requireAuth(c)
-	if !ok {
-		return
-	}
+func (h *MarkerHandler) AddMarkerTags(c *gin.Context) { h.changeMarkerTags(c, h.service.AddMarkerTags) }
 
-	markerID, err := strconv.ParseUint(c.Param("markerID"), 10, 32)
-	if err != nil {
-		response.BadRequest(c, "Invalid marker ID")
+// changeMarkerTags applies a change to the tags of a marker and answers its tags.
+func (h *MarkerHandler) changeMarkerTags(c *gin.Context, change func(userID, markerID uint, tagIDs []uint) error) {
+	userID, markerID, ok := h.userAndMarker(c)
+	if !ok {
 		return
 	}
 
@@ -395,13 +344,13 @@ func (h *MarkerHandler) AddMarkerTags(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.AddMarkerTags(userID, uint(markerID), req.TagIDs); err != nil {
+	if err := change(userID, markerID, req.TagIDs); err != nil {
 		response.Error(c, err)
 		return
 	}
 
 	// Return the updated tags
-	tags, err := h.service.GetMarkerTags(userID, uint(markerID))
+	tags, err := h.service.GetMarkerTags(userID, markerID)
 	if err != nil {
 		response.Error(c, err)
 		return
