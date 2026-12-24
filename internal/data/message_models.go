@@ -21,15 +21,6 @@ const (
 	AttachmentTierList = "tier_list"
 )
 
-// ValidAttachmentKind reports whether kind is a known attachment kind.
-func ValidAttachmentKind(kind string) bool {
-	switch kind {
-	case AttachmentScene, AttachmentMarker, AttachmentPlaylist, AttachmentLobby, AttachmentSwipe, AttachmentTierList:
-		return true
-	}
-	return false
-}
-
 // Conversation is a conversation between users. DirectLowID/DirectHighID are the pair of a
 // direct conversation (smaller id first), NULL once that user is deleted.
 type Conversation struct {

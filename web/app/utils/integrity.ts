@@ -14,8 +14,6 @@ import type {
 /** Live event of a finished check: `{scene_id, status, mode, error_count}` (integrity:view) */
 export const INTEGRITY_SSE_EVENT = 'scene:integrity_complete';
 
-export const INTEGRITY_STATUSES: IntegrityStatus[] = ['ok', 'warning', 'corrupt', 'unreadable'];
-
 const STATUS_LABELS: Record<IntegrityStatus, string> = {
     ok: 'OK',
     warning: 'Warning',

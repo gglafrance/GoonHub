@@ -190,9 +190,6 @@ export const SWIPE_SOURCES: {
     },
 ];
 
-export const swipeSourceLabel = (kind: SwipeSourceKind) =>
-    SWIPE_SOURCES.find((s) => s.value === kind)?.label ?? 'Videos';
-
 export function swipeEndLabel(reason: SwipeEndReason | undefined): string {
     if (reason === 'expired') return 'Expired';
     if (reason === 'alone') return 'Everyone left';

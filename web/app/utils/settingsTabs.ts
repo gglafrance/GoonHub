@@ -659,10 +659,3 @@ export function findSettingsPage(
         null
     );
 }
-
-/** A section with one page has no tabs: its page goes by the name of the section. */
-export function settingsPageTitle({ section, page }: SettingsLocation): string {
-    return section.pages.length === 1 && section.label !== page.label
-        ? `${section.label}: ${page.label}`
-        : page.label;
-}

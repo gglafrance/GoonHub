@@ -6,7 +6,6 @@ import type {
     MessageAttachment,
     MessagePreview,
     ReadOnlyReason,
-    ShareTarget,
 } from '~/types/messages';
 import type { ShareSubject } from '~/types/share';
 import { swipePath } from './swipe';
@@ -310,9 +309,9 @@ export function unavailableShareText(att: MessageAttachment): string {
                 ? 'This playlist'
                 : att.kind === 'swipe'
                   ? 'This session'
-                : att.kind === 'tier_list'
-                  ? 'This tier list'
-                  : 'This lobby';
+                  : att.kind === 'tier_list'
+                    ? 'This tier list'
+                    : 'This lobby';
     switch (att.reason) {
         case 'trashed':
             return `${what} is in the trash`;
@@ -454,19 +453,6 @@ export function shareCandidates(
         out.push({ ...f, recent: false });
     }
     return out;
-}
-
-/** The items of a share, one target per item. */
-export function shareItemKey(t: ShareTarget): string {
-    return [
-        t.kind,
-        t.scene_id,
-        t.marker_id,
-        t.playlist_uuid,
-        t.tier_list_uuid,
-        t.lobby_id,
-        t.time,
-    ].join(':');
 }
 
 /** Count shown on the header badge: empty under 1, "99+" over 99. */

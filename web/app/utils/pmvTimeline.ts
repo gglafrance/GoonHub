@@ -215,11 +215,6 @@ export function playableEdit(cuts: PmvCut[], scenes: Durations): PmvCut[] {
     return out;
 }
 
-/** Whether two edits show the same things at the same times. */
-export function sameCuts(a: PmvCut[], b: PmvCut[]): boolean {
-    return a === b || JSON.stringify(a) === JSON.stringify(b);
-}
-
 /** m:ss.t of a position in the music. */
 export function formatPmvTime(t: number, tenths = false): string {
     const safe = Math.max(0, Number.isFinite(t) ? t : 0);

@@ -8,11 +8,6 @@ import (
 	"os/exec"
 )
 
-// ExtractDHashes extracts perceptual dHash fingerprints from video frames
-func ExtractDHashes(videoPath string) ([]uint64, error) {
-	return ExtractDHashesWithContext(context.Background(), videoPath)
-}
-
 // ExtractDHashesWithContext extracts dHashes with context support for cancellation/timeout.
 // It uses ffmpeg to extract 1 frame every 2 seconds, scale to 9x8 grayscale,
 // and compute a 64-bit difference hash per frame.

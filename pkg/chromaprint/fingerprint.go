@@ -19,16 +19,6 @@ type fpcalcOutput struct {
 	Fingerprint []int32 `json:"fingerprint"`
 }
 
-// ExtractFingerprint extracts an audio fingerprint from a video file
-func ExtractFingerprint(videoPath string) (*FingerprintResult, error) {
-	return ExtractFingerprintWithContext(context.Background(), videoPath)
-}
-
-// ExtractFingerprintWithContext extracts an audio fingerprint with context support
-func ExtractFingerprintWithContext(ctx context.Context, videoPath string) (*FingerprintResult, error) {
-	return ExtractFingerprintWithBinary(ctx, FpcalcPath(), videoPath)
-}
-
 // ExtractFingerprintWithBinary extracts an audio fingerprint with the given fpcalc binary
 // ("" = fpcalc from PATH).
 func ExtractFingerprintWithBinary(ctx context.Context, fpcalcBin, videoPath string) (*FingerprintResult, error) {
