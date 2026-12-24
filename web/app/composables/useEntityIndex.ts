@@ -29,7 +29,9 @@ export const useEntityIndex = <T>(
 
     let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
+    let lastRequest = 0;
     const load = async (page: number) => {
+        const request = ++lastRequest;
         isLoading.value = true;
         error.value = null;
         try {
@@ -39,13 +41,15 @@ export const useEntityIndex = <T>(
                 searchQuery.value,
                 sortOrder.value,
             );
+            // A newer load replaced this one
+            if (request !== lastRequest) return;
             items.value = response.data;
             total.value = response.total;
-            currentPage.value = page;
         } catch (err) {
+            if (request !== lastRequest) return;
             error.value = err instanceof Error ? err.message : `Failed to load ${kind}s`;
         } finally {
-            isLoading.value = false;
+            if (request === lastRequest) isLoading.value = false;
         }
     };
 

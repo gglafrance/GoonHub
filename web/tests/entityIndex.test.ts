@@ -98,3 +98,33 @@ test('a failure shows its message', async () => {
     expect(list.error.value).toBe('network');
     expect(list.isLoading.value).toBe(false);
 });
+
+test('an answer older than the last request is ignored', async () => {
+    const list = setup();
+    url.page.value = 2;
+    await settle();
+    url.page.value = 3;
+    await settle();
+    answer(2, 3);
+    await settle();
+    requests[0]!.fail();
+    answer(1, 2);
+    await settle();
+    expect(list.items.value).toEqual([{ id: 3 }]);
+    expect(list.error.value).toBeNull();
+    // The late answer of page 2 used to bring page 2 back
+    expect(url.page.value).toBe(3);
+    expect(requests).toHaveLength(3);
+});
+
+test('loading until the last request is answered', async () => {
+    const list = setup();
+    url.page.value = 2;
+    await settle();
+    answer(0, 1);
+    await settle();
+    expect(list.isLoading.value).toBe(true);
+    answer(1, 2);
+    await settle();
+    expect(list.isLoading.value).toBe(false);
+});
