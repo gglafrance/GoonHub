@@ -1,4 +1,4 @@
-import type { ActorMergePreview, ActorResolution } from '~/types/actor';
+import type { ActorMergePreview, ActorResolution, CreateActorInput } from '~/types/actor';
 
 /**
  * Actor-related API operations: CRUD, associations, and interactions.
@@ -77,7 +77,7 @@ export const useApiActors = () => {
     // actor (see getEntityConflict). Without it, duplicate names are allowed and used aliases
     // are dropped (automatic flows such as PornDB matching).
     const createActor = async (
-        data: Record<string, unknown>,
+        data: CreateActorInput | Record<string, unknown>,
         options: { strict?: boolean } = {},
     ) => {
         const query = options.strict ? '?strict=true' : '';

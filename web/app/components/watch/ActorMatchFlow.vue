@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Actor } from '~/types/actor';
+import type { Actor, CreateActorInput } from '~/types/actor';
 import type { PornDBScenePerformer, PornDBPerformerDetails } from '~/types/porndb';
 
 const props = defineProps<{
@@ -16,7 +16,7 @@ const api = useApi();
 const { resolveActor } = useApiActors();
 
 // Creates the actor, unless an actor already has this name or alias: that one is reused
-async function findOrCreateActor(input: Record<string, unknown>): Promise<number> {
+async function findOrCreateActor(input: CreateActorInput): Promise<number> {
     const known = typeof input.name === 'string' ? await resolveActor(input.name) : null;
     if (known) return known.data.id;
     return (await api.createActor(input)).id;
