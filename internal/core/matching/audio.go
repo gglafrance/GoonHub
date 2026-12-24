@@ -74,29 +74,13 @@ func FindAudioMatches(
 		return nil
 	}
 
-	if deltaTolerance <= 0 {
-		deltaTolerance = 2
-	}
-
 	// Ignore non-discriminative hashes that repeat within the query (silence, constant tones).
 	hashCounts := make(map[int32]int, len(queryHashes))
 	for _, hash := range queryHashes {
 		hashCounts[hash]++
 	}
 
-	// sceneBins maps sceneID -> binKey -> bin tracking unique query positions.
-	// Using unique query positions (not raw hit count) prevents score inflation
-	// when a single query position produces multiple hits from the same scene
-	// (e.g. repeated sub-fingerprint values at different offsets).
-	type binData struct {
-		queryPositions map[int]struct{}
-		minQuery       int
-		maxQuery       int
-		deltaSum       int
-		deltaCount     int
-	}
-	sceneBins := make(map[uint]map[int]*binData)
-
+	aligned := newAlignments(deltaTolerance)
 	for queryOffset, hash := range queryHashes {
 		if hashCounts[hash] > MaxQueryHashRepeats {
 			continue
@@ -109,82 +93,9 @@ func FindAudioMatches(
 			if hit.SceneID == querySceneID {
 				continue
 			}
-			delta := int(hit.Offset) - queryOffset
-			binKey := floorDiv(delta, deltaTolerance)
-
-			if sceneBins[hit.SceneID] == nil {
-				sceneBins[hit.SceneID] = make(map[int]*binData)
-			}
-			bd := sceneBins[hit.SceneID][binKey]
-			if bd == nil {
-				bd = &binData{
-					queryPositions: make(map[int]struct{}),
-					minQuery:       queryOffset,
-					maxQuery:       queryOffset,
-				}
-				sceneBins[hit.SceneID][binKey] = bd
-			}
-			bd.queryPositions[queryOffset] = struct{}{}
-			bd.deltaSum += delta
-			bd.deltaCount++
-			if queryOffset < bd.minQuery {
-				bd.minQuery = queryOffset
-			}
-			if queryOffset > bd.maxQuery {
-				bd.maxQuery = queryOffset
-			}
+			aligned.add(hit.SceneID, queryOffset, int(hit.Offset))
 		}
 	}
 
-	var results []MatchResult
-
-	for sceneID, bins := range sceneBins {
-		// Evaluate all bins against all three gates, then select the one
-		// with the highest density score. This prevents a large sparse bin
-		// (high count, low density) from being selected over a smaller dense
-		// bin that would have been a valid match.
-		var bestScore float64
-		var bestBin *binData
-		matched := false
-
-		for _, bd := range bins {
-			count := len(bd.queryPositions)
-			if count < minHashes {
-				continue
-			}
-
-			span := bd.maxQuery - bd.minQuery + 1
-			if span <= 0 {
-				span = 1
-			}
-
-			if minSpan > 0 && span < minSpan {
-				continue
-			}
-
-			score := float64(count) / float64(span)
-			if score > 1.0 {
-				score = 1.0
-			}
-
-			if score >= densityThreshold && score > bestScore {
-				bestScore = score
-				bestBin = bd
-				matched = true
-			}
-		}
-
-		if matched {
-			results = append(results, MatchResult{
-				SceneID:         sceneID,
-				ConfidenceScore: bestScore,
-				MatchType:       "audio",
-				QueryStart:      bestBin.minQuery,
-				QueryEnd:        bestBin.maxQuery,
-				Delta:           bestBin.deltaSum / max(bestBin.deltaCount, 1),
-			})
-		}
-	}
-
-	return results
+	return aligned.matches("audio", minHashes, densityThreshold, minSpan)
 }
