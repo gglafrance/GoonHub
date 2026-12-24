@@ -23,7 +23,7 @@ type PhaseState map[string]bool
 
 // awaitedPhases are the phases a scene waits for, when they follow the metadata, before it is
 // completed. The integrity check is not one of them.
-var awaitedPhases = map[string]bool{"thumbnail": true, "sprites": true, "animated_thumbnails": true, "fingerprint": true}
+var awaitedPhases = map[string]bool{data.PhaseThumbnail: true, data.PhaseSprites: true, data.PhaseAnimatedThumbnails: true, data.PhaseFingerprint: true}
 
 // NewPhaseTracker creates a new PhaseTracker
 func NewPhaseTracker(triggerConfigRepo data.TriggerConfigRepository, duplicationEnabled bool) *PhaseTracker {
@@ -35,7 +35,7 @@ func NewPhaseTracker(triggerConfigRepo data.TriggerConfigRepository, duplication
 }
 
 func (pt *PhaseTracker) isPhaseEnabled(phase string) bool {
-	return phase != "fingerprint" || pt.duplicationEnabled
+	return phase != data.PhaseFingerprint || pt.duplicationEnabled
 }
 
 // RefreshTriggerCache reloads the trigger configuration from the database
@@ -131,7 +131,7 @@ func (pt *PhaseTracker) ClearPhaseState(sceneID uint) {
 // the check and the end of the tracking are one step, as each pool reports its results from its
 // own goroutine.
 func (pt *PhaseTracker) CheckAllPhasesComplete(sceneID uint, completedPhase string) bool {
-	pipeline := pt.GetPhasesTriggeredAfter("metadata")
+	pipeline := pt.GetPhasesTriggeredAfter(data.PhaseMetadata)
 
 	pt.phasesMu.Lock()
 	defer pt.phasesMu.Unlock()
@@ -139,7 +139,7 @@ func (pt *PhaseTracker) CheckAllPhasesComplete(sceneID uint, completedPhase stri
 	if !ok {
 		// No phase state means this was a standalone trigger (manual/scheduled)
 		// or metadata completed with no auto-follow phases
-		return completedPhase == "metadata" && len(pipeline) == 0
+		return completedPhase == data.PhaseMetadata && len(pipeline) == 0
 	}
 	for _, phase := range pipeline {
 		if awaitedPhases[phase] && !state[phase] {
