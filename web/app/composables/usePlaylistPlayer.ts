@@ -38,8 +38,10 @@ export const usePlaylistPlayer = () => {
     // A queue that is not a playlist (Watch later): its items and header, no resume point saved
     const queue = shallowRef<{ header: PlayQueueHeader; items: PlaylistQueueItem[] } | null>(null);
     const currentIndex = ref(0);
-    const isShuffled = ref(false);
-    const shuffleOrder = ref<number[]>([]);
+    // Shuffled play order and the seed it was drawn from, null for the order of the queue
+    const shuffled = shallowRef<{ seed: number; order: number[] } | null>(null);
+    const isShuffled = computed(() => shuffled.value !== null);
+    const shuffleSeed = computed(() => shuffled.value?.seed ?? 0);
     // Loop: the last item is followed by the first (the playlist page player)
     const loop = ref(false);
     const showCountdown = ref(false);
@@ -70,9 +72,7 @@ export const usePlaylistPlayer = () => {
     const effectiveOrder = computed<number[]>(() => {
         if (!hasQueue.value) return [];
         const len = items.value.length;
-        if (isShuffled.value && shuffleOrder.value.length === len) {
-            return shuffleOrder.value;
-        }
+        if (shuffled.value?.order.length === len) return shuffled.value.order;
         return Array.from({ length: len }, (_, i) => i);
     });
 
@@ -112,8 +112,7 @@ export const usePlaylistPlayer = () => {
             queue.value = null;
             playlist.value = detail;
             currentIndex.value = startIndex;
-            isShuffled.value = false;
-            shuffleOrder.value = [];
+            shuffled.value = null;
         } finally {
             isLoading.value = false;
         }
@@ -131,9 +130,7 @@ export const usePlaylistPlayer = () => {
     const setPlaylist = (detail: PlaylistDetail) => {
         const previous = playlist.value;
         const prevOrder =
-            isShuffled.value && shuffleOrder.value.length === snapshot.length
-                ? shuffleOrder.value
-                : null;
+            shuffled.value?.order.length === snapshot.length ? shuffled.value.order : null;
         const keepKey = itemKeyAt(snapshot, prevOrder, currentIndex.value);
         const next = playlistQueueItems(detail);
         snapshot = next;
@@ -141,12 +138,12 @@ export const usePlaylistPlayer = () => {
         playlist.value = detail;
         if (!previous || previous.uuid !== detail.uuid) {
             currentIndex.value = 0;
-            isShuffled.value = false;
-            shuffleOrder.value = [];
+            shuffled.value = null;
             return;
         }
-        if (isShuffled.value && shuffleOrder.value.length !== next.length) {
-            shuffleOrder.value = seededShuffle(next.length, shuffleSeed.value || 1);
+        if (shuffled.value && shuffled.value.order.length !== next.length) {
+            const seed = shuffled.value.seed;
+            shuffled.value = { seed, order: seededShuffle(next.length, seed || 1) };
         }
         const orderIndex = orderIndexOfKey(next, effectiveOrder.value, keepKey);
         currentIndex.value =
@@ -163,8 +160,7 @@ export const usePlaylistPlayer = () => {
         playlist.value = null;
         queue.value = next;
         currentIndex.value = startIndex;
-        isShuffled.value = false;
-        shuffleOrder.value = [];
+        shuffled.value = null;
     };
 
     const goToNext = (): PlaylistQueueItem | null => {
@@ -188,13 +184,9 @@ export const usePlaylistPlayer = () => {
         return currentItem.value;
     };
 
-    const shuffleSeed = ref<number>(0);
-
     const shuffleWithSeed = (seed: number, startIndex = 0) => {
         if (!hasQueue.value) return;
-        shuffleSeed.value = seed;
-        shuffleOrder.value = seededShuffle(items.value.length, seed);
-        isShuffled.value = true;
+        shuffled.value = { seed, order: seededShuffle(items.value.length, seed) };
         currentIndex.value = startIndex;
     };
 
@@ -204,9 +196,7 @@ export const usePlaylistPlayer = () => {
     };
 
     const unshuffle = () => {
-        isShuffled.value = false;
-        shuffleOrder.value = [];
-        shuffleSeed.value = 0;
+        shuffled.value = null;
     };
 
     const startCountdown = () => {

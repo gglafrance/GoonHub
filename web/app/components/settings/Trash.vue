@@ -97,8 +97,11 @@ const selectPage = () => {
 
 const selectAll = async () => {
     clearMessages();
+    const selectedFor = JSON.stringify(filters.value);
     try {
         const res = await api.listTrashIds(apiFilters.value);
+        // The filter changed meanwhile: these results are no longer the ones listed
+        if (JSON.stringify(filters.value) !== selectedFor) return;
         for (const item of res.items) knownSizes.set(item.id, item.size);
         selectedIds.value = new Set([...selectedIds.value, ...res.ids]);
         if (res.total > res.ids.length) {

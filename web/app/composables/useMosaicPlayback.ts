@@ -247,7 +247,10 @@ export const useMosaicPlayback = (
     };
 
     const diagnose = async (start: number) => {
+        const token = loadToken;
         const check = await probeConversion(transcodeStartUrl(baseUrl(), start), start);
+        // Something else was loaded meanwhile (seek, other scene, tile removed)
+        if (token !== loadToken) return;
         const action = conversionFailureAction(check.status, {
             forceTranscode,
             mode: mode.value,

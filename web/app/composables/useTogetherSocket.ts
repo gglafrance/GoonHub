@@ -229,6 +229,8 @@ export const useTogetherSocket = (lobbyId: Ref<string>) => {
             lobbyId.value,
         )}/ws?v=${PROTOCOL_VERSION}${anonymous ? '&anonymous=1' : ''}`;
         status.value = connectedOnce.value ? 'reconnecting' : 'connecting';
+        // An attempt still going (online again meanwhile) gives way: never two connections
+        ws?.close();
         const socket = new WebSocket(url);
         ws = socket;
 

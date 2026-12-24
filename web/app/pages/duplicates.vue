@@ -287,7 +287,10 @@ const closePlayer = () => {
 
 const totalPages = computed(() => Math.ceil(total.value / limit.value) || 1);
 
+// Only the latest request updates the list (the tab, sort or page may change while one runs)
+let groupsRequest = 0;
 const loadGroups = async () => {
+    const request = ++groupsRequest;
     loading.value = true;
     try {
         const data = await listGroups(
@@ -297,14 +300,15 @@ const loadGroups = async () => {
             sortBy.value,
             kindFilter.value,
         );
-        groups.value = data.data;
         rememberGroups(data.data);
+        if (request !== groupsRequest) return;
+        groups.value = data.data;
         unchecked.value = pruneUnchecked(unchecked.value, data.data);
         total.value = data.pagination.total_items;
     } catch (e) {
         console.error('Failed to load groups:', e);
     } finally {
-        loading.value = false;
+        if (request === groupsRequest) loading.value = false;
     }
 };
 
