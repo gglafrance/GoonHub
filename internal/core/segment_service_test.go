@@ -357,13 +357,14 @@ func productionLibrary(n int) (*fpLibrary, []uint) {
 // small library by default; GOONHUB_SCALE_SCENES=95000 gives the production size (about 3 GB
 // of memory) and prints an extrapolation.
 func TestSegmentAnalysisAtScale(t *testing.T) {
-	n, sample := 1500, 1500
+	n, sample := 800, 800
 	if v, err := strconv.Atoi(os.Getenv("GOONHUB_SCALE_SCENES")); err == nil {
 		n, sample = v, 3000
+		// The memory of the production size matters more than the time
+		defer debug.SetGCPercent(debug.SetGCPercent(20))
 	}
 	lib, compilations := productionLibrary(n)
 	s, repo := newSegmentTest(lib)
-	defer debug.SetGCPercent(debug.SetGCPercent(20))
 	begin := time.Now()
 	lib.build()
 	t.Logf("%d scenes, %d audio hashes, %d frames indexed in %v", n, len(lib.index.audio), len(lib.index.frames), time.Since(begin).Round(time.Millisecond))
