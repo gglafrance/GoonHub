@@ -81,6 +81,11 @@ Main content table storing video/scene metadata and processing state. Originally
 | `processing_status` | VARCHAR(50) | YES | 'pending' | Processing pipeline status |
 | `processing_error` | TEXT | YES | NULL | Last processing error message |
 | `is_corrupted` | BOOLEAN | NO | FALSE | Video file failed integrity check |
+| `preview_video_path` | VARCHAR(255) | NO | '' | Path to the preview video of the card ('' = none) |
+| `audio_fingerprint` | BYTEA | YES | NULL | Chromaprint audio fingerprint (`docs/DUPLICATION_DETECTION.md`) |
+| `visual_fingerprint` | BYTEA | YES | NULL | dHash visual fingerprint, one hash every 2 seconds |
+| `fingerprint_type` | VARCHAR(10) | YES | NULL | What was computed: `audio`, `visual` or `dual` |
+| `fingerprint_at` | TIMESTAMPTZ | YES | NULL | When the fingerprints were computed |
 
 **Indexes:**
 - `idx_scenes_deleted_at` on `deleted_at`
@@ -173,6 +178,15 @@ Per-user application preferences.
 | `default_sort_order` | VARCHAR(50) | NO | 'created_at_desc' | Default sort order |
 | `default_tag_sort` | VARCHAR(10) | NO | 'az' | Tag sorting (az, za, count) |
 | `marker_thumbnail_cycling` | BOOLEAN | NO | true | Enable marker thumbnail cycling |
+| `sort_preferences` | JSONB | NO | (JSON) | Sort of each listing: `actors`, `studios`, `markers`, `actor_scenes`, `studio_scenes` ('' = the default sort) |
+| `parsing_rules` | JSONB | YES | (JSON) | Filename parsing presets: `presets`, `activePresetId` |
+| `playlist_auto_advance` | VARCHAR(20) | NO | 'countdown' | End of a playlist item: `instant`, `countdown` or `manual` |
+| `playlist_countdown_seconds` | INTEGER | NO | 5 | Countdown before the next playlist item |
+| `show_page_size_selector` | BOOLEAN | NO | false | Show the page size selector next to the pagination |
+| `scene_card_config` | JSONB | NO | (JSON) | Badges of the corners and content rows of the scene cards |
+| `ab_loop_controls` | BOOLEAN | NO | false | Show the A-B loop controls of the player |
+| `theme` | VARCHAR(32) | NO | '' | Theme id ('' = the theme of the instance, `docs/THEMES.md`) |
+| `accent_color` | VARCHAR(7) | NO | '' | Accent color as hex ('' = the accent of the theme) |
 | `homepage_config` | JSONB | NO | (see below) | Homepage section configuration |
 | `scene_list_view` | JSONB | NO | (see below) | Scene list display: `pages` maps a page type (`search`, `actor`, `studio`, `playlist`, `explorer`) to `grid` or `table` (missing = `grid`); `columns` are the visible table columns in order (`thumbnail`, `title`, `duration`, `resolution`, `file_size`, `rating`, `views`, `studio`, `actors`, `release_date`, `added_at`) |
 
@@ -1298,11 +1312,13 @@ part in it anymore (both users deleted), the periodic cleanup deletes it.
 | `conversation_id` | BIGINT | NO | - | FK to `conversations.id` (CASCADE) |
 | `sender_id` | BIGINT | YES | NULL | FK to `users.id` (SET NULL): NULL = deleted user, the other side keeps the history |
 | `body` | TEXT | NO | '' | Text (at most `messages.max_length` characters, enforced by the app) |
-| `attachment_kind` | VARCHAR(16) | YES | NULL | What is shared: `scene`, `marker`, `playlist`, `lobby` |
+| `attachment_kind` | VARCHAR(16) | YES | NULL | What is shared: `scene`, `marker`, `playlist`, `lobby`, `swipe`, `tier_list` |
 | `attachment_scene_id` | BIGINT | YES | NULL | FK to `scenes.id` (SET NULL) |
 | `attachment_marker_id` | BIGINT | YES | NULL | FK to `user_scene_markers.id` (SET NULL) |
 | `attachment_playlist_id` | BIGINT | YES | NULL | FK to `playlists.id` (SET NULL) |
 | `attachment_lobby_uuid` | UUID | YES | NULL | Lobby invited to (no FK: lobbies are deleted when they close) |
+| `attachment_swipe_uuid` | UUID | YES | NULL | Swipe Match session invited to |
+| `attachment_tier_list_id` | BIGINT | YES | NULL | Tier list shared (`tier_lists.id`) |
 | `attachment_time_s` | DOUBLE PRECISION | YES | NULL | A scene shared at a time (seconds) |
 | `edited_at` | TIMESTAMPTZ | YES | NULL | Last edit |
 | `deleted_at` | TIMESTAMPTZ | YES | NULL | Soft delete: body and attachment cleared, shown as "message deleted" |
@@ -1641,6 +1657,7 @@ Video bookmarks/markers created by users. A user sees their own markers plus tho
 | `label` | VARCHAR(100) | NO | '' | Name of the label, a copy kept by the trigger `trg_user_scene_markers_sync_label` (`''` without label). A write of the text alone is resolved to the label of that name (ignoring case), created when missing |
 | `color` | VARCHAR(7) | NO | '#FFFFFF' | Hex color code |
 | `thumbnail_path` | VARCHAR(255) | YES | NULL | Generated thumbnail path |
+| `animated_thumbnail_path` | VARCHAR(255) | YES | '' | Generated animated thumbnail path ('' = none) |
 | `created_at` | TIMESTAMPTZ | NO | NOW() | Marker creation timestamp |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
@@ -1858,6 +1875,7 @@ Processing job records for the worker pool system.
 | `phase` | VARCHAR(20) | NO | - | Processing phase |
 | `status` | VARCHAR(20) | NO | 'running' | Job status |
 | `priority` | INTEGER | NO | 0 | Job priority (higher = first) |
+| `force_target` | VARCHAR(20) | NO | '' | Option of the phase: what to regenerate for `animated_thumbnails` (`markers`, `previews`, `both`), the mode for `integrity` |
 | `error_message` | TEXT | YES | NULL | Error details if failed |
 | `progress` | INTEGER | NO | 0 | Progress percentage (0-100) |
 | `retry_count` | INTEGER | NO | 0 | Number of retries attempted |
@@ -1878,7 +1896,7 @@ Processing job records for the worker pool system.
 | `lease_params` | JSONB | YES | NULL | Phase parameters prepared at claim; the complete is validated against them |
 | `startup_requeues` | INTEGER | NO | 0 | Times the job was put back to pending at startup after an interruption while it ran (migration 092) |
 
-**Valid `phase` values:** `metadata`, `thumbnail`, `sprites`, `animated_thumbnails`, `fingerprint`, `scan`
+**Valid `phase` values:** `metadata`, `thumbnail`, `sprites`, `animated_thumbnails`, `fingerprint`, `integrity`, `scan`
 
 **Valid `status` values:** `pending`, `running`, `completed`, `failed`
 
@@ -2024,6 +2042,8 @@ Worker pool configuration (singleton table).
 | `metadata_workers` | INTEGER | NO | 3 | Metadata extraction workers |
 | `thumbnail_workers` | INTEGER | NO | 1 | Thumbnail generation workers |
 | `sprites_workers` | INTEGER | NO | 1 | Sprite sheet generation workers |
+| `animated_thumbnails_workers` | INTEGER | NO | 1 | Animated marker thumbnail and scene preview workers |
+| `fingerprint_workers` | INTEGER | NO | 1 | Fingerprint extraction workers |
 | `integrity_workers` | INTEGER | NO | 1 | Integrity check workers (migration 132, `docs/INTEGRITY_CHECK.md`) |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
@@ -2045,6 +2065,13 @@ Processing quality settings (singleton table).
 | `frame_quality_lg` | INTEGER | NO | 85 | Large thumbnail JPEG quality |
 | `frame_quality_sprites` | INTEGER | NO | 75 | Sprite sheet JPEG quality |
 | `sprites_concurrency` | INTEGER | NO | 0 | Parallel sprite generation (0=auto) |
+| `marker_thumbnail_type` | VARCHAR(10) | NO | 'static' | Marker thumbnails: `static` or `animated` |
+| `marker_animated_duration` | INTEGER | NO | 10 | Length of an animated marker thumbnail (seconds) |
+| `scene_preview_enabled` | BOOLEAN | NO | FALSE | Generate the preview video of the scene cards |
+| `scene_preview_segments` | INTEGER | NO | 12 | Passages sampled for a scene preview |
+| `scene_preview_segment_duration` | REAL | NO | 1.0 | Length of each passage (seconds) |
+| `marker_preview_crf` | INTEGER | NO | 32 | CRF of the animated marker thumbnails (higher = smaller) |
+| `scene_preview_crf` | INTEGER | NO | 27 | CRF of the scene previews |
 | `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
 **Constraints:**
@@ -2502,6 +2529,30 @@ from the same group have no pair between them and can group again.
 
 **Constraints:**
 - CHECK `chk_duplicate_exclusions_ordered`: `scene_id_a < scene_id_b`
+
+---
+
+### `duplication_config`
+
+Matching thresholds and resolution options of the duplicates (singleton table, no row = the
+defaults). Meaning of the thresholds: `docs/DUPLICATION_DETECTION.md`.
+
+| Column | Type | Nullable | Default | Description |
+|--------|------|----------|---------|-------------|
+| `id` | INTEGER | NO | - | Primary key (always 1) |
+| `fingerprint_mode` | VARCHAR(20) | NO | 'audio_only' | What the fingerprint phase computes: `audio_only` or `dual` |
+| `audio_density_threshold` | DOUBLE PRECISION | NO | 0.50 | Share of aligned hashes needed over the matched span |
+| `audio_min_hashes` | INTEGER | NO | 40 | Fewest aligned audio hashes of a match |
+| `audio_max_hash_occurrences` | INTEGER | NO | 10 | Hashes found in more scenes are ignored |
+| `audio_min_span` | INTEGER | NO | 160 | Shortest matched audio span (hashes) |
+| `visual_hamming_max` | INTEGER | NO | 5 | Largest distance of two similar frames (bits) |
+| `visual_min_frames` | INTEGER | NO | 20 | Fewest similar frames of a match |
+| `visual_min_span` | INTEGER | NO | 30 | Shortest matched visual span (frames) |
+| `delta_tolerance` | INTEGER | NO | 2 | Drift allowed along an alignment |
+| `best_selection_criteria` | TEXT | NO | '' | Ordered, comma-separated criteria picking the best variant ('' = the default order, `core.AllBestCriteria`) |
+| `delete_resolved_files` | BOOLEAN | NO | FALSE | Permanently delete the scenes not kept, `deletion_delay_hours` after the resolution |
+| `deletion_delay_hours` | INTEGER | NO | 72 | Delay of that deletion (the scenes stay in the trash meanwhile) |
+| `updated_at` | TIMESTAMPTZ | NO | NOW() | Last update timestamp |
 
 ---
 

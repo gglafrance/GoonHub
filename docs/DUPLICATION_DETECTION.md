@@ -813,7 +813,7 @@ type MatchingService interface {
 
 All endpoints are admin-only (require RBAC admin role), registered under `/api/v1/admin/duplicates`.
 
-**File:** `internal/api/v1/handler/duplicate_handler.go`
+**File:** `internal/api/v1/handler/duplicate.go`
 
 | Method | Path | Handler | Description |
 |--------|------|---------|-------------|
@@ -1057,7 +1057,6 @@ The `MatchingService` is late-bound to the `ResultHandler` via `SetMatchingServi
 | **Infrastructure** | |
 | `docker/clickhouse/init.sql` | ClickHouse table definitions |
 | `internal/infrastructure/clickhouse/client.go` | ClickHouse native client wrapper |
-| `internal/infrastructure/clickhouse/types.go` | AudioHit, VisualHit types |
 | **Migrations** | |
 | `migrations/000056_add_fingerprint_columns.{up,down}.sql` | Scene fingerprint columns |
 | `migrations/000057_create_duplicate_groups.{up,down}.sql` | Duplicate group tables |
@@ -1069,8 +1068,7 @@ The `MatchingService` is late-bound to the `ResultHandler` via `SetMatchingServi
 | `migrations/000063_add_fingerprint_mode.{up,down}.sql` | Fingerprint mode column on config |
 | **Data Layer** | |
 | `internal/data/duplication_models.go` | DuplicateGroup, Member, Config models |
-| `internal/data/duplication_repository.go` | Repository interfaces |
-| `internal/data/duplication_repository_impl.go` | GORM implementations |
+| `internal/data/duplication_repository.go` | Repository interfaces and GORM implementations |
 | **Fingerprint Extraction** | |
 | `pkg/chromaprint/chromaprint.go` | fpcalc binary check |
 | `pkg/chromaprint/fingerprint.go` | Audio fingerprint extraction |
@@ -1083,7 +1081,7 @@ The `MatchingService` is late-bound to the `ResultHandler` via `SetMatchingServi
 | **Business Logic** | |
 | `internal/core/duplicate_service.go` | Group CRUD, resolution, metadata merge |
 | **API** | |
-| `internal/api/v1/handler/duplicate_handler.go` | HTTP handler |
+| `internal/api/v1/handler/duplicate.go` | HTTP handler |
 | `internal/api/v1/response/duplicate.go` | Response DTOs |
 | **Frontend** | |
 | `web/app/types/duplicates.ts` | TypeScript interfaces |

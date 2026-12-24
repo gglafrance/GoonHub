@@ -342,7 +342,7 @@ segments next to `:id` are fine. Scene routes can live under `r.Torrents` too
   inspect annotations of the index. Badge colors: `annotationToneClasses(tone)`
   (`utils/torrentAnnotations.ts`). The Add dialog needs no frontend registry: annotations and
   start modes come from the server (`deselect: true` unticks a file).
-- Settings: features add their own sections to `components/settings/Torrents.vue`, or a
+- Settings: features add their own sections to `components/settings/torrents/`, or a
   sub-tab to the `torrents` entry of `utils/settingsTabs.ts`.
 - Live events: a feature `torrent:*` event must be added to `TORRENT_SSE_EVENTS`
   (`utils/torrentList.ts`) and to the list of `public/workers/sse-worker.js` to reach the
