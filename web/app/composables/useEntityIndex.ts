@@ -23,7 +23,9 @@ export const useEntityIndex = <T>(
     // Name search, kept in the URL (`q`) once typed (debounced), like the page and the sort
     const urlSearch = useUrlString('q');
     const searchQuery = ref(urlSearch.value);
-    const sortOrder = useUrlSort(settingsStore.sortPreferences?.[`${kind}s` as const] || 'name_asc');
+    const sortOrder = useUrlSort(
+        settingsStore.sortPreferences?.[`${kind}s` as const] || 'name_asc',
+    );
     const isLoading = ref(false);
     const error = ref<string | null>(null);
 
@@ -35,12 +37,7 @@ export const useEntityIndex = <T>(
         isLoading.value = true;
         error.value = null;
         try {
-            const response = await fetchPage(
-                page,
-                limit.value,
-                searchQuery.value,
-                sortOrder.value,
-            );
+            const response = await fetchPage(page, limit.value, searchQuery.value, sortOrder.value);
             // A newer load replaced this one
             if (request !== lastRequest) return;
             items.value = response.data;
