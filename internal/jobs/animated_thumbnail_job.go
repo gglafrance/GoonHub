@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"time"
 
 	"goonhub/pkg/compute"
@@ -36,18 +35,12 @@ type AnimatedThumbnailGenerator interface {
 }
 
 type AnimatedThumbnailJob struct {
-	id          string
-	sceneID     uint
+	jobState
 	forceTarget string
 	generator   AnimatedThumbnailGenerator
 	stagingRoot string
 	env         compute.Env
 	logger      *zap.Logger
-	status      JobStatus
-	error       error
-	cancelled   atomic.Bool
-	ctx         context.Context
-	cancelFn    context.CancelFunc
 }
 
 func NewAnimatedThumbnailJob(
@@ -56,11 +49,9 @@ func NewAnimatedThumbnailJob(
 	logger *zap.Logger,
 ) *AnimatedThumbnailJob {
 	return &AnimatedThumbnailJob{
-		id:        uuid.New().String(),
-		sceneID:   sceneID,
+		jobState:  newJobState(uuid.New().String(), sceneID),
 		generator: generator,
 		logger:    logger,
-		status:    JobStatusPending,
 	}
 }
 
@@ -74,20 +65,14 @@ func NewAnimatedThumbnailJobWithID(
 	logger *zap.Logger,
 ) *AnimatedThumbnailJob {
 	return &AnimatedThumbnailJob{
-		id:          jobID,
-		sceneID:     sceneID,
+		jobState:    newJobState(jobID, sceneID),
 		forceTarget: forceTarget,
 		generator:   generator,
 		logger:      logger,
-		status:      JobStatusPending,
 	}
 }
 
-func (j *AnimatedThumbnailJob) GetID() string        { return j.id }
-func (j *AnimatedThumbnailJob) GetSceneID() uint     { return j.sceneID }
-func (j *AnimatedThumbnailJob) GetPhase() string     { return "animated_thumbnails" }
-func (j *AnimatedThumbnailJob) GetStatus() JobStatus { return j.status }
-func (j *AnimatedThumbnailJob) GetError() error      { return j.error }
+func (j *AnimatedThumbnailJob) GetPhase() string { return "animated_thumbnails" }
 
 // SetStagingRoot sets the staging root the job computes into before its commit (default:
 // the OS temp dir; set it on the generated data file system so the commit is a rename).
@@ -95,13 +80,6 @@ func (j *AnimatedThumbnailJob) SetStagingRoot(dir string) { j.stagingRoot = dir 
 
 // SetComputeEnv sets the compute environment (binaries, acceleration; default: software).
 func (j *AnimatedThumbnailJob) SetComputeEnv(env compute.Env) { j.env = env }
-
-func (j *AnimatedThumbnailJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
 
 func (j *AnimatedThumbnailJob) Execute() error {
 	return j.ExecuteWithContext(context.Background())
@@ -111,11 +89,9 @@ func (j *AnimatedThumbnailJob) Execute() error {
 // (pkg/compute) and commits them (generator). Clips made before a cancellation or a timeout
 // are still committed.
 func (j *AnimatedThumbnailJob) ExecuteWithContext(ctx context.Context) error {
-	j.ctx, j.cancelFn = context.WithCancel(ctx)
-	defer j.cancelFn()
+	defer j.begin(ctx)()
 
 	startTime := time.Now()
-	j.status = JobStatusRunning
 
 	j.logger.Info("Starting animated thumbnail job",
 		zap.String("job_id", j.id),

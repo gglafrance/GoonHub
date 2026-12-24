@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
 	"time"
 
 	"goonhub/internal/data"
@@ -28,8 +27,7 @@ type IntegrityFileChecker interface {
 // and never trashes the scene. A broken file is a result (stored, job completed); the job fails
 // only when the check itself cannot run (timeout, ffmpeg missing, database error).
 type IntegrityJob struct {
-	id        string
-	sceneID   uint
+	jobState
 	scenePath string
 	opts      integrity.Options
 	// duration of the video (seconds), scales the timeout of full checks
@@ -37,11 +35,7 @@ type IntegrityJob struct {
 	fullPerSecond time.Duration
 	checker       IntegrityFileChecker
 	store         IntegrityStore
-	status        JobStatus
-	error         error
 	result        *data.SceneIntegrityCheck
-	cancelled     atomic.Bool
-	cancelFn      context.CancelFunc
 	logger        *zap.Logger
 }
 
@@ -63,13 +57,11 @@ func NewIntegrityJobWithID(
 	}
 	opts.Mode = m
 	return &IntegrityJob{
-		id:        jobID,
-		sceneID:   sceneID,
+		jobState:  newJobState(jobID, sceneID),
 		scenePath: scenePath,
 		opts:      opts,
 		checker:   checker,
 		store:     store,
-		status:    JobStatusPending,
 		logger:    logger,
 	}
 }
@@ -94,28 +86,15 @@ func (j *IntegrityJob) JobTimeout(base time.Duration) time.Duration {
 	return base
 }
 
-func (j *IntegrityJob) GetID() string                        { return j.id }
-func (j *IntegrityJob) GetSceneID() uint                     { return j.sceneID }
 func (j *IntegrityJob) GetPhase() string                     { return "integrity" }
-func (j *IntegrityJob) GetStatus() JobStatus                 { return j.status }
-func (j *IntegrityJob) GetError() error                      { return j.error }
 func (j *IntegrityJob) GetResult() *data.SceneIntegrityCheck { return j.result }
 func (j *IntegrityJob) Mode() integrity.Mode                 { return j.opts.Mode }
 func (j *IntegrityJob) Execute() error                       { return j.ExecuteWithContext(context.Background()) }
 
-func (j *IntegrityJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
-
 func (j *IntegrityJob) ExecuteWithContext(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	j.cancelFn = cancel
-	defer cancel()
+	defer j.begin(ctx)()
+	ctx = j.ctx
 
-	j.status = JobStatusRunning
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		j.status = JobStatusTimedOut
 		j.error = fmt.Errorf("integrity check (%s) timed out", j.opts.Mode)

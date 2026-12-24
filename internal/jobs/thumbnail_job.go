@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,8 +31,7 @@ type ThumbnailResult struct {
 }
 
 type ThumbnailJob struct {
-	id              string
-	sceneID         uint
+	jobState
 	scenePath       string
 	thumbnailDir    string
 	tileWidth       int
@@ -45,12 +43,7 @@ type ThumbnailJob struct {
 	frameQualityLg  int
 	repo            data.SceneRepository
 	logger          *zap.Logger
-	status          JobStatus
-	error           error
-	cancelled       atomic.Bool
 	result          *ThumbnailResult
-	ctx             context.Context
-	cancelFn        context.CancelFunc
 
 	// Marker thumbnail support (optional)
 	markerThumbGen MarkerThumbnailGenerator
@@ -72,21 +65,19 @@ func NewThumbnailJob(
 	markerThumbGen MarkerThumbnailGenerator,
 ) *ThumbnailJob {
 	return &ThumbnailJob{
-		id:             uuid.New().String(),
-		sceneID:        sceneID,
-		scenePath:      scenePath,
-		thumbnailDir:   thumbnailDir,
-		tileWidth:      tileWidth,
-		tileHeight:     tileHeight,
-		tileWidthLarge: tileWidthLarge,
+		jobState:        newJobState(uuid.New().String(), sceneID),
+		scenePath:       scenePath,
+		thumbnailDir:    thumbnailDir,
+		tileWidth:       tileWidth,
+		tileHeight:      tileHeight,
+		tileWidthLarge:  tileWidthLarge,
 		tileHeightLarge: tileHeightLarge,
-		duration:       duration,
-		frameQualitySm: frameQualitySm,
-		frameQualityLg: frameQualityLg,
-		repo:           repo,
-		logger:         logger,
-		status:         JobStatusPending,
-		markerThumbGen: markerThumbGen,
+		duration:        duration,
+		frameQualitySm:  frameQualitySm,
+		frameQualityLg:  frameQualityLg,
+		repo:            repo,
+		logger:          logger,
+		markerThumbGen:  markerThumbGen,
 	}
 }
 
@@ -109,49 +100,33 @@ func NewThumbnailJobWithID(
 	markerThumbGen MarkerThumbnailGenerator,
 ) *ThumbnailJob {
 	return &ThumbnailJob{
-		id:             jobID,
-		sceneID:        sceneID,
-		scenePath:      scenePath,
-		thumbnailDir:   thumbnailDir,
-		tileWidth:      tileWidth,
-		tileHeight:     tileHeight,
-		tileWidthLarge: tileWidthLarge,
+		jobState:        newJobState(jobID, sceneID),
+		scenePath:       scenePath,
+		thumbnailDir:    thumbnailDir,
+		tileWidth:       tileWidth,
+		tileHeight:      tileHeight,
+		tileWidthLarge:  tileWidthLarge,
 		tileHeightLarge: tileHeightLarge,
-		duration:       duration,
-		frameQualitySm: frameQualitySm,
-		frameQualityLg: frameQualityLg,
-		repo:           repo,
-		logger:         logger,
-		status:         JobStatusPending,
-		markerThumbGen: markerThumbGen,
+		duration:        duration,
+		frameQualitySm:  frameQualitySm,
+		frameQualityLg:  frameQualityLg,
+		repo:            repo,
+		logger:          logger,
+		markerThumbGen:  markerThumbGen,
 	}
 }
 
-func (j *ThumbnailJob) GetID() string      { return j.id }
-func (j *ThumbnailJob) GetSceneID() uint    { return j.sceneID }
-func (j *ThumbnailJob) GetPhase() string    { return "thumbnail" }
-func (j *ThumbnailJob) GetStatus() JobStatus { return j.status }
-func (j *ThumbnailJob) GetError() error     { return j.error }
+func (j *ThumbnailJob) GetPhase() string            { return "thumbnail" }
 func (j *ThumbnailJob) GetResult() *ThumbnailResult { return j.result }
-
-func (j *ThumbnailJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
 
 func (j *ThumbnailJob) Execute() error {
 	return j.ExecuteWithContext(context.Background())
 }
 
 func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
-	// Create a cancellable context for this execution
-	j.ctx, j.cancelFn = context.WithCancel(ctx)
-	defer j.cancelFn()
+	defer j.begin(ctx)()
 
 	startTime := time.Now()
-	j.status = JobStatusRunning
 
 	j.logger.Info("Starting thumbnail extraction job",
 		zap.String("job_id", j.id),

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"goonhub/pkg/compute"
 	"goonhub/pkg/workerproto"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,20 +18,14 @@ type FingerprintResult = workerproto.FingerprintResult
 
 // FingerprintJob extracts audio or visual fingerprints from a video scene
 type FingerprintJob struct {
-	id              string
-	sceneID         uint
+	jobState
 	scenePath       string
 	audioCodec      string // from scene metadata - determines audio vs visual path
 	fingerprintMode string // "audio_only" or "dual"
 	sceneDuration   int    // seconds, scales the timeout of long videos
-	status          JobStatus
-	error           error
-	cancelled       atomic.Bool
 	result          *FingerprintResult
 	committer       *FingerprintCommitter
 	env             compute.Env
-	ctx             context.Context
-	cancelFn        context.CancelFunc
 	logger          *zap.Logger
 }
 
@@ -45,13 +38,11 @@ func NewFingerprintJob(
 	logger *zap.Logger,
 ) *FingerprintJob {
 	return &FingerprintJob{
-		id:              uuid.New().String(),
-		sceneID:         sceneID,
+		jobState:        newJobState(uuid.New().String(), sceneID),
 		scenePath:       scenePath,
 		audioCodec:      audioCodec,
 		fingerprintMode: fingerprintMode,
 		logger:          logger,
-		status:          JobStatusPending,
 	}
 }
 
@@ -91,40 +82,25 @@ func NewFingerprintJobWithID(
 	logger *zap.Logger,
 ) *FingerprintJob {
 	return &FingerprintJob{
-		id:              jobID,
-		sceneID:         sceneID,
+		jobState:        newJobState(jobID, sceneID),
 		scenePath:       scenePath,
 		audioCodec:      audioCodec,
 		fingerprintMode: fingerprintMode,
 		logger:          logger,
-		status:          JobStatusPending,
 	}
 }
 
-func (j *FingerprintJob) GetID() string                 { return j.id }
-func (j *FingerprintJob) GetSceneID() uint              { return j.sceneID }
 func (j *FingerprintJob) GetPhase() string              { return "fingerprint" }
-func (j *FingerprintJob) GetStatus() JobStatus          { return j.status }
-func (j *FingerprintJob) GetError() error               { return j.error }
 func (j *FingerprintJob) GetResult() *FingerprintResult { return j.result }
-
-func (j *FingerprintJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
 
 func (j *FingerprintJob) Execute() error {
 	return j.ExecuteWithContext(context.Background())
 }
 
 func (j *FingerprintJob) ExecuteWithContext(ctx context.Context) error {
-	j.ctx, j.cancelFn = context.WithCancel(ctx)
-	defer j.cancelFn()
+	defer j.begin(ctx)()
 
 	startTime := time.Now()
-	j.status = JobStatusRunning
 
 	j.logger.Info("Starting fingerprint extraction job",
 		zap.String("job_id", j.id),

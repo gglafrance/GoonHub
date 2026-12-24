@@ -8,7 +8,6 @@ import (
 	"goonhub/pkg/workerproto"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,8 +21,7 @@ type SpritesResult struct {
 }
 
 type SpritesJob struct {
-	id               string
-	sceneID          uint
+	jobState
 	scenePath        string
 	spriteDir        string
 	vttDir           string
@@ -39,12 +37,7 @@ type SpritesJob struct {
 	env              compute.Env
 	repo             data.SceneRepository
 	logger           *zap.Logger
-	status           JobStatus
-	error            error
-	cancelled        atomic.Bool
 	result           *SpritesResult
-	ctx              context.Context
-	cancelFn         context.CancelFunc
 	progressCallback ProgressCallback
 	progressMu       sync.Mutex
 }
@@ -66,8 +59,7 @@ func NewSpritesJob(
 	logger *zap.Logger,
 ) *SpritesJob {
 	return &SpritesJob{
-		id:            uuid.New().String(),
-		sceneID:       sceneID,
+		jobState:      newJobState(uuid.New().String(), sceneID),
 		scenePath:     scenePath,
 		spriteDir:     spriteDir,
 		vttDir:        vttDir,
@@ -81,7 +73,6 @@ func NewSpritesJob(
 		concurrency:   concurrency,
 		repo:          repo,
 		logger:        logger,
-		status:        JobStatusPending,
 	}
 }
 
@@ -105,8 +96,7 @@ func NewSpritesJobWithID(
 	logger *zap.Logger,
 ) *SpritesJob {
 	return &SpritesJob{
-		id:            jobID,
-		sceneID:       sceneID,
+		jobState:      newJobState(jobID, sceneID),
 		scenePath:     scenePath,
 		spriteDir:     spriteDir,
 		vttDir:        vttDir,
@@ -120,23 +110,11 @@ func NewSpritesJobWithID(
 		concurrency:   concurrency,
 		repo:          repo,
 		logger:        logger,
-		status:        JobStatusPending,
 	}
 }
 
-func (j *SpritesJob) GetID() string             { return j.id }
-func (j *SpritesJob) GetSceneID() uint          { return j.sceneID }
 func (j *SpritesJob) GetPhase() string          { return "sprites" }
-func (j *SpritesJob) GetStatus() JobStatus      { return j.status }
-func (j *SpritesJob) GetError() error           { return j.error }
 func (j *SpritesJob) GetResult() *SpritesResult { return j.result }
-
-func (j *SpritesJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
 
 // SetStagingRoot sets the staging root the job computes into before its commit (default:
 // StagingRoot("", spriteDir)).
@@ -189,12 +167,9 @@ func effectiveSpriteInterval(duration, interval, minFrames int) int {
 // ExecuteWithContext prepares the parameters, computes the sprites into a staging directory
 // (pkg/compute, the same computation a remote worker runs) and commits them (CommitSprites).
 func (j *SpritesJob) ExecuteWithContext(ctx context.Context) error {
-	// Create a cancellable context for this execution
-	j.ctx, j.cancelFn = context.WithCancel(ctx)
-	defer j.cancelFn()
+	defer j.begin(ctx)()
 
 	startTime := time.Now()
-	j.status = JobStatusRunning
 	params := j.Params()
 
 	j.logger.Info("Starting sprite sheet generation job",

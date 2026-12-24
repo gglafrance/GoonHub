@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"goonhub/internal/data"
 	"goonhub/pkg/ffmpeg"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,19 +26,13 @@ type MetadataResult struct {
 }
 
 type MetadataJob struct {
-	id                     string
-	sceneID                uint
+	jobState
 	scenePath              string
 	maxFrameDimension      int
 	maxFrameDimensionLarge int
 	repo                   data.SceneRepository
 	logger                 *zap.Logger
-	status                 JobStatus
-	error                  error
-	cancelled              atomic.Bool
 	result                 *MetadataResult
-	ctx                    context.Context
-	cancelFn               context.CancelFunc
 }
 
 func NewMetadataJob(
@@ -51,14 +44,12 @@ func NewMetadataJob(
 	logger *zap.Logger,
 ) *MetadataJob {
 	return &MetadataJob{
-		id:                     uuid.New().String(),
-		sceneID:                sceneID,
+		jobState:               newJobState(uuid.New().String(), sceneID),
 		scenePath:              scenePath,
 		maxFrameDimension:      maxFrameDimension,
 		maxFrameDimensionLarge: maxFrameDimensionLarge,
 		repo:                   repo,
 		logger:                 logger,
-		status:                 JobStatusPending,
 	}
 }
 
@@ -74,43 +65,27 @@ func NewMetadataJobWithID(
 	logger *zap.Logger,
 ) *MetadataJob {
 	return &MetadataJob{
-		id:                     jobID,
-		sceneID:                sceneID,
+		jobState:               newJobState(jobID, sceneID),
 		scenePath:              scenePath,
 		maxFrameDimension:      maxFrameDimension,
 		maxFrameDimensionLarge: maxFrameDimensionLarge,
 		repo:                   repo,
 		logger:                 logger,
-		status:                 JobStatusPending,
 	}
 }
 
-func (j *MetadataJob) GetID() string             { return j.id }
-func (j *MetadataJob) GetSceneID() uint           { return j.sceneID }
 func (j *MetadataJob) GetPhase() string           { return "metadata" }
-func (j *MetadataJob) GetStatus() JobStatus       { return j.status }
-func (j *MetadataJob) GetError() error            { return j.error }
 func (j *MetadataJob) GetResult() *MetadataResult { return j.result }
 func (j *MetadataJob) GetScenePath() string       { return j.scenePath }
-
-func (j *MetadataJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
 
 func (j *MetadataJob) Execute() error {
 	return j.ExecuteWithContext(context.Background())
 }
 
 func (j *MetadataJob) ExecuteWithContext(ctx context.Context) error {
-	// Create a cancellable context for this execution
-	j.ctx, j.cancelFn = context.WithCancel(ctx)
-	defer j.cancelFn()
+	defer j.begin(ctx)()
 
 	startTime := time.Now()
-	j.status = JobStatusRunning
 
 	j.logger.Info("Starting metadata extraction job",
 		zap.String("job_id", j.id),
