@@ -65,7 +65,8 @@ func newTVAPI(t *testing.T) *tvAPI {
 	a.apiRouter = newAPIRouter(func(g *gin.RouterGroup) { h.RegisterRoutes(g) })
 	a.user = f.viewer(t, "user", core.PermTVWatch, core.PermScenesView, core.PermTVPersonal)
 	a.admin = f.viewer(t, "admin", core.PermTVWatch, core.PermScenesView, core.PermTVManageChannels, core.PermTVManageSettings)
-	a.ok(t, a.admin, 200, "PUT", "/admin/tv/settings", gin.H{"enabled": true, "personal_enabled": true, "max_personal_per_user": 1}).
+	// no gap between the programmes: something is always on
+	a.ok(t, a.admin, 200, "PUT", "/admin/tv/settings", gin.H{"enabled": true, "personal_enabled": true, "max_personal_per_user": 1, "gap_seconds": 0}).
 		want(t, map[string]any{"settings.enabled": true})
 	return a
 }
@@ -125,6 +126,11 @@ func TestTVAPI_Watch(t *testing.T) {
 	open := a.channel(t, gin.H{"name": "Open"})
 	a.channel(t, gin.H{"name": "Mods", "audience": "roles", "roles": []string{"moderator"}})
 	a.service.Tick(context.Background())
+	// The programme on air started a while ago: a clock set back a little does not put it to come
+	if err := a.db.Exec(`UPDATE tv_programmes SET starts_at = starts_at - interval '5 minutes'
+		WHERE id = (SELECT id FROM tv_programmes WHERE channel_id = ? AND ends_at > starts_at ORDER BY starts_at LIMIT 1)`, open.id("id")).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	on := a.ok(t, a.user, 200, "GET", "/tv/channels", nil)
 	if on.str("channels", 0, "name") != "Open" || on.get("channels", 1) != nil {
