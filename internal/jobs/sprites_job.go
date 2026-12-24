@@ -58,22 +58,8 @@ func NewSpritesJob(
 	repo data.SceneRepository,
 	logger *zap.Logger,
 ) *SpritesJob {
-	return &SpritesJob{
-		jobState:      newJobState(uuid.New().String(), sceneID),
-		scenePath:     scenePath,
-		spriteDir:     spriteDir,
-		vttDir:        vttDir,
-		tileWidth:     tileWidth,
-		tileHeight:    tileHeight,
-		duration:      duration,
-		frameInterval: frameInterval,
-		frameQuality:  frameQuality,
-		gridCols:      gridCols,
-		gridRows:      gridRows,
-		concurrency:   concurrency,
-		repo:          repo,
-		logger:        logger,
-	}
+	return NewSpritesJobWithID(uuid.New().String(), sceneID, scenePath, spriteDir, vttDir, tileWidth, tileHeight,
+		duration, frameInterval, frameQuality, gridCols, gridRows, concurrency, repo, logger)
 }
 
 // NewSpritesJobWithID creates a SpritesJob with a pre-assigned job ID.
@@ -183,9 +169,8 @@ func (j *SpritesJob) ExecuteWithContext(ctx context.Context) error {
 	)
 
 	// Check for cancellation
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 
 	stagingRoot := j.stagingRoot
@@ -194,8 +179,7 @@ func (j *SpritesJob) ExecuteWithContext(ctx context.Context) error {
 	}
 	stage := LocalStagingDir(stagingRoot, j.id)
 	if err := os.RemoveAll(stage); err != nil {
-		j.handleError(fmt.Errorf("failed to clear staging directory: %w", err))
-		return j.error
+		return j.failOnScene(j.repo, fmt.Errorf("failed to clear staging directory: %w", err))
 	}
 	defer os.RemoveAll(stage)
 
@@ -206,22 +190,14 @@ func (j *SpritesJob) ExecuteWithContext(ctx context.Context) error {
 		Progress: j.reportProgress,
 	}, params)
 	if err != nil {
-		if j.ctx.Err() == context.DeadlineExceeded {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("sprite sheet generation timed out")
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusTimedOut), "sprite sheet generation timed out")
-			return j.error
-		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStoppedOnScene(j.repo, "sprite sheet generation timed out"); stopErr != nil {
+			return stopErr
 		}
 		j.logger.Error("Failed to generate sprite sheets",
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(err)
-		return err
+		return j.failOnScene(j.repo, err)
 	}
 
 	j.logger.Info("Sprite sheets generated",
@@ -235,8 +211,7 @@ func (j *SpritesJob) ExecuteWithContext(ctx context.Context) error {
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(err)
-		return err
+		return j.failOnScene(j.repo, err)
 	}
 	j.result = result
 
@@ -250,10 +225,4 @@ func (j *SpritesJob) ExecuteWithContext(ctx context.Context) error {
 	)
 
 	return nil
-}
-
-func (j *SpritesJob) handleError(err error) {
-	j.error = err
-	j.status = JobStatusFailed
-	j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusFailed), err.Error())
 }

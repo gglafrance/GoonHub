@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"goonhub/pkg/compute"
 	"goonhub/pkg/workerproto"
 	"time"
@@ -37,13 +36,7 @@ func NewFingerprintJob(
 	fingerprintMode string,
 	logger *zap.Logger,
 ) *FingerprintJob {
-	return &FingerprintJob{
-		jobState:        newJobState(uuid.New().String(), sceneID),
-		scenePath:       scenePath,
-		audioCodec:      audioCodec,
-		fingerprintMode: fingerprintMode,
-		logger:          logger,
-	}
+	return NewFingerprintJobWithID(uuid.New().String(), sceneID, scenePath, audioCodec, fingerprintMode, logger)
 }
 
 // SetCommitter sets the commit step (PostgreSQL save + matching). Without one, the job only
@@ -109,9 +102,8 @@ func (j *FingerprintJob) ExecuteWithContext(ctx context.Context) error {
 		zap.String("fingerprint_mode", j.fingerprintMode),
 	)
 
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 
 	res, err := compute.Fingerprint(j.ctx, j.env, compute.Request{
@@ -123,18 +115,14 @@ func (j *FingerprintJob) ExecuteWithContext(ctx context.Context) error {
 		if compute.FailedStep(err) == compute.StepAudioFingerprint {
 			step = "audio"
 		}
-		if j.ctx.Err() == context.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded) {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("%s fingerprint extraction timed out", step)
-			return j.error
+		timeoutMessage := step + " fingerprint extraction timed out"
+		if errors.Is(err, context.DeadlineExceeded) {
+			return j.end(JobStatusTimedOut, errors.New(timeoutMessage))
 		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStopped(timeoutMessage); stopErr != nil {
+			return stopErr
 		}
-		j.error = err
-		j.status = JobStatusFailed
-		return err
+		return j.end(JobStatusFailed, err)
 	}
 	j.result = res
 

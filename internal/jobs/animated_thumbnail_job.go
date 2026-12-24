@@ -48,11 +48,7 @@ func NewAnimatedThumbnailJob(
 	generator AnimatedThumbnailGenerator,
 	logger *zap.Logger,
 ) *AnimatedThumbnailJob {
-	return &AnimatedThumbnailJob{
-		jobState:  newJobState(uuid.New().String(), sceneID),
-		generator: generator,
-		logger:    logger,
-	}
+	return NewAnimatedThumbnailJobWithID(uuid.New().String(), sceneID, "", generator, logger)
 }
 
 // NewAnimatedThumbnailJobWithID creates an AnimatedThumbnailJob with a pre-assigned job ID.
@@ -98,16 +94,13 @@ func (j *AnimatedThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 		zap.Uint("scene_id", j.sceneID),
 	)
 
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 
 	plan, err := j.generator.PrepareAnimatedThumbnails(j.sceneID, j.forceTarget)
 	if err != nil {
-		j.error = err
-		j.status = JobStatusFailed
-		return err
+		return j.end(JobStatusFailed, err)
 	}
 
 	generated := 0
@@ -115,18 +108,10 @@ func (j *AnimatedThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 		var computeErr error
 		generated, computeErr = j.computeAndCommit(plan)
 		if computeErr != nil {
-			if j.ctx.Err() == context.DeadlineExceeded {
-				j.status = JobStatusTimedOut
-				j.error = fmt.Errorf("animated thumbnail generation timed out")
-				return j.error
+			if stopErr := j.endStopped("animated thumbnail generation timed out"); stopErr != nil {
+				return stopErr
 			}
-			if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-				j.status = JobStatusCancelled
-				return fmt.Errorf("job cancelled")
-			}
-			j.error = computeErr
-			j.status = JobStatusFailed
-			return computeErr
+			return j.end(JobStatusFailed, computeErr)
 		}
 	}
 

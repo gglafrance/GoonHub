@@ -64,21 +64,8 @@ func NewThumbnailJob(
 	logger *zap.Logger,
 	markerThumbGen MarkerThumbnailGenerator,
 ) *ThumbnailJob {
-	return &ThumbnailJob{
-		jobState:        newJobState(uuid.New().String(), sceneID),
-		scenePath:       scenePath,
-		thumbnailDir:    thumbnailDir,
-		tileWidth:       tileWidth,
-		tileHeight:      tileHeight,
-		tileWidthLarge:  tileWidthLarge,
-		tileHeightLarge: tileHeightLarge,
-		duration:        duration,
-		frameQualitySm:  frameQualitySm,
-		frameQualityLg:  frameQualityLg,
-		repo:            repo,
-		logger:          logger,
-		markerThumbGen:  markerThumbGen,
-	}
+	return NewThumbnailJobWithID(uuid.New().String(), sceneID, scenePath, thumbnailDir, tileWidth, tileHeight,
+		tileWidthLarge, tileHeightLarge, duration, frameQualitySm, frameQualityLg, repo, logger, markerThumbGen)
 }
 
 // NewThumbnailJobWithID creates a ThumbnailJob with a pre-assigned job ID.
@@ -137,9 +124,8 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 	)
 
 	// Check for cancellation
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 
 	if err := os.MkdirAll(j.thumbnailDir, 0755); err != nil {
@@ -147,7 +133,7 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 			zap.String("dir", j.thumbnailDir),
 			zap.Error(err),
 		)
-		j.handleError(fmt.Errorf("failed to create thumbnail directory: %w", err))
+		j.failOnScene(j.repo, fmt.Errorf("failed to create thumbnail directory: %w", err))
 		return err
 	}
 
@@ -161,47 +147,32 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 		return ffmpeg.ExtractThumbnailWithContext(j.ctx, j.scenePath, thumbnailPathSmall, seek, j.tileWidth, j.tileHeight, j.frameQualitySm)
 	})
 	if err != nil {
-		if j.ctx.Err() == context.DeadlineExceeded {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("thumbnail extraction timed out")
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusTimedOut), "thumbnail extraction timed out")
-			return j.error
-		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStoppedOnScene(j.repo, "thumbnail extraction timed out"); stopErr != nil {
+			return stopErr
 		}
 		j.logger.Error("Failed to extract small thumbnail",
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(fmt.Errorf("small thumbnail extraction failed: %w", err))
+		j.failOnScene(j.repo, fmt.Errorf("small thumbnail extraction failed: %w", err))
 		return err
 	}
 
 	// Check for cancellation before large thumbnail
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 
 	// Extract large thumbnail
 	if err := ffmpeg.ExtractThumbnailWithContext(j.ctx, j.scenePath, thumbnailPathLarge, thumbnailSeek, j.tileWidthLarge, j.tileHeightLarge, j.frameQualityLg); err != nil {
-		if j.ctx.Err() == context.DeadlineExceeded {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("thumbnail extraction timed out")
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusTimedOut), "thumbnail extraction timed out")
-			return j.error
-		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStoppedOnScene(j.repo, "thumbnail extraction timed out"); stopErr != nil {
+			return stopErr
 		}
 		j.logger.Error("Failed to extract large thumbnail",
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(fmt.Errorf("large thumbnail extraction failed: %w", err))
+		j.failOnScene(j.repo, fmt.Errorf("large thumbnail extraction failed: %w", err))
 		return err
 	}
 
@@ -210,7 +181,7 @@ func (j *ThumbnailJob) ExecuteWithContext(ctx context.Context) error {
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(fmt.Errorf("failed to update thumbnail: %w", err))
+		j.failOnScene(j.repo, fmt.Errorf("failed to update thumbnail: %w", err))
 		return err
 	}
 
@@ -270,17 +241,11 @@ func (j *ThumbnailJob) extractFirstReadable(extract func(seek string) error) (st
 		if firstErr == nil {
 			firstErr = err
 		}
-		if j.cancelled.Load() || j.ctx.Err() != nil {
+		if j.stopRequested() {
 			return "", err
 		}
 	}
 	return "", firstErr
-}
-
-func (j *ThumbnailJob) handleError(err error) {
-	j.error = err
-	j.status = JobStatusFailed
-	j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusFailed), err.Error())
 }
 
 // generateMissingMarkerThumbnails delegates to the MarkerThumbnailGenerator to

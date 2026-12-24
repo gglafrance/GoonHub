@@ -43,14 +43,7 @@ func NewMetadataJob(
 	repo data.SceneRepository,
 	logger *zap.Logger,
 ) *MetadataJob {
-	return &MetadataJob{
-		jobState:               newJobState(uuid.New().String(), sceneID),
-		scenePath:              scenePath,
-		maxFrameDimension:      maxFrameDimension,
-		maxFrameDimensionLarge: maxFrameDimensionLarge,
-		repo:                   repo,
-		logger:                 logger,
-	}
+	return NewMetadataJobWithID(uuid.New().String(), sceneID, scenePath, maxFrameDimension, maxFrameDimensionLarge, repo, logger)
 }
 
 // NewMetadataJobWithID creates a MetadataJob with a pre-assigned job ID.
@@ -98,37 +91,29 @@ func (j *MetadataJob) ExecuteWithContext(ctx context.Context) error {
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.error = err
-		j.status = JobStatusFailed
-		return err
+		return j.end(JobStatusFailed, err)
 	}
 
 	// Check for cancellation
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusCancelled), "job was cancelled")
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		j.recordCancelled()
+		return j.endCancelled()
 	}
 
 	// Integrity check: decode first/last 5 seconds to detect corruption
 	isValid, integrityErr := ffmpeg.CheckVideoIntegrityWithContext(j.ctx, j.scenePath)
 	if integrityErr != nil {
-		if j.ctx.Err() == context.DeadlineExceeded {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("integrity check timed out")
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusTimedOut), "integrity check timed out")
-			return j.error
-		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusCancelled), "job was cancelled")
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStoppedOnScene(j.repo, "integrity check timed out"); stopErr != nil {
+			if j.status == JobStatusCancelled {
+				j.recordCancelled()
+			}
+			return stopErr
 		}
 		j.logger.Error("Integrity check failed with system error",
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(integrityErr),
 		)
-		j.handleError(fmt.Errorf("integrity check failed: %w", integrityErr))
+		j.failOnScene(j.repo, fmt.Errorf("integrity check failed: %w", integrityErr))
 		return integrityErr
 	}
 
@@ -138,7 +123,7 @@ func (j *MetadataJob) ExecuteWithContext(ctx context.Context) error {
 			zap.String("scene_path", j.scenePath),
 		)
 		j.repo.UpdateIsCorrupted(j.sceneID, true)
-		j.handleError(fmt.Errorf("video file is corrupted"))
+		j.failOnScene(j.repo, fmt.Errorf("video file is corrupted"))
 		return fmt.Errorf("video file is corrupted")
 	}
 
@@ -153,22 +138,17 @@ func (j *MetadataJob) ExecuteWithContext(ctx context.Context) error {
 	metadata, err := ffmpeg.GetMetadataWithContext(j.ctx, j.scenePath)
 	if err != nil {
 		// Check if this was a timeout or cancellation
-		if j.ctx.Err() == context.DeadlineExceeded {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("metadata extraction timed out")
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusTimedOut), "metadata extraction timed out")
-			return j.error
-		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusCancelled), "job was cancelled")
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStoppedOnScene(j.repo, "metadata extraction timed out"); stopErr != nil {
+			if j.status == JobStatusCancelled {
+				j.recordCancelled()
+			}
+			return stopErr
 		}
 		j.logger.Error("Failed to get scene metadata",
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(fmt.Errorf("metadata extraction failed: %w", err))
+		j.failOnScene(j.repo, fmt.Errorf("metadata extraction failed: %w", err))
 		return err
 	}
 
@@ -181,7 +161,7 @@ func (j *MetadataJob) ExecuteWithContext(ctx context.Context) error {
 			zap.Uint("scene_id", j.sceneID),
 			zap.Error(err),
 		)
-		j.handleError(fmt.Errorf("failed to update metadata: %w", err))
+		j.failOnScene(j.repo, fmt.Errorf("failed to update metadata: %w", err))
 		return err
 	}
 
@@ -214,8 +194,8 @@ func (j *MetadataJob) ExecuteWithContext(ctx context.Context) error {
 	return nil
 }
 
-func (j *MetadataJob) handleError(err error) {
-	j.error = err
-	j.status = JobStatusFailed
-	j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusFailed), err.Error())
+// recordCancelled writes the cancellation on the scene (the later phases do not: the scene
+// already has its metadata).
+func (j *MetadataJob) recordCancelled() {
+	j.repo.UpdateProcessingStatus(j.sceneID, string(JobStatusCancelled), "job was cancelled")
 }

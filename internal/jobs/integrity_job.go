@@ -96,18 +96,13 @@ func (j *IntegrityJob) ExecuteWithContext(ctx context.Context) error {
 	ctx = j.ctx
 
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		j.status = JobStatusTimedOut
-		j.error = fmt.Errorf("integrity check (%s) timed out", j.opts.Mode)
-		return j.error
+		return j.end(JobStatusTimedOut, fmt.Errorf("integrity check (%s) timed out", j.opts.Mode))
 	}
-	if j.cancelled.Load() || ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 	if j.checker == nil || j.store == nil {
-		j.status = JobStatusFailed
-		j.error = fmt.Errorf("integrity check not configured")
-		return j.error
+		return j.end(JobStatusFailed, fmt.Errorf("integrity check not configured"))
 	}
 
 	j.logger.Info("Starting integrity check",
@@ -120,16 +115,12 @@ func (j *IntegrityJob) ExecuteWithContext(ctx context.Context) error {
 	if err != nil {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded):
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("integrity check (%s) timed out", j.opts.Mode)
+			return j.end(JobStatusTimedOut, fmt.Errorf("integrity check (%s) timed out", j.opts.Mode))
 		case j.cancelled.Load() || errors.Is(err, context.Canceled):
-			j.status = JobStatusCancelled
-			j.error = fmt.Errorf("job cancelled")
+			return j.end(JobStatusCancelled, fmt.Errorf("job cancelled"))
 		default:
-			j.status = JobStatusFailed
-			j.error = err
+			return j.end(JobStatusFailed, err)
 		}
-		return j.error
 	}
 
 	rec := &data.SceneIntegrityCheck{
@@ -147,9 +138,7 @@ func (j *IntegrityJob) ExecuteWithContext(ctx context.Context) error {
 		CheckDurationMs: res.Elapsed.Milliseconds(),
 	}
 	if err := j.store.Upsert(rec); err != nil {
-		j.status = JobStatusFailed
-		j.error = fmt.Errorf("failed to save the integrity result: %w", err)
-		return j.error
+		return j.end(JobStatusFailed, fmt.Errorf("failed to save the integrity result: %w", err))
 	}
 	j.result = rec
 	j.status = JobStatusCompleted

@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 )
@@ -52,4 +54,53 @@ func (s *jobState) Cancel() {
 	if cancel != nil {
 		cancel()
 	}
+}
+
+// end sets the final status of a job that did not complete, and returns its error.
+func (s *jobState) end(status JobStatus, err error) error {
+	s.status, s.error = status, err
+	return err
+}
+
+// endCancelled ends the job as cancelled: a cancellation is not an error of the job.
+func (s *jobState) endCancelled() error {
+	s.status = JobStatusCancelled
+	return fmt.Errorf("job cancelled")
+}
+
+// stopRequested reports whether the job must stop before its next step.
+func (s *jobState) stopRequested() bool {
+	return s.cancelled.Load() || s.ctx.Err() != nil
+}
+
+// endStopped ends a job whose step failed because its context did: timed out (with the message
+// given) or cancelled. It returns nil, and changes nothing, when the step failed by itself.
+func (s *jobState) endStopped(timeoutMessage string) error {
+	switch {
+	case s.ctx.Err() == context.DeadlineExceeded:
+		return s.end(JobStatusTimedOut, errors.New(timeoutMessage))
+	case s.ctx.Err() == context.Canceled || s.cancelled.Load():
+		return s.endCancelled()
+	}
+	return nil
+}
+
+// sceneStatusWriter records the outcome of a job on its scene (data.SceneRepository).
+type sceneStatusWriter interface {
+	UpdateProcessingStatus(id uint, status string, errorMsg string) error
+}
+
+// failOnScene ends the job as failed, with the error written on the scene.
+func (s *jobState) failOnScene(repo sceneStatusWriter, err error) error {
+	repo.UpdateProcessingStatus(s.sceneID, string(JobStatusFailed), err.Error())
+	return s.end(JobStatusFailed, err)
+}
+
+// endStoppedOnScene is endStopped, with a timeout written on the scene.
+func (s *jobState) endStoppedOnScene(repo sceneStatusWriter, timeoutMessage string) error {
+	err := s.endStopped(timeoutMessage)
+	if err != nil && s.status == JobStatusTimedOut {
+		repo.UpdateProcessingStatus(s.sceneID, string(JobStatusTimedOut), timeoutMessage)
+	}
+	return err
 }
