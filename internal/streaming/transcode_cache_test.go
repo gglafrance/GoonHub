@@ -19,6 +19,8 @@ import (
 	"goonhub/internal/config"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // ---------------------------------------------------------------------------
@@ -252,6 +254,7 @@ type cacheFixture struct {
 	dir   string
 	file  string
 	clock *testClock
+	logs  *observer.ObservedLogs
 }
 
 type testClock struct {
@@ -293,7 +296,8 @@ func newCacheFixture(t *testing.T, maxConcurrent int, duration float64) *cacheFi
 // open (re)creates the transcoder and its cache on the fixture directory.
 func (f *cacheFixture) open(t *testing.T, maxConcurrent int) {
 	t.Helper()
-	cache, err := NewTranscodeCache(testCacheConfig(f.dir), zap.NewNop())
+	core, logs := observer.New(zapcore.InfoLevel)
+	cache, err := NewTranscodeCache(testCacheConfig(f.dir), zap.New(core))
 	if err != nil {
 		t.Fatalf("NewTranscodeCache: %v", err)
 	}
@@ -303,7 +307,7 @@ func (f *cacheFixture) open(t *testing.T, maxConcurrent int) {
 	tc.SetCache(cache)
 	tc.SetRunFunc(f.ff.run)
 	t.Cleanup(tc.Stop)
-	f.tc, f.cache = tc, cache
+	f.tc, f.cache, f.logs = tc, cache, logs
 }
 
 func (f *cacheFixture) source(t *testing.T, sceneID uint) TranscodeSource {
@@ -374,9 +378,25 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// idle waits for the conversions to be completely over. InProgress drops to 0 before the
+// metadata file is written, the slot given back and a failed entry removed: the last thing a
+// conversion does is to log how it ended.
 func (f *cacheFixture) idle(t *testing.T) {
 	t.Helper()
-	waitFor(t, "the conversions to stop", func() bool { return f.cache.Stats().InProgress == 0 })
+	waitFor(t, "the conversions to stop", func() bool { return conversionsOver(f.logs) })
+}
+
+func conversionsOver(logs *observer.ObservedLogs) bool {
+	running := 0
+	for _, entry := range logs.All() {
+		switch entry.Message {
+		case "On-the-fly transcode started":
+			running++
+		case "On-the-fly transcode finished", "On-the-fly transcode stopped", "On-the-fly transcode failed":
+			running--
+		}
+	}
+	return running == 0
 }
 
 // ---------------------------------------------------------------------------
