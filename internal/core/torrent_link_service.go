@@ -429,6 +429,18 @@ func (s *TorrentLinkService) setTask(id uint, t TorrentLinkTask) {
 	s.tasks[id] = &t
 }
 
+// claimTask records t as the task of a torrent, unless one is already queued or running: it then
+// returns that one and false.
+func (s *TorrentLinkService) claimTask(id uint, t TorrentLinkTask) (TorrentLinkTask, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, ok := s.tasks[id]; ok && (current.State == "queued" || current.State == "running") {
+		return *current, false
+	}
+	s.tasks[id] = &t
+	return t, true
+}
+
 func (s *TorrentLinkService) updateTask(id uint, fn func(t *TorrentLinkTask)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -779,10 +791,9 @@ func (s *TorrentLinkService) RunLink(id uint, deep, recheck bool) (*TorrentLinkT
 	if err != nil {
 		return nil, err
 	}
-	if t := s.task(row.ID); t.State == "queued" || t.State == "running" {
+	if t, ok := s.claimTask(row.ID, TorrentLinkTask{State: "queued", Kind: "link"}); !ok {
 		return &t, nil
 	}
-	s.setTask(row.ID, TorrentLinkTask{State: "queued", Kind: "link"})
 	if !s.enqueue(linkJob{kind: "run", torrentDBID: row.ID, deep: deep, recheck: recheck}) {
 		s.setTask(row.ID, TorrentLinkTask{State: "idle"})
 		return nil, apperrors.NewConflictError("torrent", "the link queue is full, try again later")
@@ -806,10 +817,9 @@ func (s *TorrentLinkService) Verify(id uint, indexes []int, level string) (*Torr
 	if err != nil {
 		return nil, err
 	}
-	if t := s.task(row.ID); t.State == "queued" || t.State == "running" {
+	if _, ok := s.claimTask(row.ID, TorrentLinkTask{State: "queued", Kind: "verify", Total: len(indexes)}); !ok {
 		return nil, apperrors.NewConflictError("torrent", "a link task of this torrent is already running")
 	}
-	s.setTask(row.ID, TorrentLinkTask{State: "queued", Kind: "verify", Total: len(indexes)})
 	if !s.enqueue(linkJob{kind: "verify", torrentDBID: row.ID, indexes: append([]int(nil), indexes...), full: level == data.TorrentLinkLevelFull}) {
 		s.setTask(row.ID, TorrentLinkTask{State: "idle"})
 		return nil, apperrors.NewConflictError("torrent", "the link queue is full, try again later")
