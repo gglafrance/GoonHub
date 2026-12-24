@@ -1,9 +1,6 @@
 package data
 
-import (
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
-)
+import "gorm.io/gorm"
 
 type ActorRepository interface {
 	Create(actor *Actor) error
@@ -257,25 +254,7 @@ func (r *ActorRepositoryImpl) GetSceneActorsMultiple(sceneIDs []uint) (map[uint]
 }
 
 func (r *ActorRepositoryImpl) SetSceneActors(sceneID uint, actorIDs []uint) error {
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("scene_id = ?", sceneID).Delete(&SceneActor{}).Error; err != nil {
-			return err
-		}
-
-		if len(actorIDs) == 0 {
-			return nil
-		}
-
-		sceneActors := make([]SceneActor, len(actorIDs))
-		for i, actorID := range actorIDs {
-			sceneActors[i] = SceneActor{
-				SceneID: sceneID,
-				ActorID: actorID,
-			}
-		}
-
-		return tx.Create(&sceneActors).Error
-	})
+	return replaceSceneLinks(r.DB, []uint{sceneID}, actorIDs, newSceneActor)
 }
 
 func (r *ActorRepositoryImpl) GetActorScenes(actorID uint, page, limit int) ([]Scene, int64, error) {
@@ -338,25 +317,7 @@ func (r *ActorRepositoryImpl) GetSceneCount(actorID uint) (int64, error) {
 
 // BulkAddActorsToScenes adds actors to multiple scenes (skips existing associations)
 func (r *ActorRepositoryImpl) BulkAddActorsToScenes(sceneIDs []uint, actorIDs []uint) error {
-	if len(sceneIDs) == 0 || len(actorIDs) == 0 {
-		return nil
-	}
-
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		// Build all associations
-		sceneActors := make([]SceneActor, 0, len(sceneIDs)*len(actorIDs))
-		for _, sceneID := range sceneIDs {
-			for _, actorID := range actorIDs {
-				sceneActors = append(sceneActors, SceneActor{
-					SceneID: sceneID,
-					ActorID: actorID,
-				})
-			}
-		}
-
-		// Insert with ON CONFLICT DO NOTHING to skip existing
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&sceneActors).Error
-	})
+	return addSceneLinks(r.DB, sceneIDs, actorIDs, newSceneActor)
 }
 
 // BulkRemoveActorsFromScenes removes specific actors from multiple scenes
@@ -373,31 +334,5 @@ func (r *ActorRepositoryImpl) BulkRemoveActorsFromScenes(sceneIDs []uint, actorI
 
 // BulkReplaceActorsForScenes replaces all actors for multiple scenes
 func (r *ActorRepositoryImpl) BulkReplaceActorsForScenes(sceneIDs []uint, actorIDs []uint) error {
-	if len(sceneIDs) == 0 {
-		return nil
-	}
-
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		// Delete all existing associations for these scenes
-		if err := tx.Where("scene_id IN ?", sceneIDs).Delete(&SceneActor{}).Error; err != nil {
-			return err
-		}
-
-		if len(actorIDs) == 0 {
-			return nil
-		}
-
-		// Build all new associations
-		sceneActors := make([]SceneActor, 0, len(sceneIDs)*len(actorIDs))
-		for _, sceneID := range sceneIDs {
-			for _, actorID := range actorIDs {
-				sceneActors = append(sceneActors, SceneActor{
-					SceneID: sceneID,
-					ActorID: actorID,
-				})
-			}
-		}
-
-		return tx.Create(&sceneActors).Error
-	})
+	return replaceSceneLinks(r.DB, sceneIDs, actorIDs, newSceneActor)
 }
