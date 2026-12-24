@@ -18,21 +18,10 @@ import type {
  * Errors carry `status` and `body.code` (SWIPE_*), see swipeErrorCode.
  */
 export const useApiSwipe = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const { send } = useApiCore();
 
     const base = '/api/v1/swipe';
     const url = (id: string, rest = '') => `${base}/sessions/${encodeURIComponent(id)}${rest}`;
-
-    const send = async (method: string, path: string, body?: unknown, init: RequestInit = {}) =>
-        handleResponse(
-            await fetch(path, {
-                method,
-                headers: getAuthHeaders(),
-                ...fetchOptions(),
-                ...init,
-                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-            }),
-        );
 
     const fetchConfig = (): Promise<SwipeConfig> => send('GET', `${base}/config`);
     const fetchSummary = (): Promise<SwipeSummary> =>
@@ -43,12 +32,16 @@ export const useApiSwipe = () => {
         const query = new URLSearchParams();
         if (q) query.set('q', q);
         if (session) query.set('session', session);
-        const res = await send('GET', `${base}/candidates?${query}`);
+        const res = await send<{ users?: SwipeCandidate[] } | null>(
+            'GET',
+            `${base}/candidates?${query}`,
+        );
         return res?.users ?? [];
     };
 
     const fetchSessions = async (): Promise<SwipeSession[]> =>
-        (await send('GET', `${base}/sessions`))?.sessions ?? [];
+        (await send<{ sessions?: SwipeSession[] } | null>('GET', `${base}/sessions`))?.sessions ??
+        [];
     const createSession = (body: SwipeCreateBody): Promise<SwipeSession> =>
         send('POST', `${base}/sessions`, body);
     const fetchSession = (id: string): Promise<SwipeSession> => send('GET', url(id));
@@ -72,7 +65,7 @@ export const useApiSwipe = () => {
         send('POST', url(id, '/undo'), { scene_id: sceneId });
 
     const fetchMatches = async (id: string): Promise<SwipeMatch[]> =>
-        (await send('GET', url(id, '/matches')))?.matches ?? [];
+        (await send<{ matches?: SwipeMatch[] } | null>('GET', url(id, '/matches')))?.matches ?? [];
     /** Queues the matches in a lobby of the user, or in a new one (without lobbyId). */
     const watchTogether = (
         id: string,

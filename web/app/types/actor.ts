@@ -74,30 +74,7 @@ export interface CreateActorInput {
     same_sex_only?: boolean;
 }
 
-export interface UpdateActorInput {
-    name?: string;
-    aliases?: string[];
-    image_url?: string;
-    gender?: string;
-    birthday?: string;
-    date_of_death?: string;
-    astrology?: string;
-    birthplace?: string;
-    ethnicity?: string;
-    nationality?: string;
-    career_start_year?: number;
-    career_end_year?: number;
-    height_cm?: number;
-    weight_kg?: number;
-    measurements?: string;
-    cupsize?: string;
-    hair_color?: string;
-    eye_color?: string;
-    tattoos?: string;
-    piercings?: string;
-    fake_boobs?: boolean;
-    same_sex_only?: boolean;
-}
+export type UpdateActorInput = Partial<CreateActorInput>;
 
 // Answer of GET /actors/resolve: exact name-or-alias match
 export interface ActorResolution {

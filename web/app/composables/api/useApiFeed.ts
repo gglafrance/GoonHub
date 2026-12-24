@@ -6,16 +6,10 @@ import type { SocialUser } from '~/types/social';
  * feed (filter by person), the unread count and "opened".
  */
 export const useApiFeed = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(`/api/v1/social/feed${path}`, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return (await handleResponse(response)) as T;
-    };
+    const request = <T>(path: string, init?: RequestInit) =>
+        api.request<T>(`/api/v1/social/feed${path}`, init);
 
     const fetchFeed = (q: FeedQuery = {}) => request<FeedPage>(feedQueryString(q));
 

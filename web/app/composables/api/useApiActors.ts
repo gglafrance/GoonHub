@@ -1,4 +1,4 @@
-import type { ActorMergePreview, ActorResolution } from '~/types/actor';
+import type { ActorMergePreview, ActorResolution, CreateActorInput } from '~/types/actor';
 
 /**
  * Actor-related API operations: CRUD, associations, and interactions.
@@ -77,7 +77,7 @@ export const useApiActors = () => {
     // actor (see getEntityConflict). Without it, duplicate names are allowed and used aliases
     // are dropped (automatic flows such as PornDB matching).
     const createActor = async (
-        data: Record<string, unknown>,
+        data: CreateActorInput | Record<string, unknown>,
         options: { strict?: boolean } = {},
     ) => {
         const query = options.strict ? '?strict=true' : '';
@@ -178,21 +178,19 @@ export const useApiActors = () => {
         return handleResponse(response);
     };
 
-    const fetchAllActorSceneIDs = async (uuid: string, actorName: string): Promise<number[]> => {
+    /** Every scene of the actor, or those of a search in them. */
+    const fetchAllActorSceneIDs = async (
+        uuid: string,
+        actorName: string,
+        query?: string,
+    ): Promise<number[]> => {
         const allIds: number[] = [];
         let page = 1;
         const limit = 100;
         let hasMore = true;
 
         while (hasMore) {
-            const response = await fetchActorScenes(
-                uuid,
-                page,
-                limit,
-                undefined,
-                undefined,
-                actorName,
-            );
+            const response = await fetchActorScenes(uuid, page, limit, query, undefined, actorName);
             const sceneIds = response.data.map((scene: { id: number }) => scene.id);
             allIds.push(...sceneIds);
             hasMore = response.data.length === limit && allIds.length < response.total;

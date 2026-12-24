@@ -13,16 +13,10 @@ import type {
  * Social graph API (docs/SOCIAL.md): directory, follows, friend requests, friends, privacy.
  */
 export const useApiSocial = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(`/api/v1/social${path}`, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return (await handleResponse(response)) as T;
-    };
+    const request = <T>(path: string, init?: RequestInit) =>
+        api.request<T>(`/api/v1/social${path}`, init);
 
     const pageQuery = (page: number, limit: number, extra: Record<string, string> = {}) =>
         new URLSearchParams({ page: String(page), limit: String(limit), ...extra }).toString();

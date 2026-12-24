@@ -10,17 +10,10 @@ import type {
 
 /** Discord webhooks admin API (docs/WEBHOOKS.md). */
 export const useApiWebhooks = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const call = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
-        const response = await fetch(`/api/v1/admin/webhooks${path}`, {
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-            ...fetchOptions(),
-        });
-        return handleResponse(response);
-    };
+    const call = <T>(path: string, method = 'GET', body?: unknown) =>
+        api.send<T>(method, `/api/v1/admin/webhooks${path}`, body);
 
     return {
         fetchWebhooks: () => call<WebhookListResponse>(''),

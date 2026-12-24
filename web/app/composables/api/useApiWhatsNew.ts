@@ -11,23 +11,10 @@ import type {
 } from '~/types/whatsNew';
 
 export const useApiWhatsNew = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const send = async <T>(
-        method: string,
-        path: string,
-        body?: unknown,
-        init: RequestInit = {},
-    ): Promise<T> => {
-        const response = await fetch(`/api/v1${path}`, {
-            ...fetchOptions(),
-            ...init,
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        return (await handleResponse(response)) as T;
-    };
+    const send = <T>(method: string, path: string, body?: unknown, init?: RequestInit) =>
+        api.send<T>(method, `/api/v1${path}`, body, init);
 
     const getWhatsNew = () => send<WhatsNewView>('GET', '/whats-new');
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Actor } from '~/types/actor';
+import type { Actor, CreateActorInput } from '~/types/actor';
 import type { PornDBScenePerformer, PornDBPerformerDetails } from '~/types/porndb';
 
 const props = defineProps<{
@@ -16,7 +16,7 @@ const api = useApi();
 const { resolveActor } = useApiActors();
 
 // Creates the actor, unless an actor already has this name or alias: that one is reused
-async function findOrCreateActor(input: Record<string, unknown>): Promise<number> {
+async function findOrCreateActor(input: CreateActorInput): Promise<number> {
     const known = typeof input.name === 'string' ? await resolveActor(input.name) : null;
     if (known) return known.data.id;
     return (await api.createActor(input)).id;
@@ -111,33 +111,14 @@ async function skipLocalMatch() {
     await searchPornDBForPerformer(performer);
 }
 
-async function selectPornDBPerformer(performer: PornDBPerformerDetails) {
+async function addPornDBPerformer(
+    performer: Pick<PornDBPerformerDetails, 'id' | 'name' | 'image'>,
+) {
     searchingActors.value = true;
     try {
-        // Fetch full details since search results only contain basic info
+        // Fetch full details: the search results and the scene only hold basic info
         const details = await api.getPornDBPerformer(performer.id);
-        const newActorId = await findOrCreateActor({
-            name: details.name,
-            aliases: details.aliases,
-            image_url: details.image,
-            gender: details.gender,
-            birthday: details.birthday,
-            birthplace: details.birthplace,
-            ethnicity: details.ethnicity,
-            nationality: details.nationality,
-            height_cm: details.height,
-            weight_kg: details.weight,
-            measurements: details.measurements,
-            cupsize: details.cupsize,
-            hair_color: details.hair_colour,
-            eye_color: details.eye_colour,
-            tattoos: details.tattoos,
-            piercings: details.piercings,
-            career_start_year: details.career_start_year,
-            career_end_year: details.career_end_year,
-            fake_boobs: details.fake_boobs,
-            same_sex_only: details.same_sex_only,
-        });
+        const newActorId = await findOrCreateActor(actorInputFromPerformer(details));
         createdActorIds.value.push(newActorId);
     } catch {
         // If fetching details fails, try basic creation
@@ -157,56 +138,11 @@ async function selectPornDBPerformer(performer: PornDBPerformerDetails) {
     await processNextPerformer();
 }
 
+// Uses the performer of the scene itself, not one of the search results
 async function createActorWithMetadata() {
     const performer = performerQueue.value[currentPerformerIndex.value];
-    searchingActors.value = true;
-    if (!performer) {
-        currentPerformerIndex.value++;
-        await processNextPerformer();
-        return;
-    }
-    try {
-        // Fetch full performer details from PornDB using the scene performer's ID
-        const details = await api.getPornDBPerformer(performer.id);
-        const newActorId = await findOrCreateActor({
-            name: details.name,
-            aliases: details.aliases,
-            image_url: details.image,
-            gender: details.gender,
-            birthday: details.birthday,
-            birthplace: details.birthplace,
-            ethnicity: details.ethnicity,
-            nationality: details.nationality,
-            height_cm: details.height,
-            weight_kg: details.weight,
-            measurements: details.measurements,
-            cupsize: details.cupsize,
-            hair_color: details.hair_colour,
-            eye_color: details.eye_colour,
-            tattoos: details.tattoos,
-            piercings: details.piercings,
-            career_start_year: details.career_start_year,
-            career_end_year: details.career_end_year,
-            fake_boobs: details.fake_boobs,
-            same_sex_only: details.same_sex_only,
-        });
-        createdActorIds.value.push(newActorId);
-    } catch {
-        // If fetching details fails, fall back to basic name + image
-        try {
-            const newActorId = await findOrCreateActor({
-                name: performer.name,
-                image_url: performer.image,
-            });
-            createdActorIds.value.push(newActorId);
-        } catch {
-            // Failed to create, continue anyway
-        }
-    } finally {
-        searchingActors.value = false;
-    }
-    currentPerformerIndex.value++;
-    await processNextPerformer();
+    if (!performer) return skipPerformer();
+    await addPornDBPerformer(performer);
 }
 
 async function skipPerformer() {
@@ -328,7 +264,7 @@ onMounted(() => {
                     :key="performer.id"
                     class="border-border bg-surface hover:border-lava/40 cursor-pointer
                         overflow-hidden rounded-lg border transition-colors"
-                    @click="selectPornDBPerformer(performer)"
+                    @click="addPornDBPerformer(performer)"
                 >
                     <div class="bg-void aspect-2/3 w-full">
                         <img

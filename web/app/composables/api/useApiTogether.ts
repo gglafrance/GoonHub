@@ -5,18 +5,11 @@ import type { CreateLobbyInput, Emote, LobbySummary, QueueItemInput } from '~/ty
  * Contract: docs/GOON2GETHER.md.
  */
 export const useApiTogether = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
     const base = '/api/v1/together';
 
-    const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(`${base}${path}`, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return (await handleResponse(response)) as T;
-    };
+    const request = <T>(path: string, init?: RequestInit) => api.request<T>(`${base}${path}`, init);
 
     const json = (method: string, body?: unknown): RequestInit => ({
         method,
@@ -72,9 +65,9 @@ export const useApiTogether = () => {
         const response = await fetch(`${base}/emotes`, {
             method: 'POST',
             body: form,
-            ...fetchOptions(),
+            ...api.fetchOptions(),
         });
-        return (await handleResponse(response)) as Emote;
+        return (await api.handleResponse(response)) as Emote;
     };
 
     const renameEmote = (id: number, name: string) =>

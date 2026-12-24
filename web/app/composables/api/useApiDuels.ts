@@ -23,18 +23,11 @@ import type {
  * into star ratings, the items hidden from the duels; and the instance settings.
  */
 export const useApiDuels = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const send = async (method: string, path: string, body?: unknown, init: RequestInit = {}) =>
-        handleResponse(
-            await fetch(`/api/v1${path}`, {
-                method,
-                headers: getAuthHeaders(),
-                ...fetchOptions(),
-                ...init,
-                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-            }),
-        );
+    const send = <T>(method: string, path: string, body?: unknown, init?: RequestInit) =>
+        api.send<T>(method, `/api/v1${path}`, body, init);
+
     const session = (uuid: string, rest = '') =>
         `/duels/sessions/${encodeURIComponent(uuid)}${rest}`;
 

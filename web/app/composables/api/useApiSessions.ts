@@ -9,16 +9,7 @@ import type {
  * administrators, those of every user.
  */
 export const useApiSessions = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
-
-    const request = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(url, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return (await handleResponse(response)) as T;
-    };
+    const { request } = useApiCore();
 
     const fetchMySessions = () => request<OwnSessionsResponse>('/api/v1/auth/sessions');
 
