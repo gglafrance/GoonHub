@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Actor, UpdateActorInput } from '~/types/actor';
+import type { Actor } from '~/types/actor';
 import type { Scene, SceneListResponse } from '~/types/scene';
 import type { LoadedPages, PageLoadPlan } from '~/utils/infinitePages';
 
@@ -436,7 +436,7 @@ const handleActorDeleted = () => {
     router.push('/actors');
 };
 
-const handleApplyMetadata = async (data: Partial<UpdateActorInput>) => {
+const handleApplyMetadata = async (data: Record<string, unknown>) => {
     if (!actor.value) return;
     try {
         await api.updateActor(actor.value.id, data);
@@ -1305,11 +1305,12 @@ definePageMeta({
             />
 
             <!-- Fetch Metadata Modal -->
-            <ActorsFetchMetadataModal
+            <PorndbFetchMetadataModal
                 v-if="showFetchModal && actor"
                 :visible="showFetchModal"
-                :actor-name="actor.name"
-                :current-actor="actor"
+                kind="actor"
+                :name="actor.name"
+                :current="actor"
                 @close="showFetchModal = false"
                 @apply="handleApplyMetadata"
             />
@@ -1325,10 +1326,11 @@ definePageMeta({
             />
 
             <!-- Delete Modal -->
-            <ActorsDeleteModal
+            <EntityDeleteModal
                 v-if="actor && showDeleteModal"
                 :visible="showDeleteModal"
-                :actor="actor"
+                kind="actor"
+                :entity="actor"
                 @close="showDeleteModal = false"
                 @deleted="handleActorDeleted"
             />

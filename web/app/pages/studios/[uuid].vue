@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Studio, UpdateStudioInput } from '~/types/studio';
+import type { Studio } from '~/types/studio';
 import type { Scene, SceneListResponse } from '~/types/scene';
 import type { LoadedPages, PageLoadPlan } from '~/utils/infinitePages';
 
@@ -408,7 +408,7 @@ const handleStudioDeleted = () => {
     router.push('/studios');
 };
 
-const handleApplyMetadata = async (data: Partial<UpdateStudioInput>) => {
+const handleApplyMetadata = async (data: Record<string, unknown>) => {
     if (!studio.value) return;
     try {
         await api.updateStudio(studio.value.id, data);
@@ -989,11 +989,12 @@ definePageMeta({
             />
 
             <!-- Fetch Metadata Modal -->
-            <StudiosFetchMetadataModal
+            <PorndbFetchMetadataModal
                 v-if="showFetchModal && studio"
                 :visible="showFetchModal"
-                :studio-name="studio.name"
-                :current-studio="studio"
+                kind="studio"
+                :name="studio.name"
+                :current="studio"
                 @close="showFetchModal = false"
                 @apply="handleApplyMetadata"
             />
@@ -1009,10 +1010,11 @@ definePageMeta({
             />
 
             <!-- Delete Modal -->
-            <StudiosDeleteModal
+            <EntityDeleteModal
                 v-if="studio && showDeleteModal"
                 :visible="showDeleteModal"
-                :studio="studio"
+                kind="studio"
+                :entity="studio"
                 @close="showDeleteModal = false"
                 @deleted="handleStudioDeleted"
             />

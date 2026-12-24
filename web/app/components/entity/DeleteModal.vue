@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { Actor } from '~/types/actor';
-
 const props = defineProps<{
     visible: boolean;
-    actor: Actor;
+    kind: 'actor' | 'studio';
+    entity: { id: number; uuid: string; name: string };
 }>();
 
 const emit = defineEmits<{
@@ -12,7 +11,10 @@ const emit = defineEmits<{
 }>();
 
 const { fetchAllActorSceneIDs, deleteActor } = useApiActors();
+const { fetchAllStudioSceneIDs, deleteStudio } = useApiStudios();
 const { bulkDeleteScenes } = useApiExplorer();
+
+const isActor = computed(() => props.kind === 'actor');
 
 const loading = ref(false);
 const loadingSceneIds = ref(false);
@@ -32,9 +34,10 @@ watch(
             sceneIds.value = [];
             loadingSceneIds.value = true;
             try {
-                sceneIds.value = await fetchAllActorSceneIDs(props.actor.uuid, props.actor.name);
+                const fetchIDs = isActor.value ? fetchAllActorSceneIDs : fetchAllStudioSceneIDs;
+                sceneIds.value = await fetchIDs(props.entity.uuid, props.entity.name);
             } catch (e: unknown) {
-                error.value = e instanceof Error ? e.message : 'Failed to fetch actor scenes';
+                error.value = e instanceof Error ? e.message : `Failed to fetch ${props.kind} scenes`;
             } finally {
                 loadingSceneIds.value = false;
             }
@@ -54,11 +57,11 @@ const handleDelete = async () => {
                 permanent: permanent.value,
             });
         }
-        // Then delete the actor
-        await deleteActor(props.actor.id);
+        // Then delete the actor or studio
+        await (isActor.value ? deleteActor : deleteStudio)(props.entity.id);
         emit('deleted');
     } catch (e: unknown) {
-        error.value = e instanceof Error ? e.message : 'Failed to delete actor';
+        error.value = e instanceof Error ? e.message : `Failed to delete ${props.kind}`;
     } finally {
         loading.value = false;
     }
@@ -80,7 +83,9 @@ const handleClose = () => {
             @click.self="handleClose"
         >
             <div class="glass-panel border-border w-full max-w-md border p-6">
-                <h3 class="mb-2 text-sm font-semibold text-white">Delete Actor</h3>
+                <h3 class="mb-2 text-sm font-semibold text-white">
+                    Delete {{ isActor ? 'Actor' : 'Studio' }}
+                </h3>
                 <div
                     v-if="error"
                     class="border-lava/20 bg-lava/5 text-lava mb-3 rounded-lg border px-3 py-2
@@ -91,7 +96,7 @@ const handleClose = () => {
 
                 <p class="text-dim mb-4 text-xs">
                     Are you sure you want to delete
-                    <span class="text-white">"{{ actor.name }}"</span>?
+                    <span class="text-white">"{{ entity.name }}"</span>?
                 </p>
 
                 <!-- Scene count -->
@@ -101,7 +106,7 @@ const handleClose = () => {
                         Counting scenes...
                     </div>
                     <div v-else class="text-xs">
-                        <span class="text-dim">This actor has </span>
+                        <span class="text-dim">This {{ kind }} has </span>
                         <span class="font-medium text-white">{{ sceneIds.length }}</span>
                         <span class="text-dim">
                             {{ sceneIds.length === 1 ? ' scene' : ' scenes' }}
@@ -127,7 +132,7 @@ const handleClose = () => {
                             <p class="text-dim mt-0.5 text-xs">
                                 Also delete all {{ sceneIds.length }}
                                 {{ sceneIds.length === 1 ? 'scene' : 'scenes' }} associated with
-                                this actor.
+                                this {{ kind }}.
                             </p>
                         </div>
                     </label>
@@ -159,8 +164,8 @@ const handleClose = () => {
                 </p>
 
                 <p v-if="!deleteScenes" class="text-dim mb-4 text-xs">
-                    The actor will be removed from the system. Associated scenes will remain but
-                    will no longer be linked to this actor.
+                    The {{ kind }} will be removed from the system. Associated scenes will remain but
+                    will no longer be linked to this {{ kind }}.
                 </p>
 
                 <div class="flex justify-end gap-2">
@@ -184,7 +189,7 @@ const handleClose = () => {
                     >
                         <template v-if="loading">
                             <Icon name="heroicons:arrow-path" size="14" class="mr-1 animate-spin" />
-                            {{ deleteScenes && permanent ? 'Deleting...' : 'Deleting...' }}
+                            Deleting...
                         </template>
                         <template v-else>
                             {{
@@ -192,7 +197,7 @@ const handleClose = () => {
                                     ? 'Delete Permanently'
                                     : deleteScenes
                                       ? 'Delete & Trash Scenes'
-                                      : 'Delete Actor'
+                                      : `Delete ${isActor ? 'Actor' : 'Studio'}`
                             }}
                         </template>
                     </button>
