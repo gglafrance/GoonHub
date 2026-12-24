@@ -267,7 +267,7 @@ func (h *ShareHandler) StreamShareLink(c *gin.Context) {
 		return
 	}
 
-	file, err := os.Open(filePath)
+	file, filePath, err := h.StreamManager.OpenSceneFile(sceneID, filePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Scene file not found"})
