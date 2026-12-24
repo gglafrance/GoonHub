@@ -168,6 +168,49 @@ describe('triage queue', () => {
         expect(queue.error.value).toBe('');
     });
 
+    test('tells the end until the next move', async () => {
+        library = [1, 2, 3];
+        await queue.open(A, 1, 3);
+        expect(queue.atEnd.value).toBe(false);
+        await queue.next();
+        expect(queue.atEnd.value).toBe(true);
+        // Undo of a trash on the last scene: still there
+        queue.goTo(3);
+        expect(queue.atEnd.value).toBe(true);
+        await queue.previous();
+        expect(queue.atEnd.value).toBe(false);
+        await queue.next();
+        await queue.next();
+        expect(queue.atEnd.value).toBe(true);
+        queue.goTo(1);
+        expect(queue.atEnd.value).toBe(false);
+    });
+
+    test('starting over reads the queue again, without the scenes that left it', async () => {
+        library = [1, 2, 3];
+        await queue.open(A, 1, 3);
+        await queue.next();
+        library = [2, 3];
+        await queue.restart(A);
+        expect(at()).toEqual([2, 1, 2]);
+        expect(queue.atEnd.value).toBe(false);
+    });
+
+    test('a move of the queue left meanwhile does not end the new one', async () => {
+        await queue.open(A, 1, 45);
+        const held = deferred<void>();
+        gate = held.promise;
+        for (let i = 0; i < 5; i++) void queue.next();
+        // Last scene loaded: this move waits for the next page
+        const move = queue.next();
+        gate = null;
+        await queue.open(B, 1, null);
+        held.resolve();
+        expect(await move).toBe(false);
+        expect(queue.atEnd.value).toBe(false);
+        expect(queue.currentId.value).toBe(1);
+    });
+
     test('the answers of a queue left meanwhile are dropped', async () => {
         const held = deferred<void>();
         gate = held.promise;

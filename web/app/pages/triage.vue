@@ -23,7 +23,6 @@ const sceneDetails = useTriageSceneDetails();
 const toasts = useTriageToasts();
 
 const current = ref<TriageSceneDetails | null>(null);
-const atEnd = ref(false);
 const ready = ref(false);
 const showShortcuts = ref(false);
 const showQueueMobile = ref(false);
@@ -36,11 +35,7 @@ const editors = ref<{
 } | null>(null);
 
 const advance = async () => {
-    atEnd.value = !(await queue.next());
-};
-
-const goPrevious = async () => {
-    if (await queue.previous()) atEnd.value = false;
+    await queue.next();
 };
 
 const actions = useTriageActions({ current, details: sceneDetails, queue, toasts, advance });
@@ -57,10 +52,8 @@ const progress = computed(() =>
 );
 
 // Queue source: the search store filters, mirrored in the URL
-const openQueue = async (at: number, sceneId: number | null) => {
-    atEnd.value = false;
-    await queue.open(searchStore.getSearchParams(), at, sceneId);
-};
+const openQueue = (at: number, sceneId: number | null) =>
+    queue.open(searchStore.getSearchParams(), at, sceneId);
 
 const syncUrl = () => {
     const query = triageQueryFromParams(
@@ -88,7 +81,6 @@ watch(
             current.value = null;
             return;
         }
-        atEnd.value = false;
         const details = await sceneDetails.load(id);
         if (queue.currentId.value !== id) return;
         current.value = details;
@@ -141,7 +133,7 @@ const onKeydown = (e: KeyboardEvent) => {
             if (onControl) return;
             return handled(advance);
         case 'ArrowLeft':
-            return handled(goPrevious);
+            return handled(queue.previous);
         case 'Delete':
         case 'Backspace':
             if (!actions.canTrash.value) return;
@@ -256,7 +248,7 @@ function str(v: unknown): string {
                                 disabled:opacity-40"
                             title="Previous (Left)"
                             :disabled="queue.position.value <= 1"
-                            @click="goPrevious"
+                            @click="queue.previous()"
                         >
                             <Icon name="heroicons:chevron-left" size="16" />
                         </button>
@@ -314,7 +306,7 @@ function str(v: unknown): string {
 
                 <template v-else>
                     <div
-                        v-if="atEnd"
+                        v-if="queue.atEnd.value"
                         class="border-emerald/30 bg-emerald/5 text-emerald flex items-center gap-2
                             rounded-lg border px-3 py-2 text-xs"
                     >
@@ -324,7 +316,7 @@ function str(v: unknown): string {
                             class="hover:text-emerald/80 ml-auto font-medium underline-offset-2
                                 hover:underline"
                             title="Reload the queue: the scenes that left it are no longer in it"
-                            @click="openQueue(1, null)"
+                            @click="queue.restart(searchStore.getSearchParams())"
                         >
                             Start over
                         </button>
