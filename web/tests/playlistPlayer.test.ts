@@ -131,7 +131,7 @@ describe('play order', () => {
         pp.loadQueue({ header, items: [item(1), item(2)] });
         pp.shuffleWithSeed(7);
         pp.loadQueue({ header, items: [item(3), item(4)] }, 1);
-        expect(pp.isShuffled.value).toBe(false);
+        expect(shuffleState()).toEqual([false, 0]);
         expect(order()).toEqual([0, 1]);
         expect(pp.currentItem.value?.sceneId).toBe(4);
         pp.shuffleWithSeed(7);

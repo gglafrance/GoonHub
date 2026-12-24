@@ -54,14 +54,12 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         }
     };
 
-    const bindTimeUpdate = () => {
-        const p = player.value;
-        if (p) p.on('timeupdate', onTimeUpdate);
-    };
-
-    const unbindTimeUpdate = () => {
-        const p = player.value;
-        if (p) p.off('timeupdate', onTimeUpdate);
+    // The player is listened to only while the loop is on
+    const setEnabled = (on: boolean) => {
+        if (enabled.value === on) return;
+        enabled.value = on;
+        if (on) player.value?.on('timeupdate', onTimeUpdate);
+        else player.value?.off('timeupdate', onTimeUpdate);
     };
 
     // Set start point to current player time (left-click on start button)
@@ -73,10 +71,7 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         if (pointB.value !== null && currentTime >= pointB.value) return;
         pointA.value = currentTime;
         // Auto-enable if both points are set
-        if (pointB.value !== null && !enabled.value) {
-            enabled.value = true;
-            bindTimeUpdate();
-        }
+        if (pointB.value !== null) setEnabled(true);
     };
 
     // Set end point to current player time (left-click on end button)
@@ -88,10 +83,7 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         if (pointA.value !== null && currentTime <= pointA.value) return;
         pointB.value = currentTime;
         // Auto-enable if both points are set
-        if (pointA.value !== null && !enabled.value) {
-            enabled.value = true;
-            bindTimeUpdate();
-        }
+        if (pointA.value !== null) setEnabled(true);
     };
 
     // Set both points at once (used for marker ranges). With enable, looping starts right away;
@@ -100,13 +92,7 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
         if (end <= start) return;
         pointA.value = start;
         pointB.value = end;
-        if (enable && !enabled.value) {
-            enabled.value = true;
-            bindTimeUpdate();
-        } else if (!enable && enabled.value) {
-            enabled.value = false;
-            unbindTimeUpdate();
-        }
+        setEnabled(enable);
     };
 
     // Seek to start point (right-click on start button), or to the beginning when A is unset
@@ -123,13 +109,8 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
 
     // Toggle looping on/off (the loop enable button)
     const toggleEnabled = () => {
-        if (enabled.value) {
-            enabled.value = false;
-            unbindTimeUpdate();
-        } else if (pointA.value !== null && pointB.value !== null) {
-            enabled.value = true;
-            bindTimeUpdate();
-        }
+        if (enabled.value) setEnabled(false);
+        else if (pointA.value !== null && pointB.value !== null) setEnabled(true);
     };
 
     // 3-press toggle for keyboard shortcut (O key): set A -> set B + enable -> clear
@@ -147,8 +128,7 @@ export const useABLoop = (player: Ref<Player | null> | ShallowRef<Player | null>
     };
 
     const clear = () => {
-        unbindTimeUpdate();
-        enabled.value = false;
+        setEnabled(false);
         pointA.value = null;
         pointB.value = null;
     };
