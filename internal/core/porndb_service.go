@@ -66,25 +66,25 @@ type PornDBPerformerDetails struct {
 	Image           string   `json:"image,omitempty"`
 	Bio             string   `json:"bio,omitempty"`
 	Aliases         []string `json:"aliases,omitempty"`
-	Gender          string `json:"gender,omitempty"`
-	Birthday        string `json:"birthday,omitempty"`
-	Deathday        string `json:"deathday,omitempty"`
-	Birthplace      string `json:"birthplace,omitempty"`
-	Astrology       string `json:"astrology,omitempty"`
-	Ethnicity       string `json:"ethnicity,omitempty"`
-	Nationality     string `json:"nationality,omitempty"`
-	HairColour      string `json:"hair_colour,omitempty"`
-	EyeColour       string `json:"eye_colour,omitempty"`
-	Height          *int   `json:"height,omitempty"`
-	Weight          *int   `json:"weight,omitempty"`
-	Measurements    string `json:"measurements,omitempty"`
-	Cupsize         string `json:"cupsize,omitempty"`
-	Tattoos         string `json:"tattoos,omitempty"`
-	Piercings       string `json:"piercings,omitempty"`
-	CareerStartYear *int   `json:"career_start_year,omitempty"`
-	CareerEndYear   *int   `json:"career_end_year,omitempty"`
-	FakeBoobs       *bool  `json:"fake_boobs,omitempty"`
-	SameSexOnly     *bool  `json:"same_sex_only,omitempty"`
+	Gender          string   `json:"gender,omitempty"`
+	Birthday        string   `json:"birthday,omitempty"`
+	Deathday        string   `json:"deathday,omitempty"`
+	Birthplace      string   `json:"birthplace,omitempty"`
+	Astrology       string   `json:"astrology,omitempty"`
+	Ethnicity       string   `json:"ethnicity,omitempty"`
+	Nationality     string   `json:"nationality,omitempty"`
+	HairColour      string   `json:"hair_colour,omitempty"`
+	EyeColour       string   `json:"eye_colour,omitempty"`
+	Height          *int     `json:"height,omitempty"`
+	Weight          *int     `json:"weight,omitempty"`
+	Measurements    string   `json:"measurements,omitempty"`
+	Cupsize         string   `json:"cupsize,omitempty"`
+	Tattoos         string   `json:"tattoos,omitempty"`
+	Piercings       string   `json:"piercings,omitempty"`
+	CareerStartYear *int     `json:"career_start_year,omitempty"`
+	CareerEndYear   *int     `json:"career_end_year,omitempty"`
+	FakeBoobs       *bool    `json:"fake_boobs,omitempty"`
+	SameSexOnly     *bool    `json:"same_sex_only,omitempty"`
 }
 
 // PornDBScene represents a scene from ThePornDB

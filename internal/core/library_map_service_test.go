@@ -420,7 +420,7 @@ func TestLibraryMapCache(t *testing.T) {
 		}
 		return v
 	}
-	if get("u1|a") != 1 || get("u1|a") != 1 {
+	if first, again := get("u1|a"), get("u1|a"); first != 1 || again != 1 {
 		t.Error("not kept")
 	}
 	now = now.Add(time.Minute)

@@ -746,14 +746,16 @@ type panicJob struct {
 	status  JobStatus
 }
 
-func (j *panicJob) Execute() error                        { return j.ExecuteWithContext(context.Background()) }
-func (j *panicJob) ExecuteWithContext(ctx context.Context) error { panic("test panic in job execution") }
-func (j *panicJob) Cancel()                               {}
-func (j *panicJob) GetID() string                         { return j.id }
-func (j *panicJob) GetSceneID() uint                      { return j.sceneID }
-func (j *panicJob) GetPhase() string                      { return "test" }
-func (j *panicJob) GetStatus() JobStatus                  { return j.status }
-func (j *panicJob) GetError() error                       { return nil }
+func (j *panicJob) Execute() error { return j.ExecuteWithContext(context.Background()) }
+func (j *panicJob) ExecuteWithContext(ctx context.Context) error {
+	panic("test panic in job execution")
+}
+func (j *panicJob) Cancel()              {}
+func (j *panicJob) GetID() string        { return j.id }
+func (j *panicJob) GetSceneID() uint     { return j.sceneID }
+func (j *panicJob) GetPhase() string     { return "test" }
+func (j *panicJob) GetStatus() JobStatus { return j.status }
+func (j *panicJob) GetError() error      { return nil }
 
 func TestWorkerPool_PanicRecovery(t *testing.T) {
 	pool := NewWorkerPool(1, 10)

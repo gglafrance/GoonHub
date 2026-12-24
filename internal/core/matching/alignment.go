@@ -48,13 +48,15 @@ func (a alignments) add(sceneID uint, queryPos, scenePos int) {
 
 // matches returns the best alignment of each scene that passes the three gates (minCount,
 // minSpan, densityThreshold). Every bin goes through the gates before the densest is selected:
-// a large sparse bin must not win over a smaller dense one that is a valid match.
+// a large sparse bin must not win over a smaller dense one that is a valid match. Equal scores
+// are settled the same way every time (see better).
 func (a alignments) matches(matchType string, minCount int, densityThreshold float64, minSpan int) []MatchResult {
 	var results []MatchResult
 	for sceneID, bins := range a.scenes {
 		var bestScore float64
 		var best *alignment
-		for _, al := range bins {
+		var bestBin int
+		for bin, al := range bins {
 			count := len(al.queryPositions)
 			span := al.maxQuery - al.minQuery + 1
 			if count < minCount || (minSpan > 0 && span < minSpan) {
@@ -62,8 +64,11 @@ func (a alignments) matches(matchType string, minCount int, densityThreshold flo
 			}
 			// span >= count >= 1: the positions are distinct
 			score := float64(count) / float64(span)
-			if score >= densityThreshold && score > bestScore {
-				bestScore, best = score, al
+			if score < densityThreshold || score < bestScore {
+				continue
+			}
+			if best == nil || score > bestScore || better(al, best, bin, bestBin) {
+				bestScore, best, bestBin = score, al, bin
 			}
 		}
 		if best != nil {
@@ -78,4 +83,17 @@ func (a alignments) matches(matchType string, minCount int, densityThreshold flo
 		}
 	}
 	return results
+}
+
+// better chooses between two alignments of the same score: the one with more positions, then the
+// one starting first, then the lowest shift. The order of the bins (a map) must not decide, or
+// the segment of a match would change from one run to the next.
+func better(a, b *alignment, binA, binB int) bool {
+	if len(a.queryPositions) != len(b.queryPositions) {
+		return len(a.queryPositions) > len(b.queryPositions)
+	}
+	if a.minQuery != b.minQuery {
+		return a.minQuery < b.minQuery
+	}
+	return binA < binB
 }

@@ -224,12 +224,12 @@ func TestMetadataThenThumbnailJob_Complete(t *testing.T) {
 		repo.EXPECT().UpdateBasicMetadata(uint(7), 6, 320, 240, 25.0, gomock.Any(), "h264", "aac").Return(nil),
 		repo.EXPECT().UpdateThumbnail(uint(7), small, 160, 120).Return(nil),
 	)
-	meta := NewMetadataJob(7, clip, 160, 320, repo, zap.NewNop())
+	meta := NewMetadataJobWithID("job-1", 7, clip, 160, 320, repo, zap.NewNop())
 	if err := meta.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	res := meta.GetResult()
-	if meta.GetStatus() != JobStatusCompleted || meta.GetScenePath() != clip || len(meta.GetID()) != 36 ||
+	if meta.GetStatus() != JobStatusCompleted || meta.GetScenePath() != clip || meta.GetID() != "job-1" ||
 		res.TileWidth != 160 || res.TileHeight != 120 || res.TileWidthLarge != 320 || res.TileHeightLarge != 240 {
 		t.Fatalf("metadata %s %+v", meta.GetStatus(), res)
 	}

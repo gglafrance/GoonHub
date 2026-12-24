@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"goonhub/internal/data"
 	"sync"
@@ -172,7 +173,7 @@ func (s *TriggerScheduler) runScheduledScan() {
 	}
 
 	s.logger.Info("Starting scheduled library scan")
-	if _, err := s.scanService.StartScan(nil); err != nil {
+	if _, err := s.scanService.StartScan(context.Background()); err != nil {
 		s.logger.Error("Failed to start scheduled library scan", zap.Error(err))
 	}
 }

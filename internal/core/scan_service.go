@@ -29,7 +29,7 @@ const (
 
 // ScanStatus represents the current state of a scan operation
 type ScanStatus struct {
-	Running     bool             `json:"running"`
+	Running     bool              `json:"running"`
 	CurrentScan *data.ScanHistory `json:"current_scan,omitempty"`
 }
 

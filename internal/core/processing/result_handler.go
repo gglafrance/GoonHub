@@ -22,9 +22,9 @@ type ResultHandler struct {
 	eventBus       EventPublisher
 	jobHistory     JobHistoryRecorder
 	phaseTracker   *PhaseTracker
-	poolManager      *PoolManager
-	indexer          SceneIndexer
-	logger           *zap.Logger
+	poolManager    *PoolManager
+	indexer        SceneIndexer
+	logger         *zap.Logger
 
 	// onPhaseComplete is called when a phase completes to submit follow-up phases
 	onPhaseComplete func(sceneID uint, phase string) error

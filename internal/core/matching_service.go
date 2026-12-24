@@ -157,10 +157,6 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 		matchedIDs = append(matchedIDs, id)
 	}
 	sort.Slice(matchedIDs, func(i, j int) bool { return matchedIDs[i] < matchedIDs[j] })
-	matches = make([]matching.MatchResult, 0, len(matchedIDs))
-	for _, id := range matchedIDs {
-		matches = append(matches, matchMap[id])
-	}
 	sceneIDs := append([]uint{sceneID}, matchedIDs...)
 	// Every segment written below refers to scenes of this set (query and matched scenes)
 	durations := ms.sceneDurations(sceneIDs)

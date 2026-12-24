@@ -7,7 +7,6 @@ import (
 	"goonhub/pkg/ffmpeg"
 	"time"
 
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
@@ -33,17 +32,6 @@ type MetadataJob struct {
 	repo                   data.SceneRepository
 	logger                 *zap.Logger
 	result                 *MetadataResult
-}
-
-func NewMetadataJob(
-	sceneID uint,
-	scenePath string,
-	maxFrameDimension int,
-	maxFrameDimensionLarge int,
-	repo data.SceneRepository,
-	logger *zap.Logger,
-) *MetadataJob {
-	return NewMetadataJobWithID(uuid.New().String(), sceneID, scenePath, maxFrameDimension, maxFrameDimensionLarge, repo, logger)
 }
 
 // NewMetadataJobWithID creates a MetadataJob with a pre-assigned job ID.

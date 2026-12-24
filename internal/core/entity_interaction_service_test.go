@@ -11,7 +11,6 @@ import (
 	"go.uber.org/mock/gomock"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
-	"gorm.io/gorm"
 )
 
 // The interactions of actors and studios behave the same: the same scenario runs on both.
@@ -19,14 +18,12 @@ func TestEntityInteractionServices(t *testing.T) {
 	type service interface {
 		SetRating(userID, id uint, rating float64) error
 		ClearRating(userID, id uint) error
-		GetRating(userID, id uint) (float64, error)
 		ToggleLike(userID, id uint) (bool, error)
 		IsLiked(userID, id uint) (bool, error)
 	}
 	type recorder interface {
 		UpsertRating(userID, id, rating any) *gomock.Call
 		DeleteRating(userID, id any) *gomock.Call
-		GetRating(userID, id any) *gomock.Call
 		SetLike(userID, id any) *gomock.Call
 		DeleteLike(userID, id any) *gomock.Call
 		IsLiked(userID, id any) *gomock.Call
@@ -35,7 +32,7 @@ func TestEntityInteractionServices(t *testing.T) {
 	const user, id = uint(1), uint(9)
 	dbErr := errors.New("db down")
 
-	run := func(t *testing.T, kind string, s service, e recorder, logs *observer.ObservedLogs, rated any, getAll func() (float64, bool, error)) {
+	run := func(t *testing.T, kind string, s service, e recorder, logs *observer.ObservedLogs, getAll func() (float64, bool, error)) {
 		// failed checks the error text and the logged line of a failure
 		failed := func(err error, text, log string) {
 			t.Helper()
@@ -73,18 +70,6 @@ func TestEntityInteractionServices(t *testing.T) {
 		e.DeleteRating(user, id).Return(dbErr)
 		failed(s.ClearRating(user, id), "failed to clear rating", "failed to clear "+kind+" rating")
 
-		e.GetRating(user, id).Return(rated, nil)
-		if r, err := s.GetRating(user, id); r != 3.5 || err != nil {
-			t.Errorf("rating: %v %v", r, err)
-		}
-		e.GetRating(user, id).Return(nil, gorm.ErrRecordNotFound)
-		if r, err := s.GetRating(user, id); r != 0 || err != nil {
-			t.Errorf("without rating: %v %v", r, err)
-		}
-		e.GetRating(user, id).Return(nil, dbErr)
-		_, err := s.GetRating(user, id)
-		failed(err, "failed to get rating", "failed to get "+kind+" rating")
-
 		e.IsLiked(user, id).Return(false, nil)
 		e.SetLike(user, id).Return(nil)
 		if liked, err := s.ToggleLike(user, id); !liked || err != nil {
@@ -96,7 +81,7 @@ func TestEntityInteractionServices(t *testing.T) {
 			t.Errorf("unlike: %v %v", liked, err)
 		}
 		e.IsLiked(user, id).Return(false, dbErr).Times(2)
-		_, err = s.ToggleLike(user, id)
+		_, err := s.ToggleLike(user, id)
 		failed(err, "failed to check like status", "failed to check "+kind+" like status")
 		_, err = s.IsLiked(user, id)
 		failed(err, "failed to check like status", "failed to check "+kind+" like status")
@@ -128,7 +113,7 @@ func TestEntityInteractionServices(t *testing.T) {
 			repo.EXPECT().GetAllInteractions(user, id).Return(&data.ActorInteractions{Rating: 2.5, Liked: true}, nil),
 			repo.EXPECT().GetAllInteractions(user, id).Return(nil, dbErr),
 		)
-		run(t, "actor", s, repo.EXPECT(), logs, &data.UserActorRating{Rating: 3.5}, func() (float64, bool, error) {
+		run(t, "actor", s, repo.EXPECT(), logs, func() (float64, bool, error) {
 			all, err := s.GetAllInteractions(user, id)
 			if err != nil {
 				return 0, false, err
@@ -144,7 +129,7 @@ func TestEntityInteractionServices(t *testing.T) {
 			repo.EXPECT().GetAllInteractions(user, id).Return(&data.StudioInteractions{Rating: 2.5, Liked: true}, nil),
 			repo.EXPECT().GetAllInteractions(user, id).Return(nil, dbErr),
 		)
-		run(t, "studio", s, repo.EXPECT(), logs, &data.UserStudioRating{Rating: 3.5}, func() (float64, bool, error) {
+		run(t, "studio", s, repo.EXPECT(), logs, func() (float64, bool, error) {
 			all, err := s.GetAllInteractions(user, id)
 			if err != nil {
 				return 0, false, err

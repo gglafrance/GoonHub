@@ -36,14 +36,6 @@ func buildHash(chunk0, chunk1, chunk2, chunk3 uint16) uint64 {
 		(uint64(chunk3) << 48)
 }
 
-// flipBits flips exactly n bits in the given hash, starting from the lowest bit positions.
-func flipBits(hash uint64, n int) uint64 {
-	for i := 0; i < n; i++ {
-		hash ^= 1 << i
-	}
-	return hash
-}
-
 func TestFindVisualMatches_EmptyInputs(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -114,22 +106,6 @@ func hitsByChunkIdxForScene(sceneID uint, hashes []uint64, offsetShift int) map[
 		m[chunkIdx] = chunkMap
 	}
 	return m
-}
-
-// mergeHitMaps merges multiple hit maps into one.
-func mergeHitMaps(maps ...map[uint8]map[uint16][]VisualHit) map[uint8]map[uint16][]VisualHit {
-	result := make(map[uint8]map[uint16][]VisualHit)
-	for _, m := range maps {
-		for chunkIdx, chunkMap := range m {
-			if result[chunkIdx] == nil {
-				result[chunkIdx] = make(map[uint16][]VisualHit)
-			}
-			for cv, hits := range chunkMap {
-				result[chunkIdx][cv] = append(result[chunkIdx][cv], hits...)
-			}
-		}
-	}
-	return result
 }
 
 func TestFindVisualMatches_ExactMatch(t *testing.T) {
