@@ -6,12 +6,13 @@ import (
 	"sync"
 
 	"goonhub/internal/apperrors"
+	"goonhub/internal/data"
 
 	"go.uber.org/zap"
 )
 
 // QueuePhases are the processing phases that go through the DB-backed job queue.
-var QueuePhases = []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "fingerprint", "integrity"}
+var QueuePhases = []string{data.PhaseMetadata, data.PhaseThumbnail, data.PhaseSprites, data.PhaseAnimatedThumbnails, data.PhaseFingerprint, data.PhaseIntegrity}
 
 // BulkCancelAllPhases selects every queue phase in CancelBulk.
 const BulkCancelAllPhases = "all"
