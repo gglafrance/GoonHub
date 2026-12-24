@@ -168,6 +168,23 @@ describe('playback of a tile', () => {
         expect(tile.notice.value).toEqual({ kind: 'failed' });
     });
 
+    test('a failure looked into late does not undo a newer seek or scene', async () => {
+        tile.load(0, true);
+        await settle();
+        video.playTo(30);
+        const late = deferred<number>();
+        answer = () => late.promise;
+        video.fail(2);
+        answer = () => 200;
+        scene = 2;
+        tile.load(500, true);
+        await settle();
+        late.resolve(200);
+        await settle();
+        expect(source()).toEqual(['2', 500]);
+        expect(tile.notice.value).toBeNull();
+    });
+
     test('nothing plays any more once the tile is removed', async () => {
         tile.load(0, true);
         unmount();

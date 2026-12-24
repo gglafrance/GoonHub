@@ -151,6 +151,30 @@ describe('conversion of the main player', () => {
         expect(starts().at(-1)).toBe(12);
     });
 
+    test('a failure looked into late does not undo a newer seek or scene', async () => {
+        conversion.init(0, true);
+        await settle();
+        player.playTo(30);
+        const late = deferred<number>();
+        answer = () => late.promise;
+        fail(2);
+        answer = () => 200;
+        conversion.load('/stream', 500, true);
+        await settle();
+        late.resolve(200);
+        await settle();
+        expect(starts()).toEqual([0, 500]);
+        expect(conversion.notice.value).toBeNull();
+        // Nor touch a player that is gone
+        const gone = deferred<number>();
+        answer = () => gone.promise;
+        fail(2);
+        conversion.detach();
+        gone.resolve(503);
+        await settle();
+        expect(conversion.notice.value).toBeNull();
+    });
+
     test('a broken remux is encoded again; a broken stream starts again once', async () => {
         playback = { mode: 'remux', transcode_enabled: true } as ScenePlayback;
         conversion.init(0, true);
