@@ -68,14 +68,14 @@ func (s *DLQService) RetryFromDLQ(jobID string) error {
 	}
 
 	// Update status to retrying
-	if err := s.dlqRepo.UpdateStatus(jobID, "retrying"); err != nil {
+	if err := s.dlqRepo.UpdateStatus(jobID, data.DLQStatusRetrying); err != nil {
 		s.logger.Warn("Failed to update DLQ status to retrying", zap.String("job_id", jobID), zap.Error(err))
 	}
 
 	// Resubmit the job with elevated priority (manual retry should process before auto-imports)
 	if err := s.processingService.SubmitPhaseWithPriority(entry.SceneID, entry.Phase, 1); err != nil {
 		// Revert status on failure
-		if revertErr := s.dlqRepo.UpdateStatus(jobID, "pending_review"); revertErr != nil {
+		if revertErr := s.dlqRepo.UpdateStatus(jobID, data.DLQStatusPendingReview); revertErr != nil {
 			s.logger.Warn("Failed to revert DLQ status", zap.String("job_id", jobID), zap.Error(revertErr))
 		}
 		return fmt.Errorf("failed to resubmit job: %w", err)
@@ -137,19 +137,19 @@ func (s *DLQService) Abandon(jobID string) error {
 func (s *DLQService) GetStats() (map[string]int64, error) {
 	stats := make(map[string]int64)
 
-	pendingCount, err := s.dlqRepo.CountByStatus("pending_review")
+	pendingCount, err := s.dlqRepo.CountByStatus(data.DLQStatusPendingReview)
 	if err != nil {
 		return nil, fmt.Errorf("failed to count pending DLQ entries: %w", err)
 	}
 	stats["pending_review"] = pendingCount
 
-	retryingCount, err := s.dlqRepo.CountByStatus("retrying")
+	retryingCount, err := s.dlqRepo.CountByStatus(data.DLQStatusRetrying)
 	if err != nil {
 		return nil, fmt.Errorf("failed to count retrying DLQ entries: %w", err)
 	}
 	stats["retrying"] = retryingCount
 
-	abandonedCount, err := s.dlqRepo.CountByStatus("abandoned")
+	abandonedCount, err := s.dlqRepo.CountByStatus(data.DLQStatusAbandoned)
 	if err != nil {
 		return nil, fmt.Errorf("failed to count abandoned DLQ entries: %w", err)
 	}

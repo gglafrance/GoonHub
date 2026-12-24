@@ -210,7 +210,7 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 
 		// Reprocessing known members must not undo a resolution or dismissal.
 		// New members reuse and reopen the group to preserve unique memberships.
-		if len(groupIDs) == 1 && target.Status != "unresolved" && len(memberships) == len(sceneIDs) {
+		if len(groupIDs) == 1 && target.Status != data.DuplicateGroupStatusUnresolved && len(memberships) == len(sceneIDs) {
 			return nil
 		}
 		if len(groupIDs) > 1 {
@@ -225,8 +225,8 @@ func (ms *MatchingService) ProcessMatches(sceneID uint, matches []matching.Match
 		if added > 0 {
 			found = len(matchedIDs)
 		}
-		if target.Status != "unresolved" && (added > 0 || len(groupIDs) > 1) {
-			if err := txRepo.UpdateStatus(targetID, "unresolved", nil); err != nil {
+		if target.Status != data.DuplicateGroupStatusUnresolved && (added > 0 || len(groupIDs) > 1) {
+			if err := txRepo.UpdateStatus(targetID, data.DuplicateGroupStatusUnresolved, nil); err != nil {
 				return fmt.Errorf("failed to reopen group %d: %w", targetID, err)
 			}
 		}
@@ -269,7 +269,7 @@ func (ms *MatchingService) createNewGroupTx(txRepo data.DuplicateGroupRepository
 	matches = kept
 
 	group := &data.DuplicateGroup{
-		Status:     "unresolved",
+		Status:     data.DuplicateGroupStatusUnresolved,
 		SceneCount: len(matches) + 1,
 	}
 	if err := txRepo.Create(group); err != nil {

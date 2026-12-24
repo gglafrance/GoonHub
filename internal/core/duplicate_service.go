@@ -217,9 +217,9 @@ func (ds *DuplicateService) GetStats() (*DuplicateStats, error) {
 	}
 
 	stats := &DuplicateStats{
-		Unresolved: counts["unresolved"],
-		Resolved:   counts["resolved"],
-		Dismissed:  counts["dismissed"],
+		Unresolved: counts[data.DuplicateGroupStatusUnresolved],
+		Resolved:   counts[data.DuplicateGroupStatusResolved],
+		Dismissed:  counts[data.DuplicateGroupStatusDismissed],
 	}
 	stats.Total = stats.Unresolved + stats.Resolved + stats.Dismissed
 	return stats, nil
@@ -315,7 +315,7 @@ func (ds *DuplicateService) ResolveGroup(groupID, bestSceneID uint, mergeMetadat
 	if err := ds.groupRepo.SetBestScene(groupID, bestSceneID); err != nil {
 		return result, fmt.Errorf("failed to set best scene: %w", err)
 	}
-	if err := ds.groupRepo.UpdateStatus(groupID, "resolved", &now); err != nil {
+	if err := ds.groupRepo.UpdateStatus(groupID, data.DuplicateGroupStatusResolved, &now); err != nil {
 		return result, fmt.Errorf("failed to update group status: %w", err)
 	}
 
@@ -410,7 +410,7 @@ func (ds *DuplicateService) trashAllMembers(group *data.DuplicateGroup) (TrashAl
 		return result, fmt.Errorf("failed to clear best scene: %w", err)
 	}
 	now := time.Now()
-	if err := ds.groupRepo.UpdateStatus(groupID, "resolved", &now); err != nil {
+	if err := ds.groupRepo.UpdateStatus(groupID, data.DuplicateGroupStatusResolved, &now); err != nil {
 		return result, fmt.Errorf("failed to update group status: %w", err)
 	}
 
@@ -435,7 +435,7 @@ func (ds *DuplicateService) TrashAllGroups(groupIDs []uint) BulkTrashAllResult {
 			fail(groupID, fmt.Errorf("failed to get group: %w", err))
 			continue
 		}
-		if group.Status != "unresolved" {
+		if group.Status != data.DuplicateGroupStatusUnresolved {
 			fail(groupID, fmt.Errorf("group is %s", group.Status))
 			continue
 		}
@@ -482,7 +482,7 @@ func (ds *DuplicateService) ExcludeMembers(groupID uint, sceneIDs []uint) (*Excl
 		}
 		return nil, fmt.Errorf("failed to get group: %w", err)
 	}
-	if group.Status != "unresolved" {
+	if group.Status != data.DuplicateGroupStatusUnresolved {
 		return nil, apperrors.NewValidationError(fmt.Sprintf("group %d is %s: only unresolved groups can be changed", groupID, group.Status))
 	}
 
@@ -554,7 +554,7 @@ func (ds *DuplicateService) ExcludeMembers(groupID uint, sceneIDs []uint) (*Excl
 			}
 		}
 		if dismiss {
-			if err := tx.UpdateStatus(groupID, "dismissed", nil); err != nil {
+			if err := tx.UpdateStatus(groupID, data.DuplicateGroupStatusDismissed, nil); err != nil {
 				return fmt.Errorf("failed to dismiss group: %w", err)
 			}
 		}
@@ -579,7 +579,7 @@ func (ds *DuplicateService) ExcludeMembers(groupID uint, sceneIDs []uint) (*Excl
 
 // DismissGroup marks a group as dismissed (no action taken)
 func (ds *DuplicateService) DismissGroup(groupID uint) error {
-	return ds.groupRepo.UpdateStatus(groupID, "dismissed", nil)
+	return ds.groupRepo.UpdateStatus(groupID, data.DuplicateGroupStatusDismissed, nil)
 }
 
 // SetBest updates the best variant for a group
@@ -681,7 +681,7 @@ func (ds *DuplicateService) AutoSelectBest(groupIDs []uint) (AutoSelectResult, e
 		if err != nil {
 			return result, fmt.Errorf("failed to get group %d: %w", groupID, err)
 		}
-		if group.Status != "unresolved" {
+		if group.Status != data.DuplicateGroupStatusUnresolved {
 			continue
 		}
 		if blocker := automaticResolutionBlocker(group); blocker != nil {
@@ -715,7 +715,7 @@ func (ds *DuplicateService) ResolveGroups(groupIDs []uint, autoSelect, mergeMeta
 			fail(groupID, fmt.Errorf("failed to get group: %w", err))
 			continue
 		}
-		if group.Status != "unresolved" {
+		if group.Status != data.DuplicateGroupStatusUnresolved {
 			fail(groupID, fmt.Errorf("group is %s", group.Status))
 			continue
 		}

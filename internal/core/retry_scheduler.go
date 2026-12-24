@@ -244,7 +244,7 @@ func (rs *RetryScheduler) moveToDLQ(jobID string, phase string, sceneID uint, er
 		OriginalError: errorMsg,
 		FailureCount:  failureCount,
 		LastError:     errorMsg,
-		Status:        "pending_review",
+		Status:        data.DLQStatusPendingReview,
 	}
 
 	if err := rs.dlqRepo.Create(entry); err != nil {

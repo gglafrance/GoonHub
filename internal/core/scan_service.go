@@ -163,7 +163,7 @@ func (s *ScanService) RecoverInterruptedScans() {
 // StartScan initiates a new scan of all storage paths
 func (s *ScanService) StartScan(_ context.Context) (*data.ScanHistory, error) {
 	s.mu.Lock()
-	if s.currentScan != nil && s.currentScan.Status == "running" {
+	if s.currentScan != nil && s.currentScan.Status == data.ScanStatusRunning {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("a scan is already running")
 	}
@@ -171,7 +171,7 @@ func (s *ScanService) StartScan(_ context.Context) (*data.ScanHistory, error) {
 	// Create new scan record
 	now := time.Now()
 	scan := &data.ScanHistory{
-		Status:    "running",
+		Status:    data.ScanStatusRunning,
 		StartedAt: now,
 		CreatedAt: now,
 	}
@@ -204,7 +204,7 @@ func (s *ScanService) CancelScan() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.currentScan == nil || s.currentScan.Status != "running" {
+	if s.currentScan == nil || s.currentScan.Status != data.ScanStatusRunning {
 		return fmt.Errorf("no scan is currently running")
 	}
 
@@ -220,7 +220,7 @@ func (s *ScanService) GetStatus() ScanStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.currentScan != nil && s.currentScan.Status == "running" {
+	if s.currentScan != nil && s.currentScan.Status == data.ScanStatusRunning {
 		current := *s.currentScan
 		return ScanStatus{
 			Running:     true,
@@ -336,12 +336,12 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 	// Get all storage paths
 	paths, err := s.storagePathService.List()
 	if err != nil {
-		s.completeScan(scan, "failed", fmt.Sprintf("failed to get storage paths: %v", err))
+		s.completeScan(scan, data.ScanStatusFailed, fmt.Sprintf("failed to get storage paths: %v", err))
 		return
 	}
 
 	if len(paths) == 0 {
-		s.completeScan(scan, "completed", "")
+		s.completeScan(scan, data.ScanStatusCompleted, "")
 		return
 	}
 
@@ -352,7 +352,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 	// Phase 1: Detect missing files (scenes whose source files no longer exist)
 	scenesRemoved = s.detectMissingFiles(ctx, scan, paths)
 	if ctx.Err() != nil {
-		s.completeScan(scan, "cancelled", "")
+		s.completeScan(scan, data.ScanStatusCancelled, "")
 		return
 	}
 
@@ -361,7 +361,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 	// restores it, and it is not a copy candidate.
 	lookupIdx, err := s.buildLookupIndex()
 	if err != nil {
-		s.completeScan(scan, "failed", fmt.Sprintf("failed to build lookup index: %v", err))
+		s.completeScan(scan, data.ScanStatusFailed, fmt.Sprintf("failed to build lookup index: %v", err))
 		return
 	}
 
@@ -500,7 +500,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 		case <-ctx.Done():
 			// Flush any remaining pending scenes and copies before cancelling
 			flushAll()
-			s.completeScan(scan, "cancelled", "")
+			s.completeScan(scan, data.ScanStatusCancelled, "")
 			return
 		default:
 		}
@@ -643,7 +643,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 		if err != nil {
 			if err == context.Canceled {
 				flushAll()
-				s.completeScan(scan, "cancelled", "")
+				s.completeScan(scan, data.ScanStatusCancelled, "")
 				return
 			}
 			s.logger.Error("Error scanning storage path",
@@ -662,7 +662,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 	// Update final stats
 	s.updateScanProgressInMemory(scan, scan.CurrentPath, scan.CurrentFile, scan.PathsScanned, filesFound, scenesAdded, scenesSkipped, scenesRemoved, scenesMoved, copiesFound, scanErrors)
 
-	s.completeScan(scan, "completed", "")
+	s.completeScan(scan, data.ScanStatusCompleted, "")
 }
 
 // handleMovedFile checks lookup candidates and handles a moved/restored file.
@@ -892,9 +892,9 @@ func (s *ScanService) completeScan(scan *data.ScanHistory, status string, errorM
 
 	// Publish completion event
 	eventType := "scan:completed"
-	if status == "failed" {
+	if status == data.ScanStatusFailed {
 		eventType = "scan:failed"
-	} else if status == "cancelled" {
+	} else if status == data.ScanStatusCancelled {
 		eventType = "scan:cancelled"
 	}
 
