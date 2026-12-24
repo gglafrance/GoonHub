@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { useSilentActorMatcher } from '../app/composables/useSilentActorMatcher';
 import { useBulkRequestCache } from '../app/composables/useBulkRequestCache';
+import { actorInputFromPerformer } from '../app/utils/metadataFields';
 import type { PornDBPerformerDetails, PornDBScenePerformer } from '../app/types/porndb';
 
 const performer = (name: string) => ({ id: `p-${name}`, name, image: `${name}.jpg` });
@@ -49,6 +50,7 @@ beforeEach(() => {
     details = () => FULL;
     refused = [];
     Object.assign(globalThis, {
+        actorInputFromPerformer,
         useApiActors: () => ({
             resolveActor: async (name: string) => {
                 calls.push(`resolve ${name}`);

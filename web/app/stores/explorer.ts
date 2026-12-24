@@ -252,7 +252,7 @@ export const useExplorerStore = defineStore('explorer', () => {
         selectedSceneIDs.value = new Set(selectedSceneIDs.value);
     };
 
-    const selectAllInFolder = async () => {
+    const selectFolderScenes = async (recursive: boolean) => {
         if (!currentStoragePathID.value) return;
 
         isSelectingAll.value = true;
@@ -260,7 +260,7 @@ export const useExplorerStore = defineStore('explorer', () => {
             const response = await getFolderSceneIDs({
                 storage_path_id: currentStoragePathID.value,
                 folder_path: currentPath.value,
-                recursive: false,
+                recursive,
                 // Pass active search filters so selection respects current view
                 query: searchQuery.value || undefined,
                 tag_ids: searchTags.value.length > 0 ? searchTags.value : undefined,
@@ -279,32 +279,8 @@ export const useExplorerStore = defineStore('explorer', () => {
         }
     };
 
-    const selectAllInFolderRecursive = async () => {
-        if (!currentStoragePathID.value) return;
-
-        isSelectingAll.value = true;
-        try {
-            const response = await getFolderSceneIDs({
-                storage_path_id: currentStoragePathID.value,
-                folder_path: currentPath.value,
-                recursive: true,
-                // Pass active search filters so selection respects current view
-                query: searchQuery.value || undefined,
-                tag_ids: searchTags.value.length > 0 ? searchTags.value : undefined,
-                actors: searchActors.value.length > 0 ? searchActors.value : undefined,
-                has_porndb_id: searchHasPornDBID.value ?? undefined,
-            });
-            allFolderSceneIDs.value = response.scene_ids;
-            selectedSceneIDs.value = new Set(response.scene_ids);
-        } catch (e: unknown) {
-            const message = e instanceof Error ? e.message : 'Unknown error';
-            if (message !== 'Unauthorized') {
-                error.value = message;
-            }
-        } finally {
-            isSelectingAll.value = false;
-        }
-    };
+    const selectAllInFolder = () => selectFolderScenes(false);
+    const selectAllInFolderRecursive = () => selectFolderScenes(true);
 
     const dragSelect = (ids: number[], additive: boolean) => {
         if (additive) {

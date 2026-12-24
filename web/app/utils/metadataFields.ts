@@ -1,4 +1,4 @@
-import type { Actor } from '~/types/actor';
+import type { Actor, CreateActorInput } from '~/types/actor';
 import type { PornDBPerformerDetails, PornDBSiteDetails } from '~/types/porndb';
 import type { Studio } from '~/types/studio';
 
@@ -112,3 +112,29 @@ export const formatMetadataValue = (
             return String(value);
     }
 };
+
+/** The actor created from the details of a performer of ThePornDB (scene matching). */
+export function actorInputFromPerformer(details: PornDBPerformerDetails): CreateActorInput {
+    return {
+        name: details.name,
+        aliases: details.aliases,
+        image_url: details.image,
+        gender: details.gender,
+        birthday: details.birthday,
+        birthplace: details.birthplace,
+        ethnicity: details.ethnicity,
+        nationality: details.nationality,
+        height_cm: details.height,
+        weight_kg: details.weight,
+        measurements: details.measurements,
+        cupsize: details.cupsize,
+        hair_color: details.hair_colour,
+        eye_color: details.eye_colour,
+        tattoos: details.tattoos,
+        piercings: details.piercings,
+        career_start_year: details.career_start_year,
+        career_end_year: details.career_end_year,
+        fake_boobs: details.fake_boobs,
+        same_sex_only: details.same_sex_only,
+    };
+}
