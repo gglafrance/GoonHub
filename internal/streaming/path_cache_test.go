@@ -8,9 +8,9 @@ import (
 
 func TestNewPathCache(t *testing.T) {
 	tests := []struct {
-		name        string
-		ttl         time.Duration
-		maxSize     int
+		name    string
+		ttl     time.Duration
+		maxSize int
 	}{
 		{"default values", 0, 0},
 		{"custom values", time.Minute, 1000},
@@ -172,6 +172,7 @@ func TestPathCacheConcurrent(t *testing.T) {
 			for j := 0; j < iterations; j++ {
 				sceneID := uint((id*iterations + j) % 500)
 				pc.Get(sceneID)
+				pc.Size()
 			}
 		}(i)
 	}
@@ -186,50 +187,6 @@ func TestPathCacheConcurrent(t *testing.T) {
 			}
 		}(i)
 	}
-
-	wg.Wait()
-}
-
-func TestPathCacheRaceCondition(t *testing.T) {
-	pc := NewPathCache(50*time.Millisecond, 100)
-	defer pc.Stop()
-
-	const iterations = 1000
-
-	var wg sync.WaitGroup
-	wg.Add(4)
-
-	// Set
-	go func() {
-		defer wg.Done()
-		for i := 0; i < iterations; i++ {
-			pc.Set(uint(i%10), "/videos/scene.mp4")
-		}
-	}()
-
-	// Get
-	go func() {
-		defer wg.Done()
-		for i := 0; i < iterations; i++ {
-			pc.Get(uint(i % 10))
-		}
-	}()
-
-	// Invalidate
-	go func() {
-		defer wg.Done()
-		for i := 0; i < iterations; i++ {
-			pc.Invalidate(uint(i % 10))
-		}
-	}()
-
-	// Size
-	go func() {
-		defer wg.Done()
-		for i := 0; i < iterations; i++ {
-			_ = pc.Size()
-		}
-	}()
 
 	wg.Wait()
 }

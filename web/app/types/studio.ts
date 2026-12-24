@@ -54,20 +54,7 @@ export interface CreateStudioInput {
     network_id?: number;
 }
 
-export interface UpdateStudioInput {
-    name?: string;
-    aliases?: string[];
-    short_name?: string;
-    url?: string;
-    description?: string;
-    rating?: number;
-    logo?: string;
-    favicon?: string;
-    poster?: string;
-    porndb_id?: string;
-    parent_id?: number;
-    network_id?: number;
-}
+export type UpdateStudioInput = Partial<CreateStudioInput>;
 
 export interface StudioInteractions {
     rating: number;

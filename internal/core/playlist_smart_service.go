@@ -179,11 +179,6 @@ func smartLimitWithin(limit *int, capItems int) int {
 	return capItems
 }
 
-// smartLimit is the number of scenes a smart playlist lists at most.
-func (s *PlaylistService) smartLimit(limit *int) int {
-	return smartLimitWithin(limit, s.smartMaxItems())
-}
-
 // newSmartSeed is the seed of the random sort of a new smart playlist (non-zero, exact in JS).
 func newSmartSeed() int64 {
 	return rand.Int64N(1<<53-1) + 1

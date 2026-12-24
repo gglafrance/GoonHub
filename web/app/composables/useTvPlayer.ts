@@ -232,6 +232,7 @@ export const useTvPlayer = (
     /** Shows what is on now (live only). */
     function follow() {
         if (!channel.value) return;
+        const mine = token;
         const now = tv.now();
         const on = onAirAt(programmes.value, now);
         next.value = on.next;
@@ -261,7 +262,7 @@ export const useTvPlayer = (
         if (on.current) {
             screen.value = 'unavailable';
             if (Date.now() - fetchedAt > RETRY_MS) void refill();
-            else setTimeout(() => live.value && follow(), RETRY_MS);
+            else setTimeout(() => mine === token && live.value && follow(), RETRY_MS);
         } else {
             const soon = on.next && new Date(on.next.starts_at).getTime() - now < 10 * 60_000;
             screen.value = soon ? 'gap' : 'offair';

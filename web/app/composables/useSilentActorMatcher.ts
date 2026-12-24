@@ -1,4 +1,4 @@
-import type { Actor } from '~/types/actor';
+import type { Actor, CreateActorInput } from '~/types/actor';
 import type { PornDBScenePerformer, PornDBPerformerDetails } from '~/types/porndb';
 import type { BulkRequestCache } from './useBulkRequestCache';
 
@@ -71,6 +71,13 @@ export function useSilentActorMatcher() {
                     cache?.set(localActorsCacheKey, localActors);
                 }
 
+                const create = async (input: CreateActorInput) => {
+                    const newActor = await createActor(input);
+                    cache?.set(localActorsCacheKey, [...localActors, newActor]);
+                    actorIds.push(newActor.id);
+                    created++;
+                };
+
                 const exactMatch = localActors[0];
 
                 if (exactMatch) {
@@ -124,50 +131,15 @@ export function useSilentActorMatcher() {
                                 }
                             }
 
-                            const newActor = await createActor({
-                                name: details.name,
-                                aliases: details.aliases,
-                                image_url: details.image,
-                                gender: details.gender,
-                                birthday: details.birthday,
-                                birthplace: details.birthplace,
-                                ethnicity: details.ethnicity,
-                                nationality: details.nationality,
-                                height_cm: details.height,
-                                weight_kg: details.weight,
-                                measurements: details.measurements,
-                                cupsize: details.cupsize,
-                                hair_color: details.hair_colour,
-                                eye_color: details.eye_colour,
-                                tattoos: details.tattoos,
-                                piercings: details.piercings,
-                                career_start_year: details.career_start_year,
-                                career_end_year: details.career_end_year,
-                                fake_boobs: details.fake_boobs,
-                                same_sex_only: details.same_sex_only,
-                            });
-
-                            // Update cache with newly created actor
-                            const updatedLocalActors = [...localActors, newActor];
-                            cache?.set(localActorsCacheKey, updatedLocalActors);
-
-                            actorIds.push(newActor.id);
-                            created++;
+                            await create(actorInputFromPerformer(details));
                             continue;
                         } catch {
                             // Failed to fetch details, try basic creation with search result info
                             try {
-                                const newActor = await createActor({
+                                await create({
                                     name: firstResult.name,
                                     image_url: firstResult.image,
                                 });
-
-                                // Update cache with newly created actor
-                                const updatedLocalActors = [...localActors, newActor];
-                                cache?.set(localActorsCacheKey, updatedLocalActors);
-
-                                actorIds.push(newActor.id);
-                                created++;
                                 continue;
                             } catch {
                                 // Will fall through to scene performer fallback
@@ -178,17 +150,10 @@ export function useSilentActorMatcher() {
 
                 // Step 4: No PornDB results or all attempts failed - create with scene performer data
                 try {
-                    const newActor = await createActor({
+                    await create({
                         name: performer.name,
                         image_url: performer.image,
                     });
-
-                    // Update cache with newly created actor
-                    const updatedLocalActors = [...localActors, newActor];
-                    cache?.set(localActorsCacheKey, updatedLocalActors);
-
-                    actorIds.push(newActor.id);
-                    created++;
                 } catch (e) {
                     errors.push(`Failed to create actor "${performer.name}": ${e}`);
                 }

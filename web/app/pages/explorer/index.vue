@@ -13,12 +13,7 @@ const explorerStore = useExplorerStore();
 
 onMounted(async () => {
     // Reset to root view
-    explorerStore.currentStoragePathID = null;
-    explorerStore.currentPath = '';
-    explorerStore.subfolders = [];
-    explorerStore.scenes = [];
-    explorerStore.totalScenes = 0;
-    explorerStore.clearSelection();
+    explorerStore.leaveStoragePath();
 
     await explorerStore.loadStoragePaths();
 });

@@ -368,6 +368,16 @@ func (s *HomepageService) fetchTagSection(userID uint, section data.HomepageSect
 	}, nil
 }
 
+// homepageViewer gives the permissions of the user of a homepage.
+type homepageViewer struct {
+	service *HomepageService
+	userID  uint
+}
+
+func (v homepageViewer) Has(permission string) bool {
+	return v.service.userHas(v.userID, permission)
+}
+
 func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.HomepageSection) (*HomepageSectionData, error) {
 	savedSearchUUID, ok := section.Config["saved_search_uuid"].(string)
 	if !ok || savedSearchUUID == "" {
@@ -378,91 +388,16 @@ func (s *HomepageService) fetchSavedSearchSection(userID uint, section data.Home
 	if err != nil {
 		return nil, fmt.Errorf("saved search not found: %w", err)
 	}
-	// Size bounds and sorts are ignored for a user without files:view_size (saved before
-	// migration 094), and the query is not matched on paths without files:view_paths
-	if !s.userHas(userID, PermFilesViewSize) {
-		savedSearch.Filters = WithoutSizeFilters(savedSearch.Filters)
-		if IsSizeSort(section.Sort) {
-			section.Sort = ""
-		}
+	filters := savedSearch.Filters
+	if section.Sort != "" {
+		filters.Sort = section.Sort
 	}
-
-	sortOrder := section.Sort
-	if sortOrder == "" && savedSearch.Filters.Sort != "" {
-		sortOrder = savedSearch.Filters.Sort
+	params, ok, err := sceneSearchParamsFromFilters(filters, userID, homepageViewer{s, userID}, s.tagRepo, 1, section.Limit)
+	if err != nil {
+		return nil, err
 	}
-	if sortOrder == "" {
-		sortOrder = "created_at_desc"
-	}
-
-	// Convert saved search filters to SceneSearchParams
-	params := data.SceneSearchParams{
-		Page:   1,
-		Limit:  section.Limit,
-		Sort:   sortOrder,
-		Query:  savedSearch.Filters.Query,
-		Studio: savedSearch.Filters.Studio,
-		UserID: userID,
-		// paths and file names are not searched without files:view_paths
-		HideFilePaths: !s.userHas(userID, PermFilesViewPaths),
-	}
-
-	// the text options (old match types included, see searchquery.ParseMode)
-	params.MatchMode = savedSearch.Filters.MatchType
-	params.SearchIn = savedSearch.Filters.SearchIn
-
-	// Convert tag names to tag IDs
-	if len(savedSearch.Filters.SelectedTags) > 0 {
-		tagIDs, err := s.tagRepo.GetIDsByNames(savedSearch.Filters.SelectedTags)
-		if err != nil {
-			s.logger.Warn("failed to get tag IDs", zap.Error(err))
-		} else {
-			params.TagIDs = tagIDs
-		}
-	}
-
-	if len(savedSearch.Filters.SelectedActors) > 0 {
-		params.Actors = savedSearch.Filters.SelectedActors
-	}
-
-	if savedSearch.Filters.MinDuration != nil {
-		params.MinDuration = *savedSearch.Filters.MinDuration
-	}
-	if savedSearch.Filters.MaxDuration != nil {
-		params.MaxDuration = *savedSearch.Filters.MaxDuration
-	}
-	if savedSearch.Filters.MinSize != nil {
-		params.MinSizeMB = *savedSearch.Filters.MinSize
-	}
-	if savedSearch.Filters.MaxSize != nil {
-		params.MaxSizeMB = *savedSearch.Filters.MaxSize
-	}
-	params.HasActors = savedSearch.Filters.HasActors
-	params.HasTags = savedSearch.Filters.HasTags
-	params.HasStudio = savedSearch.Filters.HasStudio
-	params.SourceSites = NormalizeSourceSites(savedSearch.Filters.SourceSites)
-	params.HasSource = savedSearch.Filters.HasSource
-	params.Watched = savedSearch.Filters.Watched
-	params.Rated = savedSearch.Filters.Rated
-	params.HasMarkers = savedSearch.Filters.HasMarkers
-	if len(savedSearch.Filters.MarkerLabels) > 0 {
-		params.MarkerLabels = savedSearch.Filters.MarkerLabels
-	}
-
-	if savedSearch.Filters.Liked != nil {
-		params.Liked = savedSearch.Filters.Liked
-	}
-	if savedSearch.Filters.MinRating != nil {
-		params.MinRating = *savedSearch.Filters.MinRating
-	}
-	if savedSearch.Filters.MaxRating != nil {
-		params.MaxRating = *savedSearch.Filters.MaxRating
-	}
-	if savedSearch.Filters.MinJizzCount != nil {
-		params.MinJizzCount = *savedSearch.Filters.MinJizzCount
-	}
-	if savedSearch.Filters.MaxJizzCount != nil {
-		params.MaxJizzCount = *savedSearch.Filters.MaxJizzCount
+	if !ok {
+		return &HomepageSectionData{Section: section, Scenes: []data.Scene{}}, nil
 	}
 
 	result, err := s.searchService.Search(params)

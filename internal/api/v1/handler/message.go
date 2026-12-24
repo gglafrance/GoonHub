@@ -57,8 +57,23 @@ func idParam(c *gin.Context, name, what string) (uint, bool) {
 	return uint(id), true
 }
 
-func conversationID(c *gin.Context) (uint, bool) { return idParam(c, "id", "conversation") }
-func messageID(c *gin.Context) (uint, bool)      { return idParam(c, "messageId", "message") }
+// actorAndConversation returns the signed-in user and the conversation of the :id parameter.
+func (h *MessageHandler) actorAndConversation(c *gin.Context) (actor core.MessageActor, id uint, ok bool) {
+	if actor, ok = h.actor(c); !ok {
+		return core.MessageActor{}, 0, false
+	}
+	id, ok = idParam(c, "id", "conversation")
+	return actor, id, ok
+}
+
+// actorAndMessage returns also the message of the :messageId parameter.
+func (h *MessageHandler) actorAndMessage(c *gin.Context) (actor core.MessageActor, id, mid uint, ok bool) {
+	if actor, id, ok = h.actorAndConversation(c); !ok {
+		return core.MessageActor{}, 0, 0, false
+	}
+	mid, ok = idParam(c, "messageId", "message")
+	return actor, id, mid, ok
+}
 
 // ListConversations is GET /messages/conversations?page&limit.
 func (h *MessageHandler) ListConversations(c *gin.Context) {
@@ -107,11 +122,7 @@ func (h *MessageHandler) WithUser(c *gin.Context) {
 
 // GetConversation is GET /messages/conversations/:id.
 func (h *MessageHandler) GetConversation(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
+	actor, id, ok := h.actorAndConversation(c)
 	if !ok {
 		return
 	}
@@ -125,11 +136,7 @@ func (h *MessageHandler) GetConversation(c *gin.Context) {
 
 // History is GET /messages/conversations/:id/messages?before=<message id>&limit=.
 func (h *MessageHandler) History(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
+	actor, id, ok := h.actorAndConversation(c)
 	if !ok {
 		return
 	}
@@ -153,11 +160,7 @@ func (h *MessageHandler) History(c *gin.Context) {
 
 // Send is POST /messages/conversations/:id/messages {body, attachment} (messages:use).
 func (h *MessageHandler) Send(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
+	actor, id, ok := h.actorAndConversation(c)
 	if !ok {
 		return
 	}
@@ -225,15 +228,7 @@ func (h *MessageHandler) Share(c *gin.Context) {
 
 // Edit is PATCH /messages/conversations/:id/messages/:messageId {body} (messages:use).
 func (h *MessageHandler) Edit(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
-	if !ok {
-		return
-	}
-	mid, ok := messageID(c)
+	actor, id, mid, ok := h.actorAndMessage(c)
 	if !ok {
 		return
 	}
@@ -253,15 +248,7 @@ func (h *MessageHandler) Edit(c *gin.Context) {
 // Delete is DELETE /messages/conversations/:id/messages/:messageId (always allowed to the
 // author).
 func (h *MessageHandler) Delete(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
-	if !ok {
-		return
-	}
-	mid, ok := messageID(c)
+	actor, id, mid, ok := h.actorAndMessage(c)
 	if !ok {
 		return
 	}
@@ -274,11 +261,7 @@ func (h *MessageHandler) Delete(c *gin.Context) {
 
 // MarkRead is POST /messages/conversations/:id/read {message_id}.
 func (h *MessageHandler) MarkRead(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
+	actor, id, ok := h.actorAndConversation(c)
 	if !ok {
 		return
 	}
@@ -296,11 +279,7 @@ func (h *MessageHandler) MarkRead(c *gin.Context) {
 
 // Typing is POST /messages/conversations/:id/typing (messages:use): relayed, never stored.
 func (h *MessageHandler) Typing(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
+	actor, id, ok := h.actorAndConversation(c)
 	if !ok {
 		return
 	}
@@ -313,11 +292,7 @@ func (h *MessageHandler) Typing(c *gin.Context) {
 
 // Mute is PUT /messages/conversations/:id/mute {muted}.
 func (h *MessageHandler) Mute(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
+	actor, id, ok := h.actorAndConversation(c)
 	if !ok {
 		return
 	}
@@ -337,15 +312,7 @@ func (h *MessageHandler) Mute(c *gin.Context) {
 // JoinLobby is POST /messages/conversations/:id/messages/:messageId/join-lobby: joins the lobby
 // the message invites to, {lobby_id}.
 func (h *MessageHandler) JoinLobby(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
-	if !ok {
-		return
-	}
-	mid, ok := messageID(c)
+	actor, id, mid, ok := h.actorAndMessage(c)
 	if !ok {
 		return
 	}
@@ -393,15 +360,7 @@ func (h *MessageHandler) UpdateSettings(c *gin.Context) {
 // AddReaction is POST /messages/conversations/:id/messages/:messageId/reactions {emoji}
 // (messages:use): the reactions of the message after the change.
 func (h *MessageHandler) AddReaction(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
-	if !ok {
-		return
-	}
-	mid, ok := messageID(c)
+	actor, id, mid, ok := h.actorAndMessage(c)
 	if !ok {
 		return
 	}
@@ -421,15 +380,7 @@ func (h *MessageHandler) AddReaction(c *gin.Context) {
 // RemoveReaction is DELETE /messages/conversations/:id/messages/:messageId/reactions?emoji=
 // (always allowed to a participant, like deleting one's own message).
 func (h *MessageHandler) RemoveReaction(c *gin.Context) {
-	actor, ok := h.actor(c)
-	if !ok {
-		return
-	}
-	id, ok := conversationID(c)
-	if !ok {
-		return
-	}
-	mid, ok := messageID(c)
+	actor, id, mid, ok := h.actorAndMessage(c)
 	if !ok {
 		return
 	}

@@ -72,9 +72,8 @@ const editingMarkerId = ref<number | null>(null);
 const editingLabel = ref('');
 const error = ref<string | null>(null);
 
-// Delete confirmation state
+// Marker whose deletion is being confirmed (the dialog is open)
 const markerToDelete = ref<Marker | null>(null);
-const showDeleteConfirm = ref(false);
 
 // Marker thumbnail type (static or animated)
 const markerThumbnailType = ref('static');
@@ -413,19 +412,17 @@ const handleClearEnd = async (marker: Marker, event?: Event) => {
 const handleDeleteClick = (marker: Marker, event: Event) => {
     event.stopPropagation();
     markerToDelete.value = marker;
-    showDeleteConfirm.value = true;
 };
 
 const cancelDelete = () => {
     markerToDelete.value = null;
-    showDeleteConfirm.value = false;
 };
 
 const confirmDelete = async () => {
     if (!markerToDelete.value) return;
 
     const markerId = markerToDelete.value.id;
-    showDeleteConfirm.value = false;
+    markerToDelete.value = null;
     error.value = null;
 
     try {
@@ -434,8 +431,6 @@ const confirmDelete = async () => {
         refreshMarkers?.();
     } catch (e) {
         error.value = e instanceof Error ? e.message : 'Failed to delete marker';
-    } finally {
-        markerToDelete.value = null;
     }
 };
 
@@ -840,7 +835,7 @@ onMounted(async () => {
         <!-- Delete Confirmation Modal -->
         <Teleport to="body">
             <div
-                v-if="showDeleteConfirm"
+                v-if="markerToDelete"
                 class="fixed inset-0 z-50 flex items-center justify-center bg-black/60
                     backdrop-blur-sm"
                 @click.self="cancelDelete"
@@ -861,7 +856,7 @@ onMounted(async () => {
                             <h3 class="text-sm font-medium text-white">Delete Marker</h3>
                             <p class="text-dim mt-1 text-xs">
                                 Are you sure you want to delete this marker
-                                <template v-if="markerToDelete?.label">
+                                <template v-if="markerToDelete.label">
                                     "<span class="text-white">{{ markerToDelete.label }}</span
                                     >"</template
                                 >? This action cannot be undone.

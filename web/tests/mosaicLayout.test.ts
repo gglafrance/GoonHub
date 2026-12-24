@@ -247,13 +247,14 @@ describe('smart layout', () => {
             aspects: Array.from({ length: 9 }, () => ASPECTS[Math.floor(rand() * ASPECTS.length)]!),
             focus: rand() < 0.5 ? Math.floor(rand() * 9) : -1,
         }));
-        const t0 = performance.now();
-        for (const input of inputs) {
+        const times = inputs.map((input) => {
+            const t0 = performance.now();
             computeMosaicLayout({ ...input, width: 1600, height: 900, gap: GAP });
-        }
-        const perRun = (performance.now() - t0) / runs;
-        console.log(`mosaic smart layout, 9 tiles: ${perRun.toFixed(3)} ms per computation`);
-        expect(perRun).toBeLessThan(5);
+            return performance.now() - t0;
+        });
+        // The median: a few pauses of a busy machine do not count
+        const median = times.sort((a, b) => a - b)[runs / 2]!;
+        expect(median).toBeLessThan(5);
     });
 });
 

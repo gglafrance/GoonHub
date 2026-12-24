@@ -474,9 +474,6 @@ func (h *SettingsHandler) convertRequestToSceneCardConfig(req request.UpdateScen
 			RightMode: r.RightMode,
 		}
 	}
-	if rows == nil {
-		rows = []data.ContentRow{}
-	}
 
 	return data.SceneCardConfig{
 		Badges: data.BadgeZones{

@@ -48,81 +48,20 @@ func (s *StudioService) Resolve(name string) (*StudioResolution, error) {
 	if len(matches) == 0 {
 		return nil, apperrors.ErrStudioNotFoundByName(name)
 	}
-	best, alias := bestStudioMatch(matches, name)
+	best, alias := s.names().best(matches, name)
 	return &StudioResolution{Studio: best, MatchedAlias: alias, Candidates: len(matches)}, nil
 }
 
-// bestStudioMatch picks a name match before an alias match (matches are oldest first).
-func bestStudioMatch(matches []data.Studio, name string) (*data.Studio, string) {
-	for i := range matches {
-		if strings.EqualFold(matches[i].Name, strings.TrimSpace(name)) {
-			return &matches[i], ""
-		}
+// names holds the rules on the names and aliases of the studios.
+func (s *StudioService) names() *entityNames[data.Studio] {
+	return &entityNames[data.Studio]{
+		kind: "studio",
+		find: s.studioRepo.FindByNameOrAlias,
+		of: func(e *data.Studio) (uint, string, []string) {
+			return e.ID, e.Name, e.Aliases
+		},
+		logger: s.logger,
 	}
-	for i := range matches {
-		if alias, ok := matchedName(matches[i].Name, matches[i].Aliases, name); ok {
-			return &matches[i], alias
-		}
-	}
-	// the database folds case slightly differently than Go: trust it
-	return &matches[0], ""
-}
-
-// checkNameFree returns an EntityConflictError when another studio (than selfID) already
-// has name as its name or one of its aliases.
-func (s *StudioService) checkNameFree(selfID uint, name string) error {
-	matches, err := s.studioRepo.FindByNameOrAlias([]string{strings.TrimSpace(name)}, selfID)
-	if err != nil {
-		return apperrors.NewInternalError("failed to check studio name", err)
-	}
-	if len(matches) == 0 {
-		return nil
-	}
-	existing, _ := bestStudioMatch(matches, name)
-	return apperrors.NewEntityConflictError("studio", "name", name, existing.Name, existing)
-}
-
-// prepareAliases normalizes the aliases of studio selfID (0 = new studio) named name, and
-// handles those already used by another studio as its name or alias: an EntityConflictError
-// when strict, dropped otherwise.
-func (s *StudioService) prepareAliases(selfID uint, name string, aliases []string, strict bool) ([]string, error) {
-	normalized, err := NormalizeAliases(name, aliases)
-	if err != nil {
-		return nil, err
-	}
-	if len(normalized) == 0 {
-		return normalized, nil
-	}
-	others, err := s.studioRepo.FindByNameOrAlias(normalized, selfID)
-	if err != nil {
-		return nil, apperrors.NewInternalError("failed to check studio aliases", err)
-	}
-	if len(others) == 0 {
-		return normalized, nil
-	}
-	kept := make([]string, 0, len(normalized))
-	for _, alias := range normalized {
-		owner := studioUsing(others, alias)
-		if owner == nil {
-			kept = append(kept, alias)
-			continue
-		}
-		if strict {
-			return nil, apperrors.NewEntityConflictError("studio", "aliases", alias, owner.Name, owner)
-		}
-		s.logger.Info("Alias dropped: already used by another studio",
-			zap.String("studio", name), zap.String("alias", alias), zap.Uint("used_by", owner.ID))
-	}
-	return kept, nil
-}
-
-func studioUsing(studios []data.Studio, value string) *data.Studio {
-	for i := range studios {
-		if _, ok := matchedName(studios[i].Name, studios[i].Aliases, value); ok {
-			return &studios[i]
-		}
-	}
-	return nil
 }
 
 // loadMergePair loads the target and source studios of a merge.

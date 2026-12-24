@@ -12,17 +12,10 @@ import type {
 import type { Tag } from '~/types/tag';
 
 export const useApiMarkerLabels = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const send = async (method: string, path: string, body?: unknown) => {
-        const response = await fetch(`/api/v1/marker-labels${path}`, {
-            ...fetchOptions(),
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        return handleResponse(response);
-    };
+    const send = <T>(method: string, path: string, body?: unknown) =>
+        api.send<T>(method, `/api/v1/marker-labels${path}`, body);
 
     const fetchMarkerLabels = async (): Promise<MarkerLabelWithUsage[]> => {
         const res: { data: MarkerLabelWithUsage[] } = await send('GET', '');

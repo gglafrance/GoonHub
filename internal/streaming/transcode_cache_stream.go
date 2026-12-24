@@ -370,7 +370,6 @@ func (p *cacheProducer) finish(runErr error) {
 		p.idle.Stop()
 		p.idle = nil
 	}
-	e.producer = nil
 	size := e.size
 	keep := (e.state == cacheComplete && len(e.frags) > 0) || (e.state == cachePartial && len(e.frags) >= 2)
 	meta := e.meta
@@ -391,12 +390,18 @@ func (p *cacheProducer) finish(runErr error) {
 	p.t.releaseSlot()
 
 	c.mu.Lock()
+	// Only now: until its files are written, the entry must not be removed (Clear, Cleanup)
+	e.producer = nil
+	if p.idle != nil {
+		p.idle.Stop()
+		p.idle = nil
+	}
 	if !keep {
 		e.doomed = true
 	}
 	e.broadcast()
 	paths := c.enforceLocked()
-	if !keep && !e.pinned() {
+	if e.doomed && !e.pinned() {
 		paths = append(paths, c.removeLocked(e)...)
 	}
 	frags := len(e.frags)

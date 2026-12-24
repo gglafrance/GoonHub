@@ -83,3 +83,16 @@ func TestMarkerThumbnailQueue_StopDrainsQueue(t *testing.T) {
 	}
 	svc.Stop(5 * time.Second)
 }
+
+// Requests are still served while the server shuts down, after the workers are stopped: their
+// markers get their thumbnail inline, as without workers.
+func TestMarkerThumbnailQueue_InlineAfterStop(t *testing.T) {
+	svc, _, _ := newTestMarkerService(t)
+	svc.markerThumbnailDir = t.TempDir()
+	svc.thumbnailWorkers = 1
+
+	svc.Start()
+	svc.Stop(5 * time.Second)
+	// No reload by a worker is expected
+	svc.queueThumbnail(&data.UserSceneMarker{ID: 5, SceneID: 2}, &data.Scene{ID: 2})
+}

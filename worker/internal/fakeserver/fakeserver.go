@@ -223,6 +223,14 @@ func (s *Server) FailNextCompletes(n int) {
 	s.mu.Unlock()
 }
 
+// PendingCompleteFailures returns how many of the failures asked by FailNextCompletes are left:
+// fewer than asked once a computed job was reported.
+func (s *Server) PendingCompleteFailures() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failComp
+}
+
 // Restart simulates a server restart that lost the leases and the sessions: running jobs
 // go back to pending with a new generation.
 func (s *Server) Restart() {

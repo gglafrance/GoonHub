@@ -2,7 +2,6 @@ package workers
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"io"
 	"math/rand/v2"
@@ -21,7 +20,6 @@ import (
 	"goonhub/pkg/workerproto"
 
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -236,7 +234,6 @@ type testEnv struct {
 	gate     *fakeGate
 	router   *Router
 	dirs     config.ProcessingConfig
-	phase    workerproto.Phase
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -398,8 +395,6 @@ func (e *testEnv) claimJob(w *data.Worker, j *data.JobHistory) workerproto.Assig
 	return workerproto.Assignment{}
 }
 
-func (e *testEnv) session(w *data.Worker) string { return w.SessionID }
-
 func protoCode(t *testing.T, err error) string {
 	t.Helper()
 	if err == nil {
@@ -430,14 +425,5 @@ func (e *testEnv) uploadSprites(a workerproto.Assignment) workerproto.CompleteRe
 	}
 	return req
 }
-
-func mustJSON(v any) []byte {
-	b, _ := json.Marshal(v)
-	return b
-}
-
-func uintPtr(v uint) *uint { return &v }
-
-var _ = pq.StringArray{}
 
 func bytesReader(b []byte) io.Reader { return bytes.NewReader(b) }

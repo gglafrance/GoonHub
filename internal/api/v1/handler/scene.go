@@ -334,7 +334,12 @@ func (h *SceneHandler) DeleteScene(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 
 	if req.Permanent {
-		// Permanent delete
+		// The route only asks for scenes:trash, which does not allow deleting files
+		if !middleware.HasPermission(c, core.PermScenesDelete) && !middleware.HasPermission(c, core.PermTrashManage) {
+			response.Error(c, apperrors.NewForbiddenError("deleting a scene permanently needs the scenes:delete or trash:manage permission"))
+			return
+		}
+		middleware.SetAuditAction(c, "trash.delete_permanent")
 		if err := h.Service.HardDeleteScene(uint(id)); err != nil {
 			if apperrors.IsNotFound(err) {
 				c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
@@ -451,7 +456,7 @@ func (h *SceneHandler) StreamScene(c *gin.Context) {
 		return
 	}
 
-	file, err := os.Open(filePath)
+	file, filePath, err := h.StreamManager.OpenSceneFile(sceneID, filePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Scene file not found"})
@@ -505,7 +510,11 @@ func (h *SceneHandler) ExtractThumbnail(c *gin.Context) {
 		return
 	}
 
-	if err := h.Service.SetThumbnailFromTimecode(uint(id), req.Timecode); err != nil {
+	if err := h.Service.SetThumbnailFromTimecode(uint(id), *req.Timecode); err != nil {
+		if apperrors.IsNotFound(err) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to extract thumbnail: " + err.Error()})
 		return
 	}
@@ -600,6 +609,10 @@ func (h *SceneHandler) UploadThumbnail(c *gin.Context) {
 	}
 
 	if err := h.Service.SetThumbnailFromUpload(uint(id), file); err != nil {
+		if apperrors.IsNotFound(err) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
+			return
+		}
 		if errors.Is(err, apperrors.ErrInvalidImageExtension) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return

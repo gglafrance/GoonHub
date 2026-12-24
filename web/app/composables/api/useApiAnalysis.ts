@@ -10,17 +10,10 @@ import type {
  * library run. Needs analysis:manage.
  */
 export const useApiAnalysis = <Settings, Status>(kind: AnalysisKind) => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const send = async (method: string, path: string, body?: unknown) => {
-        const response = await fetch(`/api/v1/admin/${kind}${path}`, {
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-            ...fetchOptions(),
-        });
-        return handleResponse(response);
-    };
+    const send = <T>(method: string, path: string, body?: unknown) =>
+        api.send<T>(method, `/api/v1/admin/${kind}${path}`, body);
 
     return {
         getSettings: (): Promise<Settings> => send('GET', '/settings'),

@@ -2,8 +2,9 @@ package data
 
 import (
 	"errors"
-	"gorm.io/gorm"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"

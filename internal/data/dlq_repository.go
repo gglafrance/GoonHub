@@ -42,7 +42,7 @@ func (r *DLQRepositoryImpl) GetByJobID(jobID string) (*DLQEntry, error) {
 }
 
 func (r *DLQRepositoryImpl) ListPending(page, limit int) ([]DLQEntry, int64, error) {
-	return r.ListByStatus("pending_review", page, limit)
+	return r.ListByStatus(DLQStatusPendingReview, page, limit)
 }
 
 func (r *DLQRepositoryImpl) ListByStatus(status string, page, limit int) ([]DLQEntry, int64, error) {
@@ -79,7 +79,7 @@ func (r *DLQRepositoryImpl) UpdateStatus(jobID string, status string) error {
 func (r *DLQRepositoryImpl) MarkAbandoned(jobID string) error {
 	now := time.Now()
 	return r.DB.Model(&DLQEntry{}).Where("job_id = ?", jobID).Updates(map[string]any{
-		"status":       "abandoned",
+		"status":       DLQStatusAbandoned,
 		"abandoned_at": now,
 		"updated_at":   now,
 	}).Error
@@ -110,9 +110,9 @@ func (r *DLQRepositoryImpl) AutoAbandon(olderThan time.Duration) (int64, error) 
 	cutoff := time.Now().Add(-olderThan)
 	now := time.Now()
 	result := r.DB.Model(&DLQEntry{}).
-		Where("status = ? AND created_at < ?", "pending_review", cutoff).
+		Where("status = ? AND created_at < ?", DLQStatusPendingReview, cutoff).
 		Updates(map[string]any{
-			"status":       "abandoned",
+			"status":       DLQStatusAbandoned,
 			"abandoned_at": now,
 			"updated_at":   now,
 		})

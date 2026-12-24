@@ -10,12 +10,11 @@ import {
     emoteNameFromFile,
     emoteQueryAt,
     expectedPosition,
-    inviteLink,
+    lobbyInviteLink,
     isCustomEmoteReaction,
     isValidEmoteName,
     itemEnd,
     matchEmotes,
-    moveItem,
     pushClockSample,
     reconnectDelay,
     shouldReconnect,
@@ -219,15 +218,9 @@ describe('emote management helpers', () => {
 
 describe('misc', () => {
     test('invite link', () => {
-        expect(inviteLink('https://gh.example.com/', 'K7QW2MZP')).toBe(
+        expect(lobbyInviteLink('https://gh.example.com/', 'K7QW2MZP')).toBe(
             'https://gh.example.com/together/join/K7QW2MZP',
         );
-    });
-
-    test('moveItem', () => {
-        expect(moveItem(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd']);
-        expect(moveItem(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
-        expect(moveItem(['a', 'b'], 5, 0)).toEqual(['a', 'b']);
     });
 
     test('the emoji set is curated and unique', () => {

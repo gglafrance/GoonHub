@@ -217,9 +217,9 @@ func (ds *DuplicateService) GetStats() (*DuplicateStats, error) {
 	}
 
 	stats := &DuplicateStats{
-		Unresolved: counts["unresolved"],
-		Resolved:   counts["resolved"],
-		Dismissed:  counts["dismissed"],
+		Unresolved: counts[data.DuplicateGroupStatusUnresolved],
+		Resolved:   counts[data.DuplicateGroupStatusResolved],
+		Dismissed:  counts[data.DuplicateGroupStatusDismissed],
 	}
 	stats.Total = stats.Unresolved + stats.Resolved + stats.Dismissed
 	return stats, nil
@@ -315,7 +315,7 @@ func (ds *DuplicateService) ResolveGroup(groupID, bestSceneID uint, mergeMetadat
 	if err := ds.groupRepo.SetBestScene(groupID, bestSceneID); err != nil {
 		return result, fmt.Errorf("failed to set best scene: %w", err)
 	}
-	if err := ds.groupRepo.UpdateStatus(groupID, "resolved", &now); err != nil {
+	if err := ds.groupRepo.UpdateStatus(groupID, data.DuplicateGroupStatusResolved, &now); err != nil {
 		return result, fmt.Errorf("failed to update group status: %w", err)
 	}
 
@@ -410,7 +410,7 @@ func (ds *DuplicateService) trashAllMembers(group *data.DuplicateGroup) (TrashAl
 		return result, fmt.Errorf("failed to clear best scene: %w", err)
 	}
 	now := time.Now()
-	if err := ds.groupRepo.UpdateStatus(groupID, "resolved", &now); err != nil {
+	if err := ds.groupRepo.UpdateStatus(groupID, data.DuplicateGroupStatusResolved, &now); err != nil {
 		return result, fmt.Errorf("failed to update group status: %w", err)
 	}
 
@@ -435,7 +435,7 @@ func (ds *DuplicateService) TrashAllGroups(groupIDs []uint) BulkTrashAllResult {
 			fail(groupID, fmt.Errorf("failed to get group: %w", err))
 			continue
 		}
-		if group.Status != "unresolved" {
+		if group.Status != data.DuplicateGroupStatusUnresolved {
 			fail(groupID, fmt.Errorf("group is %s", group.Status))
 			continue
 		}
@@ -482,7 +482,7 @@ func (ds *DuplicateService) ExcludeMembers(groupID uint, sceneIDs []uint) (*Excl
 		}
 		return nil, fmt.Errorf("failed to get group: %w", err)
 	}
-	if group.Status != "unresolved" {
+	if group.Status != data.DuplicateGroupStatusUnresolved {
 		return nil, apperrors.NewValidationError(fmt.Sprintf("group %d is %s: only unresolved groups can be changed", groupID, group.Status))
 	}
 
@@ -554,7 +554,7 @@ func (ds *DuplicateService) ExcludeMembers(groupID uint, sceneIDs []uint) (*Excl
 			}
 		}
 		if dismiss {
-			if err := tx.UpdateStatus(groupID, "dismissed", nil); err != nil {
+			if err := tx.UpdateStatus(groupID, data.DuplicateGroupStatusDismissed, nil); err != nil {
 				return fmt.Errorf("failed to dismiss group: %w", err)
 			}
 		}
@@ -579,7 +579,7 @@ func (ds *DuplicateService) ExcludeMembers(groupID uint, sceneIDs []uint) (*Excl
 
 // DismissGroup marks a group as dismissed (no action taken)
 func (ds *DuplicateService) DismissGroup(groupID uint) error {
-	return ds.groupRepo.UpdateStatus(groupID, "dismissed", nil)
+	return ds.groupRepo.UpdateStatus(groupID, data.DuplicateGroupStatusDismissed, nil)
 }
 
 // SetBest updates the best variant for a group
@@ -681,7 +681,7 @@ func (ds *DuplicateService) AutoSelectBest(groupIDs []uint) (AutoSelectResult, e
 		if err != nil {
 			return result, fmt.Errorf("failed to get group %d: %w", groupID, err)
 		}
-		if group.Status != "unresolved" {
+		if group.Status != data.DuplicateGroupStatusUnresolved {
 			continue
 		}
 		if blocker := automaticResolutionBlocker(group); blocker != nil {
@@ -715,7 +715,7 @@ func (ds *DuplicateService) ResolveGroups(groupIDs []uint, autoSelect, mergeMeta
 			fail(groupID, fmt.Errorf("failed to get group: %w", err))
 			continue
 		}
-		if group.Status != "unresolved" {
+		if group.Status != data.DuplicateGroupStatusUnresolved {
 			fail(groupID, fmt.Errorf("group is %s", group.Status))
 			continue
 		}
@@ -924,20 +924,6 @@ func (ds *DuplicateService) enrichGroups(groups []data.DuplicateGroup) ([]Duplic
 // enrichGroup converts a DuplicateGroup to DuplicateGroupWithScenes from the scenes of its
 // members (a member whose scene is missing is left out).
 func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup, sceneMap map[uint]data.Scene) DuplicateGroupWithScenes {
-	if len(group.Members) == 0 {
-		return DuplicateGroupWithScenes{
-			ID:          group.ID,
-			Status:      group.Status,
-			SceneCount:  group.SceneCount,
-			BestSceneID: group.BestSceneID,
-			Kind:        DuplicateGroupKind(nil),
-			Members:     []DuplicateGroupMemberDetail{},
-			CreatedAt:   group.CreatedAt,
-			UpdatedAt:   group.UpdatedAt,
-			ResolvedAt:  group.ResolvedAt,
-		}
-	}
-
 	members := make([]DuplicateGroupMemberDetail, 0, len(group.Members))
 	relations := make([]string, len(group.Members))
 	for i, m := range group.Members {
@@ -991,6 +977,31 @@ func (ds *DuplicateService) enrichGroup(group *data.DuplicateGroup, sceneMap map
 	}
 }
 
+// addMissing gives the best scene the items (tags, actors) the other scenes have and it has not,
+// one other scene after the other.
+func addMissing[T any](byScene map[uint][]T, bestSceneID uint, otherSceneIDs []uint, id func(T) uint, add func(sceneIDs, itemIDs []uint) error) error {
+	has := make(map[uint]bool)
+	for _, item := range byScene[bestSceneID] {
+		has[id(item)] = true
+	}
+	for _, sid := range otherSceneIDs {
+		var missing []uint
+		for _, item := range byScene[sid] {
+			if !has[id(item)] {
+				missing = append(missing, id(item))
+				has[id(item)] = true
+			}
+		}
+		if len(missing) == 0 {
+			continue
+		}
+		if err := add([]uint{bestSceneID}, missing); err != nil {
+			return fmt.Errorf("scene %d: %w", sid, err)
+		}
+	}
+	return nil
+}
+
 // mergeMetadata merges tags, actors, studio, source URL, markers and interactions from other
 // scenes into the best scene. group gives the matching segments the markers are shifted with.
 func (ds *DuplicateService) mergeMetadata(group *data.DuplicateGroup, bestSceneID uint, otherSceneIDs []uint) (MarkerMergeSummary, error) {
@@ -1002,23 +1013,9 @@ func (ds *DuplicateService) mergeMetadata(group *data.DuplicateGroup, bestSceneI
 		if err != nil {
 			return markers, fmt.Errorf("failed to get tags for scenes %v: %w", allIDs, err)
 		}
-		bestTagIDs := make(map[uint]bool)
-		for _, tag := range tagsByScene[bestSceneID] {
-			bestTagIDs[tag.ID] = true
-		}
-		for _, sid := range otherSceneIDs {
-			var newTagIDs []uint
-			for _, tag := range tagsByScene[sid] {
-				if !bestTagIDs[tag.ID] {
-					newTagIDs = append(newTagIDs, tag.ID)
-					bestTagIDs[tag.ID] = true
-				}
-			}
-			if len(newTagIDs) > 0 {
-				if err := ds.tagRepo.BulkAddTagsToScenes([]uint{bestSceneID}, newTagIDs); err != nil {
-					return markers, fmt.Errorf("failed to merge tags from scene %d: %w", sid, err)
-				}
-			}
+		err = addMissing(tagsByScene, bestSceneID, otherSceneIDs, func(t data.Tag) uint { return t.ID }, ds.tagRepo.BulkAddTagsToScenes)
+		if err != nil {
+			return markers, fmt.Errorf("failed to merge tags from %w", err)
 		}
 	}
 
@@ -1028,23 +1025,9 @@ func (ds *DuplicateService) mergeMetadata(group *data.DuplicateGroup, bestSceneI
 		if err != nil {
 			return markers, fmt.Errorf("failed to get actors for scenes %v: %w", allIDs, err)
 		}
-		bestActorIDs := make(map[uint]bool)
-		for _, actor := range actorsByScene[bestSceneID] {
-			bestActorIDs[actor.ID] = true
-		}
-		for _, sid := range otherSceneIDs {
-			var newActorIDs []uint
-			for _, actor := range actorsByScene[sid] {
-				if !bestActorIDs[actor.ID] {
-					newActorIDs = append(newActorIDs, actor.ID)
-					bestActorIDs[actor.ID] = true
-				}
-			}
-			if len(newActorIDs) > 0 {
-				if err := ds.actorRepo.BulkAddActorsToScenes([]uint{bestSceneID}, newActorIDs); err != nil {
-					return markers, fmt.Errorf("failed to merge actors from scene %d: %w", sid, err)
-				}
-			}
+		err = addMissing(actorsByScene, bestSceneID, otherSceneIDs, func(a data.Actor) uint { return a.ID }, ds.actorRepo.BulkAddActorsToScenes)
+		if err != nil {
+			return markers, fmt.Errorf("failed to merge actors from %w", err)
 		}
 	}
 

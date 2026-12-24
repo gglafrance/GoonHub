@@ -203,10 +203,10 @@ func (rs *RetryScheduler) ScheduleRetry(jobID string, phase string, sceneID uint
 		Type:    "scene:retry_scheduled",
 		SceneID: sceneID,
 		Data: map[string]any{
-			"job_id":       jobID,
-			"phase":        phase,
-			"retry_count":  retryCount + 1,
-			"max_retries":  cfg.MaxRetries,
+			"job_id":        jobID,
+			"phase":         phase,
+			"retry_count":   retryCount + 1,
+			"max_retries":   cfg.MaxRetries,
 			"next_retry_at": nextRetryAt.Format(time.RFC3339),
 		},
 	})
@@ -244,7 +244,7 @@ func (rs *RetryScheduler) moveToDLQ(jobID string, phase string, sceneID uint, er
 		OriginalError: errorMsg,
 		FailureCount:  failureCount,
 		LastError:     errorMsg,
-		Status:        "pending_review",
+		Status:        data.DLQStatusPendingReview,
 	}
 
 	if err := rs.dlqRepo.Create(entry); err != nil {

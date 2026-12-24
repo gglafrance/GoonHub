@@ -15,17 +15,11 @@ import type {
  * own lists.
  */
 export const useApiTierLists = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const send = async (method: string, path: string, body?: unknown) =>
-        handleResponse(
-            await fetch(`/api/v1/tier-lists${path}`, {
-                method,
-                headers: getAuthHeaders(),
-                ...fetchOptions(),
-                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-            }),
-        );
+    const send = <T>(method: string, path: string, body?: unknown) =>
+        api.send<T>(method, `/api/v1/tier-lists${path}`, body);
+
     const list = (uuid: string, rest = '') => `/${encodeURIComponent(uuid)}${rest}`;
 
     const fetchTierLists = (query: TierListsQuery = {}): Promise<TierListsPage> => {

@@ -176,9 +176,8 @@ func duplicateName(name string) string {
 		return name + duplicateNameSuffix
 	}
 	cut := maxLen - len(duplicateNameSuffix)
-	runes := []rune(name)
 	out := ""
-	for _, r := range runes {
+	for _, r := range name {
 		next := out + string(r)
 		if len(next) > cut {
 			break

@@ -523,44 +523,34 @@ func missingIDs(requested []uint, found map[uint]struct{}) []uint {
 }
 
 func (s *ImportService) resolveTags(ids []uint) ([]uint, []string, error) {
-	ids = uniqueIDs(ids)
-	if len(ids) == 0 {
-		return ids, []string{}, nil
-	}
-	tags, err := s.tagRepo.GetByIDs(ids)
-	if err != nil {
-		return nil, nil, apperrors.NewInternalError("failed to look up tags", err)
-	}
-	found := make(map[uint]struct{}, len(tags))
-	names := make([]string, 0, len(tags))
-	for _, t := range tags {
-		found[t.ID] = struct{}{}
-		names = append(names, t.Name)
-	}
-	if missing := missingIDs(ids, found); len(missing) > 0 {
-		return nil, nil, apperrors.NewValidationErrorWithField("tag_ids", fmt.Sprintf("unknown tag_ids: %v", missing))
-	}
-	sort.Strings(names)
-	return ids, names, nil
+	return resolveNames("tag", ids, s.tagRepo.GetByIDs, func(t *data.Tag) (uint, string) { return t.ID, t.Name })
 }
 
 func (s *ImportService) resolveActors(ids []uint) ([]uint, []string, error) {
+	return resolveNames("actor", ids, s.actorRepo.GetByIDs, func(a *data.Actor) (uint, string) { return a.ID, a.Name })
+}
+
+// resolveNames returns the distinct ids with the sorted names of these tags or actors (kind),
+// a validation error when some do not exist.
+func resolveNames[T any](kind string, ids []uint, load func([]uint) ([]T, error), of func(*T) (uint, string)) ([]uint, []string, error) {
 	ids = uniqueIDs(ids)
 	if len(ids) == 0 {
 		return ids, []string{}, nil
 	}
-	actors, err := s.actorRepo.GetByIDs(ids)
+	entities, err := load(ids)
 	if err != nil {
-		return nil, nil, apperrors.NewInternalError("failed to look up actors", err)
+		return nil, nil, apperrors.NewInternalError("failed to look up "+kind+"s", err)
 	}
-	found := make(map[uint]struct{}, len(actors))
-	names := make([]string, 0, len(actors))
-	for _, a := range actors {
-		found[a.ID] = struct{}{}
-		names = append(names, a.Name)
+	found := make(map[uint]struct{}, len(entities))
+	names := make([]string, 0, len(entities))
+	for i := range entities {
+		id, name := of(&entities[i])
+		found[id] = struct{}{}
+		names = append(names, name)
 	}
 	if missing := missingIDs(ids, found); len(missing) > 0 {
-		return nil, nil, apperrors.NewValidationErrorWithField("actor_ids", fmt.Sprintf("unknown actor_ids: %v", missing))
+		field := kind + "_ids"
+		return nil, nil, apperrors.NewValidationErrorWithField(field, fmt.Sprintf("unknown %s: %v", field, missing))
 	}
 	sort.Strings(names)
 	return ids, names, nil

@@ -563,7 +563,10 @@ export const useTranscodePlayback = (
     };
 
     const diagnose = async (start: number, play: boolean) => {
+        const token = loadToken;
         const { status } = await preflight(start);
+        // Something else was loaded meanwhile (seek, other scene), or the player is gone
+        if (token !== loadToken) return;
         const action = conversionFailureAction(status, {
             forceTranscode,
             mode: mode.value,
@@ -632,6 +635,7 @@ export const useTranscodePlayback = (
 
     const detach = () => {
         clearSeekTimer();
+        loadToken++;
         dropMse();
         document.removeEventListener('pointerup', onPointerUp, true);
         if (player.value) controllers.delete(player.value);

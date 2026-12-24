@@ -599,12 +599,6 @@ func liveFilter(req TrackerSearchRequest, t trackers.Torrent) bool {
 
 func trackerKey(tracker, externalID string) string { return tracker + ":" + externalID }
 
-// ParseTrackerKey splits "tracker:external_id".
-func ParseTrackerKey(key string) (tracker, externalID string, ok bool) {
-	tracker, externalID, ok = strings.Cut(key, ":")
-	return tracker, externalID, ok && tracker != "" && externalID != ""
-}
-
 func (s *TrackerIndexService) imageViews(tracker string, imgs []data.TrackerImage) []TrackerImageView {
 	out := make([]TrackerImageView, 0, len(imgs))
 	for _, img := range imgs {

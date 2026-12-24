@@ -554,7 +554,7 @@ func TestHostTransfer(t *testing.T) {
 	carolC := e.connect(id, carol)
 	e.hub.Disconnect(carolC)
 	e.clock.advance(30 * time.Second)
-	carolC = e.connect(id, carol)
+	e.connect(id, carol)
 	e.clock.advance(60 * time.Second)
 	e.hub.Tick()
 	if !e.loaded(id).isHost(carol) {

@@ -439,7 +439,7 @@ func TestNormalizeAnnouncement(t *testing.T) {
 		{"newline in title", AnnouncementInput{Title: "a\nb"}, "title"},
 		{"long body", AnnouncementInput{Title: "t", Body: strings.Repeat("b", MaxAnnouncementBodyLength+1)}, "body"},
 		{"control in body", AnnouncementInput{Title: "t", Body: "a\x07b"}, "body"},
-		{"bidi override in body", AnnouncementInput{Title: "t", Body: "a‮b"}, "body"},
+		{"bidi override in body", AnnouncementInput{Title: "t", Body: "a\u202eb"}, "body"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -74,6 +74,14 @@ type TorrentAdoptionPlan struct {
 	Skipped  []TorrentAdoptionSkip `json:"skipped"`
 }
 
+// States of a TorrentAdoptionStatus: checking while qBittorrent rechecks the files, then the result.
+const (
+	adoptionStateChecking = "checking"
+	adoptionStateSeeding  = "seeding"
+	adoptionStateStopped  = "stopped"
+	adoptionStateFailed   = "failed"
+)
+
 // TorrentAdoptionStatus is the state of the last adoption of a torrent (Library tab).
 type TorrentAdoptionStatus struct {
 	State     string    `json:"state"` // checking, seeding, stopped, failed
@@ -483,7 +491,7 @@ func (s *TorrentLinkService) renameAndRecheck(ctx context.Context, client qbitto
 	s.adoptions[hash] = &adoptionWatch{hash: hash, dbID: dbID, adopted: append([]int(nil), p.adopted...), matches: p.matches,
 		start: start, deselectFailed: deselectFailed, requestedAt: s.now()}
 	if dbID != 0 {
-		s.adoptStatus[dbID] = &TorrentAdoptionStatus{State: "checking", Message: "qBittorrent is checking the library files",
+		s.adoptStatus[dbID] = &TorrentAdoptionStatus{State: adoptionStateChecking, Message: "qBittorrent is checking the library files",
 			Adopted: append([]int{}, p.adopted...), Failed: []int{}, UpdatedAt: s.now()}
 	}
 	s.mu.Unlock()
@@ -539,7 +547,7 @@ func (s *TorrentLinkService) checkAdoptions(snap *TorrentSnapshot) {
 		if w.dbID == 0 && lt.DBID != 0 {
 			w.dbID = lt.DBID
 			if _, has := s.adoptStatus[w.dbID]; !has {
-				s.adoptStatus[w.dbID] = &TorrentAdoptionStatus{State: "checking", Message: "qBittorrent is checking the library files", Adopted: append([]int{}, w.adopted...), Failed: []int{}, UpdatedAt: now}
+				s.adoptStatus[w.dbID] = &TorrentAdoptionStatus{State: adoptionStateChecking, Message: "qBittorrent is checking the library files", Adopted: append([]int{}, w.adopted...), Failed: []int{}, UpdatedAt: now}
 			}
 		}
 		if isCheckingState(lt.Info.State) {
@@ -554,7 +562,7 @@ func (s *TorrentLinkService) checkAdoptions(snap *TorrentSnapshot) {
 	}
 	s.mu.Unlock()
 	for _, hash := range ready {
-		if !s.enqueue(linkJob{kind: "finalize", hash: hash}) {
+		if !s.enqueue(linkJob{kind: linkJobFinalize, hash: hash}) {
 			s.mu.Lock()
 			if w, ok := s.adoptions[hash]; ok {
 				w.finalizing = false
@@ -588,12 +596,12 @@ func (s *TorrentLinkService) finalizeAdoption(ctx context.Context, hash string) 
 	}()
 	client := s.clientOrNil()
 	if client == nil {
-		status.State, status.Message = "failed", "the integration was disabled before the end of the check"
+		status.State, status.Message = adoptionStateFailed, "the integration was disabled before the end of the check"
 		return
 	}
 	files, err := client.Files(ctx, hash)
 	if err != nil {
-		status.State, status.Message = "failed", "could not read the result of the check: "+mapClientError(err).Error()
+		status.State, status.Message = adoptionStateFailed, "could not read the result of the check: "+mapClientError(err).Error()
 		return
 	}
 	progress := map[int]qbittorrent.TorrentFile{}
@@ -609,7 +617,7 @@ func (s *TorrentLinkService) finalizeAdoption(ctx context.Context, hash string) 
 	}
 	if len(status.Failed) > 0 && w.deselectFailed {
 		if err := setPrioritiesChunked(ctx, client, hash, status.Failed, qbittorrent.PriorityDoNotDownload); err != nil {
-			status.State, status.Message = "failed", "could not deselect the files that failed the check: "+mapClientError(err).Error()
+			status.State, status.Message = adoptionStateFailed, "could not deselect the files that failed the check: "+mapClientError(err).Error()
 			return
 		}
 		for _, idx := range status.Failed {
@@ -631,18 +639,18 @@ func (s *TorrentLinkService) finalizeAdoption(ctx context.Context, hash string) 
 	s.recordAdoptedLinks(w, progress)
 	switch {
 	case wanted == 0:
-		status.State, status.Message = "stopped", "no adopted file passed the check: the torrent stays stopped"
+		status.State, status.Message = adoptionStateStopped, "no adopted file passed the check: the torrent stays stopped"
 	case !complete:
-		status.State = "stopped"
+		status.State = adoptionStateStopped
 		status.Message = "some wanted data is missing after the check: the torrent stays stopped (starting it would download the missing pieces into the existing files)"
 	case !w.start:
-		status.State, status.Message = "stopped", "every wanted file is complete; start the torrent to seed it"
+		status.State, status.Message = adoptionStateStopped, "every wanted file is complete; start the torrent to seed it"
 	default:
 		if err := client.Start(ctx, []string{hash}); err != nil {
-			status.State, status.Message = "failed", "every wanted file is complete but the torrent could not be started: "+mapClientError(err).Error()
+			status.State, status.Message = adoptionStateFailed, "every wanted file is complete but the torrent could not be started: "+mapClientError(err).Error()
 			return
 		}
-		status.State, status.Message = "seeding", fmt.Sprintf("%d files verified by qBittorrent, seeding from the library", len(w.adopted)-len(status.Failed))
+		status.State, status.Message = adoptionStateSeeding, fmt.Sprintf("%d files verified by qBittorrent, seeding from the library", len(w.adopted)-len(status.Failed))
 	}
 	if len(status.Failed) > 0 {
 		status.Message += fmt.Sprintf(" (%d adopted files failed the check", len(status.Failed))

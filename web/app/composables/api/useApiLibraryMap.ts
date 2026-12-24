@@ -24,16 +24,9 @@ export interface LibraryMapLevelQuery {
  * Library map (docs/LIBRARY_MAP.md).
  */
 export const useApiLibraryMap = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(`/api/v1${path}`, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return handleResponse(response);
-    };
+    const request = <T>(path: string, init?: RequestInit) => api.request<T>(`/api/v1${path}`, init);
 
     const params = (path: readonly string[], values: Record<string, string | number> = {}) => {
         const q = new URLSearchParams();

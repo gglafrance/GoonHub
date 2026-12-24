@@ -22,9 +22,9 @@ type ResultHandler struct {
 	eventBus       EventPublisher
 	jobHistory     JobHistoryRecorder
 	phaseTracker   *PhaseTracker
-	poolManager      *PoolManager
-	indexer          SceneIndexer
-	logger           *zap.Logger
+	poolManager    *PoolManager
+	indexer        SceneIndexer
+	logger         *zap.Logger
 
 	// onPhaseComplete is called when a phase completes to submit follow-up phases
 	onPhaseComplete func(sceneID uint, phase string) error
@@ -43,7 +43,7 @@ func (rh *ResultHandler) SetPhaseRouter(r PhaseRouter) {
 // spritesThroughQueue reports whether the sprites triggered after metadata must go through
 // the job queue (remote workers may take them) rather than straight to the local pool.
 func (rh *ResultHandler) spritesThroughQueue() bool {
-	return rh.router != nil && rh.router.RemoteAllowed("sprites")
+	return rh.router != nil && rh.router.RemoteAllowed(data.PhaseSprites)
 }
 
 // NewResultHandler creates a new ResultHandler
@@ -121,17 +121,17 @@ func (rh *ResultHandler) handleCompleted(result jobs.JobResult) {
 	}
 
 	switch result.Phase {
-	case "metadata":
+	case data.PhaseMetadata:
 		rh.onMetadataComplete(result)
-	case "thumbnail":
+	case data.PhaseThumbnail:
 		rh.onThumbnailComplete(result)
-	case "sprites":
+	case data.PhaseSprites:
 		rh.onSpritesComplete(result)
-	case "animated_thumbnails":
+	case data.PhaseAnimatedThumbnails:
 		rh.onAnimatedThumbnailsComplete(result)
-	case "fingerprint":
+	case data.PhaseFingerprint:
 		rh.onFingerprintComplete(result)
-	case "integrity":
+	case data.PhaseIntegrity:
 		rh.onIntegrityComplete(result)
 	}
 }
@@ -172,14 +172,14 @@ func (rh *ResultHandler) onMetadataComplete(result jobs.JobResult) {
 	})
 
 	// Determine which phases should be triggered after metadata
-	phasesToTrigger := rh.phaseTracker.GetPhasesTriggeredAfter("metadata")
+	phasesToTrigger := rh.phaseTracker.GetPhasesTriggeredAfter(data.PhaseMetadata)
 
 	// If no triggers configured, nothing follows metadata automatically
 	if len(phasesToTrigger) == 0 {
 		rh.logger.Info("No phases configured to trigger after metadata",
 			zap.Uint("scene_id", result.SceneID),
 		)
-		rh.checkAndMarkComplete(result.SceneID, "metadata")
+		rh.checkAndMarkComplete(result.SceneID, data.PhaseMetadata)
 		return
 	}
 
@@ -198,9 +198,9 @@ func (rh *ResultHandler) onMetadataComplete(result jobs.JobResult) {
 	var otherPhases []string
 	for _, phase := range phasesToTrigger {
 		switch phase {
-		case "thumbnail":
+		case data.PhaseThumbnail:
 			submitThumbnail = true
-		case "sprites":
+		case data.PhaseSprites:
 			if rh.spritesThroughQueue() {
 				otherPhases = append(otherPhases, phase)
 			} else {
@@ -303,25 +303,15 @@ func (rh *ResultHandler) onMetadataComplete(result jobs.JobResult) {
 			sceneTitle = s.Title
 		}
 		if thumbnailJob != nil {
-			rh.jobHistory.RecordJobStart(thumbnailJob.GetID(), result.SceneID, sceneTitle, "thumbnail")
+			rh.jobHistory.RecordJobStart(thumbnailJob.GetID(), result.SceneID, sceneTitle, data.PhaseThumbnail)
 		}
 		if spritesJob != nil {
-			rh.jobHistory.RecordJobStart(spritesJob.GetID(), result.SceneID, sceneTitle, "sprites")
+			rh.jobHistory.RecordJobStart(spritesJob.GetID(), result.SceneID, sceneTitle, data.PhaseSprites)
 		}
 	}
 
-	// Dispatch any other triggered phases (e.g. fingerprint, animated_thumbnails) via the generic callback
-	for _, phase := range otherPhases {
-		if rh.onPhaseComplete != nil {
-			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
-				rh.logger.Error("Failed to submit phase after metadata",
-					zap.Uint("scene_id", result.SceneID),
-					zap.String("phase", phase),
-					zap.Error(err),
-				)
-			}
-		}
-	}
+	// The other triggered phases (e.g. fingerprint, animated_thumbnails) go through the job queue
+	rh.submitTriggered(result.SceneID, data.PhaseMetadata, otherPhases)
 
 	rh.logger.Info("Submitted trigger-based jobs after metadata",
 		zap.Uint("scene_id", result.SceneID),
@@ -346,21 +336,7 @@ func (rh *ResultHandler) onThumbnailComplete(result jobs.JobResult) {
 		}
 	}
 
-	// Trigger any phases configured to run after thumbnail
-	for _, phase := range rh.phaseTracker.GetPhasesTriggeredAfter("thumbnail") {
-		if rh.onPhaseComplete != nil {
-			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
-				rh.logger.Error("Failed to submit phase after thumbnail",
-					zap.Uint("scene_id", result.SceneID),
-					zap.String("phase", phase),
-					zap.Error(err),
-				)
-			}
-		}
-	}
-
-	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "thumbnail")
-	rh.checkAndMarkComplete(result.SceneID, "thumbnail")
+	rh.finishPhase(result.SceneID, data.PhaseThumbnail)
 }
 
 func (rh *ResultHandler) onSpritesComplete(result jobs.JobResult) {
@@ -382,21 +358,7 @@ func (rh *ResultHandler) onSpritesComplete(result jobs.JobResult) {
 		})
 	}
 
-	// Trigger any phases configured to run after sprites
-	for _, phase := range rh.phaseTracker.GetPhasesTriggeredAfter("sprites") {
-		if rh.onPhaseComplete != nil {
-			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
-				rh.logger.Error("Failed to submit phase after sprites",
-					zap.Uint("scene_id", result.SceneID),
-					zap.String("phase", phase),
-					zap.Error(err),
-				)
-			}
-		}
-	}
-
-	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "sprites")
-	rh.checkAndMarkComplete(result.SceneID, "sprites")
+	rh.finishPhase(result.SceneID, data.PhaseSprites)
 }
 
 func (rh *ResultHandler) onAnimatedThumbnailsComplete(result jobs.JobResult) {
@@ -405,21 +367,7 @@ func (rh *ResultHandler) onAnimatedThumbnailsComplete(result jobs.JobResult) {
 		SceneID: result.SceneID,
 	})
 
-	// Trigger any phases configured to run after animated_thumbnails
-	for _, phase := range rh.phaseTracker.GetPhasesTriggeredAfter("animated_thumbnails") {
-		if rh.onPhaseComplete != nil {
-			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
-				rh.logger.Error("Failed to submit phase after animated_thumbnails",
-					zap.Uint("scene_id", result.SceneID),
-					zap.String("phase", phase),
-					zap.Error(err),
-				)
-			}
-		}
-	}
-
-	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "animated_thumbnails")
-	rh.checkAndMarkComplete(result.SceneID, "animated_thumbnails")
+	rh.finishPhase(result.SceneID, data.PhaseAnimatedThumbnails)
 }
 
 func (rh *ResultHandler) onFingerprintComplete(result jobs.JobResult) {
@@ -447,21 +395,7 @@ func (rh *ResultHandler) onFingerprintComplete(result jobs.JobResult) {
 		},
 	})
 
-	// Trigger any phases configured to run after fingerprint
-	for _, phase := range rh.phaseTracker.GetPhasesTriggeredAfter("fingerprint") {
-		if rh.onPhaseComplete != nil {
-			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
-				rh.logger.Error("Failed to submit phase after fingerprint",
-					zap.Uint("scene_id", result.SceneID),
-					zap.String("phase", phase),
-					zap.Error(err),
-				)
-			}
-		}
-	}
-
-	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "fingerprint")
-	rh.checkAndMarkComplete(result.SceneID, "fingerprint")
+	rh.finishPhase(result.SceneID, data.PhaseFingerprint)
 }
 
 // onIntegrityComplete publishes the result of an integrity check (saved by the job). A corrupt
@@ -481,21 +415,29 @@ func (rh *ResultHandler) onIntegrityComplete(result jobs.JobResult) {
 		Data:    payload,
 	})
 
-	// Trigger any phases configured to run after integrity
-	for _, phase := range rh.phaseTracker.GetPhasesTriggeredAfter("integrity") {
-		if rh.onPhaseComplete != nil {
-			if err := rh.onPhaseComplete(result.SceneID, phase); err != nil {
-				rh.logger.Error("Failed to submit phase after integrity",
-					zap.Uint("scene_id", result.SceneID),
-					zap.String("phase", phase),
-					zap.Error(err),
-				)
-			}
+	rh.finishPhase(result.SceneID, data.PhaseIntegrity)
+}
+
+// finishPhase submits the phases configured to run after a phase, then records its end.
+func (rh *ResultHandler) finishPhase(sceneID uint, phase string) {
+	rh.submitTriggered(sceneID, phase, rh.phaseTracker.GetPhasesTriggeredAfter(phase))
+	rh.phaseTracker.MarkPhaseComplete(sceneID, phase)
+	rh.checkAndMarkComplete(sceneID, phase)
+}
+
+func (rh *ResultHandler) submitTriggered(sceneID uint, after string, phases []string) {
+	if rh.onPhaseComplete == nil {
+		return
+	}
+	for _, phase := range phases {
+		if err := rh.onPhaseComplete(sceneID, phase); err != nil {
+			rh.logger.Error("Failed to submit phase after "+after,
+				zap.Uint("scene_id", sceneID),
+				zap.String("phase", phase),
+				zap.Error(err),
+			)
 		}
 	}
-
-	rh.phaseTracker.MarkPhaseComplete(result.SceneID, "integrity")
-	rh.checkAndMarkComplete(result.SceneID, "integrity")
 }
 
 func (rh *ResultHandler) checkAndMarkComplete(sceneID uint, completedPhase string) {

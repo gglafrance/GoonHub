@@ -26,15 +26,6 @@ type AuthHandler struct {
 	Sessions *SessionHandler
 }
 
-func NewAuthHandler(authService *core.AuthService, userService *core.UserService) *AuthHandler {
-	return &AuthHandler{
-		AuthService:   authService,
-		UserService:   userService,
-		TokenDuration: 24 * time.Hour, // Default of auth.token_duration
-		SecureCookies: false,          // Will be set based on environment
-	}
-}
-
 // NewAuthHandlerWithConfig creates an auth handler with explicit configuration
 func NewAuthHandlerWithConfig(authService *core.AuthService, userService *core.UserService, tokenDuration time.Duration, secureCookies bool) *AuthHandler {
 	return &AuthHandler{

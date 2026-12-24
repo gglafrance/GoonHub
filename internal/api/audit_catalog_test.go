@@ -7,7 +7,6 @@ import (
 
 	"goonhub/internal/api/middleware"
 	"goonhub/internal/api/v1/handler"
-	"goonhub/internal/config"
 	"goonhub/internal/core"
 	"goonhub/internal/infrastructure/logging"
 
@@ -15,15 +14,19 @@ import (
 	"go.uber.org/zap"
 )
 
-// registeredRoutes registers every route (nil handlers: never called) and returns the
-// "METHOD /pattern" keys.
-func registeredRoutes(t *testing.T) map[string]bool {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
+// testRouteDeps are the services the guards of the routes use; nil when the routes are only
+// listed.
+type testRouteDeps struct {
+	auth     *core.AuthService
+	rbac     *core.RBACService
+	torrents *core.TorrentIntegration
+	pmv      *core.PMVService
+}
+
+// registerAllRoutes registers every route, optional features included. The handlers are nil
+// or empty: they are not meant to answer.
+func registerAllRoutes(r *gin.Engine, deps testRouteDeps) {
 	extras := RouterExtras{
-		Audit:          core.NewAuditService(nil, config.AuditConfig{Enabled: true}, nil, zap.NewNop()),
-		AuditConfig:    config.AuditConfig{Enabled: true},
 		AuditHandler:   &handler.AuditHandler{},
 		WebhookHandler: &handler.WebhookHandler{},
 		// Tracklists (docs/TRACKLISTS.md)
@@ -31,7 +34,7 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		// Integrity check (docs/INTEGRITY_CHECK.md)
 		IntegrityHandler: &handler.IntegrityHandler{},
 		// qBittorrent integration with every route module (docs/TORRENTS.md)
-		TorrentHandler: &handler.TorrentHandler{Modules: []handler.TorrentRouteModule{
+		TorrentHandler: &handler.TorrentHandler{Integration: deps.torrents, Modules: []handler.TorrentRouteModule{
 			&handler.TorrentLinkHandler{}, &handler.TorrentOpsHandler{}, &handler.TorrentSeedHandler{},
 			&handler.TorrentRSSHandler{}, &handler.TorrentPreviewHandler{}, &handler.TorrentIndexerHandler{},
 		}},
@@ -41,7 +44,7 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		MosaicHandler: &handler.MosaicHandler{},
 		SwipeHandler:  &handler.SwipeHandler{},
 		// PMV generator (docs/PMV.md)
-		PMVHandler: &handler.PMVHandler{},
+		PMVHandler: &handler.PMVHandler{Service: deps.pmv},
 		// Library map (docs/LIBRARY_MAP.md)
 		LibraryMapHandler: &handler.LibraryMapHandler{},
 		// Duels and tier lists (docs/DUELS.md, docs/TIER_LISTS.md)
@@ -62,8 +65,16 @@ func registeredRoutes(t *testing.T) map[string]bool {
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil,
 		&handler.WorkerHandler{}, nil, nil, &handler.TogetherHandler{}, nil, &handler.MessageHandler{},
-		&handler.WatchLaterHandler{}, &handler.InviteHandler{},
-		nil, nil, &logging.Logger{Logger: zap.NewNop()}, middleware.NewIPRateLimiter(1, 1), extras)
+		&handler.WatchLaterHandler{}, handler.NewInviteHandler(nil, nil, middleware.NewIPRateLimiter(1, 1), zap.NewNop(), 0),
+		deps.auth, deps.rbac, &logging.Logger{Logger: zap.NewNop()}, middleware.NewIPRateLimiter(1, 1), extras)
+}
+
+// registeredRoutes returns the "METHOD /pattern" keys of every route.
+func registeredRoutes(t *testing.T) map[string]bool {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	registerAllRoutes(r, testRouteDeps{})
 	out := map[string]bool{}
 	for _, ri := range r.Routes() {
 		out[middleware.AuditRouteKey(ri.Method, ri.Path)] = true

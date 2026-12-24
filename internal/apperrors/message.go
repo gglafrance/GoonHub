@@ -1,7 +1,6 @@
 package apperrors
 
 import (
-	"errors"
 	"net/http"
 )
 
@@ -76,10 +75,4 @@ func ErrReactionLimit(message string) *MessageError {
 // ErrReactionRateLimited: the user reacted too many times recently.
 func ErrReactionRateLimited() *MessageError {
 	return newMessageError(CodeReactionRateLimited, http.StatusTooManyRequests, "you are reacting too fast, try again in a moment")
-}
-
-// IsMessagesClosed checks if an error is ErrMessagesClosed.
-func IsMessagesClosed(err error) bool {
-	var m *MessageError
-	return errors.As(err, &m) && m.code == CodeMessagesClosed
 }

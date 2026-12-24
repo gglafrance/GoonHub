@@ -78,6 +78,13 @@ go test -v ./internal/api/middleware/
 go test -v ./internal/api/v1/handler/
 ```
 
+Tests that need a service are **skipped silently** without it (`go test -v ... | grep SKIP`). To run them all, ffmpeg, ffprobe and fpcalc must be on the PATH and these variables set, each with a disposable service (never a real library):
+
+- `GOONHUB_TEST_POSTGRES_DSN`, `GOONHUB_TEST_IMPORT_POSTGRES_DSN`, `GOONHUB_TEST_MIGRATION_POSTGRES_DSN`: an empty database. The packages share it: give one to each or use `-p 1`.
+- `GOONHUB_TEST_MEILISEARCH_URL`, `GOONHUB_TEST_MEILISEARCH_KEY`
+- `GOONHUB_TEST_CLICKHOUSE_HOST`, `GOONHUB_TEST_CLICKHOUSE_PASSWORD`
+- `GOONHUB_TEST_QBITTORRENT_*`: see "Testing" in `docs/TORRENTS.md`
+
 ### Full Stack Development
 
 Run the Go backend on port 8080 and Nuxt dev server on port 3000 simultaneously. The Nuxt dev server proxies API routes to the backend.
@@ -120,8 +127,14 @@ Run the Go backend on port 8080 and Nuxt dev server on port 3000 simultaneously.
 - `internal/infrastructure/` - Server, logging (zap), PostgreSQL persistence, Meilisearch client
 - `internal/infrastructure/meilisearch/` - Meilisearch client wrapper (indexing, search, health checks)
 - `internal/infrastructure/persistence/postgres/` - GORM PostgreSQL initializer with connection pooling
-- `internal/infrastructure/persistence/migrator/` - golang-migrate based schema migrations (35 migrations)
-- `internal/jobs/` - Worker pool and scene processing jobs (metadata, thumbnail, sprites)
+- `internal/infrastructure/persistence/migrator/` - golang-migrate based schema migrations (`migrations/`, embedded in the binary)
+- `internal/infrastructure/clickhouse/` - ClickHouse client (fingerprint index)
+- `internal/jobs/` - Worker pools, scene processing jobs (metadata, thumbnail, sprites, animated thumbnails, fingerprint, integrity) and the commit of their results
+- `internal/core/processing/` - Processing pipeline: pools per phase, job submission, result handling, phase tracking
+- `internal/core/matching/` - Matching of fingerprints (audio, visual, shared passages)
+- `internal/streaming/` - Video streaming: limits per client, ranges, path cache, on-the-fly conversion (remux/transcode) and its cache
+- `internal/playability/` - Whether a browser plays a file, and the conversion it needs
+- `internal/scenethumb/` - Generated thumbnail files of the scenes
 - `internal/workers/` - Server side of the remote workers (goonhub-worker): leases with fencing generations, claim/push, artifact staging and verified commit, expiry sweep, phase routing. Contract: `docs/REMOTE_WORKERS.md`
 - `internal/core/message_service.go` - Messages between users and shares (conversations, read state, typing, share cards resolved per reader): `docs/MESSAGES.md`
 - `internal/together/` - Goon2gether (synchronized watch lobbies): the hub holding the live lobbies (playback state, queue, history of the played items, members, chat, WebSocket clients with bounded send buffers, one tick goroutine), the roulette (`roulette*.go`: a scene drawn from the members' shared tastes, vetoes) and the custom emotes. Contract and protocol: `docs/GOON2GETHER.md`
@@ -130,13 +143,14 @@ Run the Go backend on port 8080 and Nuxt dev server on port 3000 simultaneously.
     - `scene.go` - Scene-specific errors (ErrSceneNotFound, ErrInvalidFileExtension, ErrSceneDimensionsNotAvailable)
     - `auth.go` - Auth-specific errors (ErrInvalidCredentials, ErrTokenExpired, ErrInsufficientPermissions)
     - `codes.go` - Error code constants for API responses
-- `internal/storage/` - Storage abstraction layer:
-    - `storage.go` - Storage interface for file operations (Save, Read, Delete, Exists, MkdirAll, Stat, Glob, Join)
-    - `local.go` - LocalStorage implementation using local filesystem
 - `internal/lifecycle/` - Lifecycle management for graceful shutdown:
     - `manager.go` - LifecycleManager with Go() for tracked goroutines and Shutdown() for coordinated cleanup
 - `internal/mocks/` - Generated mock implementations for all repository interfaces (via `go.uber.org/mock`)
-- `pkg/ffmpeg/` - ffmpeg wrapper for metadata extraction, thumbnails, sprite sheets, VTT generation
+- `pkg/ffmpeg/` - ffmpeg wrapper for metadata extraction, thumbnails, VTT generation
+- `pkg/compute/` - Computations of the phases shared by the server and the remote worker (sprites, animated thumbnails, fingerprints; `hwaccel/` = GPU detection and choice, used by the worker)
+- `pkg/chromaprint/`, `pkg/dhash/`, `pkg/oshash/` - Audio, visual and file hashes
+- `pkg/workerproto/` - Protocol between the server and the remote workers
+- `worker/` - The remote worker (goonhub-worker), a **Go module of its own** (`worker/go.mod`): `./...` at the root does not build, vet or test it, run the commands in `worker/` too (`make test` and `make test-race` do)
 - `web.go` - `embed.FS` directive embedding `web/dist` into the binary
 
 ### Frontend Structure (web/app/)
@@ -150,7 +164,7 @@ Run the Go backend on port 8080 and Nuxt dev server on port 3000 simultaneously.
     - `settings/jobs/` - `HistoryTab`, `QueueStatus`, `ActiveJobs`, `Workers`, `Processing`, `Triggers`, `Retry`, `DLQ`, `Manual`
     - `settings/` modals - `UserCreateModal`, `UserEditRoleModal`, `UserResetPasswordModal`, `UserDeleteModal`
     - `watch/` - `Details` (orchestrator), `DetailTabs`, `Jobs`, `Actors`
-    - `watch/details/` - `TitleEditor`, `DescriptionEditor`, `ReleaseDateEditor`, `RatingPanel`, `InteractionsBar`, `TagManager`, `PornDBStatus`
+    - `watch/details/` - `TitleEditor`, `DescriptionEditor`, `ReleaseDateEditor`, `RatingPanel`, `InteractionsBar`, `TagManager`
     - `search/` - `SearchFilters` (orchestrator), `SearchBar`, `SearchResults`
     - `search/filters/` - `FilterSection`, `FilterTags`, `FilterActors`, `FilterDuration`, `FilterDateRange`, `FilterSelect`, `FilterLiked`, `FilterRatingRange`, `FilterJizzRange`
     - `picker/` - `PickerModal`: search picker (Videos and Markers tabs, the search page interface on its own store instance) to pick scenes or markers; see `docs/SEARCH_PICKER.md`. Search components read their store with `useSearchContext()`
@@ -161,9 +175,8 @@ Run the Go backend on port 8080 and Nuxt dev server on port 3000 simultaneously.
     - `useApi.ts` - Unified API facade re-exporting all domain composables (backwards-compatible)
     - `useSettingsMessage`, `useFormatter`, `useThumbnailPreview`, `useSSE`, `useVttParser`
     - `useSceneRating`, `useSceneLike`, `useSceneJizzCount` - Scene interaction state
-    - `useWatchTracking`, `useResumePosition` - Scene player tracking
+    - `useWatchTracking` - Scene player tracking
     - `useJobFormatting`, `useJobPagination`, `useJobAutoRefresh` - Job management utilities
-    - `useInlineEditor` - Reusable inline editing pattern
 - `types/` - TypeScript interfaces: `scene`, `auth`, `settings`, `admin`, `jobs`, `tag`
 - `assets/css/main.css` - Tailwind CSS 4 entry point
 
@@ -191,14 +204,14 @@ For backwards compatibility, `useApi()` re-exports all functions from domain com
 - **RBAC**: Roles and permissions managed via database, enforced by middleware
 - **Scene Processing Pipeline**: Upload -> save file -> create DB record -> create pending job in DB -> JobQueueFeeder claims job -> worker pool executes -> extract metadata -> generate thumbnails (multi-resolution) -> generate sprite sheets -> generate VTT -> update DB
 - **DB-Backed Job Queue**: Jobs are created with `status='pending'` in `job_history` table (non-blocking). `JobQueueFeeder` polls DB every 2 seconds, claims up to 50 pending jobs using `FOR UPDATE SKIP LOCKED`, and submits to worker pool channels (1000 capacity buffer). This pattern handles 80,000+ videos without blocking: DB acts as infinite overflow, channel acts as immediate buffer. Deduplication is enforced via unique index on `(scene_id, phase)` for active jobs. Orphaned jobs (running > 5 minutes on startup) are automatically recovered and marked failed for retry.
-- **Real-Time Updates (SSE)**: EventBus publishes SceneEvents -> SSEHandler streams to connected clients via Server-Sent Events. Token auth via query parameter. 30-second keepalive pings. Buffered channel (50 events) prevents blocking.
+- **Real-Time Updates (SSE)**: EventBus publishes SceneEvents -> SSEHandler streams to connected clients via Server-Sent Events. Authenticated by the session cookie, like the API. 30-second keepalive pings. Buffered channel (50 events) prevents blocking.
 - **Trigger Scheduler**: Cron-based scheduling via robfig/cron/v3. Supports trigger types: `on_import`, `after_job`, `manual`, `scheduled`. Includes cycle detection for after_job dependencies.
 - **Dynamic Configuration**: Worker pool size, processing quality, and trigger schedules are stored in DB and configurable at runtime via admin API.
 - **Queue Status Monitoring**: `SceneProcessingService.GetQueueStatus()` returns queued jobs per phase for frontend display.
 - **Meilisearch Full-Text Search**: SearchService orchestrates search operations via Meilisearch. Meilisearch handles full-text search and attribute filtering (tags, actors, studio, duration, resolution, date). PostgreSQL handles user-specific filters (liked, rating, jizz_count) via pre-filtering scene IDs which are then passed to Meilisearch. Scenes are indexed on: upload, update, delete, tag changes, and metadata extraction completion.
 - **Typed Error Handling**: Services return typed errors from `internal/apperrors/` package. Handlers use type-checking functions (`apperrors.IsNotFound()`, `apperrors.IsValidation()`) and `response.Error()` helper for consistent API error responses with proper HTTP status codes and error codes.
 - **Response Envelopes**: Standardized API responses via `internal/api/v1/response/envelope.go`. Use `response.OK()`, `response.Created()`, `response.Error()` helpers. Paginated responses use `PaginatedResponse[T]` with `Pagination` metadata.
-- **Lifecycle Management**: Use `internal/lifecycle/Manager` for tracked goroutines. Call `lifecycle.Go(name, fn)` instead of raw `go func()` to ensure graceful shutdown coordination.
+- **Lifecycle Management**: Use `lifecycle.Manager` (`internal/lifecycle/`) for tracked goroutines. Call `lifecycle.Go(name, fn)` instead of raw `go func()` to ensure graceful shutdown coordination.
 - **Static Assets**: Thumbnails, sprites, VTT files served from configured directories (`processing.thumbnail_dir`, `processing.sprite_dir`, `processing.vtt_dir`). Defaults: `./data/thumbnails`, `./data/sprites`, `./data/vtt`
 - **Frontend Proxy**: In dev, Vite proxies `/api`, `/thumbnails`, `/sprites`, `/vtt` to `:8080`
 - **Custom Elements**: Vue compiler configured to treat `media-*`, `videojs-video`, `media-theme` as custom elements
@@ -260,7 +273,6 @@ Config loaded via Viper: YAML file path set by `GOONHUB_CONFIG` env var. All con
 - **Orchestrator pattern:** Parent components should be thin orchestrators (~100-150 lines) that handle tab state, layout, and conditional rendering. They compose sub-components and pass minimal props. Examples: `Details.vue` orchestrates editor components, `Jobs.vue` orchestrates tab content, `SearchFilters.vue` orchestrates filter components.
 - **Self-sufficient components:** Each sub-component manages its own state via stores and composables. Use `defineExpose()` to expose reload methods when parent needs to trigger refresh (e.g., after metadata update).
 - **Composables for shared patterns:** Extract repeated ref+logic patterns into `composables/use*.ts`. Nuxt auto-imports them. Examples:
-    - `useInlineEditor()` for title/description/date editing with auto-save
     - `useSceneRating()` for star rating with hover states
     - `useJobFormatting()` for duration/time/status formatting
     - `useJobPagination()` for pagination with localStorage persistence

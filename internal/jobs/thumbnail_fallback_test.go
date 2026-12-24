@@ -19,7 +19,7 @@ func TestThumbnailPositions(t *testing.T) {
 
 func TestExtractFirstReadable(t *testing.T) {
 	newJob := func(ctx context.Context) *ThumbnailJob {
-		return &ThumbnailJob{duration: 100, logger: zap.NewNop(), ctx: ctx}
+		return &ThumbnailJob{jobState: jobState{ctx: ctx}, duration: 100, logger: zap.NewNop()}
 	}
 	first := errors.New("first")
 	for name, tc := range map[string]struct {

@@ -245,7 +245,7 @@ func (h *AdminHandler) RestoreScene(c *gin.Context) {
 	}
 
 	if err := h.SceneService.RestoreSceneFromTrash(uint(id)); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		response.Error(c, err)
 		return
 	}
 
@@ -260,7 +260,7 @@ func (h *AdminHandler) PermanentDeleteScene(c *gin.Context) {
 	}
 
 	if err := h.SceneService.HardDeleteScene(uint(id)); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		response.Error(c, err)
 		return
 	}
 

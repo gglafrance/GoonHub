@@ -100,6 +100,17 @@ processing:
   grid_cols: 12
   grid_rows: 8
   sprites_concurrency: 0      # 0 = auto (based on CPU cores)
+  # Animated marker thumbnails and scene previews (these are the defaults)
+  # animated_thumbnails_workers: 1
+  # animated_thumbnails_timeout: 5m
+  # marker_thumbnail_type: static        # static or animated
+  # marker_animated_duration: 10         # seconds (3-15)
+  # marker_preview_crf: 32               # 18-40, higher = smaller files
+  # scene_preview_enabled: false
+  # scene_preview_segments: 12           # passages sampled (2-24)
+  # scene_preview_segment_duration: 1.0  # seconds
+  # scene_preview_crf: 27                # 18-40
+  # scene_preview_dir: "./data/metadata/scene-previews"
   job_history_retention: "30d"          # completed and cancelled jobs ("0" = keep forever)
   job_history_failed_retention: "90d"   # failed and timed out jobs ("0" = keep forever)
   job_history_purge_interval: 1h

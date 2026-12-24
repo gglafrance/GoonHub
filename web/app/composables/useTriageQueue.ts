@@ -62,6 +62,8 @@ export function useTriageQueue() {
     const error = ref('');
     // Scenes skipped by navigation (moved to trash)
     const skipped = ref(new Set<number>());
+    // The last move found no scene after the current one
+    const atEnd = ref(false);
 
     let fetchedAt = 0;
     let touched = new Map<number, number>();
@@ -134,6 +136,7 @@ export function useTriageQueue() {
         done.value = false;
         error.value = '';
         skipped.value = new Set();
+        atEnd.value = false;
         fetchedAt = 0;
         touched = new Map();
         loadingMore = null;
@@ -283,20 +286,41 @@ export function useTriageQueue() {
         }
     };
 
-    /** Moves to the next scene not skipped. Returns false at the end of the queue. */
+    /** Opens the queue at its start, read again: the scenes that left it are no longer in it. */
+    const restart = async (newParams: TriageParams) => {
+        try {
+            sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // Storage unavailable: nothing was kept
+        }
+        await open(newParams, 1, null);
+    };
+
+    const moveTo = (target: number) => {
+        index.value = target;
+        atEnd.value = false;
+    };
+
+    const reachedEnd = () => {
+        atEnd.value = true;
+        return false;
+    };
+
+    /** Moves to the next scene not skipped. Returns false at the end of the queue (`atEnd`). */
     const next = async (): Promise<boolean> => {
         const gen = generation;
         let target = index.value + 1;
         for (;;) {
             while (target < ids.value.length && skipped.value.has(ids.value[target]!)) target++;
             if (target < ids.value.length) break;
-            if (done.value) return false;
+            if (done.value) return reachedEnd();
             const before = ids.value.length;
             await loadMore();
+            // Another queue was opened meanwhile: this move is not about it
             if (gen !== generation) return false;
-            if (ids.value.length === before && (done.value || error.value)) return false;
+            if (ids.value.length === before && (done.value || error.value)) return reachedEnd();
         }
-        index.value = target;
+        moveTo(target);
         prefetchIfNeeded();
         return true;
     };
@@ -316,7 +340,7 @@ export function useTriageQueue() {
             if (added === 0) return false;
             target += added;
         }
-        index.value = target;
+        moveTo(target);
         return true;
     };
 
@@ -347,7 +371,7 @@ export function useTriageQueue() {
     /** Jumps back to a scene still in the list (e.g. after undoing a trash). */
     const goTo = (id: number) => {
         const i = ids.value.indexOf(id);
-        if (i >= 0) index.value = i;
+        if (i >= 0 && i !== index.value) moveTo(i);
     };
 
     return {
@@ -362,7 +386,9 @@ export function useTriageQueue() {
         error: readonly(error),
         isEmpty,
         skipped: readonly(skipped),
+        atEnd: readonly(atEnd),
         open,
+        restart,
         next,
         previous,
         upcoming,

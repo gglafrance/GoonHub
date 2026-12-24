@@ -11,26 +11,7 @@ import type {
  * leaving. Errors carry `status` and `body.code` (useApiCore).
  */
 export const useApiPlaylistCollab = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
-
-    const get = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(url, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return handleResponse(response);
-    };
-
-    const send = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
-        const response = await fetch(url, {
-            method,
-            headers: getAuthHeaders(),
-            body: body === undefined ? undefined : JSON.stringify(body),
-            ...fetchOptions(),
-        });
-        return handleResponse(response);
-    };
+    const { request: get, send } = useApiCore();
 
     const base = (uuid: string) => `/api/v1/playlists/${encodeURIComponent(uuid)}`;
 

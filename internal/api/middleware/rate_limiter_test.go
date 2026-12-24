@@ -114,7 +114,9 @@ func TestRateLimiter_ConcurrentAccess(t *testing.T) {
 			req.RemoteAddr = "10.0.0.1:1234"
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
-			// Just verifying no race/panic
+			if w.Code != http.StatusOK {
+				t.Errorf("request %d: status %d, want 200", id, w.Code)
+			}
 		}(i)
 	}
 	wg.Wait()

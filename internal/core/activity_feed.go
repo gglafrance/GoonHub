@@ -90,13 +90,6 @@ type FeedListRef struct {
 	OwnerUsername string
 }
 
-// FeedKinds returns the kinds of the catalog, for the filters.
-func FeedKinds() []ActivityKindSpec {
-	out := make([]ActivityKindSpec, len(ActivityCatalog))
-	copy(out, ActivityCatalog)
-	return out
-}
-
 // EncodeFeedCursor and DecodeFeedCursor make the opaque cursor of a position.
 func EncodeFeedCursor(c data.FeedCursor) string {
 	raw := strconv.FormatInt(c.CreatedAt.UnixNano(), 10) + "." + strconv.FormatUint(uint64(c.ID), 10)

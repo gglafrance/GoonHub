@@ -18,14 +18,14 @@ func newRegistryTestJob(id string, sceneID uint, phase string) *registryTestJob 
 	return &registryTestJob{id: id, sceneID: sceneID, phase: phase}
 }
 
-func (j *registryTestJob) Execute() error                            { return nil }
+func (j *registryTestJob) Execute() error                               { return nil }
 func (j *registryTestJob) ExecuteWithContext(ctx context.Context) error { return nil }
-func (j *registryTestJob) Cancel()                                   {}
-func (j *registryTestJob) GetID() string                             { return j.id }
-func (j *registryTestJob) GetSceneID() uint                          { return j.sceneID }
-func (j *registryTestJob) GetPhase() string                          { return j.phase }
-func (j *registryTestJob) GetStatus() JobStatus                      { return JobStatusPending }
-func (j *registryTestJob) GetError() error                           { return nil }
+func (j *registryTestJob) Cancel()                                      {}
+func (j *registryTestJob) GetID() string                                { return j.id }
+func (j *registryTestJob) GetSceneID() uint                             { return j.sceneID }
+func (j *registryTestJob) GetPhase() string                             { return j.phase }
+func (j *registryTestJob) GetStatus() JobStatus                         { return JobStatusPending }
+func (j *registryTestJob) GetError() error                              { return nil }
 
 func TestRegistry_RegisterAndGet(t *testing.T) {
 	registry := NewJobRegistry()

@@ -9,45 +9,15 @@ const emit = defineEmits<{
     close: [];
 }>();
 
-const PAGE_SIZE = 25;
-
 const { listScenes } = useApiLibraryHealth();
 const { formatSize, formatDuration } = useFormatter();
 
-const loading = ref(false);
-const error = ref('');
-const rows = ref<HealthSceneRow[]>([]);
-const page = ref(1);
-const total = ref(0);
-const totalPages = ref(0);
+const list = useHealthSceneList<HealthSceneRow>((p, limit) => listScenes(props.category, p, limit));
+const { rows, total, load } = list;
+
 const panelRef = ref<HTMLElement | null>(null);
 
 const info = computed(() => healthCategoryInfo(props.category));
-
-const load = async () => {
-    loading.value = true;
-    error.value = '';
-    try {
-        const data = await listScenes(props.category, page.value, PAGE_SIZE);
-        rows.value = data.data;
-        total.value = data.pagination.total_items;
-        totalPages.value = data.pagination.total_pages;
-        // A refresh can shrink the list below the current page
-        if (page.value > 1 && page.value > totalPages.value) {
-            page.value = Math.max(1, totalPages.value);
-            await load();
-        }
-    } catch (e: unknown) {
-        error.value = e instanceof Error ? e.message : 'Failed to load scenes';
-    } finally {
-        loading.value = false;
-    }
-};
-
-const goTo = (p: number) => {
-    page.value = p;
-    load();
-};
 
 // The end of a path says more than its start (the storage root)
 const tailOf = (path: string, max = 60): string =>
@@ -103,14 +73,7 @@ defineExpose({ reload: load });
             </button>
         </div>
 
-        <div v-if="error" class="text-lava py-4 text-center text-[13px]">{{ error }}</div>
-        <div v-else-if="loading && rows.length === 0" class="text-dim py-6 text-center text-[13px]">
-            Loading...
-        </div>
-        <div v-else-if="rows.length === 0" class="text-dim py-6 text-center text-[13px]">
-            No scenes
-        </div>
-        <div v-else class="overflow-x-auto" :class="{ 'opacity-60': loading }">
+        <SettingsHealthPagedTable :list="list">
             <table class="w-full table-fixed text-left text-[13px]">
                 <thead>
                     <tr class="text-dim border-border border-b text-xs">
@@ -149,29 +112,6 @@ defineExpose({ reload: load });
                     </tr>
                 </tbody>
             </table>
-        </div>
-
-        <div
-            v-if="totalPages > 1"
-            class="border-border mt-3 flex items-center justify-end gap-3 border-t pt-3"
-        >
-            <button
-                :disabled="page <= 1 || loading"
-                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
-                    hover:text-white disabled:opacity-30"
-                @click="goTo(page - 1)"
-            >
-                Previous
-            </button>
-            <span class="text-dim text-[13px]">{{ page }} / {{ totalPages }}</span>
-            <button
-                :disabled="page >= totalPages || loading"
-                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
-                    hover:text-white disabled:opacity-30"
-                @click="goTo(page + 1)"
-            >
-                Next
-            </button>
-        </div>
+        </SettingsHealthPagedTable>
     </div>
 </template>

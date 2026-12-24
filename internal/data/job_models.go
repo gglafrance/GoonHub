@@ -14,6 +14,24 @@ const (
 	JobStatusTimedOut  = "timed_out"
 )
 
+// Phases of the processing of a scene (job_history.phase and the per-phase settings)
+const (
+	PhaseMetadata           = "metadata"
+	PhaseThumbnail          = "thumbnail"
+	PhaseSprites            = "sprites"
+	PhaseAnimatedThumbnails = "animated_thumbnails"
+	PhaseFingerprint        = "fingerprint"
+	PhaseIntegrity          = "integrity"
+)
+
+// Dead letter queue statuses: pending_review -> retrying (back to pending_review when the retry
+// cannot be queued) or abandoned (by hand, or after a while without review)
+const (
+	DLQStatusPendingReview = "pending_review"
+	DLQStatusRetrying      = "retrying"
+	DLQStatusAbandoned     = "abandoned"
+)
+
 // Error messages of the jobs the server itself interrupted. RequeueInterruptedJobs looks for them
 // at startup: these failures are not failures of the job and never count against the scene.
 const (

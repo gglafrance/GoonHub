@@ -13,62 +13,33 @@ const emit = defineEmits<{
     failed: [error: unknown];
 }>();
 
-const PAGE_SIZE = 25;
-
 const { listScenes, checkScene, runChecks } = useApiIntegrity();
 
-const loading = ref(false);
-const error = ref('');
-const rows = ref<IntegrityItem[]>([]);
-const page = ref(1);
-const total = ref(0);
-const totalPages = ref(0);
 const query = ref('');
+const list = useHealthSceneList<IntegrityItem>((p, limit) =>
+    listScenes(props.filter, query.value, p, limit),
+);
+const { rows, total, load, goTo } = list;
+
 const selected = ref<Set<number>>(new Set());
 const expanded = ref<number | null>(null);
 const busyId = ref<number | null>(null);
 const bulkMode = ref<IntegrityMode>('quick');
 const bulkBusy = ref(false);
 
-const load = async () => {
-    loading.value = true;
-    error.value = '';
-    try {
-        const data = await listScenes(props.filter, query.value, page.value, PAGE_SIZE);
-        rows.value = data.data;
-        total.value = data.pagination.total_items;
-        totalPages.value = data.pagination.total_pages;
-        if (page.value > 1 && page.value > totalPages.value) {
-            page.value = Math.max(1, totalPages.value);
-            await load();
-        }
-    } catch (e: unknown) {
-        error.value = e instanceof Error ? e.message : 'Failed to load scenes';
-    } finally {
-        loading.value = false;
-    }
-};
-
-const goTo = (p: number) => {
-    page.value = p;
-    load();
-};
-
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 watch(query, () => {
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-        page.value = 1;
-        load();
+        goTo(1);
     }, 300);
 });
 
 watch(
     () => props.filter,
     () => {
-        page.value = 1;
         selected.value = new Set();
-        load();
+        goTo(1);
     },
 );
 
@@ -158,14 +129,7 @@ defineExpose({ reload: load });
             </template>
         </div>
 
-        <div v-if="error" class="text-lava py-4 text-center text-[13px]">{{ error }}</div>
-        <div v-else-if="loading && rows.length === 0" class="text-dim py-6 text-center text-[13px]">
-            Loading...
-        </div>
-        <div v-else-if="rows.length === 0" class="text-dim py-6 text-center text-[13px]">
-            No scenes
-        </div>
-        <div v-else class="overflow-x-auto" :class="{ 'opacity-60': loading }">
+        <SettingsHealthPagedTable :list="list">
             <table class="w-full min-w-[560px] table-fixed text-left text-[13px]">
                 <thead>
                     <tr class="text-dim border-border border-b text-xs">
@@ -204,29 +168,6 @@ defineExpose({ reload: load });
                     </template>
                 </tbody>
             </table>
-        </div>
-
-        <div
-            v-if="totalPages > 1"
-            class="border-border mt-3 flex items-center justify-end gap-3 border-t pt-3"
-        >
-            <button
-                :disabled="page <= 1 || loading"
-                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
-                    hover:text-white disabled:opacity-30"
-                @click="goTo(page - 1)"
-            >
-                Previous
-            </button>
-            <span class="text-dim text-[13px]">{{ page }} / {{ totalPages }}</span>
-            <button
-                :disabled="page >= totalPages || loading"
-                class="text-dim disabled:hover:text-dim text-[13px] transition-colors
-                    hover:text-white disabled:opacity-30"
-                @click="goTo(page + 1)"
-            >
-                Next
-            </button>
-        </div>
+        </SettingsHealthPagedTable>
     </div>
 </template>

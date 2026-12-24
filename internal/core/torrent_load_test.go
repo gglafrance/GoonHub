@@ -277,6 +277,7 @@ func TestTorrentSyncRestartReadsStaleIncompleteRowsAgain(t *testing.T) {
 }
 
 func TestTorrentFilesOfFallsBackWhenQBittorrentIsSlow(t *testing.T) {
+	t.Parallel() // spends its time in torrentLiveTimeout
 	fake := qbtfake.New(t)
 	const h = "6666666666666666666666666666666666666666"
 	fake.AddTorrent(qbittorrent.TorrentInfo{Hash: h, Name: "Six", SavePath: "/downloads", Progress: 0.5, HasMetadata: true},
@@ -323,6 +324,7 @@ func TestTorrentFilesOfFallsBackWhenQBittorrentIsSlow(t *testing.T) {
 }
 
 func TestTorrentServiceDoesNotWaitForSlowQBittorrent(t *testing.T) {
+	t.Parallel() // spends its time in torrentLiveTimeout
 	env, svc := newServiceTestEnv(t)
 	ctx := qbittorrent.Interactive(context.Background())
 	viewer := userAccess(1, PermTorrentsView)

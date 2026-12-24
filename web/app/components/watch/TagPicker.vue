@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TagSort } from '~/types/settings';
 import type { Tag } from '~/types/tag';
 
 const props = defineProps<{
@@ -15,9 +16,9 @@ const emit = defineEmits<{
 const settingsStore = useSettingsStore();
 
 const searchQuery = ref('');
-const sortMode = ref<'az' | 'za' | 'most' | 'least'>(settingsStore.defaultTagSort);
+const sortMode = ref<TagSort>(settingsStore.defaultTagSort);
 
-const sortLabels: Record<string, string> = {
+const sortLabels: Record<TagSort, string> = {
     az: 'A-Z',
     za: 'Z-A',
     most: 'Most used',
@@ -25,35 +26,15 @@ const sortLabels: Record<string, string> = {
 };
 
 function cycleSortMode() {
-    const modes: Array<'az' | 'za' | 'most' | 'least'> = ['az', 'za', 'most', 'least'];
-    const idx = modes.indexOf(sortMode.value);
-    sortMode.value = modes[(idx + 1) % modes.length] || 'az';
+    sortMode.value = nextCountSort(sortMode.value);
 }
 
 const filteredTags = computed(() => {
-    const tags = [...props.tags];
-
-    switch (sortMode.value) {
-        case 'az':
-            tags.sort((a, b) => a.name.localeCompare(b.name));
-            break;
-        case 'za':
-            tags.sort((a, b) => b.name.localeCompare(a.name));
-            break;
-        case 'most':
-            tags.sort((a, b) => b.scene_count - a.scene_count || a.name.localeCompare(b.name));
-            break;
-        case 'least':
-            tags.sort((a, b) => a.scene_count - b.scene_count || a.name.localeCompare(b.name));
-            break;
-    }
-
+    const tags = sortByNameOrCount(props.tags, sortMode.value);
     // typed text: the tags starting with it first ("Sho" -> "Shower" before "Cumshot")
     return rankByMatch(tags, searchQuery.value, (t) => t.name);
 });
 
-const dropdownStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' });
-const dropdownRef = ref<HTMLElement | null>(null);
 const searchInputRef = ref<HTMLInputElement | null>(null);
 const listRef = ref<HTMLElement | null>(null);
 
@@ -104,58 +85,19 @@ function onSearchKeydown(event: KeyboardEvent) {
         emit('close');
     }
 }
-let clickTimeout: ReturnType<typeof setTimeout> | null = null;
 
-function updatePosition() {
-    if (!props.anchorEl) return;
-    const rect = props.anchorEl.getBoundingClientRect();
-    dropdownStyle.value = {
-        top: `${rect.bottom + 6}px`,
-        left: `${rect.left}px`,
-    };
-}
-
-function onClickOutside(event: MouseEvent) {
-    const target = event.target as Node;
-    if (
-        dropdownRef.value &&
-        !dropdownRef.value.contains(target) &&
-        props.anchorEl &&
-        !props.anchorEl.contains(target)
-    ) {
-        emit('close');
-    }
-}
-
-watch(
-    () => props.visible,
-    (open) => {
-        if (open) {
-            updatePosition();
-            // ready to type: the search field gets the focus as the picker opens
-            nextTick(() => searchInputRef.value?.focus());
-            clickTimeout = setTimeout(() => document.addEventListener('click', onClickOutside), 0);
-            window.addEventListener('scroll', updatePosition, true);
-        } else {
-            if (clickTimeout) {
-                clearTimeout(clickTimeout);
-                clickTimeout = null;
-            }
-            document.removeEventListener('click', onClickOutside);
-            window.removeEventListener('scroll', updatePosition, true);
-            searchQuery.value = '';
-            highlighted.value = 0;
-        }
+const { dropdownRef, dropdownStyle } = useAnchoredDropdown({
+    visible: () => props.visible,
+    anchor: () => props.anchorEl,
+    close: () => emit('close'),
+    // ready to type: the search field gets the focus as the picker opens
+    onOpen: () => {
+        nextTick(() => searchInputRef.value?.focus());
     },
-);
-
-onBeforeUnmount(() => {
-    if (clickTimeout) {
-        clearTimeout(clickTimeout);
-        clickTimeout = null;
-    }
-    document.removeEventListener('click', onClickOutside);
-    window.removeEventListener('scroll', updatePosition, true);
+    onClosed: () => {
+        searchQuery.value = '';
+        highlighted.value = 0;
+    },
 });
 </script>
 

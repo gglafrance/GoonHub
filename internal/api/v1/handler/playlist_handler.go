@@ -53,15 +53,22 @@ func (h *PlaylistHandler) viewer(c *gin.Context) (*core.UserAccess, bool) {
 	return access, true
 }
 
+// viewerAndPlaylist returns the signed-in user's access and the :uuid parameter.
+func (h *PlaylistHandler) viewerAndPlaylist(c *gin.Context) (viewer *core.UserAccess, uuidStr string, ok bool) {
+	if viewer, ok = h.viewer(c); !ok {
+		return nil, "", false
+	}
+	uuidStr, ok = parsePlaylistUUID(c)
+	return viewer, uuidStr, ok
+}
+
 func (h *PlaylistHandler) List(c *gin.Context) {
 	viewer, ok := h.viewer(c)
 	if !ok {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.MaxItemsPerPage)
+	page, limit := pageQuery(c, h.MaxItemsPerPage)
 
 	// Parse tag_ids
 	var tagIDs []uint
@@ -105,14 +112,8 @@ func (h *PlaylistHandler) List(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetByUUID(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -166,14 +167,8 @@ func (h *PlaylistHandler) Create(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) Update(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -209,9 +204,8 @@ func (h *PlaylistHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
+	uuidStr, ok := parsePlaylistUUID(c)
+	if !ok {
 		return
 	}
 
@@ -224,14 +218,8 @@ func (h *PlaylistHandler) Delete(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) AddScenes(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -250,14 +238,8 @@ func (h *PlaylistHandler) AddScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -277,14 +259,8 @@ func (h *PlaylistHandler) RemoveScene(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -303,14 +279,8 @@ func (h *PlaylistHandler) RemoveScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -329,14 +299,8 @@ func (h *PlaylistHandler) ReorderScenes(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetTags(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -350,14 +314,8 @@ func (h *PlaylistHandler) GetTags(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) SetTags(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -377,14 +335,8 @@ func (h *PlaylistHandler) SetTags(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) ToggleLike(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -398,14 +350,8 @@ func (h *PlaylistHandler) ToggleLike(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetLikeStatus(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -419,14 +365,8 @@ func (h *PlaylistHandler) GetLikeStatus(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) GetProgress(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -440,14 +380,8 @@ func (h *PlaylistHandler) GetProgress(c *gin.Context) {
 }
 
 func (h *PlaylistHandler) UpdateProgress(c *gin.Context) {
-	viewer, ok := h.viewer(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
-		return
-	}
-
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		response.BadRequest(c, "Invalid playlist UUID")
 		return
 	}
 
@@ -478,11 +412,7 @@ func parsePlaylistUUID(c *gin.Context) (string, bool) {
 // Duplicate copies a playlist the user can see into a new private playlist of theirs.
 // POST /playlists/:uuid/duplicate -> 201 {uuid, name, kind, skipped}
 func (h *PlaylistHandler) Duplicate(c *gin.Context) {
-	viewer, ok := h.viewer(c)
-	if !ok {
-		return
-	}
-	uuidStr, ok := parsePlaylistUUID(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
 		return
 	}
@@ -502,11 +432,7 @@ func (h *PlaylistHandler) Duplicate(c *gin.Context) {
 // GetShares lists the friends the user's playlist is explicitly shared with.
 // GET /playlists/:uuid/shares -> {data: [{id, username}]}
 func (h *PlaylistHandler) GetShares(c *gin.Context) {
-	viewer, ok := h.viewer(c)
-	if !ok {
-		return
-	}
-	uuidStr, ok := parsePlaylistUUID(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
 		return
 	}
@@ -521,11 +447,7 @@ func (h *PlaylistHandler) GetShares(c *gin.Context) {
 // SetShares replaces the friends the user's playlist is explicitly shared with.
 // PUT /playlists/:uuid/shares {user_ids} -> {data: [{id, username}]}
 func (h *PlaylistHandler) SetShares(c *gin.Context) {
-	viewer, ok := h.viewer(c)
-	if !ok {
-		return
-	}
-	uuidStr, ok := parsePlaylistUUID(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
 		return
 	}
@@ -545,11 +467,7 @@ func (h *PlaylistHandler) SetShares(c *gin.Context) {
 // Unpublish takes an instance-public playlist off the instance (it becomes private).
 // POST /playlists/:uuid/unpublish -> {uuid, visibility}
 func (h *PlaylistHandler) Unpublish(c *gin.Context) {
-	viewer, ok := h.viewer(c)
-	if !ok {
-		return
-	}
-	uuidStr, ok := parsePlaylistUUID(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
 		return
 	}
@@ -564,11 +482,7 @@ func (h *PlaylistHandler) Unpublish(c *gin.Context) {
 // UpdateSmart replaces the rules of the user's smart playlist (docs/SMART_PLAYLISTS.md).
 // PUT /playlists/:uuid/smart {filters, limit, reshuffle} -> {uuid, kind}
 func (h *PlaylistHandler) UpdateSmart(c *gin.Context) {
-	viewer, ok := h.viewer(c)
-	if !ok {
-		return
-	}
-	uuidStr, ok := parsePlaylistUUID(c)
+	viewer, uuidStr, ok := h.viewerAndPlaylist(c)
 	if !ok {
 		return
 	}

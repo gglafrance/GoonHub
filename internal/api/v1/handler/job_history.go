@@ -173,7 +173,7 @@ func (h *JobHandler) TriggerBulkPhase(c *gin.Context) {
 		return
 	}
 
-	if err := validators.ValidatePhase(req.Phase); err != nil {
+	if err := validators.ValidateProcessingPhase(req.Phase); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

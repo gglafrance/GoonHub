@@ -154,9 +154,12 @@ func TestLimiterNeverExceedsMax(t *testing.T) {
 				b := bgCur.Add(1)
 				for old := bgPeak.Load(); b > old && !bgPeak.CompareAndSwap(old, b); old = bgPeak.Load() {
 				}
-				defer bgCur.Add(-1)
 			}
 			time.Sleep(time.Millisecond)
+			// before the slot is given back: the next request may start at once
+			if p == qbittorrent.PriorityBackground {
+				bgCur.Add(-1)
+			}
 			cur.Add(-1)
 			tk.Done(time.Millisecond, true)
 		}(i)

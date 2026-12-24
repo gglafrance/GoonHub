@@ -309,10 +309,10 @@ func (s *Server) Start() error {
 		s.webhooks.Start()
 	}
 
-	// Permanently delete the scenes kept in the trash longer than the retention
 	if s.torrents != nil {
 		s.torrents.Start()
 	}
+	// Permanently delete the scenes kept in the trash longer than the retention
 	if s.trashCleanup != nil {
 		s.trashCleanup.Start()
 	}

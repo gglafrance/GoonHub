@@ -31,16 +31,10 @@ export interface ProfileListParams {
  * signed-in user's own profile.
  */
 export const useApiProfiles = () => {
-    const { fetchOptions, getAuthHeaders, handleResponse } = useApiCore();
+    const api = useApiCore();
 
-    const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-        const response = await fetch(`/api/v1/profiles${path}`, {
-            headers: getAuthHeaders(),
-            ...fetchOptions(),
-            ...init,
-        });
-        return (await handleResponse(response)) as T;
-    };
+    const request = <T>(path: string, init?: RequestInit) =>
+        api.request<T>(`/api/v1/profiles${path}`, init);
 
     const json = (method: string, body: unknown): RequestInit => ({
         method,
@@ -60,9 +54,9 @@ export const useApiProfiles = () => {
         const response = await fetch(`/api/v1/profiles${path}`, {
             method: 'POST',
             body: form,
-            ...fetchOptions(),
+            ...api.fetchOptions(),
         });
-        return (await handleResponse(response)) as { version: number };
+        return (await api.handleResponse(response)) as { version: number };
     };
 
     // tab: a tab id or custom tab slug ('' = the profile tab, '-' = none); viewAs: the owner

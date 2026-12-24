@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 
 	"gorm.io/gorm"
@@ -66,16 +65,6 @@ func registerHomepageWidget(sectionType string, spec HomepageWidgetSpec) {
 func IsHomepageWidgetType(sectionType string) bool {
 	_, ok := homepageWidgets[sectionType]
 	return ok
-}
-
-// HomepageWidgetTypes lists the registered widget types (sorted).
-func HomepageWidgetTypes() []string {
-	types := make([]string, 0, len(homepageWidgets))
-	for t := range homepageWidgets {
-		types = append(types, t)
-	}
-	sort.Strings(types)
-	return types
 }
 
 func validateHomepageWidgetConfig(section *data.HomepageSection) error {

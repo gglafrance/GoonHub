@@ -13,14 +13,22 @@ import (
 // maxRetireTokens bounds the number of pending worker retirements (far above any pool size).
 const maxRetireTokens = 1024
 
+// Lifecycle of a pool: new -> running -> stopped. A stopped pool never starts again (its context
+// is over and its results are closed).
+const (
+	poolNew int32 = iota
+	poolRunning
+	poolStopped
+)
+
 type WorkerPool struct {
-	workerCount    atomic.Int32 // target number of workers
-	jobQueue       chan Job
-	resultChan     chan JobResult
+	workerCount    atomic.Int32   // target number of workers
+	jobQueue       chan Job       // never closed: a Submit may race with a stop
+	resultChan     chan JobResult // closed by the stop once every worker has ended
 	wg             sync.WaitGroup
 	ctx            context.Context
 	cancel         context.CancelFunc
-	running        atomic.Bool
+	state          atomic.Int32 // poolNew, poolRunning, poolStopped
 	activeCount    atomic.Int32 // Number of jobs currently being executed by workers
 	logger         *zap.Logger
 	registry       *JobRegistry
@@ -81,7 +89,7 @@ func (p *WorkerPool) SetOnJobExecuting(fn func(jobID string)) {
 func (p *WorkerPool) Start() {
 	p.sizeMu.Lock()
 	defer p.sizeMu.Unlock()
-	if !p.running.CompareAndSwap(false, true) {
+	if !p.state.CompareAndSwap(poolNew, poolRunning) {
 		return
 	}
 
@@ -120,7 +128,7 @@ func (p *WorkerPool) Resize(workerCount int) {
 		return
 	}
 	p.workerCount.Store(int32(workerCount))
-	if !p.running.Load() {
+	if !p.Running() {
 		return // Start will use the new count
 	}
 
@@ -168,10 +176,6 @@ func (p *WorkerPool) worker(id int) {
 			p.logger.Debug("Worker retired after pool resize", zap.Int("worker_id", id))
 			return
 		case job := <-p.jobQueue:
-			if job == nil {
-				return
-			}
-
 			if p.limiter != nil {
 				err := p.limiter.Acquire(p.ctx, int(p.slotPriority.Load()))
 				if err == nil && p.ctx.Err() != nil {
@@ -312,7 +316,7 @@ func (p *WorkerPool) executeJob(workerID int, job Job) (result JobResult) {
 }
 
 func (p *WorkerPool) Submit(job Job) error {
-	if !p.running.Load() {
+	if !p.Running() {
 		return fmt.Errorf("worker pool is stopped")
 	}
 
@@ -343,11 +347,15 @@ func (p *WorkerPool) Results() <-chan JobResult {
 	return p.resultChan
 }
 
-func (p *WorkerPool) Stop() {
+// leaveRunning moves the pool from running to stopped. It returns false when it was not running.
+func (p *WorkerPool) leaveRunning() bool {
 	p.sizeMu.Lock()
-	stopped := p.running.CompareAndSwap(true, false)
-	p.sizeMu.Unlock()
-	if !stopped {
+	defer p.sizeMu.Unlock()
+	return p.state.CompareAndSwap(poolRunning, poolStopped)
+}
+
+func (p *WorkerPool) Stop() {
+	if !p.leaveRunning() {
 		return
 	}
 
@@ -357,7 +365,6 @@ func (p *WorkerPool) Stop() {
 	)
 
 	p.cancel()
-	close(p.jobQueue)
 	p.wg.Wait()
 	close(p.resultChan)
 
@@ -365,7 +372,7 @@ func (p *WorkerPool) Stop() {
 }
 
 func (p *WorkerPool) Running() bool {
-	return p.running.Load()
+	return p.state.Load() == poolRunning
 }
 
 func (p *WorkerPool) QueueSize() int {
@@ -386,7 +393,7 @@ func (p *WorkerPool) LogStatus() {
 		zap.Int("queue_size", p.QueueSize()),
 		zap.Int("active_workers", p.ActiveWorkers()),
 		zap.Int("queue_capacity", cap(p.jobQueue)),
-		zap.Bool("running", p.running.Load()),
+		zap.Bool("running", p.Running()),
 	)
 }
 
@@ -439,15 +446,13 @@ func (p *WorkerPool) Registry() *JobRegistry {
 }
 
 // GracefulStop performs graceful shutdown:
-// 1. Stops accepting new jobs (sets running to false)
+// 1. Stops accepting new jobs
 // 2. Waits for in-flight workers to finish (up to timeout)
 // 3. Drains channel buffer and returns those job IDs
 // The returned job IDs are jobs that were in the channel buffer but never executed.
+// Results() ends once the last worker has: after a timeout, that is after this returns.
 func (p *WorkerPool) GracefulStop(timeout time.Duration) []string {
-	p.sizeMu.Lock()
-	stopped := p.running.CompareAndSwap(true, false)
-	p.sizeMu.Unlock()
-	if !stopped {
+	if !p.leaveRunning() {
 		return nil
 	}
 
@@ -464,6 +469,7 @@ func (p *WorkerPool) GracefulStop(timeout time.Duration) []string {
 	done := make(chan struct{})
 	go func() {
 		p.wg.Wait()
+		close(p.resultChan)
 		close(done)
 	}()
 
@@ -483,9 +489,6 @@ func (p *WorkerPool) GracefulStop(timeout time.Duration) []string {
 	p.unstarted = nil
 	p.unstartedMu.Unlock()
 
-	close(p.jobQueue)
-	close(p.resultChan)
-
 	p.logger.Info("Worker pool graceful shutdown complete",
 		zap.Int("buffered_jobs_reclaimed", len(bufferedJobIDs)),
 	)
@@ -496,7 +499,7 @@ func (p *WorkerPool) GracefulStop(timeout time.Duration) []string {
 // DrainQueued removes the jobs waiting in the queue (not yet picked up by a worker) and returns
 // their IDs, without stopping the pool. Running jobs are not affected.
 func (p *WorkerPool) DrainQueued() []string {
-	if !p.running.Load() {
+	if !p.Running() {
 		return nil
 	}
 	return p.drainBuffer()
@@ -511,11 +514,9 @@ func (p *WorkerPool) drainBuffer() []string {
 	for {
 		select {
 		case job := <-p.jobQueue:
-			if job != nil {
-				jobIDs = append(jobIDs, job.GetID())
-				// Unregister from registry since we're reclaiming
-				p.registry.Unregister(job.GetID())
-			}
+			jobIDs = append(jobIDs, job.GetID())
+			// Unregister from registry since we're reclaiming
+			p.registry.Unregister(job.GetID())
 		default:
 			// Channel is empty
 			return jobIDs

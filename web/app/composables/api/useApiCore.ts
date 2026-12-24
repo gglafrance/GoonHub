@@ -54,6 +54,29 @@ export const useApiCore = () => {
         return readResponseBody(response);
     };
 
+    /** Request with the auth cookies: the decoded JSON (null without content), throws on errors. */
+    const request = async <T>(url: string, init: RequestInit = {}): Promise<T> => {
+        const response = await fetch(url, {
+            headers: getAuthHeaders(),
+            ...fetchOptions(),
+            ...init,
+        });
+        return handleResponse(response);
+    };
+
+    /** `request` with a method and a JSON body (none when undefined). */
+    const send = <T>(
+        method: string,
+        url: string,
+        body?: unknown,
+        init: RequestInit = {},
+    ): Promise<T> =>
+        request<T>(url, {
+            ...init,
+            method,
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+
     // Handle responses that may return 204 No Content
     const handleResponseWithNoContent = async (response: Response) => {
         if (response.status === 401) {
@@ -73,5 +96,7 @@ export const useApiCore = () => {
         getAuthHeaders,
         handleResponse,
         handleResponseWithNoContent,
+        request,
+        send,
     };
 };

@@ -4,12 +4,12 @@ package apperrors
 // These codes provide machine-readable error identification.
 const (
 	// General errors
-	CodeNotFound       = "NOT_FOUND"
-	CodeValidation     = "VALIDATION_ERROR"
-	CodeConflict       = "CONFLICT"
-	CodeInternal       = "INTERNAL_ERROR"
-	CodeForbidden      = "FORBIDDEN"
-	CodeUnauthorized   = "UNAUTHORIZED"
+	CodeNotFound        = "NOT_FOUND"
+	CodeValidation      = "VALIDATION_ERROR"
+	CodeConflict        = "CONFLICT"
+	CodeInternal        = "INTERNAL_ERROR"
+	CodeForbidden       = "FORBIDDEN"
+	CodeUnauthorized    = "UNAUTHORIZED"
 	CodeTooManyRequests = "TOO_MANY_REQUESTS"
 
 	// Auth errors

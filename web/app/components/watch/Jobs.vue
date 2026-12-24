@@ -84,68 +84,15 @@ const isCancellable = (status: string): boolean => {
     return status === 'running' || status === 'pending';
 };
 
-const phaseLabel = (phase: string): string => {
-    switch (phase) {
-        case 'metadata':
-            return 'Metadata';
-        case 'thumbnail':
-            return 'Thumbnail';
-        case 'sprites':
-            return 'Sprites';
-        case 'animated_thumbnails':
-            return 'Previews';
-        case 'fingerprint':
-            return 'Fingerprint';
-        case 'integrity':
-            return 'Integrity (quick)';
-        default:
-            return phase;
-    }
-};
-
-const phaseIcon = (phase: string): string => {
-    switch (phase) {
-        case 'metadata':
-            return 'heroicons:document-text';
-        case 'thumbnail':
-            return 'heroicons:photo';
-        case 'sprites':
-            return 'heroicons:squares-2x2';
-        case 'animated_thumbnails':
-            return 'heroicons:play-circle';
-        case 'fingerprint':
-            return 'heroicons:finger-print';
-        case 'integrity':
-            return 'heroicons:shield-check';
-        default:
-            return 'heroicons:cog-6-tooth';
-    }
-};
-
-const statusClass = (status: string): string => {
-    switch (status) {
-        case 'running':
-            return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-        case 'completed':
-            return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-        case 'failed':
-            return 'bg-lava/15 text-lava border-lava/30';
-        default:
-            return 'bg-white/5 text-dim border-white/10';
-    }
-};
-
-const formatDuration = (startedAt: string, completedAt?: string): string => {
-    const start = new Date(startedAt).getTime();
-    const end = completedAt ? new Date(completedAt).getTime() : Date.now();
-    const ms = end - start;
-    if (ms < 1000) return `${ms}ms`;
-    const seconds = Math.floor(ms / 1000);
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    const remainingSec = seconds % 60;
-    return `${minutes}m ${remainingSec}s`;
-};
+// The shared labels and colors, except what this tab shows its own way
+const jobs = useJobFormatting();
+const { formatDuration } = jobs;
+const phaseLabel = (phase: string): string =>
+    phase === 'integrity' ? 'Integrity (quick)' : jobs.phaseLabel(phase);
+const phaseIcon = (phase: string): string =>
+    phase === 'animated_thumbnails' ? 'heroicons:play-circle' : jobs.phaseIcon(phase);
+const statusClass = (status: string): string =>
+    jobs.statusClass(status === 'timed_out' ? 'cancelled' : status);
 
 const formatTime = (dateStr: string): string => formatDateTime(dateStr);
 

@@ -274,11 +274,23 @@ func TestGracefulStopFinishesComputedJobWithinGrace(t *testing.T) {
 	h.srv.FailNextCompletes(2) // the complete needs a few retries
 	a := h.srv.AddJob(workerproto.PhaseSprites, 1, src, videoInfo(10, false), spritesParams(1))
 	r := h.start(workerOpts{compute: fc.Run, storage: filepath.Dir(src), shutdownSec: 5})
-	fc.waitStarted(t, 10*time.Second)
-	time.Sleep(100 * time.Millisecond)
+	waitCompleteRefused(t, h.srv, 2)
 	r.stop(t, 10*time.Second)
 	if j := h.srv.Job(a); j.Status != fakeserver.Completed {
 		t.Fatalf("computed job should complete during the grace: %s releases %v", j.Status, j.Releases)
+	}
+}
+
+// waitCompleteRefused waits until the server refused one of the asked complete calls: the job is
+// computed and its completion is being retried.
+func waitCompleteRefused(t *testing.T, srv *fakeserver.Server, asked int) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for srv.PendingCompleteFailures() >= asked {
+		if time.Now().After(deadline) {
+			t.Fatal("the computed job was never reported")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
@@ -348,11 +360,7 @@ func TestCrashAfterComputeResumesUpload(t *testing.T) {
 	h.srv.FailNextCompletes(1000) // keeps the job in "completing"
 	id := h.srv.AddJob(workerproto.PhaseSprites, 1, src, videoInfo(10, false), spritesParams(1))
 	r := h.start(workerOpts{compute: fc.Run, storage: filepath.Dir(src)})
-	deadline := time.Now().Add(10 * time.Second)
-	for fc.finished.Load() == 0 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
-	time.Sleep(300 * time.Millisecond)
+	waitCompleteRefused(t, h.srv, 1000)
 	r.kill(t)
 	h.srv.FailNextCompletes(0)
 

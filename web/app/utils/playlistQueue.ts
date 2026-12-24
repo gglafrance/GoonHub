@@ -31,11 +31,6 @@ export interface PlayQueueHeader {
     icon: string | null;
 }
 
-/** Number of items of a playlist (scenes or markers, by kind). */
-export function playlistItemCount(detail: Pick<PlaylistDetail, 'kind' | 'scenes' | 'markers'>) {
-    return detail.kind === 'markers' ? (detail.markers?.length ?? 0) : detail.scenes.length;
-}
-
 /** The play queue of a playlist, in playlist order. */
 export function playlistQueueItems(
     detail: Pick<PlaylistDetail, 'kind' | 'scenes' | 'markers'>,

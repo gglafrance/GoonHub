@@ -1,7 +1,10 @@
 package streaming
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"time"
 
 	"goonhub/internal/config"
@@ -48,11 +51,6 @@ func (m *Manager) MaxRangeSize() int64 {
 	return m.maxRange
 }
 
-// PathCache returns the path cache for scene file paths.
-func (m *Manager) PathCache() *PathCache {
-	return m.pathCache
-}
-
 // GetScenePath retrieves the stored path for a scene, using cache when possible.
 // Returns the path and nil if found, empty string and error if not found or on DB error.
 func (m *Manager) GetScenePath(sceneID uint) (string, error) {
@@ -76,6 +74,24 @@ func (m *Manager) GetScenePath(sceneID uint) (string, error) {
 	return scene.StoredPath, nil
 }
 
+// OpenSceneFile opens the video of a scene and returns it with its path, given the path
+// GetScenePath returned. When the file is gone from a cached path, the path is read again from
+// the database: a scan stores the new path of a moved file, and the old one would otherwise be
+// served as missing until its cache entry expires.
+func (m *Manager) OpenSceneFile(sceneID uint, path string) (*os.File, string, error) {
+	file, err := os.Open(path)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		return file, path, err
+	}
+	m.pathCache.Invalidate(sceneID)
+	current, dbErr := m.GetScenePath(sceneID)
+	if dbErr != nil || current == path {
+		return nil, path, err
+	}
+	file, err = os.Open(current)
+	return file, current, err
+}
+
 // GetScene loads a scene (not cached: the conversion needs its codecs and duration, and
 // is started far less often than the range requests of direct streams).
 func (m *Manager) GetScene(sceneID uint) (*data.Scene, error) {
@@ -87,12 +103,6 @@ func (m *Manager) GetScene(sceneID uint) (*data.Scene, error) {
 		return nil, fmt.Errorf("scene %d not found", sceneID)
 	}
 	return scene, nil
-}
-
-// InvalidateScenePath removes a scene from the path cache.
-// Call this when a scene's stored path is updated.
-func (m *Manager) InvalidateScenePath(sceneID uint) {
-	m.pathCache.Invalidate(sceneID)
 }
 
 // Stats returns combined statistics from all components.

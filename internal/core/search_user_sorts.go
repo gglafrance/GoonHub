@@ -93,15 +93,6 @@ func (s *SearchService) userSortKeys(params data.SceneSearchParams, ids []uint) 
 	return map[uint]float64{}, nil
 }
 
-// handleUserSort orders all matching IDs by the user's interaction, then paginates.
-func (s *SearchService) handleUserSort(allIDs []uint, params data.SceneSearchParams) (*SearchResult, error) {
-	page, err := s.userSortPage(allIDs, params)
-	if err != nil {
-		return nil, err
-	}
-	return s.scenesOfPage(page)
-}
-
 // userSortPage is the page of IDs of handleUserSort.
 func (s *SearchService) userSortPage(allIDs []uint, params data.SceneSearchParams) (*SearchIDsResult, error) {
 	keys, err := s.userSortKeys(params, allIDs)

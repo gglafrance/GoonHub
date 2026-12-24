@@ -296,7 +296,7 @@ GOONHUB_AUTH_PASETO_SECRET=$(openssl rand -base64 32 | head -c 32) \
 ./goonhub
 ```
 
-See [`docker/config.prod.yaml`](docker/config.prod.yaml) for all available configuration options.
+See [`docker/config.yaml`](docker/config.yaml) for all available configuration options.
 
 ---
 

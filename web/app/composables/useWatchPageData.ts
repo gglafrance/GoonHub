@@ -142,6 +142,66 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         return request;
     }
 
+    // Each part of the page takes the answer of its request; a failure leaves it as it is
+    async function applyMarkers(request: ReturnType<typeof fetchMarkers>): Promise<void> {
+        try {
+            markers.value = (await request).markers || [];
+        } catch {
+            // Silent fail - markers are optional
+        }
+    }
+
+    async function applyResume(request: ReturnType<typeof getResumePosition>): Promise<void> {
+        try {
+            const { position } = await request;
+            resumePosition.value = position > 0 ? position : 0;
+        } catch {
+            // Silent fail - resume is optional
+        }
+    }
+
+    async function applyInteractions(
+        request: ReturnType<typeof fetchSceneInteractions>,
+    ): Promise<void> {
+        try {
+            const res = await request;
+            interactions.value = {
+                rating: res.rating || 0,
+                liked: res.liked || false,
+                jizzed_count: res.jizzed_count || 0,
+            };
+        } catch {
+            // Silent fail
+        }
+    }
+
+    async function applyStudio(request: ReturnType<typeof fetchSceneStudio>): Promise<void> {
+        try {
+            studio.value = (await request).data || null;
+        } catch (err: unknown) {
+            // 404 means no studio assigned, that's fine; other errors silently fail
+            if (err instanceof Error && err.message.includes('not found')) {
+                studio.value = null;
+            }
+        }
+    }
+
+    async function applyTags(request: ReturnType<typeof fetchSceneTags>): Promise<void> {
+        try {
+            tags.value = (await request).data || [];
+        } catch {
+            // Silent fail
+        }
+    }
+
+    async function applyActors(request: ReturnType<typeof fetchSceneActors>): Promise<void> {
+        try {
+            actors.value = (await request).data || [];
+        } catch {
+            // Silent fail
+        }
+    }
+
     // P1: Player experience - markers + resume position. Requested together with the scene,
     // applied once it is loaded (nothing when it fails, as when they were requested after it).
     async function loadP1(sceneLoaded: Promise<boolean>): Promise<void> {
@@ -150,23 +210,7 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         if (!(await sceneLoaded)) return;
         loading.player = true;
 
-        const markersPromise = markersRequest
-            .then((data) => {
-                markers.value = data.markers || [];
-            })
-            .catch(() => {
-                // Silent fail - markers are optional
-            });
-
-        const resumePromise = resumeRequest
-            .then((res) => {
-                resumePosition.value = res.position > 0 ? res.position : 0;
-            })
-            .catch(() => {
-                // Silent fail - resume is optional
-            });
-
-        await Promise.all([markersPromise, resumePromise]);
+        await Promise.all([applyMarkers(markersRequest), applyResume(resumeRequest)]);
         loading.player = false;
     }
 
@@ -180,47 +224,12 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
         if (!(await sceneLoaded)) return;
         loading.details = true;
 
-        const interactionsPromise = interactionsRequest
-            .then((res) => {
-                interactions.value = {
-                    rating: res.rating || 0,
-                    liked: res.liked || false,
-                    jizzed_count: res.jizzed_count || 0,
-                };
-            })
-            .catch(() => {
-                // Silent fail
-            });
-
-        const studioPromise = studioRequest
-            .then((res) => {
-                studio.value = res.data || null;
-            })
-            .catch((err: unknown) => {
-                // 404 means no studio assigned, that's fine
-                if (err instanceof Error && err.message.includes('not found')) {
-                    studio.value = null;
-                }
-                // Other errors silently fail
-            });
-
-        const tagsPromise = tagsRequest
-            .then((res) => {
-                tags.value = res.data || [];
-            })
-            .catch(() => {
-                // Silent fail
-            });
-
-        const actorsPromise = actorsRequest
-            .then((res) => {
-                actors.value = res.data || [];
-            })
-            .catch(() => {
-                // Silent fail
-            });
-
-        await Promise.all([interactionsPromise, studioPromise, tagsPromise, actorsPromise]);
+        await Promise.all([
+            applyInteractions(interactionsRequest),
+            applyStudio(studioRequest),
+            applyTags(tagsRequest),
+            applyActors(actorsRequest),
+        ]);
         loading.details = false;
     }
 
@@ -297,56 +306,11 @@ export function useWatchPageData(sceneId: Ref<number>): WatchPageData {
     }
 
     // Individual refresh functions for child components
-    async function refreshMarkers(): Promise<void> {
-        try {
-            const data = await fetchMarkers(sceneId.value);
-            markers.value = data.markers || [];
-        } catch {
-            // Silent fail
-        }
-    }
-
-    async function refreshStudio(): Promise<void> {
-        try {
-            const res = await fetchSceneStudio(sceneId.value);
-            studio.value = res.data || null;
-        } catch (err: unknown) {
-            if (err instanceof Error && err.message.includes('not found')) {
-                studio.value = null;
-            }
-        }
-    }
-
-    async function refreshTags(): Promise<void> {
-        try {
-            const res = await fetchSceneTags(sceneId.value);
-            tags.value = res.data || [];
-        } catch {
-            // Silent fail
-        }
-    }
-
-    async function refreshActors(): Promise<void> {
-        try {
-            const res = await fetchSceneActors(sceneId.value);
-            actors.value = res.data || [];
-        } catch {
-            // Silent fail
-        }
-    }
-
-    async function refreshInteractions(): Promise<void> {
-        try {
-            const res = await fetchSceneInteractions(sceneId.value);
-            interactions.value = {
-                rating: res.rating || 0,
-                liked: res.liked || false,
-                jizzed_count: res.jizzed_count || 0,
-            };
-        } catch {
-            // Silent fail
-        }
-    }
+    const refreshMarkers = () => applyMarkers(fetchMarkers(sceneId.value));
+    const refreshStudio = () => applyStudio(fetchSceneStudio(sceneId.value));
+    const refreshTags = () => applyTags(fetchSceneTags(sceneId.value));
+    const refreshActors = () => applyActors(fetchSceneActors(sceneId.value));
+    const refreshInteractions = () => applyInteractions(fetchSceneInteractions(sceneId.value));
 
     // Setters for optimistic updates
     function setScene(newScene: Scene): void {
