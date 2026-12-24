@@ -331,12 +331,6 @@ func matchCopy(path string, size int64, idx *scanLookupIndex, hashes *oshashCach
 
 // runScan performs the actual scan operation
 func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
-	defer func() {
-		s.mu.Lock()
-		s.cancelFunc = nil
-		s.mu.Unlock()
-	}()
-
 	// Get all storage paths
 	paths, err := s.storagePathService.List()
 	if err != nil {
@@ -878,6 +872,13 @@ func (s *ScanService) flushScanProgressToDB(scan *data.ScanHistory) {
 func (s *ScanService) completeScan(scan *data.ScanHistory, status string, errorMessage string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// Only the current scan releases the cancel function: the next scan can start from here on,
+	// and sets its own.
+	if s.currentScan == scan && s.cancelFunc != nil {
+		s.cancelFunc()
+		s.cancelFunc = nil
+	}
 
 	now := time.Now()
 	scan.Status = status
