@@ -89,18 +89,15 @@ type UpdateActorInput struct {
 }
 
 func (s *ActorService) Create(input CreateActorInput) (*data.Actor, error) {
-	if input.Name == "" {
-		return nil, apperrors.NewValidationErrorWithField("name", "actor name is required")
-	}
-	if len(input.Name) > 255 {
-		return nil, apperrors.NewValidationErrorWithField("name", "actor name must be 255 characters or less")
+	if err := s.names().validate(input.Name); err != nil {
+		return nil, err
 	}
 	if input.Strict {
-		if err := s.checkNameFree(0, input.Name); err != nil {
+		if err := s.names().checkFree(0, input.Name); err != nil {
 			return nil, err
 		}
 	}
-	aliases, err := s.prepareAliases(0, input.Name, input.Aliases, input.Strict)
+	aliases, err := s.names().prepareAliases(0, input.Name, input.Aliases, input.Strict)
 	if err != nil {
 		return nil, err
 	}
@@ -172,27 +169,21 @@ func (s *ActorService) GetByUUID(uuid string) (*data.ActorWithCount, error) {
 }
 
 func (s *ActorService) Update(id uint, input UpdateActorInput) (*data.Actor, error) {
-	actor, err := s.actorRepo.GetByID(id)
+	actor, err := s.GetByID(id)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrActorNotFound(id)
-		}
-		return nil, apperrors.NewInternalError("failed to find actor", err)
+		return nil, err
 	}
 
 	nameChanged := false
 	oldAliases := append([]string{}, actor.Aliases...)
 	if input.Name != nil {
-		if *input.Name == "" {
-			return nil, apperrors.NewValidationErrorWithField("name", "actor name is required")
-		}
-		if len(*input.Name) > 255 {
-			return nil, apperrors.NewValidationErrorWithField("name", "actor name must be 255 characters or less")
+		if err := s.names().validate(*input.Name); err != nil {
+			return nil, err
 		}
 		if actor.Name != *input.Name {
 			nameChanged = true
 			if input.Strict {
-				if err := s.checkNameFree(id, *input.Name); err != nil {
+				if err := s.names().checkFree(id, *input.Name); err != nil {
 					return nil, err
 				}
 			}
@@ -260,7 +251,7 @@ func (s *ActorService) Update(id uint, input UpdateActorInput) (*data.Actor, err
 		actor.SameSexOnly = *input.SameSexOnly
 	}
 	if input.Aliases != nil {
-		aliases, err := s.prepareAliases(id, actor.Name, *input.Aliases, input.Strict)
+		aliases, err := s.names().prepareAliases(id, actor.Name, *input.Aliases, input.Strict)
 		if err != nil {
 			return nil, err
 		}
@@ -367,11 +358,8 @@ func (s *ActorService) reindexActorScenes(actorID uint) {
 const actorReindexBatch = 500
 
 func (s *ActorService) Delete(id uint) error {
-	if _, err := s.actorRepo.GetByID(id); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return apperrors.ErrActorNotFound(id)
-		}
-		return apperrors.NewInternalError("failed to find actor", err)
+	if _, err := s.GetByID(id); err != nil {
+		return err
 	}
 
 	if err := s.actorRepo.Delete(id); err != nil {
@@ -397,22 +385,16 @@ func (s *ActorService) List(page, limit int, query, sort string, genders []strin
 }
 
 func (s *ActorService) GetSceneActors(sceneID uint) ([]data.Actor, error) {
-	if _, err := s.sceneRepo.GetByID(sceneID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrSceneNotFound(sceneID)
-		}
-		return nil, apperrors.NewInternalError("failed to find scene", err)
+	if _, err := findScene(s.sceneRepo, sceneID); err != nil {
+		return nil, err
 	}
 
 	return s.actorRepo.GetSceneActors(sceneID)
 }
 
 func (s *ActorService) SetSceneActors(sceneID uint, actorIDs []uint) ([]data.Actor, error) {
-	if _, err := s.sceneRepo.GetByID(sceneID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrSceneNotFound(sceneID)
-		}
-		return nil, apperrors.NewInternalError("failed to find scene", err)
+	if _, err := findScene(s.sceneRepo, sceneID); err != nil {
+		return nil, err
 	}
 
 	if err := s.actorRepo.SetSceneActors(sceneID, actorIDs); err != nil {
@@ -462,23 +444,17 @@ func (s *ActorService) GetActorScenes(actorID uint, page, limit int) ([]data.Sce
 		limit = 20
 	}
 
-	if _, err := s.actorRepo.GetByID(actorID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, 0, apperrors.ErrActorNotFound(actorID)
-		}
-		return nil, 0, apperrors.NewInternalError("failed to find actor", err)
+	if _, err := s.GetByID(actorID); err != nil {
+		return nil, 0, err
 	}
 
 	return s.actorRepo.GetActorScenes(actorID, page, limit)
 }
 
 func (s *ActorService) UpdateImageURL(id uint, imageURL string) (*data.Actor, error) {
-	actor, err := s.actorRepo.GetByID(id)
+	actor, err := s.GetByID(id)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrActorNotFound(id)
-		}
-		return nil, apperrors.NewInternalError("failed to find actor", err)
+		return nil, err
 	}
 
 	actor.ImageURL = imageURL
