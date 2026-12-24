@@ -10,7 +10,6 @@ const emit = defineEmits<{
 }>();
 
 const { fetchLabelTags, setLabelTags } = useApiMarkers();
-const { fetchTags } = useApiTags();
 // Labels and their default tags are server-wide: editing them needs marker_labels:manage
 const perms = useMyPermissions();
 const canEdit = computed(() => perms.has('marker_labels:manage'));
@@ -18,15 +17,12 @@ const canEdit = computed(() => perms.has('marker_labels:manage'));
 const loading = ref(false);
 const saving = ref(false);
 const error = ref<string | null>(null);
-const allTags = ref<Tag[]>([]);
-const allTagsLoaded = ref(false);
-const loadingAllTags = ref(false);
 const labelTags = ref<Tag[]>([]);
-const showTagPicker = ref(false);
 const anchorRef = ref<HTMLElement | null>(null);
 
-const availableTags = computed(() =>
-    allTags.value.filter((t) => !labelTags.value.some((lt) => lt.id === t.id)),
+const { availableTags, loadingAllTags, showTagPicker, onAddTagClick } = useAddTagPicker(
+    labelTags,
+    error,
 );
 
 onMounted(() => {
@@ -51,30 +47,6 @@ async function loadLabelTags() {
     } finally {
         loading.value = false;
     }
-}
-
-async function loadAllTags() {
-    if (allTagsLoaded.value || loadingAllTags.value) return;
-    loadingAllTags.value = true;
-
-    try {
-        const res = await fetchTags();
-        allTags.value = res.data || [];
-        allTagsLoaded.value = true;
-    } catch (err: unknown) {
-        error.value = err instanceof Error ? err.message : 'Failed to load tags';
-    } finally {
-        loadingAllTags.value = false;
-    }
-}
-
-async function onAddTagClick() {
-    if (showTagPicker.value) {
-        showTagPicker.value = false;
-        return;
-    }
-    await loadAllTags();
-    showTagPicker.value = true;
 }
 
 async function addTag(tagId: number) {

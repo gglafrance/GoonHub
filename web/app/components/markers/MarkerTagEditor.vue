@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { MarkerTagInfo } from '~/types/marker';
-import type { Tag } from '~/types/tag';
 
 const props = defineProps<{
     markerId: number;
@@ -10,21 +9,16 @@ const props = defineProps<{
 }>();
 
 const { fetchMarkerTags, setMarkerTags } = useApiMarkers();
-const { fetchTags } = useApiTags();
 
 const loading = ref(false);
 const saving = ref(false);
 const error = ref<string | null>(null);
 const markerTags = ref<MarkerTagInfo[]>([]);
-const allTags = ref<Tag[]>([]);
-const allTagsLoaded = ref(false);
-const loadingAllTags = ref(false);
-const showTagPicker = ref(false);
 const anchorRef = ref<HTMLElement | null>(null);
 
-// Tags that can be added (not already on the marker)
-const availableTags = computed(() =>
-    allTags.value.filter((t) => !markerTags.value.some((mt) => mt.id === t.id)),
+const { availableTags, loadingAllTags, showTagPicker, onAddTagClick } = useAddTagPicker(
+    markerTags,
+    error,
 );
 
 // Individual (non-label) tags that can be removed
@@ -65,30 +59,6 @@ async function loadMarkerTags() {
     } finally {
         loading.value = false;
     }
-}
-
-async function loadAllTags() {
-    if (allTagsLoaded.value || loadingAllTags.value) return;
-    loadingAllTags.value = true;
-
-    try {
-        const res = await fetchTags();
-        allTags.value = res.data || [];
-        allTagsLoaded.value = true;
-    } catch (err: unknown) {
-        error.value = err instanceof Error ? err.message : 'Failed to load tags';
-    } finally {
-        loadingAllTags.value = false;
-    }
-}
-
-async function onAddTagClick() {
-    if (showTagPicker.value) {
-        showTagPicker.value = false;
-        return;
-    }
-    await loadAllTags();
-    showTagPicker.value = true;
 }
 
 async function addTag(tagId: number) {
