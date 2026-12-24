@@ -66,7 +66,7 @@ func (s *JobHistoryService) RecordJobStart(jobID string, sceneID uint, sceneTitl
 		SceneID:    sceneID,
 		SceneTitle: sceneTitle,
 		Phase:      phase,
-		Status:     "running",
+		Status:     data.JobStatusRunning,
 		StartedAt:  now,
 		CreatedAt:  now,
 	}
@@ -107,7 +107,7 @@ func (s *JobHistoryService) recordInterrupted(jobID string) {
 // RecordJobComplete records the success of a job and forgets the failures of its (scene, phase).
 func (s *JobHistoryService) RecordJobComplete(jobID string, sceneID uint, phase string) {
 	now := time.Now()
-	if err := s.repo.UpdateStatus(jobID, "completed", nil, &now); err != nil {
+	if err := s.repo.UpdateStatus(jobID, data.JobStatusCompleted, nil, &now); err != nil {
 		s.logger.Error("Failed to record job completion",
 			zap.String("job_id", jobID),
 			zap.Error(err),
@@ -121,7 +121,7 @@ func (s *JobHistoryService) RecordJobComplete(jobID string, sceneID uint, phase 
 func (s *JobHistoryService) RecordJobFailed(jobID string, jobErr error) {
 	now := time.Now()
 	errMsg := jobErr.Error()
-	if err := s.repo.UpdateStatus(jobID, "failed", &errMsg, &now); err != nil {
+	if err := s.repo.UpdateStatus(jobID, data.JobStatusFailed, &errMsg, &now); err != nil {
 		s.logger.Error("Failed to record job failure",
 			zap.String("job_id", jobID),
 			zap.Error(err),
@@ -136,7 +136,7 @@ func (s *JobHistoryService) RecordJobCancelled(jobID string) {
 	}
 	now := time.Now()
 	errMsg := "job was cancelled"
-	if err := s.repo.UpdateStatus(jobID, "cancelled", &errMsg, &now); err != nil {
+	if err := s.repo.UpdateStatus(jobID, data.JobStatusCancelled, &errMsg, &now); err != nil {
 		s.logger.Error("Failed to record job cancellation",
 			zap.String("job_id", jobID),
 			zap.Error(err),
@@ -147,7 +147,7 @@ func (s *JobHistoryService) RecordJobCancelled(jobID string) {
 func (s *JobHistoryService) RecordJobTimedOut(jobID string) {
 	now := time.Now()
 	errMsg := "job timed out"
-	if err := s.repo.UpdateStatus(jobID, "timed_out", &errMsg, &now); err != nil {
+	if err := s.repo.UpdateStatus(jobID, data.JobStatusTimedOut, &errMsg, &now); err != nil {
 		s.logger.Error("Failed to record job timeout",
 			zap.String("job_id", jobID),
 			zap.Error(err),
@@ -226,7 +226,7 @@ func (s *JobHistoryService) RecordJobStartWithRetry(jobID string, sceneID uint, 
 		SceneID:     sceneID,
 		SceneTitle:  sceneTitle,
 		Phase:       phase,
-		Status:      "running",
+		Status:      data.JobStatusRunning,
 		StartedAt:   now,
 		CreatedAt:   now,
 		MaxRetries:  maxRetries,
@@ -284,14 +284,14 @@ func (s *JobHistoryService) RecordJobFailedWithRetry(jobID string, sceneID uint,
 			zap.Error(err),
 		)
 		// Fall back to basic failure recording
-		if updateErr := s.repo.UpdateStatus(jobID, "failed", &errMsg, &now); updateErr != nil {
+		if updateErr := s.repo.UpdateStatus(jobID, data.JobStatusFailed, &errMsg, &now); updateErr != nil {
 			s.logger.Error("Failed to record job failure", zap.String("job_id", jobID), zap.Error(updateErr))
 		}
 		return
 	}
 
 	// Update status to failed
-	if err := s.repo.UpdateStatus(jobID, "failed", &errMsg, &now); err != nil {
+	if err := s.repo.UpdateStatus(jobID, data.JobStatusFailed, &errMsg, &now); err != nil {
 		s.logger.Error("Failed to record job failure",
 			zap.String("job_id", jobID),
 			zap.Error(err),

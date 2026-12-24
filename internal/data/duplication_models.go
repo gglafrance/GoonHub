@@ -2,6 +2,14 @@ package data
 
 import "time"
 
+// Statuses of a duplicate group. A new match brings a resolved or dismissed group back to
+// unresolved (core/matching_service.go).
+const (
+	DuplicateGroupStatusUnresolved = "unresolved"
+	DuplicateGroupStatusResolved   = "resolved"
+	DuplicateGroupStatusDismissed  = "dismissed"
+)
+
 type DuplicateGroup struct {
 	ID          uint                   `gorm:"primaryKey" json:"id"`
 	Status      string                 `gorm:"size:20;not null;default:'unresolved'" json:"status"`

@@ -38,6 +38,31 @@ const (
 	torrentMaxImportExtension = 50
 )
 
+// States of a TorrentLinkTask: idle (none, or refused by a full queue), then queued by a request,
+// running in the link worker, and done or failed. Only an idle or ended task leaves room for the
+// next one (claimTask).
+const (
+	linkTaskIdle    = "idle"
+	linkTaskQueued  = "queued"
+	linkTaskRunning = "running"
+	linkTaskDone    = "done"
+	linkTaskFailed  = "failed"
+)
+
+// Kinds of a TorrentLinkTask
+const (
+	linkTaskKindLink   = "link"
+	linkTaskKindVerify = "verify"
+)
+
+// Kinds of a linkJob
+const (
+	linkJobSync     = "sync" // the pass that follows a sync, not a task
+	linkJobRun      = "run"
+	linkJobVerify   = "verify"
+	linkJobFinalize = "finalize" // end of an adoption
+)
+
 // TorrentLinkTask is the state of the last link or verify job of a torrent.
 type TorrentLinkTask struct {
 	State      string     `json:"state"` // idle, queued, running, done, failed
@@ -103,7 +128,7 @@ type TorrentLinkImporter interface {
 
 // linkJob is one unit of work of the link worker.
 type linkJob struct {
-	kind        string // sync, run, verify, finalize
+	kind        string // linkJob*
 	torrentDBID uint
 	hash        string
 	deep        bool
@@ -358,7 +383,7 @@ func (s *TorrentLinkService) onSync(_ context.Context, snap *TorrentSnapshot) {
 		}
 		s.filesSeen[hash], s.lastSyncLink[hash] = lt.FilesSyncedAt, now
 		s.queuedSync[lt.DBID] = true
-		queue = append(queue, linkJob{kind: "sync", torrentDBID: lt.DBID, hash: hash})
+		queue = append(queue, linkJob{kind: linkJobSync, torrentDBID: lt.DBID, hash: hash})
 	}
 	s.mu.Unlock()
 	for _, j := range queue {
@@ -404,21 +429,21 @@ func (s *TorrentLinkService) runJobs(ctx context.Context) {
 
 func (s *TorrentLinkService) runJob(ctx context.Context, j linkJob) {
 	switch j.kind {
-	case "sync":
+	case linkJobSync:
 		s.mu.Lock()
 		delete(s.queuedSync, j.torrentDBID)
 		s.mu.Unlock()
 		if _, err := s.linkTorrent(ctx, j.torrentDBID, false, false, nil); err != nil && ctx.Err() == nil {
 			s.logger.Debug("Torrent link pass failed", zap.Uint("torrent", j.torrentDBID), zap.Error(err))
 		}
-	case "run":
-		s.setTask(j.torrentDBID, TorrentLinkTask{State: "running", Kind: "link"})
+	case linkJobRun:
+		s.setTask(j.torrentDBID, TorrentLinkTask{State: linkTaskRunning, Kind: linkTaskKindLink})
 		counts := &linkCounts{}
 		n, err := s.linkTorrent(ctx, j.torrentDBID, j.deep, j.recheck, counts)
-		s.finishTask(j.torrentDBID, "link", counts.checked, n, err)
-	case "verify":
+		s.finishTask(j.torrentDBID, linkTaskKindLink, counts.checked, n, err)
+	case linkJobVerify:
 		s.runVerify(ctx, j)
-	case "finalize":
+	case linkJobFinalize:
 		s.finalizeAdoption(ctx, j.hash)
 	}
 }
@@ -427,6 +452,18 @@ func (s *TorrentLinkService) setTask(id uint, t TorrentLinkTask) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tasks[id] = &t
+}
+
+// claimTask records t as the task of a torrent, unless one is already queued or running: it then
+// returns that one and false.
+func (s *TorrentLinkService) claimTask(id uint, t TorrentLinkTask) (TorrentLinkTask, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, ok := s.tasks[id]; ok && (current.State == linkTaskQueued || current.State == linkTaskRunning) {
+		return *current, false
+	}
+	s.tasks[id] = &t
+	return t, true
 }
 
 func (s *TorrentLinkService) updateTask(id uint, fn func(t *TorrentLinkTask)) {
@@ -439,9 +476,9 @@ func (s *TorrentLinkService) updateTask(id uint, fn func(t *TorrentLinkTask)) {
 
 func (s *TorrentLinkService) finishTask(id uint, kind string, done, linked int, err error) {
 	now := s.now()
-	t := TorrentLinkTask{State: "done", Kind: kind, Done: done, Total: done, Linked: linked, FinishedAt: &now}
+	t := TorrentLinkTask{State: linkTaskDone, Kind: kind, Done: done, Total: done, Linked: linked, FinishedAt: &now}
 	if err != nil {
-		t.State, t.Error = "failed", err.Error()
+		t.State, t.Error = linkTaskFailed, err.Error()
 	}
 	s.setTask(id, t)
 }
@@ -452,7 +489,7 @@ func (s *TorrentLinkService) task(id uint) TorrentLinkTask {
 	if t, ok := s.tasks[id]; ok {
 		return *t
 	}
-	return TorrentLinkTask{State: "idle"}
+	return TorrentLinkTask{State: linkTaskIdle}
 }
 
 // ---- linking engine ----
@@ -779,12 +816,11 @@ func (s *TorrentLinkService) RunLink(id uint, deep, recheck bool) (*TorrentLinkT
 	if err != nil {
 		return nil, err
 	}
-	if t := s.task(row.ID); t.State == "queued" || t.State == "running" {
+	if t, ok := s.claimTask(row.ID, TorrentLinkTask{State: linkTaskQueued, Kind: linkTaskKindLink}); !ok {
 		return &t, nil
 	}
-	s.setTask(row.ID, TorrentLinkTask{State: "queued", Kind: "link"})
-	if !s.enqueue(linkJob{kind: "run", torrentDBID: row.ID, deep: deep, recheck: recheck}) {
-		s.setTask(row.ID, TorrentLinkTask{State: "idle"})
+	if !s.enqueue(linkJob{kind: linkJobRun, torrentDBID: row.ID, deep: deep, recheck: recheck}) {
+		s.setTask(row.ID, TorrentLinkTask{State: linkTaskIdle})
 		return nil, apperrors.NewConflictError("torrent", "the link queue is full, try again later")
 	}
 	t := s.task(row.ID)
@@ -806,12 +842,11 @@ func (s *TorrentLinkService) Verify(id uint, indexes []int, level string) (*Torr
 	if err != nil {
 		return nil, err
 	}
-	if t := s.task(row.ID); t.State == "queued" || t.State == "running" {
+	if _, ok := s.claimTask(row.ID, TorrentLinkTask{State: linkTaskQueued, Kind: linkTaskKindVerify, Total: len(indexes)}); !ok {
 		return nil, apperrors.NewConflictError("torrent", "a link task of this torrent is already running")
 	}
-	s.setTask(row.ID, TorrentLinkTask{State: "queued", Kind: "verify", Total: len(indexes)})
-	if !s.enqueue(linkJob{kind: "verify", torrentDBID: row.ID, indexes: append([]int(nil), indexes...), full: level == data.TorrentLinkLevelFull}) {
-		s.setTask(row.ID, TorrentLinkTask{State: "idle"})
+	if !s.enqueue(linkJob{kind: linkJobVerify, torrentDBID: row.ID, indexes: append([]int(nil), indexes...), full: level == data.TorrentLinkLevelFull}) {
+		s.setTask(row.ID, TorrentLinkTask{State: linkTaskIdle})
 		return nil, apperrors.NewConflictError("torrent", "the link queue is full, try again later")
 	}
 	t := s.task(row.ID)
@@ -821,7 +856,7 @@ func (s *TorrentLinkService) Verify(id uint, indexes []int, level string) (*Torr
 // runVerify verifies the linked files of a verify job against their library files.
 func (s *TorrentLinkService) runVerify(ctx context.Context, j linkJob) {
 	id := j.torrentDBID
-	s.updateTask(id, func(t *TorrentLinkTask) { t.State = "running" })
+	s.updateTask(id, func(t *TorrentLinkTask) { t.State = linkTaskRunning })
 	err := func() error {
 		row, err := s.torrents.GetByID(id)
 		if err != nil {
@@ -895,9 +930,9 @@ func (s *TorrentLinkService) runVerify(ctx context.Context, j linkJob) {
 	}()
 	now := s.now()
 	s.updateTask(id, func(t *TorrentLinkTask) {
-		t.State, t.FinishedAt = "done", &now
+		t.State, t.FinishedAt = linkTaskDone, &now
 		if err != nil {
-			t.State, t.Error = "failed", err.Error()
+			t.State, t.Error = linkTaskFailed, err.Error()
 		}
 	})
 }

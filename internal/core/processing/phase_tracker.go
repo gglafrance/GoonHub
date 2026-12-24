@@ -3,6 +3,7 @@ package processing
 import (
 	"fmt"
 	"goonhub/internal/data"
+	"maps"
 	"sync"
 )
 
@@ -12,19 +13,29 @@ type PhaseTracker struct {
 	duplicationEnabled bool
 	triggerCache       []data.TriggerConfigRecord
 	triggerCacheMu     sync.RWMutex
-	phases             sync.Map // map[sceneID uint]*PhaseState
+
+	phasesMu sync.Mutex
+	phases   map[uint]PhaseState // by scene, from its metadata to its last awaited phase
 }
+
+// PhaseState is the set of phases done since the metadata of a scene
+type PhaseState map[string]bool
+
+// awaitedPhases are the phases a scene waits for, when they follow the metadata, before it is
+// completed. The integrity check is not one of them.
+var awaitedPhases = map[string]bool{data.PhaseThumbnail: true, data.PhaseSprites: true, data.PhaseAnimatedThumbnails: true, data.PhaseFingerprint: true}
 
 // NewPhaseTracker creates a new PhaseTracker
 func NewPhaseTracker(triggerConfigRepo data.TriggerConfigRepository, duplicationEnabled bool) *PhaseTracker {
 	return &PhaseTracker{
 		triggerConfigRepo:  triggerConfigRepo,
 		duplicationEnabled: duplicationEnabled,
+		phases:             map[uint]PhaseState{},
 	}
 }
 
 func (pt *PhaseTracker) isPhaseEnabled(phase string) bool {
-	return phase != "fingerprint" || pt.duplicationEnabled
+	return phase != data.PhaseFingerprint || pt.duplicationEnabled
 }
 
 // RefreshTriggerCache reloads the trigger configuration from the database
@@ -84,89 +95,57 @@ func (pt *PhaseTracker) GetPhasesTriggeredAfter(completedPhase string) []string 
 	return phases
 }
 
-// InitPhaseState initializes phase state tracking for a scene
+// InitPhaseState starts following the phases of a scene after its metadata
 func (pt *PhaseTracker) InitPhaseState(sceneID uint) {
-	pt.phases.Store(sceneID, &PhaseState{})
+	pt.phasesMu.Lock()
+	defer pt.phasesMu.Unlock()
+	pt.phases[sceneID] = PhaseState{}
 }
 
-// GetPhaseState retrieves the phase state for a scene
-func (pt *PhaseTracker) GetPhaseState(sceneID uint) (*PhaseState, bool) {
-	val, ok := pt.phases.Load(sceneID)
-	if !ok {
-		return nil, false
-	}
-	return val.(*PhaseState), true
+// GetPhaseState returns the phases done for a scene; false when the scene is not followed
+func (pt *PhaseTracker) GetPhaseState(sceneID uint) (PhaseState, bool) {
+	pt.phasesMu.Lock()
+	defer pt.phasesMu.Unlock()
+	state, ok := pt.phases[sceneID]
+	return maps.Clone(state), ok
 }
 
 // MarkPhaseComplete marks a phase as complete for a scene
 func (pt *PhaseTracker) MarkPhaseComplete(sceneID uint, phase string) {
-	val, ok := pt.phases.Load(sceneID)
-	if !ok {
-		return
-	}
-	state := val.(*PhaseState)
-	switch phase {
-	case "thumbnail":
-		state.ThumbnailDone = true
-	case "sprites":
-		state.SpritesDone = true
-	case "animated_thumbnails":
-		state.AnimatedThumbnailsDone = true
-	case "fingerprint":
-		state.FingerprintDone = true
+	pt.phasesMu.Lock()
+	defer pt.phasesMu.Unlock()
+	if state, ok := pt.phases[sceneID]; ok {
+		state[phase] = true
 	}
 }
 
 // ClearPhaseState removes phase state tracking for a scene
 func (pt *PhaseTracker) ClearPhaseState(sceneID uint) {
-	pt.phases.Delete(sceneID)
+	pt.phasesMu.Lock()
+	defer pt.phasesMu.Unlock()
+	delete(pt.phases, sceneID)
 }
 
-// CheckAllPhasesComplete checks if all phases in the pipeline are complete for a scene
-// Returns true if all phases are complete and the scene should be marked as completed
+// CheckAllPhasesComplete checks if all phases in the pipeline are complete for a scene.
+// Returns true, once, if all phases are complete and the scene should be marked as completed:
+// the check and the end of the tracking are one step, as each pool reports its results from its
+// own goroutine.
 func (pt *PhaseTracker) CheckAllPhasesComplete(sceneID uint, completedPhase string) bool {
-	state, ok := pt.GetPhaseState(sceneID)
+	pipeline := pt.GetPhasesTriggeredAfter(data.PhaseMetadata)
+
+	pt.phasesMu.Lock()
+	defer pt.phasesMu.Unlock()
+	state, ok := pt.phases[sceneID]
 	if !ok {
 		// No phase state means this was a standalone trigger (manual/scheduled)
 		// or metadata completed with no auto-follow phases
-		if completedPhase == "metadata" {
-			phasesAfter := pt.GetPhasesTriggeredAfter("metadata")
-			return len(phasesAfter) == 0
-		}
-		return false
+		return completedPhase == data.PhaseMetadata && len(pipeline) == 0
 	}
-
-	// Determine which phases are part of the auto-pipeline
-	phasesAfterMeta := pt.GetPhasesTriggeredAfter("metadata")
-	thumbnailInPipeline := false
-	spritesInPipeline := false
-	animatedThumbnailsInPipeline := false
-	fingerprintInPipeline := false
-	for _, p := range phasesAfterMeta {
-		if p == "thumbnail" {
-			thumbnailInPipeline = true
-		}
-		if p == "sprites" {
-			spritesInPipeline = true
-		}
-		if p == "animated_thumbnails" {
-			animatedThumbnailsInPipeline = true
-		}
-		if p == "fingerprint" {
-			fingerprintInPipeline = true
+	for _, phase := range pipeline {
+		if awaitedPhases[phase] && !state[phase] {
+			return false
 		}
 	}
-
-	// Check completion: only phases in the pipeline matter
-	thumbnailReady := !thumbnailInPipeline || state.ThumbnailDone
-	spritesReady := !spritesInPipeline || state.SpritesDone
-	animatedThumbnailsReady := !animatedThumbnailsInPipeline || state.AnimatedThumbnailsDone
-	fingerprintReady := !fingerprintInPipeline || state.FingerprintDone
-
-	if thumbnailReady && spritesReady && animatedThumbnailsReady && fingerprintReady {
-		pt.ClearPhaseState(sceneID)
-		return true
-	}
-
-	return false
+	delete(pt.phases, sceneID)
+	return true
 }

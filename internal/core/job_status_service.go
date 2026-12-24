@@ -1,7 +1,10 @@
 package core
 
 import (
+	"slices"
 	"time"
+
+	"goonhub/pkg/workerproto"
 
 	"go.uber.org/zap"
 )
@@ -86,13 +89,6 @@ func (s *JobStatusService) GetJobStatus() *JobStatus {
 	// claim jobs (increasing DB running count while channel count was stale).
 	// Now we use the pool's atomic active counter which tracks jobs truly being
 	// executed by workers, independent of the DB state.
-	metadataRunning := queueStatus.MetadataActive
-	thumbnailRunning := queueStatus.ThumbnailActive
-	spritesRunning := queueStatus.SpritesActive
-	animatedThumbnailsRunning := queueStatus.AnimatedThumbnailsActive
-	fingerprintRunning := queueStatus.FingerprintActive
-	integrityRunning := queueStatus.IntegrityActive
-
 	// Jobs leased to remote workers run outside the pools: counted from their rows.
 	remoteRunning := map[string]int{}
 	for _, job := range activeJobs {
@@ -100,55 +96,20 @@ func (s *JobStatusService) GetJobStatus() *JobStatus {
 			remoteRunning[job.Phase]++
 		}
 	}
-	spritesRunning += remoteRunning["sprites"]
-	animatedThumbnailsRunning += remoteRunning["animated_thumbnails"]
-	fingerprintRunning += remoteRunning["fingerprint"]
 
-	// Build phase status map with pending and failed counts
-	byPhase := map[string]PhaseStatus{
-		"metadata": {
-			Running: metadataRunning,
-			Queued:  queueStatus.MetadataQueued,
-			Pending: pendingByPhase["metadata"],
-			Failed:  failedByPhase["metadata"],
-		},
-		"thumbnail": {
-			Running: thumbnailRunning,
-			Queued:  queueStatus.ThumbnailQueued,
-			Pending: pendingByPhase["thumbnail"],
-			Failed:  failedByPhase["thumbnail"],
-		},
-		"sprites": {
-			Running: spritesRunning,
-			Queued:  queueStatus.SpritesQueued,
-			Pending: pendingByPhase["sprites"],
-			Failed:  failedByPhase["sprites"],
-		},
-		"animated_thumbnails": {
-			Running: animatedThumbnailsRunning,
-			Queued:  queueStatus.AnimatedThumbnailsQueued,
-			Pending: pendingByPhase["animated_thumbnails"],
-			Failed:  failedByPhase["animated_thumbnails"],
-		},
-		"fingerprint": {
-			Running: fingerprintRunning,
-			Queued:  queueStatus.FingerprintQueued,
-			Pending: pendingByPhase["fingerprint"],
-			Failed:  failedByPhase["fingerprint"],
-		},
-		"integrity": {
-			Running: integrityRunning,
-			Queued:  queueStatus.IntegrityQueued,
-			Pending: pendingByPhase["integrity"],
-			Failed:  failedByPhase["integrity"],
-		},
+	status := &JobStatus{ByPhase: make(map[string]PhaseStatus, len(QueuePhases))}
+	for _, phase := range QueuePhases {
+		queued, running := queueStatus.Phase(phase)
+		if slices.Contains(workerproto.RemotePhases, workerproto.Phase(phase)) {
+			running += remoteRunning[phase]
+		}
+		counts := PhaseStatus{Running: running, Queued: queued, Pending: pendingByPhase[phase], Failed: failedByPhase[phase]}
+		status.ByPhase[phase] = counts
+		status.TotalRunning += counts.Running
+		status.TotalQueued += counts.Queued
+		status.TotalPending += counts.Pending
+		status.TotalFailed += counts.Failed
 	}
-
-	// Calculate totals
-	totalRunning := metadataRunning + thumbnailRunning + spritesRunning + animatedThumbnailsRunning + fingerprintRunning + integrityRunning
-	totalQueued := queueStatus.MetadataQueued + queueStatus.ThumbnailQueued + queueStatus.SpritesQueued + queueStatus.AnimatedThumbnailsQueued + queueStatus.FingerprintQueued + queueStatus.IntegrityQueued
-	totalPending := pendingByPhase["metadata"] + pendingByPhase["thumbnail"] + pendingByPhase["sprites"] + pendingByPhase["animated_thumbnails"] + pendingByPhase["fingerprint"] + pendingByPhase["integrity"]
-	totalFailed := failedByPhase["metadata"] + failedByPhase["thumbnail"] + failedByPhase["sprites"] + failedByPhase["animated_thumbnails"] + failedByPhase["fingerprint"] + failedByPhase["integrity"]
 
 	// Filter active jobs to only those actually in the worker pool.
 	// The DB marks jobs as 'running' when claimed by the feeder, but the job may
@@ -169,24 +130,8 @@ func (s *JobStatusService) GetJobStatus() *JobStatus {
 
 	// Limit active jobs list to 5 for display
 	const maxActiveJobs = 5
-	displayJobs := make([]ActiveJob, 0, maxActiveJobs)
-	moreCount := 0
-
-	for i, job := range verifiedJobs {
-		if i >= maxActiveJobs {
-			moreCount = len(verifiedJobs) - maxActiveJobs
-			break
-		}
-		displayJobs = append(displayJobs, job)
-	}
-
-	return &JobStatus{
-		TotalRunning: totalRunning,
-		TotalQueued:  totalQueued,
-		TotalPending: totalPending,
-		TotalFailed:  totalFailed,
-		ByPhase:      byPhase,
-		ActiveJobs:   displayJobs,
-		MoreCount:    moreCount,
-	}
+	shown := min(len(verifiedJobs), maxActiveJobs)
+	status.ActiveJobs = append([]ActiveJob{}, verifiedJobs[:shown]...)
+	status.MoreCount = len(verifiedJobs) - shown
+	return status
 }

@@ -3,10 +3,8 @@ package jobs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"goonhub/pkg/compute"
 	"goonhub/pkg/workerproto"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,20 +17,14 @@ type FingerprintResult = workerproto.FingerprintResult
 
 // FingerprintJob extracts audio or visual fingerprints from a video scene
 type FingerprintJob struct {
-	id              string
-	sceneID         uint
+	jobState
 	scenePath       string
 	audioCodec      string // from scene metadata - determines audio vs visual path
 	fingerprintMode string // "audio_only" or "dual"
 	sceneDuration   int    // seconds, scales the timeout of long videos
-	status          JobStatus
-	error           error
-	cancelled       atomic.Bool
 	result          *FingerprintResult
 	committer       *FingerprintCommitter
 	env             compute.Env
-	ctx             context.Context
-	cancelFn        context.CancelFunc
 	logger          *zap.Logger
 }
 
@@ -44,15 +36,7 @@ func NewFingerprintJob(
 	fingerprintMode string,
 	logger *zap.Logger,
 ) *FingerprintJob {
-	return &FingerprintJob{
-		id:              uuid.New().String(),
-		sceneID:         sceneID,
-		scenePath:       scenePath,
-		audioCodec:      audioCodec,
-		fingerprintMode: fingerprintMode,
-		logger:          logger,
-		status:          JobStatusPending,
-	}
+	return NewFingerprintJobWithID(uuid.New().String(), sceneID, scenePath, audioCodec, fingerprintMode, logger)
 }
 
 // SetCommitter sets the commit step (PostgreSQL save + matching). Without one, the job only
@@ -91,40 +75,25 @@ func NewFingerprintJobWithID(
 	logger *zap.Logger,
 ) *FingerprintJob {
 	return &FingerprintJob{
-		id:              jobID,
-		sceneID:         sceneID,
+		jobState:        newJobState(jobID, sceneID),
 		scenePath:       scenePath,
 		audioCodec:      audioCodec,
 		fingerprintMode: fingerprintMode,
 		logger:          logger,
-		status:          JobStatusPending,
 	}
 }
 
-func (j *FingerprintJob) GetID() string                 { return j.id }
-func (j *FingerprintJob) GetSceneID() uint              { return j.sceneID }
 func (j *FingerprintJob) GetPhase() string              { return "fingerprint" }
-func (j *FingerprintJob) GetStatus() JobStatus          { return j.status }
-func (j *FingerprintJob) GetError() error               { return j.error }
 func (j *FingerprintJob) GetResult() *FingerprintResult { return j.result }
-
-func (j *FingerprintJob) Cancel() {
-	j.cancelled.Store(true)
-	if j.cancelFn != nil {
-		j.cancelFn()
-	}
-}
 
 func (j *FingerprintJob) Execute() error {
 	return j.ExecuteWithContext(context.Background())
 }
 
 func (j *FingerprintJob) ExecuteWithContext(ctx context.Context) error {
-	j.ctx, j.cancelFn = context.WithCancel(ctx)
-	defer j.cancelFn()
+	defer j.begin(ctx)()
 
 	startTime := time.Now()
-	j.status = JobStatusRunning
 
 	j.logger.Info("Starting fingerprint extraction job",
 		zap.String("job_id", j.id),
@@ -133,9 +102,8 @@ func (j *FingerprintJob) ExecuteWithContext(ctx context.Context) error {
 		zap.String("fingerprint_mode", j.fingerprintMode),
 	)
 
-	if j.cancelled.Load() || j.ctx.Err() != nil {
-		j.status = JobStatusCancelled
-		return fmt.Errorf("job cancelled")
+	if j.stopRequested() {
+		return j.endCancelled()
 	}
 
 	res, err := compute.Fingerprint(j.ctx, j.env, compute.Request{
@@ -147,18 +115,14 @@ func (j *FingerprintJob) ExecuteWithContext(ctx context.Context) error {
 		if compute.FailedStep(err) == compute.StepAudioFingerprint {
 			step = "audio"
 		}
-		if j.ctx.Err() == context.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded) {
-			j.status = JobStatusTimedOut
-			j.error = fmt.Errorf("%s fingerprint extraction timed out", step)
-			return j.error
+		timeoutMessage := step + " fingerprint extraction timed out"
+		if errors.Is(err, context.DeadlineExceeded) {
+			return j.end(JobStatusTimedOut, errors.New(timeoutMessage))
 		}
-		if j.ctx.Err() == context.Canceled || j.cancelled.Load() {
-			j.status = JobStatusCancelled
-			return fmt.Errorf("job cancelled")
+		if stopErr := j.endStopped(timeoutMessage); stopErr != nil {
+			return stopErr
 		}
-		j.error = err
-		j.status = JobStatusFailed
-		return err
+		return j.end(JobStatusFailed, err)
 	}
 	j.result = res
 

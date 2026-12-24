@@ -143,9 +143,9 @@ func (f *JobQueueFeeder) Start() {
 	f.recoverOrphanedJobs()
 
 	// Start a feeder goroutine for each phase
-	phases := []string{"metadata", "thumbnail", "sprites", "animated_thumbnails", "integrity"}
+	phases := []string{data.PhaseMetadata, data.PhaseThumbnail, data.PhaseSprites, data.PhaseAnimatedThumbnails, data.PhaseIntegrity}
 	if f.duplicationEnabled {
-		phases = append(phases, "fingerprint")
+		phases = append(phases, data.PhaseFingerprint)
 	}
 	// One ticker for all the phases: each poll probes in one query which phases have pending
 	// jobs, then wakes every phase feeder (they still run in parallel).
@@ -382,32 +382,8 @@ func (f *JobQueueFeeder) feedPhase(phase string) {
 		claimOpts.NewSceneSince = plan.NewSceneSince
 	}
 
-	// Get current queue status and pool config to determine capacity
-	queueStatus := f.poolManager.GetQueueStatus()
-	poolConfig := f.poolManager.GetPoolConfig()
-	var currentQueued int
-	var workerCount int
-
-	switch phase {
-	case "metadata":
-		currentQueued = queueStatus.MetadataQueued
-		workerCount = poolConfig.MetadataWorkers
-	case "thumbnail":
-		currentQueued = queueStatus.ThumbnailQueued
-		workerCount = poolConfig.ThumbnailWorkers
-	case "sprites":
-		currentQueued = queueStatus.SpritesQueued
-		workerCount = poolConfig.SpritesWorkers
-	case "animated_thumbnails":
-		currentQueued = queueStatus.AnimatedThumbnailsQueued
-		workerCount = poolConfig.AnimatedThumbnailsWorkers
-	case "fingerprint":
-		currentQueued = queueStatus.FingerprintQueued
-		workerCount = poolConfig.FingerprintWorkers
-	case "integrity":
-		currentQueued = queueStatus.IntegrityQueued
-		workerCount = poolConfig.IntegrityWorkers
-	}
+	currentQueued, _ := f.poolManager.GetQueueStatus().Phase(phase)
+	workerCount := f.poolManager.GetPoolConfig().Workers(phase)
 
 	// Dynamic threshold: only buffer a small multiple of the worker count.
 	// This prevents claiming hundreds of jobs as "running" in the DB when only
@@ -464,12 +440,7 @@ func (f *JobQueueFeeder) feedPhase(phase string) {
 		)
 		// Mark all claimed jobs as failed
 		for _, j := range claimedJobs {
-			errMsg := "Failed to fetch scene data: " + err.Error()
-			now := time.Now()
-			if updateErr := f.repo.UpdateStatus(j.JobID, data.JobStatusFailed, &errMsg, &now); updateErr != nil {
-				f.logger.Error("Failed to update job status, job may be stuck",
-					zap.String("job_id", j.JobID), zap.Error(updateErr))
-			}
+			f.failClaimed(j.JobID, "Failed to fetch scene data: "+err.Error())
 		}
 		return
 	}
@@ -487,12 +458,7 @@ func (f *JobQueueFeeder) feedPhase(phase string) {
 				zap.String("job_id", jobRecord.JobID),
 				zap.Uint("scene_id", jobRecord.SceneID),
 			)
-			errMsg := "Scene not found"
-			now := time.Now()
-			if updateErr := f.repo.UpdateStatus(jobRecord.JobID, data.JobStatusFailed, &errMsg, &now); updateErr != nil {
-				f.logger.Error("Failed to update job status, job may be stuck",
-					zap.String("job_id", jobRecord.JobID), zap.Error(updateErr))
-			}
+			f.failClaimed(jobRecord.JobID, "Scene not found")
 			continue
 		}
 
@@ -504,13 +470,17 @@ func (f *JobQueueFeeder) feedPhase(phase string) {
 				zap.Error(err),
 			)
 			// Mark as failed so it can be retried
-			errMsg := "Failed to submit to worker pool: " + err.Error()
-			now := time.Now()
-			if updateErr := f.repo.UpdateStatus(jobRecord.JobID, data.JobStatusFailed, &errMsg, &now); updateErr != nil {
-				f.logger.Error("Failed to update job status, job may be stuck",
-					zap.String("job_id", jobRecord.JobID), zap.Error(updateErr))
-			}
+			f.failClaimed(jobRecord.JobID, "Failed to submit to worker pool: "+err.Error())
 		}
+	}
+}
+
+// failClaimed records the end of a claimed job that could not be handed to its pool.
+func (f *JobQueueFeeder) failClaimed(jobID, reason string) {
+	now := time.Now()
+	if err := f.repo.UpdateStatus(jobID, data.JobStatusFailed, &reason, &now); err != nil {
+		f.logger.Error("Failed to update job status, job may be stuck",
+			zap.String("job_id", jobID), zap.Error(err))
 	}
 }
 
@@ -522,7 +492,7 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 	var job jobs.Job
 
 	switch jobRecord.Phase {
-	case "metadata":
+	case data.PhaseMetadata:
 		job = jobs.NewMetadataJobWithID(
 			jobRecord.JobID,
 			jobRecord.SceneID,
@@ -534,7 +504,7 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 		)
 		return f.poolManager.SubmitToMetadataPool(job)
 
-	case "thumbnail":
+	case data.PhaseThumbnail:
 		if scene.Duration == 0 {
 			return fmt.Errorf("scene duration is 0: metadata not yet extracted")
 		}
@@ -559,7 +529,7 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 		)
 		return f.poolManager.SubmitToThumbnailPool(job)
 
-	case "sprites":
+	case data.PhaseSprites:
 		if scene.Duration == 0 {
 			return fmt.Errorf("scene duration is 0: metadata not yet extracted")
 		}
@@ -593,7 +563,7 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 		})
 		return f.poolManager.SubmitToSpritesPool(spritesJob)
 
-	case "animated_thumbnails":
+	case data.PhaseAnimatedThumbnails:
 		if scene.Duration == 0 {
 			return fmt.Errorf("scene duration is 0: metadata not yet extracted")
 		}
@@ -607,7 +577,7 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 		animatedJob.SetStagingRoot(jobs.StagingRoot(cfg.StagingDir, cfg.SpriteDir))
 		return f.poolManager.SubmitToAnimatedThumbnailsPool(animatedJob)
 
-	case "fingerprint":
+	case data.PhaseFingerprint:
 		if scene.Duration == 0 {
 			return fmt.Errorf("scene duration is 0: metadata not yet extracted")
 		}
@@ -630,7 +600,7 @@ func (f *JobQueueFeeder) submitJobToPool(jobRecord data.JobHistory, scene *data.
 		job = fpJob
 		return f.poolManager.SubmitToFingerprintPool(job)
 
-	case "integrity":
+	case data.PhaseIntegrity:
 		// Only reads the file (docs/INTEGRITY_CHECK.md); force_target carries the mode
 		if f.integrityStore == nil || f.integrityChecker == nil {
 			return fmt.Errorf("integrity check not configured")

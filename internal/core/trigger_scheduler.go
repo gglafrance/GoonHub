@@ -86,7 +86,7 @@ func (s *TriggerScheduler) loadSchedules() error {
 	}
 
 	for _, cfg := range configs {
-		if cfg.Phase == "fingerprint" && !s.processingService.IsDuplicationEnabled() {
+		if cfg.Phase == data.PhaseFingerprint && !s.processingService.IsDuplicationEnabled() {
 			continue
 		}
 		if cfg.TriggerType != "scheduled" || cfg.CronExpression == nil {
@@ -119,7 +119,7 @@ func (s *TriggerScheduler) loadSchedules() error {
 }
 
 func (s *TriggerScheduler) runScheduledPhase(phase string) {
-	if phase == "fingerprint" && !s.processingService.IsDuplicationEnabled() {
+	if phase == data.PhaseFingerprint && !s.processingService.IsDuplicationEnabled() {
 		s.logger.Debug("Skipping scheduled fingerprint phase because duplication detection is disabled")
 		return
 	}

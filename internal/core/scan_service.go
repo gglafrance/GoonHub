@@ -163,7 +163,7 @@ func (s *ScanService) RecoverInterruptedScans() {
 // StartScan initiates a new scan of all storage paths
 func (s *ScanService) StartScan(_ context.Context) (*data.ScanHistory, error) {
 	s.mu.Lock()
-	if s.currentScan != nil && s.currentScan.Status == "running" {
+	if s.currentScan != nil && s.currentScan.Status == data.ScanStatusRunning {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("a scan is already running")
 	}
@@ -171,7 +171,7 @@ func (s *ScanService) StartScan(_ context.Context) (*data.ScanHistory, error) {
 	// Create new scan record
 	now := time.Now()
 	scan := &data.ScanHistory{
-		Status:    "running",
+		Status:    data.ScanStatusRunning,
 		StartedAt: now,
 		CreatedAt: now,
 	}
@@ -187,15 +187,16 @@ func (s *ScanService) StartScan(_ context.Context) (*data.ScanHistory, error) {
 	// The scan runs as a background job and should not be cancelled when the HTTP request completes
 	scanCtx, cancel := context.WithCancel(context.Background())
 	s.cancelFunc = cancel
+	started := *scan // the scan itself changes under s.mu while it runs
 	s.mu.Unlock()
 
 	// Publish start event
-	s.publishEvent("scan:started", scan)
+	s.publishEvent("scan:started", &started)
 
 	// Run scan in background
 	go s.runScan(scanCtx, scan)
 
-	return scan, nil
+	return &started, nil
 }
 
 // CancelScan cancels the currently running scan
@@ -203,7 +204,7 @@ func (s *ScanService) CancelScan() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.currentScan == nil || s.currentScan.Status != "running" {
+	if s.currentScan == nil || s.currentScan.Status != data.ScanStatusRunning {
 		return fmt.Errorf("no scan is currently running")
 	}
 
@@ -219,10 +220,11 @@ func (s *ScanService) GetStatus() ScanStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.currentScan != nil && s.currentScan.Status == "running" {
+	if s.currentScan != nil && s.currentScan.Status == data.ScanStatusRunning {
+		current := *s.currentScan
 		return ScanStatus{
 			Running:     true,
-			CurrentScan: s.currentScan,
+			CurrentScan: &current,
 		}
 	}
 
@@ -331,21 +333,15 @@ func matchCopy(path string, size int64, idx *scanLookupIndex, hashes *oshashCach
 
 // runScan performs the actual scan operation
 func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
-	defer func() {
-		s.mu.Lock()
-		s.cancelFunc = nil
-		s.mu.Unlock()
-	}()
-
 	// Get all storage paths
 	paths, err := s.storagePathService.List()
 	if err != nil {
-		s.completeScan(scan, "failed", fmt.Sprintf("failed to get storage paths: %v", err))
+		s.completeScan(scan, data.ScanStatusFailed, fmt.Sprintf("failed to get storage paths: %v", err))
 		return
 	}
 
 	if len(paths) == 0 {
-		s.completeScan(scan, "completed", "")
+		s.completeScan(scan, data.ScanStatusCompleted, "")
 		return
 	}
 
@@ -356,7 +352,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 	// Phase 1: Detect missing files (scenes whose source files no longer exist)
 	scenesRemoved = s.detectMissingFiles(ctx, scan, paths)
 	if ctx.Err() != nil {
-		s.completeScan(scan, "cancelled", "")
+		s.completeScan(scan, data.ScanStatusCancelled, "")
 		return
 	}
 
@@ -365,7 +361,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 	// restores it, and it is not a copy candidate.
 	lookupIdx, err := s.buildLookupIndex()
 	if err != nil {
-		s.completeScan(scan, "failed", fmt.Sprintf("failed to build lookup index: %v", err))
+		s.completeScan(scan, data.ScanStatusFailed, fmt.Sprintf("failed to build lookup index: %v", err))
 		return
 	}
 
@@ -504,7 +500,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 		case <-ctx.Done():
 			// Flush any remaining pending scenes and copies before cancelling
 			flushAll()
-			s.completeScan(scan, "cancelled", "")
+			s.completeScan(scan, data.ScanStatusCancelled, "")
 			return
 		default:
 		}
@@ -647,7 +643,7 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 		if err != nil {
 			if err == context.Canceled {
 				flushAll()
-				s.completeScan(scan, "cancelled", "")
+				s.completeScan(scan, data.ScanStatusCancelled, "")
 				return
 			}
 			s.logger.Error("Error scanning storage path",
@@ -657,22 +653,16 @@ func (s *ScanService) runScan(ctx context.Context, scan *data.ScanHistory) {
 			scanErrors++
 		}
 
-		scan.PathsScanned++
+		s.updateScanProgressInMemory(scan, scan.CurrentPath, scan.CurrentFile, scan.PathsScanned+1, filesFound, scenesAdded, scenesSkipped, scenesRemoved, scenesMoved, copiesFound, scanErrors)
 	}
 
 	// Flush any remaining pending scenes and copies
 	flushAll()
 
 	// Update final stats
-	scan.FilesFound = filesFound
-	scan.VideosAdded = scenesAdded
-	scan.VideosSkipped = scenesSkipped
-	scan.VideosRemoved = scenesRemoved
-	scan.VideosMoved = scenesMoved
-	scan.CopiesFound = copiesFound
-	scan.Errors = scanErrors
+	s.updateScanProgressInMemory(scan, scan.CurrentPath, scan.CurrentFile, scan.PathsScanned, filesFound, scenesAdded, scenesSkipped, scenesRemoved, scenesMoved, copiesFound, scanErrors)
 
-	s.completeScan(scan, "completed", "")
+	s.completeScan(scan, data.ScanStatusCompleted, "")
 }
 
 // handleMovedFile checks lookup candidates and handles a moved/restored file.
@@ -879,6 +869,13 @@ func (s *ScanService) completeScan(scan *data.ScanHistory, status string, errorM
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	// Only the current scan releases the cancel function: the next scan can start from here on,
+	// and sets its own.
+	if s.currentScan == scan && s.cancelFunc != nil {
+		s.cancelFunc()
+		s.cancelFunc = nil
+	}
+
 	now := time.Now()
 	scan.Status = status
 	scan.CompletedAt = &now
@@ -895,9 +892,9 @@ func (s *ScanService) completeScan(scan *data.ScanHistory, status string, errorM
 
 	// Publish completion event
 	eventType := "scan:completed"
-	if status == "failed" {
+	if status == data.ScanStatusFailed {
 		eventType = "scan:failed"
-	} else if status == "cancelled" {
+	} else if status == data.ScanStatusCancelled {
 		eventType = "scan:cancelled"
 	}
 
