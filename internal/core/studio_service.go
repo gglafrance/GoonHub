@@ -68,18 +68,15 @@ type UpdateStudioInput struct {
 }
 
 func (s *StudioService) Create(input CreateStudioInput) (*data.Studio, error) {
-	if input.Name == "" {
-		return nil, apperrors.NewValidationErrorWithField("name", "studio name is required")
-	}
-	if len(input.Name) > 255 {
-		return nil, apperrors.NewValidationErrorWithField("name", "studio name must be 255 characters or less")
+	if err := s.names().validate(input.Name); err != nil {
+		return nil, err
 	}
 	if input.Strict {
-		if err := s.checkNameFree(0, input.Name); err != nil {
+		if err := s.names().checkFree(0, input.Name); err != nil {
 			return nil, err
 		}
 	}
-	aliases, err := s.prepareAliases(0, input.Name, input.Aliases, input.Strict)
+	aliases, err := s.names().prepareAliases(0, input.Name, input.Aliases, input.Strict)
 	if err != nil {
 		return nil, err
 	}
@@ -151,26 +148,20 @@ func (s *StudioService) GetByName(name string) (*data.Studio, error) {
 }
 
 func (s *StudioService) Update(id uint, input UpdateStudioInput) (*data.Studio, error) {
-	studio, err := s.studioRepo.GetByID(id)
+	studio, err := s.GetByID(id)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrStudioNotFound(id)
-		}
-		return nil, apperrors.NewInternalError("failed to find studio", err)
+		return nil, err
 	}
 
 	nameChanged := false
 	if input.Name != nil {
-		if *input.Name == "" {
-			return nil, apperrors.NewValidationErrorWithField("name", "studio name is required")
-		}
-		if len(*input.Name) > 255 {
-			return nil, apperrors.NewValidationErrorWithField("name", "studio name must be 255 characters or less")
+		if err := s.names().validate(*input.Name); err != nil {
+			return nil, err
 		}
 		if studio.Name != *input.Name {
 			nameChanged = true
 			if input.Strict {
-				if err := s.checkNameFree(id, *input.Name); err != nil {
+				if err := s.names().checkFree(id, *input.Name); err != nil {
 					return nil, err
 				}
 			}
@@ -178,7 +169,7 @@ func (s *StudioService) Update(id uint, input UpdateStudioInput) (*data.Studio, 
 		studio.Name = *input.Name
 	}
 	if input.Aliases != nil {
-		aliases, err := s.prepareAliases(id, studio.Name, *input.Aliases, input.Strict)
+		aliases, err := s.names().prepareAliases(id, studio.Name, *input.Aliases, input.Strict)
 		if err != nil {
 			return nil, err
 		}
@@ -229,11 +220,8 @@ func (s *StudioService) Update(id uint, input UpdateStudioInput) (*data.Studio, 
 }
 
 func (s *StudioService) Delete(id uint) error {
-	if _, err := s.studioRepo.GetByID(id); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return apperrors.ErrStudioNotFound(id)
-		}
-		return apperrors.NewInternalError("failed to find studio", err)
+	if _, err := s.GetByID(id); err != nil {
+		return err
 	}
 
 	if err := s.studioRepo.Delete(id); err != nil {
@@ -259,34 +247,24 @@ func (s *StudioService) List(page, limit int, query, sort string) ([]data.Studio
 }
 
 func (s *StudioService) GetSceneStudio(sceneID uint) (*data.Studio, error) {
-	if _, err := s.sceneRepo.GetByID(sceneID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrSceneNotFound(sceneID)
-		}
-		return nil, apperrors.NewInternalError("failed to find scene", err)
+	if _, err := findScene(s.sceneRepo, sceneID); err != nil {
+		return nil, err
 	}
 
 	return s.studioRepo.GetSceneStudio(sceneID)
 }
 
 func (s *StudioService) SetSceneStudio(sceneID uint, studioID *uint) (*data.Studio, error) {
-	scene, err := s.sceneRepo.GetByID(sceneID)
+	scene, err := findScene(s.sceneRepo, sceneID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrSceneNotFound(sceneID)
-		}
-		return nil, apperrors.NewInternalError("failed to find scene", err)
+		return nil, err
 	}
 
 	// Validate studio exists if studioID is not nil
 	var studio *data.Studio
 	if studioID != nil {
-		studio, err = s.studioRepo.GetByID(*studioID)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, apperrors.ErrStudioNotFound(*studioID)
-			}
-			return nil, apperrors.NewInternalError("failed to find studio", err)
+		if studio, err = s.GetByID(*studioID); err != nil {
+			return nil, err
 		}
 	}
 
@@ -315,23 +293,17 @@ func (s *StudioService) GetStudioScenes(studioID uint, page, limit int) ([]data.
 		limit = 20
 	}
 
-	if _, err := s.studioRepo.GetByID(studioID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, 0, apperrors.ErrStudioNotFound(studioID)
-		}
-		return nil, 0, apperrors.NewInternalError("failed to find studio", err)
+	if _, err := s.GetByID(studioID); err != nil {
+		return nil, 0, err
 	}
 
 	return s.studioRepo.GetStudioScenes(studioID, page, limit)
 }
 
 func (s *StudioService) UpdateLogoURL(id uint, logoURL string) (*data.Studio, error) {
-	studio, err := s.studioRepo.GetByID(id)
+	studio, err := s.GetByID(id)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrStudioNotFound(id)
-		}
-		return nil, apperrors.NewInternalError("failed to find studio", err)
+		return nil, err
 	}
 
 	studio.Logo = logoURL

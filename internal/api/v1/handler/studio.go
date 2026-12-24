@@ -1,17 +1,14 @@
 package handler
 
 import (
-	"fmt"
 	"goonhub/internal/api/v1/request"
 	"goonhub/internal/api/v1/response"
 	"goonhub/internal/apperrors"
 	"goonhub/internal/core"
-	"io"
+	"goonhub/internal/data"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -32,9 +29,7 @@ func NewStudioHandler(service *core.StudioService, studioLogoDir string, maxItem
 }
 
 func (h *StudioHandler) ListStudios(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.MaxItemsPerPage)
+	page, limit := pageQuery(c, h.MaxItemsPerPage)
 	query := c.Query("q")
 	sort := c.Query("sort")
 
@@ -52,20 +47,25 @@ func (h *StudioHandler) ListStudios(c *gin.Context) {
 	})
 }
 
-func (h *StudioHandler) GetStudioByUUID(c *gin.Context) {
+// byUUID returns the studio of the :uuid path parameter, or answers the error.
+func (h *StudioHandler) byUUID(c *gin.Context) (*data.StudioWithCount, bool) {
 	uuidStr := c.Param("uuid")
 	if _, err := uuid.Parse(uuidStr); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid studio UUID"})
-		return
+		return nil, false
 	}
 
 	studio, err := h.Service.GetByUUID(uuidStr)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Studio not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get studio"})
+		notFoundOrFailed(c, err, "Studio not found", "Failed to get studio")
+		return nil, false
+	}
+	return studio, true
+}
+
+func (h *StudioHandler) GetStudioByUUID(c *gin.Context) {
+	studio, ok := h.byUUID(c)
+	if !ok {
 		return
 	}
 
@@ -73,25 +73,11 @@ func (h *StudioHandler) GetStudioByUUID(c *gin.Context) {
 }
 
 func (h *StudioHandler) GetStudioScenes(c *gin.Context) {
-	uuidStr := c.Param("uuid")
-	if _, err := uuid.Parse(uuidStr); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid studio UUID"})
+	studio, ok := h.byUUID(c)
+	if !ok {
 		return
 	}
-
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	page, limit = clampPagination(page, limit, 20, h.MaxItemsPerPage)
-
-	studio, err := h.Service.GetByUUID(uuidStr)
-	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Studio not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get studio"})
-		return
-	}
+	page, limit := pageQuery(c, h.MaxItemsPerPage)
 
 	scenes, total, err := h.Service.GetStudioScenes(studio.ID, page, limit)
 	if err != nil {
@@ -147,10 +133,8 @@ func (h *StudioHandler) CreateStudio(c *gin.Context) {
 }
 
 func (h *StudioHandler) UpdateStudio(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid studio ID"})
+	id, ok := pathID(c, "id", "Invalid studio ID")
+	if !ok {
 		return
 	}
 
@@ -176,7 +160,7 @@ func (h *StudioHandler) UpdateStudio(c *gin.Context) {
 		NetworkID:   req.NetworkID,
 	}
 
-	studio, err := h.Service.Update(uint(id), input)
+	studio, err := h.Service.Update(id, input)
 	if err != nil {
 		if writeEntityConflict(c, err) {
 			return
@@ -197,94 +181,35 @@ func (h *StudioHandler) UpdateStudio(c *gin.Context) {
 }
 
 func (h *StudioHandler) DeleteStudio(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid studio ID"})
+	id, ok := pathID(c, "id", "Invalid studio ID")
+	if !ok {
 		return
 	}
 
-	if err := h.Service.Delete(uint(id)); err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Studio not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete studio"})
+	if err := h.Service.Delete(id); err != nil {
+		notFoundOrFailed(c, err, "Studio not found", "Failed to delete studio")
 		return
 	}
 
 	c.JSON(http.StatusNoContent, nil)
 }
 
-var allowedLogoExtensions = map[string]bool{
-	".jpg":  true,
-	".jpeg": true,
-	".png":  true,
-	".webp": true,
-	".gif":  true,
-}
-
 func (h *StudioHandler) UploadStudioLogo(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
+	id, ok := pathID(c, "id", "Invalid studio ID")
+	if !ok {
+		return
+	}
+
+	filename, ok := saveEntityImage(c, "logo", h.StudioLogoDir)
+	if !ok {
+		return
+	}
+
+	logoURL := "/studio-logos/" + filename
+	studio, err := h.Service.UpdateLogoURL(id, logoURL)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid studio ID"})
-		return
-	}
-
-	file, err := c.FormFile("logo")
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Logo file is required"})
-		return
-	}
-
-	if file.Size > 10*1024*1024 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "File size must be less than 10MB"})
-		return
-	}
-
-	ext := strings.ToLower(filepath.Ext(file.Filename))
-	if !allowedLogoExtensions[ext] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid image extension. Allowed: jpg, jpeg, png, webp, gif"})
-		return
-	}
-
-	if err := os.MkdirAll(h.StudioLogoDir, 0755); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create logo directory"})
-		return
-	}
-
-	filename := fmt.Sprintf("%s%s", uuid.New().String(), ext)
-	destPath := filepath.Join(h.StudioLogoDir, filename)
-
-	src, err := file.Open()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to open uploaded file"})
-		return
-	}
-	defer src.Close()
-
-	dst, err := os.Create(destPath)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create destination file"})
-		return
-	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, src); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save logo"})
-		return
-	}
-
-	logoURL := fmt.Sprintf("/studio-logos/%s", filename)
-	studio, err := h.Service.UpdateLogoURL(uint(id), logoURL)
-	if err != nil {
-		os.Remove(destPath)
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Studio not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update studio logo"})
+		os.Remove(filepath.Join(h.StudioLogoDir, filename))
+		notFoundOrFailed(c, err, "Studio not found", "Failed to update studio logo")
 		return
 	}
 
@@ -292,20 +217,14 @@ func (h *StudioHandler) UploadStudioLogo(c *gin.Context) {
 }
 
 func (h *StudioHandler) GetSceneStudio(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	id, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
-	studio, err := h.Service.GetSceneStudio(uint(id))
+	studio, err := h.Service.GetSceneStudio(id)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Scene not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get scene studio"})
+		notFoundOrFailed(c, err, "Scene not found", "Failed to get scene studio")
 		return
 	}
 
@@ -313,10 +232,8 @@ func (h *StudioHandler) GetSceneStudio(c *gin.Context) {
 }
 
 func (h *StudioHandler) SetSceneStudio(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scene ID"})
+	id, ok := pathSceneID(c)
+	if !ok {
 		return
 	}
 
@@ -326,13 +243,9 @@ func (h *StudioHandler) SetSceneStudio(c *gin.Context) {
 		return
 	}
 
-	studio, err := h.Service.SetSceneStudio(uint(id), req.StudioID)
+	studio, err := h.Service.SetSceneStudio(id, req.StudioID)
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to set scene studio"})
+		notFoundOrFailed(c, err, err.Error(), "Failed to set scene studio")
 		return
 	}
 

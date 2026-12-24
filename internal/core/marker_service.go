@@ -25,23 +25,27 @@ import (
 const maxMarkersPerScene = 50
 
 type MarkerService struct {
-	markerRepo                  data.MarkerRepository
-	labelRepo                   data.MarkerLabelRepository
-	sceneRepo                   data.SceneRepository
-	tagRepo                     data.TagRepository
-	markerThumbnailDir          string
-	markerThumbnailMaxDim       int
-	markerThumbnailQuality      int
+	markerRepo             data.MarkerRepository
+	labelRepo              data.MarkerLabelRepository
+	sceneRepo              data.SceneRepository
+	tagRepo                data.TagRepository
+	markerThumbnailDir     string
+	markerThumbnailMaxDim  int
+	markerThumbnailQuality int
+	scenePreviewDir        string
+	scenePreviewMaxDim     int
+	logger                 *zap.Logger
+	// settingsMu guards the settings below, changed by ApplyQualityConfig while the workers
+	// run: read them with qualitySettings
+	settingsMu                  sync.RWMutex
 	markerAnimatedDuration      int
 	markerThumbnailType         string
 	scenePreviewEnabled         bool
 	scenePreviewSegments        int
 	scenePreviewSegmentDuration float64
-	scenePreviewDir             string
-	scenePreviewMaxDim          int
 	markerPreviewCRF            int
 	scenePreviewCRF             int
-	logger                      *zap.Logger
+
 	// activity records the new markers for the friends feed (nil: not recorded)
 	activity *ActivityService
 
@@ -49,9 +53,12 @@ type MarkerService struct {
 	// must show at once). Nil queue (Start not called, as in tests): made inline.
 	thumbnailWorkers int
 	thumbnailQueue   chan markerThumbnailTask
-	thumbnailWG      sync.WaitGroup
-	startOnce        sync.Once
-	stopOnce         sync.Once
+	// queueMu keeps Stop from closing the queue during a send; queueClosed is set by Stop
+	queueMu     sync.RWMutex
+	queueClosed bool
+	thumbnailWG sync.WaitGroup
+	startOnce   sync.Once
+	stopOnce    sync.Once
 }
 
 // markerThumbnailTask asks for the thumbnail of a marker, made from its current row.
@@ -162,6 +169,50 @@ func (s *MarkerService) ListMarkers(userID, sceneID uint) ([]data.MarkerWithTags
 	}
 
 	return result, nil
+}
+
+// ownedMarker returns the marker, which must be the user's.
+func (s *MarkerService) ownedMarker(userID, markerID uint) (*data.UserSceneMarker, error) {
+	marker, err := s.markerRepo.GetByID(markerID)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, apperrors.NewNotFoundError("marker", markerID)
+		}
+		s.logger.Error("failed to get marker", zap.Uint("markerID", markerID), zap.Error(err))
+		return nil, apperrors.NewInternalError("failed to get marker", err)
+	}
+	if marker.UserID != userID {
+		return nil, apperrors.NewForbiddenError("you do not own this marker")
+	}
+	return marker, nil
+}
+
+// checkTagsExist refuses tags to put on a marker when some do not exist.
+func (s *MarkerService) checkTagsExist(markerID uint, tagIDs []uint) error {
+	if len(tagIDs) == 0 {
+		return nil
+	}
+	tags, err := s.tagRepo.GetByIDs(tagIDs)
+	if err != nil {
+		s.logger.Error("failed to validate tags", zap.Uint("markerID", markerID), zap.Error(err))
+		return apperrors.NewInternalError("failed to validate tags", err)
+	}
+	if len(tags) != len(tagIDs) {
+		return apperrors.NewValidationError("one or more tags do not exist")
+	}
+	return nil
+}
+
+// removeThumbnailFile removes a thumbnail file of a marker ("" = none), best effort: a
+// failure is logged as message.
+func (s *MarkerService) removeThumbnailFile(markerID uint, filename, message string) {
+	if filename == "" {
+		return
+	}
+	path := filepath.Join(s.markerThumbnailDir, filename)
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		s.logger.Warn(message, zap.Uint("markerID", markerID), zap.String("path", path), zap.Error(err))
+	}
 }
 
 // validateMarkerEnd checks that an optional marker end lies after the start and within the scene.
@@ -316,18 +367,9 @@ func (s *MarkerService) SetActivity(a *ActivityService) { s.activity = a }
 // range; clearEnd removes it (endTimestamp is then ignored). A new label follows the rules of
 // CreateMarker (canCreateLabel) and replaces the marker's tags from label by its default tags.
 func (s *MarkerService) UpdateMarker(userID, markerID uint, label *string, color *string, timestamp *int, endTimestamp *int, clearEnd bool, canCreateLabel bool) (*data.UserSceneMarker, error) {
-	marker, err := s.markerRepo.GetByID(markerID)
+	marker, err := s.ownedMarker(userID, markerID)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, apperrors.NewNotFoundError("marker", markerID)
-		}
-		s.logger.Error("failed to get marker", zap.Uint("markerID", markerID), zap.Error(err))
-		return nil, apperrors.NewInternalError("failed to get marker", err)
-	}
-
-	// Verify ownership
-	if marker.UserID != userID {
-		return nil, apperrors.NewForbiddenError("you do not own this marker")
+		return nil, err
 	}
 
 	// Update fields if provided
@@ -410,27 +452,8 @@ func (s *MarkerService) UpdateMarker(userID, markerID uint, label *string, color
 
 	// Regenerate thumbnail if timestamp changed
 	if timestampChanged {
-		// Delete old thumbnail
-		if marker.ThumbnailPath != "" {
-			oldPath := filepath.Join(s.markerThumbnailDir, marker.ThumbnailPath)
-			if err := os.Remove(oldPath); err != nil && !os.IsNotExist(err) {
-				s.logger.Warn("failed to delete old marker thumbnail",
-					zap.Uint("markerID", marker.ID),
-					zap.String("path", oldPath),
-					zap.Error(err))
-			}
-		}
-
-		// Delete old animated thumbnail
-		if marker.AnimatedThumbnailPath != "" {
-			oldAnimPath := filepath.Join(s.markerThumbnailDir, marker.AnimatedThumbnailPath)
-			if err := os.Remove(oldAnimPath); err != nil && !os.IsNotExist(err) {
-				s.logger.Warn("failed to delete old animated marker thumbnail",
-					zap.Uint("markerID", marker.ID),
-					zap.String("path", oldAnimPath),
-					zap.Error(err))
-			}
-		}
+		s.removeThumbnailFile(marker.ID, marker.ThumbnailPath, "failed to delete old marker thumbnail")
+		s.removeThumbnailFile(marker.ID, marker.AnimatedThumbnailPath, "failed to delete old animated marker thumbnail")
 
 		// Fetch scene if not already fetched
 		if scene == nil {
@@ -453,28 +476,9 @@ func (s *MarkerService) UpdateMarker(userID, markerID uint, label *string, color
 }
 
 func (s *MarkerService) DeleteMarker(userID, markerID uint) error {
-	marker, err := s.markerRepo.GetByID(markerID)
+	marker, err := s.ownedMarker(userID, markerID)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return apperrors.NewNotFoundError("marker", markerID)
-		}
-		s.logger.Error("failed to get marker", zap.Uint("markerID", markerID), zap.Error(err))
-		return apperrors.NewInternalError("failed to get marker", err)
-	}
-
-	// Verify ownership
-	if marker.UserID != userID {
-		return apperrors.NewForbiddenError("you do not own this marker")
-	}
-
-	// Store thumbnail paths before deleting marker
-	thumbnailPath := ""
-	if marker.ThumbnailPath != "" {
-		thumbnailPath = filepath.Join(s.markerThumbnailDir, marker.ThumbnailPath)
-	}
-	animatedThumbnailPath := ""
-	if marker.AnimatedThumbnailPath != "" {
-		animatedThumbnailPath = filepath.Join(s.markerThumbnailDir, marker.AnimatedThumbnailPath)
+		return err
 	}
 
 	// Delete DB record first (this is the critical operation)
@@ -484,22 +488,8 @@ func (s *MarkerService) DeleteMarker(userID, markerID uint) error {
 	}
 
 	// Clean up thumbnail files after successful DB delete (best effort)
-	if thumbnailPath != "" {
-		if err := os.Remove(thumbnailPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("failed to delete marker thumbnail",
-				zap.Uint("markerID", markerID),
-				zap.String("path", thumbnailPath),
-				zap.Error(err))
-		}
-	}
-	if animatedThumbnailPath != "" {
-		if err := os.Remove(animatedThumbnailPath); err != nil && !os.IsNotExist(err) {
-			s.logger.Warn("failed to delete animated marker thumbnail",
-				zap.Uint("markerID", markerID),
-				zap.String("path", animatedThumbnailPath),
-				zap.Error(err))
-		}
-	}
+	s.removeThumbnailFile(markerID, marker.ThumbnailPath, "failed to delete marker thumbnail")
+	s.removeThumbnailFile(markerID, marker.AnimatedThumbnailPath, "failed to delete animated marker thumbnail")
 
 	return nil
 }
@@ -706,8 +696,6 @@ func (s *MarkerService) GenerateMissingForScene(ctx context.Context, sceneID uin
 	return generated, nil
 }
 
-// generateThumbnail extracts a frame at the marker's timestamp and saves it as a thumbnail.
-// This is a best-effort operation - the marker remains valid even if thumbnail generation fails.
 // Start starts the background marker thumbnail workers. Safe to call once.
 func (s *MarkerService) Start() {
 	s.startOnce.Do(func() {
@@ -731,7 +719,10 @@ func (s *MarkerService) Stop(timeout time.Duration) {
 		if s.thumbnailQueue == nil {
 			return
 		}
+		s.queueMu.Lock()
+		s.queueClosed = true
 		close(s.thumbnailQueue)
+		s.queueMu.Unlock()
 		done := make(chan struct{})
 		go func() {
 			s.thumbnailWG.Wait()
@@ -748,15 +739,26 @@ func (s *MarkerService) Stop(timeout time.Duration) {
 // queueThumbnail has the marker's thumbnail made by a worker, or inline when the workers
 // aren't running or their queue is full.
 func (s *MarkerService) queueThumbnail(marker *data.UserSceneMarker, scene *data.Scene) {
-	if s.thumbnailQueue != nil {
-		select {
-		case s.thumbnailQueue <- markerThumbnailTask{markerID: marker.ID}:
-			return
-		default:
-			s.logger.Warn("Marker thumbnail queue full, making it inline", zap.Uint("markerID", marker.ID))
-		}
+	if !s.enqueueThumbnail(marker.ID) {
+		s.makeThumbnail(marker, scene)
 	}
-	s.makeThumbnail(marker, scene)
+}
+
+// enqueueThumbnail hands the marker to the workers, false when they aren't running or their
+// queue is full.
+func (s *MarkerService) enqueueThumbnail(markerID uint) bool {
+	s.queueMu.RLock()
+	defer s.queueMu.RUnlock()
+	if s.thumbnailQueue == nil || s.queueClosed {
+		return false
+	}
+	select {
+	case s.thumbnailQueue <- markerThumbnailTask{markerID: markerID}:
+		return true
+	default:
+		s.logger.Warn("Marker thumbnail queue full, making it inline", zap.Uint("markerID", markerID))
+		return false
+	}
 }
 
 // runThumbnailTask makes a queued thumbnail from the marker's current row (its time may
@@ -776,7 +778,7 @@ func (s *MarkerService) runThumbnailTask(task markerThumbnailTask) {
 
 // makeThumbnail makes the thumbnail type the server is configured for.
 func (s *MarkerService) makeThumbnail(marker *data.UserSceneMarker, scene *data.Scene) {
-	if s.markerThumbnailType == "animated" {
+	if s.qualitySettings().MarkerThumbnailType == "animated" {
 		if err := s.generateAnimatedThumbnail(marker, scene); err != nil {
 			s.logger.Warn("failed to generate animated marker thumbnail",
 				zap.Uint("markerID", marker.ID), zap.Uint("sceneID", scene.ID), zap.Error(err))
@@ -789,18 +791,26 @@ func (s *MarkerService) makeThumbnail(marker *data.UserSceneMarker, scene *data.
 	}
 }
 
-func (s *MarkerService) generateThumbnail(marker *data.UserSceneMarker, scene *data.Scene) error {
-	// Ensure marker thumbnail directory exists
+// prepareThumbnail checks what every marker thumbnail needs: the directory (created when
+// missing) and the scene file.
+func (s *MarkerService) prepareThumbnail(scene *data.Scene) error {
 	if err := os.MkdirAll(s.markerThumbnailDir, 0755); err != nil {
 		return fmt.Errorf("failed to create marker thumbnail directory: %w", err)
 	}
-
-	// Check if scene file exists
 	if scene.StoredPath == "" {
 		return fmt.Errorf("scene has no stored path")
 	}
 	if _, err := os.Stat(scene.StoredPath); os.IsNotExist(err) {
 		return fmt.Errorf("scene file not found: %s", scene.StoredPath)
+	}
+	return nil
+}
+
+// generateThumbnail extracts a frame at the marker's timestamp and saves it as a thumbnail.
+// This is a best-effort operation - the marker remains valid even if thumbnail generation fails.
+func (s *MarkerService) generateThumbnail(marker *data.UserSceneMarker, scene *data.Scene) error {
+	if err := s.prepareThumbnail(scene); err != nil {
+		return err
 	}
 
 	// Calculate dimensions preserving aspect ratio
@@ -836,22 +846,16 @@ func (s *MarkerService) generateThumbnail(marker *data.UserSceneMarker, scene *d
 // generateAnimatedThumbnail extracts a short MP4 clip at the marker's timestamp.
 // This is a best-effort operation.
 func (s *MarkerService) generateAnimatedThumbnail(marker *data.UserSceneMarker, scene *data.Scene) error {
-	if err := os.MkdirAll(s.markerThumbnailDir, 0755); err != nil {
-		return fmt.Errorf("failed to create marker thumbnail directory: %w", err)
-	}
-
-	if scene.StoredPath == "" {
-		return fmt.Errorf("scene has no stored path")
-	}
-	if _, err := os.Stat(scene.StoredPath); os.IsNotExist(err) {
-		return fmt.Errorf("scene file not found: %s", scene.StoredPath)
+	if err := s.prepareThumbnail(scene); err != nil {
+		return err
 	}
 
 	animatedFilename := workerproto.MarkerClipName(marker.ID)
 	animatedPath := filepath.Join(s.markerThumbnailDir, animatedFilename)
 
+	settings := s.qualitySettings()
 	if err := compute.MarkerClip(context.Background(), compute.Env{}, scene.StoredPath, animatedPath,
-		marker.Timestamp, s.markerAnimatedDuration, s.markerThumbnailMaxDim, s.markerPreviewCRF,
+		marker.Timestamp, settings.MarkerAnimatedDuration, s.markerThumbnailMaxDim, settings.MarkerPreviewCRF,
 		workerproto.DefaultMarkerClipTimeoutSec*time.Second); err != nil {
 		return err
 	}
@@ -883,7 +887,8 @@ func (s *MarkerService) PrepareAnimatedThumbnails(sceneID uint, forceTarget stri
 		return nil, fmt.Errorf("failed to query markers for animated thumbnails: %w", err)
 	}
 
-	previewEnabled := s.scenePreviewEnabled
+	settings := s.qualitySettings()
+	previewEnabled := settings.ScenePreviewEnabled
 	if len(markers) == 0 && !previewEnabled {
 		return nil, nil
 	}
@@ -904,14 +909,14 @@ func (s *MarkerService) PrepareAnimatedThumbnails(sceneID uint, forceTarget stri
 		SceneID:          sceneID,
 		Markers:          make([]workerproto.MarkerClipSpec, 0, len(markers)),
 		MarkerWidth:      s.markerThumbnailMaxDim,
-		MarkerCRF:        s.markerPreviewCRF,
+		MarkerCRF:        settings.MarkerPreviewCRF,
 		MarkerTimeoutSec: workerproto.DefaultMarkerClipTimeoutSec,
 	}
 	for _, m := range markers {
 		params.Markers = append(params.Markers, workerproto.MarkerClipSpec{
 			MarkerID:     m.ID,
 			TimestampSec: m.Timestamp,
-			DurationSec:  s.markerAnimatedDuration,
+			DurationSec:  settings.MarkerAnimatedDuration,
 			Output:       workerproto.MarkerClipName(m.ID),
 		})
 	}
@@ -920,10 +925,10 @@ func (s *MarkerService) PrepareAnimatedThumbnails(sceneID uint, forceTarget stri
 	if previewEnabled && (scene.PreviewVideoPath == "" || forcePreview) {
 		params.Preview = &workerproto.ScenePreviewSpec{
 			Output:          workerproto.ScenePreviewName(scene.ID),
-			Segments:        s.scenePreviewSegments,
-			SegmentDuration: s.scenePreviewSegmentDuration,
+			Segments:        settings.ScenePreviewSegments,
+			SegmentDuration: settings.ScenePreviewSegmentDuration,
 			Width:           s.scenePreviewMaxDim,
-			CRF:             s.scenePreviewCRF,
+			CRF:             settings.ScenePreviewCRF,
 			WithAudio:       scene.AudioCodec != "",
 		}
 	}
@@ -968,35 +973,31 @@ func SceneVideoInfo(scene *data.Scene) workerproto.VideoInfo {
 	}
 }
 
+// qualitySettings returns the settings changed by ApplyQualityConfig, all from the same
+// configuration.
+func (s *MarkerService) qualitySettings() ProcessingQualityConfig {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return ProcessingQualityConfig{
+		MarkerThumbnailType:         s.markerThumbnailType,
+		MarkerAnimatedDuration:      s.markerAnimatedDuration,
+		MarkerPreviewCRF:            s.markerPreviewCRF,
+		ScenePreviewEnabled:         s.scenePreviewEnabled,
+		ScenePreviewSegments:        s.scenePreviewSegments,
+		ScenePreviewSegmentDuration: s.scenePreviewSegmentDuration,
+		ScenePreviewCRF:             s.scenePreviewCRF,
+	}
+}
+
 // GetMarkerThumbnailType returns the current marker thumbnail type setting
 func (s *MarkerService) GetMarkerThumbnailType() string {
-	return s.markerThumbnailType
-}
-
-// SetMarkerThumbnailType updates the marker thumbnail type setting
-func (s *MarkerService) SetMarkerThumbnailType(thumbnailType string) {
-	s.markerThumbnailType = thumbnailType
-}
-
-// SetMarkerAnimatedDuration updates the animated duration setting
-func (s *MarkerService) SetMarkerAnimatedDuration(duration int) {
-	s.markerAnimatedDuration = duration
+	return s.qualitySettings().MarkerThumbnailType
 }
 
 // GetMarkerTags returns tags for a specific marker
 func (s *MarkerService) GetMarkerTags(userID, markerID uint) ([]data.MarkerTagInfo, error) {
-	// Verify ownership
-	marker, err := s.markerRepo.GetByID(markerID)
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return nil, apperrors.NewNotFoundError("marker", markerID)
-		}
-		s.logger.Error("failed to get marker", zap.Uint("markerID", markerID), zap.Error(err))
-		return nil, apperrors.NewInternalError("failed to get marker", err)
-	}
-
-	if marker.UserID != userID {
-		return nil, apperrors.NewForbiddenError("you do not own this marker")
+	if _, err := s.ownedMarker(userID, markerID); err != nil {
+		return nil, err
 	}
 
 	tags, err := s.markerRepo.GetMarkerTags(markerID)
@@ -1013,30 +1014,12 @@ func (s *MarkerService) GetMarkerTags(userID, markerID uint) ([]data.MarkerTagIn
 
 // SetMarkerTags sets individual (non-label-derived) tags on a marker
 func (s *MarkerService) SetMarkerTags(userID, markerID uint, tagIDs []uint) error {
-	// Verify ownership
-	marker, err := s.markerRepo.GetByID(markerID)
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return apperrors.NewNotFoundError("marker", markerID)
-		}
-		s.logger.Error("failed to get marker", zap.Uint("markerID", markerID), zap.Error(err))
-		return apperrors.NewInternalError("failed to get marker", err)
+	if _, err := s.ownedMarker(userID, markerID); err != nil {
+		return err
 	}
 
-	if marker.UserID != userID {
-		return apperrors.NewForbiddenError("you do not own this marker")
-	}
-
-	// Validate that all tag IDs exist
-	if len(tagIDs) > 0 {
-		tags, err := s.tagRepo.GetByIDs(tagIDs)
-		if err != nil {
-			s.logger.Error("failed to validate tags", zap.Uint("markerID", markerID), zap.Error(err))
-			return apperrors.NewInternalError("failed to validate tags", err)
-		}
-		if len(tags) != len(tagIDs) {
-			return apperrors.NewValidationError("one or more tags do not exist")
-		}
+	if err := s.checkTagsExist(markerID, tagIDs); err != nil {
+		return err
 	}
 
 	if err := s.markerRepo.SetMarkerTags(markerID, tagIDs); err != nil {
@@ -1046,87 +1029,46 @@ func (s *MarkerService) SetMarkerTags(userID, markerID uint, tagIDs []uint) erro
 	return nil
 }
 
-// SetScenePreviewEnabled updates the scene preview enabled setting
-func (s *MarkerService) SetScenePreviewEnabled(enabled bool) {
-	s.scenePreviewEnabled = enabled
-}
-
-// SetScenePreviewSegments updates the scene preview segments setting
-func (s *MarkerService) SetScenePreviewSegments(segments int) {
-	s.scenePreviewSegments = segments
-}
-
-// SetScenePreviewSegmentDuration updates the scene preview segment duration setting
-func (s *MarkerService) SetScenePreviewSegmentDuration(duration float64) {
-	s.scenePreviewSegmentDuration = duration
-}
-
-// SetMarkerPreviewCRF updates the marker preview CRF setting
-func (s *MarkerService) SetMarkerPreviewCRF(crf int) {
-	s.markerPreviewCRF = crf
-}
-
-// SetScenePreviewCRF updates the scene preview CRF setting
-func (s *MarkerService) SetScenePreviewCRF(crf int) {
-	s.scenePreviewCRF = crf
-}
-
 // ApplyQualityConfig copies the marker thumbnail and scene preview settings from the
 // processing quality config. It runs at startup, so settings saved to the DB survive a
 // restart, and again whenever the config is updated. Zero values leave the current setting.
 func (s *MarkerService) ApplyQualityConfig(cfg ProcessingQualityConfig) {
-	s.SetScenePreviewEnabled(cfg.ScenePreviewEnabled)
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	s.scenePreviewEnabled = cfg.ScenePreviewEnabled
 	if cfg.ScenePreviewSegments > 0 {
-		s.SetScenePreviewSegments(cfg.ScenePreviewSegments)
+		s.scenePreviewSegments = cfg.ScenePreviewSegments
 	}
 	if cfg.ScenePreviewSegmentDuration > 0 {
-		s.SetScenePreviewSegmentDuration(cfg.ScenePreviewSegmentDuration)
+		s.scenePreviewSegmentDuration = cfg.ScenePreviewSegmentDuration
 	}
 	if cfg.MarkerThumbnailType != "" {
-		s.SetMarkerThumbnailType(cfg.MarkerThumbnailType)
+		s.markerThumbnailType = cfg.MarkerThumbnailType
 	}
 	if cfg.MarkerAnimatedDuration > 0 {
-		s.SetMarkerAnimatedDuration(cfg.MarkerAnimatedDuration)
+		s.markerAnimatedDuration = cfg.MarkerAnimatedDuration
 	}
 	if cfg.MarkerPreviewCRF > 0 {
-		s.SetMarkerPreviewCRF(cfg.MarkerPreviewCRF)
+		s.markerPreviewCRF = cfg.MarkerPreviewCRF
 	}
 	if cfg.ScenePreviewCRF > 0 {
-		s.SetScenePreviewCRF(cfg.ScenePreviewCRF)
+		s.scenePreviewCRF = cfg.ScenePreviewCRF
 	}
 }
 
 // GetScenePreviewEnabled returns whether scene preview generation is enabled
 func (s *MarkerService) GetScenePreviewEnabled() bool {
-	return s.scenePreviewEnabled
+	return s.qualitySettings().ScenePreviewEnabled
 }
 
 // AddMarkerTags adds individual tags to a marker
 func (s *MarkerService) AddMarkerTags(userID, markerID uint, tagIDs []uint) error {
-	// Verify ownership
-	marker, err := s.markerRepo.GetByID(markerID)
-	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			return apperrors.NewNotFoundError("marker", markerID)
-		}
-		s.logger.Error("failed to get marker", zap.Uint("markerID", markerID), zap.Error(err))
-		return apperrors.NewInternalError("failed to get marker", err)
+	if _, err := s.ownedMarker(userID, markerID); err != nil {
+		return err
 	}
 
-	if marker.UserID != userID {
-		return apperrors.NewForbiddenError("you do not own this marker")
-	}
-
-	// Validate that all tag IDs exist
-	if len(tagIDs) > 0 {
-		tags, err := s.tagRepo.GetByIDs(tagIDs)
-		if err != nil {
-			s.logger.Error("failed to validate tags", zap.Uint("markerID", markerID), zap.Error(err))
-			return apperrors.NewInternalError("failed to validate tags", err)
-		}
-		if len(tags) != len(tagIDs) {
-			return apperrors.NewValidationError("one or more tags do not exist")
-		}
+	if err := s.checkTagsExist(markerID, tagIDs); err != nil {
+		return err
 	}
 
 	if err := s.markerRepo.AddMarkerTags(markerID, tagIDs); err != nil {

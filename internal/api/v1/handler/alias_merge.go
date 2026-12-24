@@ -52,15 +52,45 @@ func resolveResponse(entity any, matchedAlias string, candidates int) gin.H {
 	}
 }
 
+// writeEntityNotFoundOr answers an error on the entities of a kind ("actor", "studio").
+func writeEntityNotFoundOr(c *gin.Context, kind string, err error) {
+	if apperrors.IsNotFound(err) {
+		c.JSON(http.StatusNotFound, gin.H{"error": capitalized(kind) + " not found"})
+		return
+	}
+	response.Error(c, err)
+}
+
+// mergeEntityIDs reads the target (:uuid path parameter) and source entities of a merge
+// request, or answers the error. find returns the ID of an entity.
+func mergeEntityIDs(c *gin.Context, kind, sourceUUID string, find func(uuid string) (uint, error)) (targetID, sourceID uint, ok bool) {
+	targetUUID := c.Param("uuid")
+	if _, err := uuid.Parse(targetUUID); err != nil {
+		response.BadRequest(c, "Invalid "+kind+" UUID")
+		return 0, 0, false
+	}
+	if _, err := uuid.Parse(sourceUUID); err != nil {
+		response.BadRequest(c, "Invalid source "+kind+" UUID")
+		return 0, 0, false
+	}
+	targetID, err := find(targetUUID)
+	if err != nil {
+		writeEntityNotFoundOr(c, kind, err)
+		return 0, 0, false
+	}
+	sourceID, err = find(sourceUUID)
+	if err != nil {
+		writeEntityNotFoundOr(c, kind, err)
+		return 0, 0, false
+	}
+	return targetID, sourceID, true
+}
+
 // ResolveActor returns the actor whose name or alias is exactly ?name= (case-insensitive).
 func (h *ActorHandler) ResolveActor(c *gin.Context) {
 	res, err := h.Service.Resolve(c.Query("name"))
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
-			return
-		}
-		response.Error(c, err)
+		writeEntityNotFoundOr(c, "actor", err)
 		return
 	}
 	c.JSON(http.StatusOK, resolveResponse(res.Actor, res.MatchedAlias, res.Candidates))
@@ -68,33 +98,13 @@ func (h *ActorHandler) ResolveActor(c *gin.Context) {
 
 // mergeActorIDs reads the target (URL) and source actors of a merge request.
 func (h *ActorHandler) mergeActorIDs(c *gin.Context, sourceUUID string) (targetID, sourceID uint, ok bool) {
-	if _, err := uuid.Parse(c.Param("uuid")); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid actor UUID"})
-		return 0, 0, false
-	}
-	if _, err := uuid.Parse(sourceUUID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid source actor UUID"})
-		return 0, 0, false
-	}
-	target, err := h.Service.GetByUUID(c.Param("uuid"))
-	if err != nil {
-		writeActorNotFoundOr(c, err)
-		return 0, 0, false
-	}
-	source, err := h.Service.GetByUUID(sourceUUID)
-	if err != nil {
-		writeActorNotFoundOr(c, err)
-		return 0, 0, false
-	}
-	return target.ID, source.ID, true
-}
-
-func writeActorNotFoundOr(c *gin.Context, err error) {
-	if apperrors.IsNotFound(err) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Actor not found"})
-		return
-	}
-	response.Error(c, err)
+	return mergeEntityIDs(c, "actor", sourceUUID, func(uuid string) (uint, error) {
+		actor, err := h.Service.GetByUUID(uuid)
+		if err != nil {
+			return 0, err
+		}
+		return actor.ID, nil
+	})
 }
 
 func actorMergeResponse(res *core.ActorMergeResult) gin.H {
@@ -147,11 +157,7 @@ func (h *ActorHandler) MergeActor(c *gin.Context) {
 func (h *StudioHandler) ResolveStudio(c *gin.Context) {
 	res, err := h.Service.Resolve(c.Query("name"))
 	if err != nil {
-		if apperrors.IsNotFound(err) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Studio not found"})
-			return
-		}
-		response.Error(c, err)
+		writeEntityNotFoundOr(c, "studio", err)
 		return
 	}
 	c.JSON(http.StatusOK, resolveResponse(res.Studio, res.MatchedAlias, res.Candidates))
@@ -159,33 +165,13 @@ func (h *StudioHandler) ResolveStudio(c *gin.Context) {
 
 // mergeStudioIDs reads the target (URL) and source studios of a merge request.
 func (h *StudioHandler) mergeStudioIDs(c *gin.Context, sourceUUID string) (targetID, sourceID uint, ok bool) {
-	if _, err := uuid.Parse(c.Param("uuid")); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid studio UUID"})
-		return 0, 0, false
-	}
-	if _, err := uuid.Parse(sourceUUID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid source studio UUID"})
-		return 0, 0, false
-	}
-	target, err := h.Service.GetByUUID(c.Param("uuid"))
-	if err != nil {
-		writeStudioNotFoundOr(c, err)
-		return 0, 0, false
-	}
-	source, err := h.Service.GetByUUID(sourceUUID)
-	if err != nil {
-		writeStudioNotFoundOr(c, err)
-		return 0, 0, false
-	}
-	return target.ID, source.ID, true
-}
-
-func writeStudioNotFoundOr(c *gin.Context, err error) {
-	if apperrors.IsNotFound(err) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Studio not found"})
-		return
-	}
-	response.Error(c, err)
+	return mergeEntityIDs(c, "studio", sourceUUID, func(uuid string) (uint, error) {
+		studio, err := h.Service.GetByUUID(uuid)
+		if err != nil {
+			return 0, err
+		}
+		return studio.ID, nil
+	})
 }
 
 func studioMergeResponse(res *core.StudioMergeResult) gin.H {

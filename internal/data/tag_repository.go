@@ -1,9 +1,6 @@
 package data
 
-import (
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
-)
+import "gorm.io/gorm"
 
 type TagWithCount struct {
 	Tag
@@ -176,25 +173,7 @@ func (r *TagRepositoryImpl) GetSceneTagsMultiple(sceneIDs []uint) (map[uint][]Ta
 }
 
 func (r *TagRepositoryImpl) SetSceneTags(sceneID uint, tagIDs []uint) error {
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("scene_id = ?", sceneID).Delete(&SceneTag{}).Error; err != nil {
-			return err
-		}
-
-		if len(tagIDs) == 0 {
-			return nil
-		}
-
-		sceneTags := make([]SceneTag, len(tagIDs))
-		for i, tagID := range tagIDs {
-			sceneTags[i] = SceneTag{
-				SceneID: sceneID,
-				TagID:   tagID,
-			}
-		}
-
-		return tx.Create(&sceneTags).Error
-	})
+	return replaceSceneLinks(r.DB, []uint{sceneID}, tagIDs, newSceneTag)
 }
 
 // GetSceneIDsByTag returns scene IDs that have the given tag.
@@ -217,23 +196,7 @@ func (r *TagRepositoryImpl) GetSceneIDsByTag(tagID uint, limit int) ([]uint, err
 
 // BulkAddTagsToScenes adds tags to multiple scenes (skips existing associations)
 func (r *TagRepositoryImpl) BulkAddTagsToScenes(sceneIDs []uint, tagIDs []uint) error {
-	if len(sceneIDs) == 0 || len(tagIDs) == 0 {
-		return nil
-	}
-
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		sceneTags := make([]SceneTag, 0, len(sceneIDs)*len(tagIDs))
-		for _, sceneID := range sceneIDs {
-			for _, tagID := range tagIDs {
-				sceneTags = append(sceneTags, SceneTag{
-					SceneID: sceneID,
-					TagID:   tagID,
-				})
-			}
-		}
-
-		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&sceneTags).Error
-	})
+	return addSceneLinks(r.DB, sceneIDs, tagIDs, newSceneTag)
 }
 
 // BulkRemoveTagsFromScenes removes specific tags from multiple scenes
@@ -250,29 +213,5 @@ func (r *TagRepositoryImpl) BulkRemoveTagsFromScenes(sceneIDs []uint, tagIDs []u
 
 // BulkReplaceTagsForScenes replaces all tags for multiple scenes
 func (r *TagRepositoryImpl) BulkReplaceTagsForScenes(sceneIDs []uint, tagIDs []uint) error {
-	if len(sceneIDs) == 0 {
-		return nil
-	}
-
-	return r.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("scene_id IN ?", sceneIDs).Delete(&SceneTag{}).Error; err != nil {
-			return err
-		}
-
-		if len(tagIDs) == 0 {
-			return nil
-		}
-
-		sceneTags := make([]SceneTag, 0, len(sceneIDs)*len(tagIDs))
-		for _, sceneID := range sceneIDs {
-			for _, tagID := range tagIDs {
-				sceneTags = append(sceneTags, SceneTag{
-					SceneID: sceneID,
-					TagID:   tagID,
-				})
-			}
-		}
-
-		return tx.Create(&sceneTags).Error
-	})
+	return replaceSceneLinks(r.DB, sceneIDs, tagIDs, newSceneTag)
 }
